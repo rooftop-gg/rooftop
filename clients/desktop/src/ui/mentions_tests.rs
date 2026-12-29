@@ -212,13 +212,13 @@ fn mention_caret_parser_matches_electron_shared_mentions() {
 
     // Inline multiline edit: tagging inside an existing bullet list line preserves lines & caret.
     let edited_multiline = "Your notes:\n- @Lu : Alpha\n- Heri : Beta";
-    let caret_at_lu = "Vos addons :\n- @Lu".len();
+    let caret_at_lu = "Your notes:\n- @Lu".len();
     let at_lu = parse_mention_at_caret(edited_multiline, caret_at_lu).expect("mention after bullet");
-    assert_eq!(at_lu, ("Vos addons :\n- ".len(), "Lu".into()));
+    assert_eq!(at_lu, ("Your notes:\n- ".len(), "Lu".into()));
     let (after_tag, next_caret) =
         apply_mention_replacement(edited_multiline, at_lu.0, at_lu.1.len(), "Ludus");
     assert_eq!(after_tag, "Your notes:\n- @Ludus : Alpha\n- Heri : Beta");
-    assert_eq!(next_caret, "Vos addons :\n- @Ludus ".len());
+    assert_eq!(next_caret, "Your notes:\n- @Ludus ".len());
 
     // Inline edit row height bucket grows cleanly for short edits and clamps for tall multiline edits
     // so editing inside a >220px message never triggers per-keystroke list remeasures.
