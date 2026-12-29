@@ -17,7 +17,7 @@ import {
   activeBase, activeProfileForContext, alertsAllowed, boardMode, cameraState, checkVoiceMicError,
   conversation, dmCallTimerStart, face, home, iconButton, inviteLink, isAfk, isAlertsSilenced, menu, myPhoto, myRoom,
   navigationState, online, openDm, paint, paintBoard, placeName, presenceOf, profileAvatarUrl, resetMicRecovery, resolveAvatarUrl,
-  screensState, showNoticeToast, soundboxState, soundScreens, stampVoiceTimer, syncCallFunnel, togglePinCam, told, tr, typingDots,
+  screensState, showNoticeToast, soundboxState, soundScreens, stampVoiceTimer, togglePinCam, told, tr, typingDots,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -145,7 +145,6 @@ home.onOpened((id) => openDm(id))
 home.onChange(() => {
   if (ringingOut && (home.calls.get(ringingOut)?.length ?? 0) > 1) ringingOut = null
   soundScreens()
-  syncCallFunnel()
   // One's own call is known once the front desk says it: its waiting tone starts then.
   ringLoop()
   // A sound kept or removed shows in the open soundbox.

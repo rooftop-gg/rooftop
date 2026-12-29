@@ -32,7 +32,7 @@ impl Config {
             version: version.into(),
             language: language.into(),
             data_dir: data_dir.into(),
-            server: "https://zenhook.dev".into(),
+            server: String::new(),
             speech_url: None,
         }
     }

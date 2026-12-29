@@ -58,7 +58,7 @@ export interface ShellDeps {
   openSearch: () => void
   openFeedback: () => void
   isStaff: () => boolean
-  downloadApp: () => { url: string; label: string; track: () => void } | null
+  downloadApp: () => { url: string; label: string } | null
   toggleAddFriend: () => void
   /** Whoever manages the place's rooms. */
   canCreateRoom: () => boolean

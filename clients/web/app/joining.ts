@@ -15,7 +15,7 @@ import {
   home, inboxState, inviteFunnel, inviteServerFacts, isAfk, isLeavingSpace, liveEventsState, maybePlayEntranceSound, navigationState, openRoomChat, paint,
   playSanctionSound, readWritten, recordRecentRoom, refreshHomeFeed, refreshInviteCards, reportTelemetry, resetMicRecovery, roomActionsState,
   roomLink, roomPeopleState, rooms, searchState, serverSettings, setLogin, shared, showNoticeToast,
-  syncActiveProfileToServer, talksHere, textOf, toHome, tr, trackZenhook, voiceAway, voiceRoom,
+  syncActiveProfileToServer, talksHere, textOf, toHome, tr, voiceAway, voiceRoom,
 } from './index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -141,7 +141,6 @@ export async function joinFirstVoiceAndCopyLink(): Promise<boolean> {
     'info',
   )
   reportTelemetry('ux_onboarding_choice', 'quick_voice_ready')
-  trackZenhook('onboarding_choice', { action: 'quick_voice_ready' })
   return true
 }
 /** Timestamp (ms) when returning to the shared hub specifically to open the universal `#Lobby` preview (0 = none). */

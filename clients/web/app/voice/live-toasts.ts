@@ -1,14 +1,13 @@
-/** Who is live, the call funnel, and the toasts about voice and the microphone. */
+/** Who is live and the toasts about voice and the microphone. */
 import { play as sound } from '../../runtime/sounds'
 import { icon } from '../../icons'
 import { plainGlyphButton, textButton } from '../../buttons'
 import { t } from '../../words'
 import { win } from '../../scene'
-import { $, make, net, voice, voiceNet } from '../core'
+import { $, make, net, voice } from '../core'
 import '../shell'
 import {
   defaultAvatar, friendEventsState, home, isAlertsSilenced, personOf, resolveAvatarUrl, screensState, setWatching,
-  trackZenhook,
 } from '../index'
 
 export function isStreamerLive(id: string): boolean {
@@ -42,52 +41,6 @@ function activeStreamers(): { scope: string; ids: Set<string> } {
     return { scope, ids }
   }
   return { scope: '', ids }
-}
-/** Zenhook call funnel deduplication: each call session fires call_joined and call_with_stream at most once. */
-let funnelCallScope = ''
-let funnelCallJoined = false
-let funnelCallStream = false
-export function syncCallFunnel(): void {
-  if (!voice.channel && !voice.call) {
-    funnelCallScope = ''
-    funnelCallJoined = false
-    funnelCallStream = false
-    return
-  }
-  const mode: 'room' | 'dm' = voice.call ? 'dm' : 'room'
-  const scope = voice.call ? `dm:${voice.call}` : `room:${voiceNet.base}:${voice.channel}`
-  if (scope !== funnelCallScope) {
-    funnelCallScope = scope
-    funnelCallJoined = false
-    funnelCallStream = false
-  }
-  const peerIds = new Set<string>()
-  const meId = voice.call ? (home.me || voice.line.me || '') : (voiceNet.me || voice.line.me || '')
-  if (meId) peerIds.add(meId)
-  if (voice.call) {
-    for (const p of home.calls.get(voice.call) ?? []) peerIds.add(p.id)
-  } else if (voice.channel) {
-    for (const m of voiceNet.members.values()) {
-      if (m.voice?.channel === voice.channel && (m.online || !!m.voice.reconnecting)) peerIds.add(m.id)
-    }
-  }
-  for (const peer of voice.livePeers.values()) peerIds.add(peer.id)
-  const peers = peerIds.size
-  if (peers < 2) return
-  if (!funnelCallJoined) {
-    funnelCallJoined = true
-    trackZenhook('call_joined', { mode, peers })
-  }
-  if (!funnelCallStream) {
-    const selfStreaming = voice.sharing
-    const otherStreaming = voice.call
-      ? [...peerIds].some((id) => id !== meId && (voice.shares(id) || Boolean(home.calls.get(voice.call!)?.some((p) => p.id === id && p.screen))))
-      : [...peerIds].some((id) => id !== meId && (voice.shares(id) || Boolean(voiceNet.members.get(id)?.voice?.screen)))
-    if (selfStreaming || otherStreaming) {
-      funnelCallStream = true
-      trackZenhook('call_with_stream', { mode, role: selfStreaming ? 'streamer' : 'viewer' })
-    }
-  }
 }
 export function dismissLiveToast(id: string): void {
   $(`#toaststack [data-toast="live:${CSS.escape(id)}"]`)?.remove()

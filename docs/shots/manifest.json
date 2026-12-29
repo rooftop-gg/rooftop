@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T13:41:34.208Z",
+  "updatedAt": "2026-12-29T18:13:52.176Z",
   "shots": {
     "windows": {
       "file": "docs/shots/desktop-windows.webp",
@@ -47,8 +47,8 @@
       "width": 1920,
       "height": 1280,
       "sha256": "68e2dc0a7c75d648e5e032706a750da89206739caa276c565eb25b69c4e7fcc4",
-      "uiHash": "47fa522cf37d48a99d3c6a1f3c1ec58a76eb347fe3630d1e0af566c5b8e4a524",
-      "capturedAt": "2026-12-29T13:41:34.208Z"
+      "uiHash": "9f5b6e289e842061612abc8c8fccc58dde57dbaaa4e0f9c4e49566e9e4f10879",
+      "capturedAt": "2026-12-29T18:13:52.176Z"
     },
     "ios": {
       "file": "docs/shots/mobile-ios.webp",

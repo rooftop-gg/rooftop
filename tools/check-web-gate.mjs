@@ -684,14 +684,29 @@ for (const [label, dirRel, requiredFiles] of [
   }
 }
 if (existsSync(join(ROOT, '.git'))) {
-  let trackedBins = []
+  let trackedFiles = []
   try {
-    trackedBins = execFileSync('git', ['-C', ROOT, 'ls-files'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    trackedFiles = execFileSync('git', ['-C', ROOT, 'ls-files'], { encoding: 'utf8', maxBuffer: 1 << 26 })
       .split('\n')
-      .filter((f) => /\.(?:wasm|so|dylib|dll|exe|a)$/i.test(f))
+      .filter(Boolean)
   } catch { /* ignore when git unavailable */ }
+  const trackedBins = trackedFiles.filter((f) => /\.(?:wasm|so|dylib|dll|exe|a)$/i.test(f))
   const unexpectedBins = trackedBins.filter((f) => !ALLOWLISTED_TRACKED_BINARIES.has(f))
   assert.deepEqual(unexpectedBins, [], 'unexpected compiled binaries tracked in git (must be built from source or allowlisted with reproducible BUILD_INFO.json)')
+  const junkFiles = trackedFiles.filter((f) => /(?:^|\/)__pycache__\/|\.(?:pyc|pyo|orig)$/i.test(f))
+  assert.deepEqual(junkFiles, [], 'unexpected Python bytecode or .orig leftover files tracked in git')
+}
+for (const clientSrcDir of ['clients/web/app', 'clients/web/runtime', 'clients/desktop/src', 'clients/desktop/crates']) {
+  const absDir = join(ROOT, clientSrcDir)
+  for (const rel of readdirSync(absDir, { recursive: true, encoding: 'utf8' })) {
+    if (!/\.(?:ts|js|rs)$/i.test(rel) || /\.test\.ts$/i.test(rel)) continue
+    const content = readFileSync(join(absDir, rel), 'utf8')
+    assert.doesNotMatch(
+      content,
+      /\btrackZenhook\b|https?:\/\/(?:[^/\s"']+\.)?zenhook\.dev\b/i,
+      `client source (${clientSrcDir}/${rel}) must not reference trackZenhook or hardcode zenhook.dev URLs`,
+    )
+  }
 }
 const androidSerifBytes = statSync(join(ROOT, 'clients/android/app/src/main/res/font/noto_serif_display.ttf')).size
 assert.ok(androidSerifBytes < 550_000, `clients/android/app/src/main/res/font/noto_serif_display.ttf is ${androidSerifBytes} B (expected static Regular < 550 KB, never full variable font)`)

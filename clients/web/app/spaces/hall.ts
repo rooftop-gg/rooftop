@@ -24,7 +24,7 @@ import {
   openDm, openInDesktopApp, openPushPrePrompt, openRoomChat, otpSendError, paint, paintSettings, passwordCredentials, presenceOf, reportTelemetry, resolveAvatarUrl,
   roomFilter, roomFilterField, roomNotifyOf, rooms, rulesAddress, runMeters, searchState,
   serverMark, setNotes, setPrefs, setTab, settingsControlsState, shared, showNoticeToast, signedInNow, standaloneServerMeta, statusOrder,
-  switchAccount, syncRoute, textOf, toPlace, tr, trackZenhook, typingDots, wantRoutePush,
+  switchAccount, syncRoute, textOf, toPlace, tr, typingDots, wantRoutePush,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -761,7 +761,6 @@ export function paintDoor(): void {
         if (online()) { net.send({ t: 'rename', name }); navigationState.door = null; paint(); return }
         if (wasNewAccount) {
           navigationState.firstLaunchJustSignedUp = true
-          trackZenhook('signup_complete', { platform: 'web' })
           if (inviteFunnel.recordSignup()) reportTelemetry('ux_invite_funnel', 'signup')
         }
         if (net.base && net.status === 'refused') { enter(net.base, carried); return }

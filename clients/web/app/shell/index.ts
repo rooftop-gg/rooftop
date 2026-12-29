@@ -21,7 +21,7 @@ import {
   reportTelemetry, requestJoinRoom, resolveAvatarUrl, roomActionsState, roomMembers, roomPeopleState,
   rooms, searchState, selectHomeFeedServer, setHero, setNotes, setPrefs, setTab,
   settingsControlsState, shared, sidebarState, spacesInOrder, statusDotClass, statusLabel, tagCount, talkName, textOf,
-  toggleCatchupHiddenServer, toggleCatchupUnreadOnly, toggleHeadControl, toggleMicControl, toggleRoomPin, tr, trackZenhook, voiceDockShown,
+  toggleCatchupHiddenServer, toggleCatchupUnreadOnly, toggleHeadControl, toggleMicControl, toggleRoomPin, tr, voiceDockShown,
 } from '../index'
 
 /** The server's own screen in front: what covered it closes. */
@@ -114,7 +114,7 @@ export const shell = createShell({
   openFeedback: () => { void feedbackUi.open() },
   isStaff: () => home.staff,
   downloadApp: () => rooftop.platform === 'web' && addresses.site
-    ? { url: `${addresses.site}/download?lang=${lang}`, label: t.getTheApp, track: () => trackZenhook('download_app_click') }
+    ? { url: `${addresses.site}/download?lang=${lang}`, label: t.getTheApp }
     : null,
   toggleAddFriend: () => {
     friendsState.addOpen = !friendsState.addOpen

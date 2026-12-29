@@ -11,7 +11,15 @@ Rooftop collects **zero third-party analytics** inside its clients and makes **z
 | **Voice, video & screen sharing** | OpenMLS X-Wing + SFrame E2EE via your built-in LiveKit | OpenMLS X-Wing + SFrame E2EE via `rooftop.gg` regional relays |
 | **Chat, files & accounts** | Stored locally in `/data` (SQLite + disk) on your host | Stored on `rooftop.gg` servers (opt-in E2EE for DMs, groups, private channels) |
 | **Crash & audio diagnostics** | Sent only to your own server's `POST /api/report` | Scrubbed crash/audio reports sent to `rooftop.gg` for stability fixes |
-| **Local aggregate counters** | Stored only in `/data`; disable with `ROOFTOP_METRICS_MODE=off` | Server-side aggregate counts (no message content or PII) |
+| **First-party product counters (`POST /api/telemetry`)** | **Disabled** on standalone self-hosted servers (`isStandaloneServer()` skips client sends); local server counters stay in `/data` and can be turned off with `ROOFTOP_METRICS_MODE=off` | Allowlisted aggregate events only (microphone device/switch health, onboarding choices, invite-link opens) stored on `rooftop.gg` without message content or third-party SDKs |
+
+## First-Party Product Counters (`POST /api/telemetry`)
+
+On managed `rooftop.gg`, clients send a small allowlisted set of first-party reliability and UX counters to `POST /api/telemetry` on the connected `rooftop.gg` front server (for example: microphone device open/switch outcomes, onboarding flow choices, and invite-link opens).
+
+- **Self-hosted servers:** client-side `POST /api/telemetry` calls are skipped when connected to a standalone self-hosted server, and server-side local aggregate counters in `/data/usage.db` can be disabled completely with `ROOFTOP_METRICS_MODE=off`.
+- **No third-party trackers:** events never go to Google Analytics, Mixpanel, PostHog, or any external analytics SDK; `rooftop.gg/app/` enforces `script-src 'self' 'wasm-unsafe-eval'`.
+- **Strict allowlist:** `server/host/front/telemetry.ts` rejects unknown event names and stores only coarse aggregate counts (no message text, no room names, no email addresses).
 
 ## What Diagnostics Strip Before Storage
 

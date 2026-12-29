@@ -76,12 +76,6 @@ export function reportPublicTelemetry(event: 'ux_invite_funnel', detail: 'opened
     })
   })().catch(() => undefined)
 }
-export function trackZenhook(event: 'download_app_click' | 'signup_complete' | 'onboarding_choice' | 'call_joined' | 'call_with_stream' | 'voice_translation_started', props?: Record<string, string | number | boolean>): void {
-  try {
-    const zh = (window as unknown as { zenhook?: { track?: (name: string, data?: Record<string, unknown>) => void } }).zenhook
-    zh?.track?.(event, props)
-  } catch { /* non-fatal */ }
-}
 const AUDIO_INCIDENT_COOLDOWN_MS = 30 * 60_000
 const AUDIO_INCIDENT_MAX_PER_SESSION = 3
 const audioIncidentLastAt = new Map<string, number>()

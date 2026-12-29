@@ -2,7 +2,7 @@ import { TRANSLATE_LANGS, translateLangInfo, type TranslateLang } from '../../..
 import { localInterpreter } from '../../runtime/voice/interpreter'
 import { tr } from '../../words'
 import { voice, voiceNet } from '../core'
-import { menu, reportError, showNoticeToast, trackZenhook, translateTargetLang } from '../index'
+import { menu, reportError, showNoticeToast, translateTargetLang } from '../index'
 
 const regions: Record<TranslateLang, string> = {
   fr: 'FR', en: 'US', es: 'ES', pt: 'BR', de: 'DE', tr: 'TR', it: 'IT', nl: 'NL', pl: 'PL',
@@ -109,7 +109,6 @@ function start(id: string, from: TranslateLang, to: TranslateLang, interpret: No
       clearTimeout(startup)
       toast?.remove()
       toast = showNoticeToast(tr('Traduction…', 'Translating…') + ' ' + label, 'info', { label: stopLabel(), run: stop })
-      trackZenhook('voice_translation_started')
     },
   }).catch(fail)
 }

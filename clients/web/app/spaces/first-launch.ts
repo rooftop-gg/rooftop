@@ -7,7 +7,7 @@ import { win } from '../../scene'
 import { addresses, kept, net } from '../core'
 import {
   accountState, home, isE2eMode, isStandaloneServer, joinFirstVoiceAndCopyLink, joiningState, markOnboarded, navigationState, type OnboardingChoiceAction, online,
-  openSpace, reportError, reportTelemetry, shared, showNoticeToast, tr, trackZenhook,
+  openSpace, reportError, reportTelemetry, shared, showNoticeToast, tr,
   WEB_ONBOARD_CHOICE_DONE_KEY, WEB_ONBOARDED_KEY,
 } from '../index'
 import { createPlace, createPlaceErrorText } from './create-place'
@@ -15,7 +15,6 @@ import { classifyCreatePlaceError } from './create-space-error'
 
 export function trackOnboardingChoice(action: OnboardingChoiceAction): void {
   reportTelemetry('ux_onboarding_choice', action)
-  trackZenhook('onboarding_choice', { action })
 }
 
 export function maybeOpenFirstLaunchChoice(): boolean {

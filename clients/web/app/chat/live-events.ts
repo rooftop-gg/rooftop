@@ -28,7 +28,7 @@ import {
   resolveAvatarUrl, rolesModal, roomActionsState, roomNotifyOf, roomPeopleState, rooms, roomStageState,
   searchState, sendInviteTo, serverAuditKey, serverSettings, setNotes, setPrefs, setTab, settingsControlsState, shake, shouldNotifyNow,
   showNoticeToast, sidebarState, SOLO_INVITE_TTL, soloInvited, soloInviteKey, soundScreens, staleHomeFeed, stamp, startRebootCountdown,
-  statusDotClass, syncCallFunnel, syncMicSuggestionToast, tagsAway, talksHere, textOf, told, tr,
+  statusDotClass, syncMicSuggestionToast, tagsAway, talksHere, textOf, told, tr,
   voiceRoom,
   webhooksOf,
 } from '../index'
@@ -548,7 +548,7 @@ net.on((message) => {
   // A name someone wears, asked for oneself; a room's name taken is said under the rooms.
   if (message.t === 'error' && message.code === 'name_taken' && !roomActionsState.roomAsked && !roomActionsState.roomSaving) { navigationState.door = 'name'; navigationState.note = t.refused.name ?? ''; paint() }
 })
-net.onChange(() => { soundScreens(); syncCallFunnel(); paint() })
+net.onChange(() => { soundScreens(); paint() })
 /** Whether one's voice went out in the room one is in, when last read: a mod's mute or pause, or its end, change it. */
 liveEventsState.talkKnown = true
 const checkTalk = (): void => {
@@ -577,8 +577,8 @@ voiceNet.on((message) => {
     receiveCallSound(message.from, message.sound, false)
   }
 })
-voiceNet.onChange(() => { if (voiceNet.current === net.current) return; syncCallFunnel(); checkTalk(); paint() })
-voice.onChange(() => { soundScreens(); syncCallFunnel(); syncMicSuggestionToast(); paint() })
+voiceNet.onChange(() => { if (voiceNet.current === net.current) return; checkTalk(); paint() })
+voice.onChange(() => { soundScreens(); syncMicSuggestionToast(); paint() })
 /** Friends come online with a sound, an OS alert when unfocused, and a sleek MSN-style in-app toast. */
 export const ONLINE_COOLDOWN = 60_000
 export const ONLINE_RECONNECT_QUIET = 45_000

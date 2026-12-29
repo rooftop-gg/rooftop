@@ -1,6 +1,8 @@
 node_modules/
 dist/
 resources/bin/
+__pycache__/
+*.py[cod]
 *.log
 .env
 .env.*

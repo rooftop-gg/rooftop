@@ -149,7 +149,6 @@ export function createHome(deps: ShellDeps): HomeScreen {
       link.href = download.url
       link.target = '_blank'
       link.rel = 'noopener noreferrer'
-      link.addEventListener('click', download.track)
       top.append(link)
     }
     if (hero) {
