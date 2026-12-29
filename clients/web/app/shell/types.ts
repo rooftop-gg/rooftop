@@ -65,7 +65,7 @@ export interface ShellDeps {
   isSelfGuest: () => boolean
   launchQuickVoice: () => Promise<void>
   openAddServer: () => void
-  createRoom: (name: string, topic?: string, closed?: boolean) => void
+  createRoom: (name: string, topic?: string) => void
   friendLink: () => string
   copy: (text: string) => void
   friends: () => Person[]

@@ -113,51 +113,6 @@ pub(super) fn render_rooms_list(
     list = list.child(events_row);
     let text_channels = app.standalone_text_channels();
     let voice_channels = app.sorted_voice_channels();
-    let held: Vec<_> = text_channels.iter().chain(&voice_channels).filter(|ch| ch.has_room_key).collect();
-    if !held.is_empty() {
-        let title = format!("{} · {}", w.t("Mon trousseau", "My room keys"), held.len());
-        list = list.child(
-            div().id("room-keys").role(gpui::Role::Button).aria_label(title.clone())
-                .flex().items_center().gap_1().p_2().cursor_pointer()
-                .text_xs().text_color(t.c(t.t2)).hover(|s| s.bg(t.c(t.s3)))
-                .child(icon(if app.room_keys_open { "chevron-down" } else { "chevron-right" }, 12., t.c(t.t2)))
-                .child(title)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.room_keys_open = !this.room_keys_open;
-                    cx.notify();
-                })),
-        );
-        if app.room_keys_open {
-            for ch in held {
-                let cid = ch.id.clone();
-                let voice = ch.kind == "voice";
-                let title = if !voice {
-                    format!("# {}", ch.name)
-                } else if app.server_voice_here() == Some(cid.as_str()) {
-                    format!("♪ {}", ch.name)
-                } else {
-                    format!("{} · {}", w.t("Rejoindre", "Join"), ch.name)
-                };
-                list = list.child(
-                    div().id(SharedString::from(format!("room-key-{cid}")))
-                        .role(gpui::Role::Button).aria_label(title.clone())
-                        .px_2().py_1().cursor_pointer().text_sm().text_color(t.c(t.t1))
-                        .hover(|s| s.bg(t.c(t.s3))).truncate()
-                        .child(title)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if !voice {
-                                this.peek_room(&cid);
-                            } else if this.server_voice_here() == Some(cid.as_str()) {
-                                this.open_active_voice_room();
-                            } else {
-                                this.request_join_voice(&cid);
-                            }
-                            cx.notify();
-                        })),
-                );
-            }
-        }
-    }
     let categories = app.sorted_categories();
     let valid_cat_ids: std::collections::HashSet<String> =
         categories.iter().map(|c| c.id.clone()).collect();

@@ -969,13 +969,12 @@ fn dm_room_invites_open_text_and_voice_on_a_parked_server_without_moving_the_cal
 }
 
 #[test]
-fn the_keyring_joins_a_private_voice_room_with_an_explicit_click() {
+fn a_private_voice_room_has_no_duplicate_in_the_sidebar() {
     on_big_stack(|| {
         let mut b = open_room(1);
         let _rt_guard = b._rt.enter();
         b.window.update(|this, _, cx| {
             this.home_me = Some("me".into());
-            this.room_keys_open = true;
             this.channels.push(serde_json::from_value(serde_json::json!({
                 "id":"cave", "kind":"voice", "name":"Cave", "access":"key", "hasRoomKey":true, "inviteCode":"abc"
             })).unwrap());
@@ -983,10 +982,8 @@ fn the_keyring_joins_a_private_voice_room_with_an_explicit_click() {
             cx.notify();
         });
         let rows = labelled_bounds(&mut b, "");
-        let (_, at) = rows.iter().find(|(label, _)| label.ends_with(" · Cave")).expect("explicit join button");
-        b.window.simulate_click(at.center(), MouseButton::Left);
-        b.window.draw();
-        b.window.read(|this, _| assert_eq!(this.server_voice_here(), Some("cave")));
+        assert!(!rows.iter().any(|(label, _)| label.ends_with(" · Cave")));
+        b.window.read(|this, _| assert_ne!(this.server_voice_here(), Some("cave")));
     });
 }
 

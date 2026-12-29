@@ -173,15 +173,15 @@ fun RoomSettingsScreen(
 
             if (rights.access) Part(words.access) {
                 val who = RoomWho.of(room.access)
-                val all = listOf(RoomWho.ALL to words.wholeServer, RoomWho.ROLES to words.chosenRoles, RoomWho.KEY to words.onKey)
+                val all = listOf(RoomWho.ALL to words.wholeServer, RoomWho.ROLES to words.chosenRoles)
                 Choice(
-                    Icons.Rounded.Group, words.whoComesIn, all.first { it.first == who }.second,
-                    all.filter { it.first != RoomWho.KEY || rights.lock || who == RoomWho.KEY }
+                    Icons.Rounded.Group, words.whoComesIn, all.firstOrNull { it.first == who }?.second ?: words.chosenRoles,
+                    all
                         .map { (one, label) -> label to { if (one != who) ask(ServerChange.Who(room.id, one)) } },
                     enabled = rights.changeWho && !busy,
                 )
             }
-            if (rights.access) RoomAccessParts(room, ui, words, keys = rights.changeWho, busy = busy, onChange = ::ask)
+            if (rights.access) RoomAccessParts(room, ui, words, busy = busy, onChange = ::ask)
 
             if (rights.bans) Part(words.banned) {
                 val banned = room.bans.mapNotNull { id -> space.members.firstOrNull { it.id == id } }

@@ -52,10 +52,10 @@ try {
   await p.fill('.openroom-topic', 'On part à 21 h')
   await p.click(`.openroom-chip[data-category="${category}"]`)
   await shot(1)
-  await p.click('.openroom-closed')
+  check('no visibility choice at creation', await p.locator('.openroom-closed').count() === 0)
   await p.click('.openroom button[type="submit"]')
   const made = await until(() => p.evaluate(() => { const c = window.__rooftop.net.channels.find((one) => one.name === 'raid-du-samedi'); return c?.topic ? { topic: c.topic, categoryId: c.categoryId, closed: !!c.closed } : null }))
-  check('the room has its topic, its category, and is private', made?.topic === 'On part à 21 h' && made.categoryId === category && made.closed, JSON.stringify(made))
+  check('the room has its topic, its category, and uses standard access', made?.topic === 'On part à 21 h' && made.categoryId === category && !made.closed, JSON.stringify(made))
 
   // The same window on a narrow page: the category picked is kept.
   await p.setViewportSize({ width: 390, height: 844 })

@@ -60,7 +60,6 @@ export function openRoomWindow({ kind = 'voice', categoryId = null, rename }: Ro
   // The server it was opened on: nothing is made on another one the screen moved to meanwhile.
   const base = net.base
   if (rename) kind = 'category'
-  let closed = false
   let encrypted = false
   const made = smallWindow('room-new', '')
   const form = make('form', 'openroom')
@@ -95,7 +94,6 @@ export function openRoomWindow({ kind = 'voice', categoryId = null, rename }: Ro
   }
   where.append(chips)
 
-  const closedRow = switchRow('lock', tr('Salon privé', 'Private room'), tr('Seules les personnes invitées entrent', 'Only invited people can enter'), 'openroom-closed', (on) => { closed = on })
   const e2eeRow = switchRow('shield', tr('Chiffrement', 'Encryption'), tr('Chiffrement de bout en bout', 'End-to-end encryption'), 'openroom-e2ee', (on) => { encrypted = on; sync() })
   const about = make('p', 'openroom-about', tr("Elle range les salons sous un même titre. Pour la renommer, la même fenêtre s'ouvre avec son nom.", 'It groups rooms under one title. To rename it, this same window opens with its name.'))
 
@@ -121,12 +119,7 @@ export function openRoomWindow({ kind = 'voice', categoryId = null, rename }: Ro
     name.input.placeholder = category ? '' : fallback
     topic.box.hidden = category
     where.hidden = category || !categories.length
-    closedRow.row.hidden = category
     e2eeRow.row.hidden = kind !== 'text'
-    // An encrypted room is private: said by its switch, which cannot be turned off meanwhile.
-    const sealed = kind === 'text' && encrypted
-    closedRow.input.checked = sealed || closed
-    closedRow.input.disabled = sealed
     about.hidden = !category || !!rename
     go.textContent = rename ? tr('Renommer', 'Rename') : category ? tr('Créer la catégorie', 'Create category') : tr('Créer le salon', 'Create the room')
     go.disabled = category && !name.input.value.trim()
@@ -150,11 +143,11 @@ export function openRoomWindow({ kind = 'voice', categoryId = null, rename }: Ro
       return
     }
     roomPeopleState.browseHall = false
-    askRoom({ kind, name: typed || fallback, topic: cleanTopic(topic.input.value), categoryId, closed, encrypted: kind === 'text' && encrypted })
+    askRoom({ kind, name: typed || fallback, topic: cleanTopic(topic.input.value), categoryId, encrypted: kind === 'text' && encrypted })
     paint()
   })
 
-  form.append(...(rename ? [] : [kinds]), name.box, topic.box, where, closedRow.row, e2eeRow.row, about, foot)
+  form.append(...(rename ? [] : [kinds]), name.box, topic.box, where, e2eeRow.row, about, foot)
   made.card.append(form)
   sync()
   name.input.focus()

@@ -888,22 +888,18 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
 }
 
 export interface ChannelAccessDeps {
-  friendHandles?: ReadonlySet<string>
   room: Channel
   lang: RoleLang
   tr: (fr: string, en: string) => string
   roles: readonly Role[]
-  members: readonly Member[]
   me: Member | undefined
-  permanentLobby: boolean
   /** Opens the server's roles, where one is made: absent for whoever may not manage them. */
   manageRoles?: () => void
   send: (msg: ClientMessage) => void
 }
 
 /**
- * A room's « Accès » tab, the same as the desktop app's: who comes in (the whole server, the roles ticked in « Voir », or
- * whoever has its key), then one line per role of the server and one for the guests, four boxes each.
+ * Visibility and permissions by role.
  */
 export function buildChannelAccessSection(deps: ChannelAccessDeps): HTMLElement {
   const { room, roles, tr, lang } = deps
@@ -915,9 +911,8 @@ export function buildChannelAccessSection(deps: ChannelAccessDeps): HTMLElement 
   wrap.append(el('div', 'rl-grp-title', tr('Qui entre ici', 'Who comes in')))
   const seg = el('div', 'ac-who')
   const choices: { id: AccessWho; ico: string; fr: string; en: string; disabled: boolean }[] = [
-    { id: 'all', ico: 'users', fr: 'Tout le serveur', en: 'The whole server', disabled: !setsWho },
+    { id: 'all', ico: 'users', fr: 'Tout le serveur', en: 'The whole server', disabled: !setsWho || !!room.encrypted },
     { id: 'roles', ico: 'shield', fr: 'Rôles choisis', en: 'Chosen roles', disabled: !setsWho },
-    { id: 'key', ico: 'lock', fr: 'Sur clé', en: 'On a key', disabled: !setsWho || deps.permanentLobby },
   ]
   for (const c of choices) {
     const b = el('button', `ac-who-b${who === c.id ? ' on' : ''}`) as HTMLButtonElement
@@ -934,39 +929,11 @@ export function buildChannelAccessSection(deps: ChannelAccessDeps): HTMLElement 
     })
     seg.append(b)
   }
-  const modeHint = (mode: AccessWho): string => mode === 'roles'
+  const modeHint = (mode: AccessWho): string => mode !== 'all'
     ? tr('Privé : seuls les rôles cochés dans Voir (et le staff) voient ce salon.', 'Private: only roles checked under See (and staff) can see this channel.')
-    : mode === 'key'
-      ? tr('Privé : accessible uniquement avec le lien clé ou un rôle coché dans Voir.', 'Private: only reachable with the key link or a role checked under See.')
-      : tr('Ouvert à tout le serveur, sauf les rôles décochés dans Voir.', 'Open to the whole server, except roles unchecked under See.')
+    : tr('Ouvert à tout le serveur, sauf les rôles décochés dans Voir.', 'Open to the whole server, except roles unchecked under See.')
   const hint = el('small', 'rl-muted ac-who-hint', modeHint(who))
   wrap.append(seg, hint)
-
-  // On a key: who has it (one click takes it back), and a new link when the old one went too far.
-  if (who === 'key' && setsWho) {
-    const keyRow = el('div', 'ac-keys')
-    const chips = el('div', 'rl-chips')
-    for (const mid of room.keys ?? []) {
-      const m = deps.members.find((x) => x.id === mid)
-      if (!m || m.id === room.owner) continue
-      const c = textButton('rl-chip', `${m.name} ×`, () => deps.send({ t: 'roomcfg', channel: room.id, revoke: m.id }))
-      c.title = tr('Reprendre sa clé', 'Take their key back')
-      chips.append(c)
-    }
-    if (!chips.childElementCount) chips.append(el('small', 'rl-muted', tr('Personne n’a encore la clé.', 'Nobody has the key yet.')))
-    const rot = textButton('b b-soft b-sm', tr('Nouveau lien', 'New link'), () => deps.send({ t: 'roomcfg', channel: room.id, rotateKey: true }))
-    keyRow.append(chips, rot)
-    wrap.append(keyRow)
-    const gifts = el('div', 'rl-chips')
-    for (const m of deps.members) {
-      if (!m.player || m.bot || m.left || m.banned || !m.accountHandle ||
-          !deps.friendHandles?.has(m.accountHandle.toLowerCase()) || room.keys?.includes(m.id) ||
-          room.bans?.includes(m.id) || m.id === room.owner || m.id === deps.me?.id) continue
-      const give = textButton('rl-chip', '+ @' + m.accountHandle, () => deps.send({ t: 'roomcfg', channel: room.id, grant: m.id }))
-      gifts.append(give)
-    }
-    if (gifts.childElementCount) wrap.append(el('div', 'rl-grp-title', tr('Offrir une clé', 'Give a key')), gifts)
-  }
 
   const head = el('div', 'ac-head')
   head.append(el('div', 'rl-grp-title', tr('Qui peut', 'Who may')))

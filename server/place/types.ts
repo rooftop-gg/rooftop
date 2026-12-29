@@ -223,6 +223,8 @@ export interface AgentChannelHit {
 
 /** What a place is given by whoever opens it. */
 export interface Given {
+  /** Comma-separated places approved for ordinary room history, or * for all. */
+  roleRooms?: string
   data: string
   store: Store
   password: string

@@ -58,7 +58,6 @@ pub enum RoomKind {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoomDraft {
     pub kind: RoomKind,
-    pub private: bool,
     /// Text only, and always private.
     pub encrypted: bool,
     /// The category it goes in.
@@ -73,14 +72,8 @@ impl RoomDraft {
         self.encrypted &= kind == RoomKind::Text;
     }
 
-    pub fn set_private(&mut self, on: bool) {
-        self.private = on;
-        self.encrypted &= on;
-    }
-
     pub fn set_encrypted(&mut self, on: bool) {
         self.encrypted = on && self.kind == RoomKind::Text;
-        self.private |= self.encrypted;
     }
 }
 

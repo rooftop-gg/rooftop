@@ -6,7 +6,7 @@ import type { Channel } from '../../../../shared/protocol'
 import { isEventUpcomingOrLive } from '../../../../shared/protocol'
 import { outranks } from '../../../../shared/roles'
 import { icon } from '../../icons'
-import { glyphButton, iconTextButton, textButton } from '../../buttons'
+import { glyphButton, iconTextButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
 import { t, lang } from '../../words'
 import { win } from '../../scene'
@@ -166,7 +166,6 @@ function reorderChannelIds(current: string[], draggedId: string, targetId: strin
   return next
 }
 
-let keyringOpen = false
 function cbRoomsPart(): HTMLElement {
   const sec = make('section', 'cb-sec cb-rooms')
   const canAdd = placeCaps().manageChannels
@@ -200,23 +199,6 @@ function cbRoomsPart(): HTMLElement {
       roomPeopleState.browseHall = false
       paint()
     } else requestJoinRoom(id)
-  }
-  const held = allListed.filter(r => r.hasRoomKey)
-  if (held.length) {
-    const ring = make('details', 'cb-keyring')
-    ring.open = keyringOpen
-    ring.addEventListener('toggle', () => { if (ring.isConnected) keyringOpen = ring.open })
-    ring.append(make('summary', 'b b-soft b-sm', tr('Mon trousseau', 'My room keys') + ' · ' + held.length))
-    for (const room of held) {
-      const text = room.kind === 'text'
-      const prefix = text ? '# ' : inVoiceHere(room.id) ? '♪ ' : t.joinRoomBtn + ' · '
-      const open = textButton('go b b-row cb-room-go', prefix + room.name, () => {
-        if (text) openRoomChat(net.base, room.id)
-        else enterVoice(room.id)
-      })
-      ring.append(open)
-    }
-    list.append(ring)
   }
   const sortedCats = [...net.categories].sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, lang))
   const validCatIds = new Set(sortedCats.map((c) => c.id))

@@ -501,7 +501,7 @@ html.phone .rl-arrows { display: inline-flex; }
 /* A room's « Accès » tab: who comes in, then one line per role and four boxes */
 .ac { display: flex; flex-direction: column; gap: 10px; }
 .ac .rl-grp-title { margin: 0; font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2); letter-spacing: 0; text-transform: none; }
-.ac-who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: #131317; border: 1px solid #2C2C36; border-radius: 10px; }
+.ac-who { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; background: #131317; border: 1px solid #2C2C36; border-radius: 10px; }
 .ac-who-b {
   appearance: none;
   display: inline-flex;
@@ -521,7 +521,7 @@ html.phone .rl-arrows { display: inline-flex; }
 .ac-who-b svg { width: 14px; height: 14px; }
 .ac-who-b.on { background: #26262E; color: #F7F7FA; }
 .ac-who-b:disabled { opacity: 0.45; cursor: not-allowed; }
-.ac-keys { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
 .ac-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .ac-roles { color: #A99CFF; }
 .ac-grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 64px); align-items: center; row-gap: 2px; }

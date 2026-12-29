@@ -133,14 +133,11 @@ fn a_topic_goes_to_the_text_room_of_a_category_and_a_refused_room_forgets_it() {
 }
 
 #[test]
-fn an_encrypted_room_is_a_private_text_room() {
+fn only_text_rooms_can_be_encrypted() {
     let mut d = RoomDraft::default();
     d.set_kind(RoomKind::Text);
     d.set_encrypted(true);
-    assert!(d.private && d.encrypted);
-    d.set_private(false);
-    assert!(!d.encrypted, "opened to all, it is no longer encrypted");
-    d.set_encrypted(true);
+    assert!(d.encrypted);
     d.set_kind(RoomKind::Voice);
     assert!(!d.encrypted);
 }

@@ -105,6 +105,20 @@ docker compose up -d
 
 Pin a specific release tag from GitHub Releases in `.env` (`ROOFTOP_VERSION=<tag>`) if you prefer explicit manual upgrades.
 
+### Room permissions on upgrade
+
+Public or private describes the server. Create a text or voice room, then use **Room settings > Access** to choose the whole server or selected roles. The See column controls visibility. A room invitation no longer substitutes for a role.
+
+| Previous creation form | New creation form |
+| --- | --- |
+| ![Form with a private room switch](room-access/before.png) | ![Form with permissions managed separately](room-access/after.png) |
+
+The server executable starts new places without room keys. A place with existing key rooms waits for an explicit migration because ordinary access can reveal its full history to more members. Before switching, notify the affected owners, review role restrictions and back up the stopped server's data directory, including files and databases.
+
+Set `ROOFTOP_ROLE_ROOMS` to a comma-separated list of hosted place slugs, `root` for the standalone server, or `*` for all places. Restart the server. Each selected place converts in a transaction when opened. Existing room IDs, messages, files, bans and explicit permission overrides stay in place. Ordinary rooms use whole-server access subject to those permissions. Encrypted rooms remain restricted to selected roles and existing authorized members. Old room links lose their access grants. Server invitation codes are unaffected.
+
+Verify with both an allowed and a denied account. The migration persists across restarts. Removing the variable does not undo it. To roll back, stop the server and restore the pre-migration backup with its matching binary. This cannot recall any history already seen.
+
 ## Backup & Restore
 
 All server state (SQLite databases and uploaded files) lives in one directory (`ROOFTOP_DATA`, mounted on the `rooftop_data` Docker volume). Docker Compose prefixes volume names with your project directory name (`<project>_rooftop_data`).

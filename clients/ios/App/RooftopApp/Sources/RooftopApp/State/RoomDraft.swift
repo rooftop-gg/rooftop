@@ -9,7 +9,6 @@ struct RoomDraft: Equatable {
     var topic = ""
     /// The category the room goes in. nil for none.
     var category: String?
-    var closed = false
 
     var cleanName: String { ServerText.oneLine(name, ServerText.nameMax) }
     var cleanTopic: String { ServerText.oneLine(topic, ServerText.topicMax) }

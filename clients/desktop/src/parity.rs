@@ -8,7 +8,6 @@
 pub const NATIVE_PARITY_FEATURES: &[&str] = &[
     "home.presence_rail",
     "home.hero",
-    "home.quick_launch_visibility",
     "home.room_feed",
     "dock.mic",
     "dock.headphone",

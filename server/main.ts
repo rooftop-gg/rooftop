@@ -35,6 +35,7 @@ Settings are read from the environment:
   HOST             0.0.0.0; 127.0.0.1 keeps it to this machine
   ROOFTOP_DATA       ~/.rooftop, where everything is kept: back up this folder
   ROOFTOP_URL        the address people open: for the links printed at start and in an invitation
+  ROOFTOP_ROLE_ROOMS   migrate key rooms to ordinary access for listed slugs, root, or * (includes history)
   ROOFTOP_PASSWORD   asked at the door when set
   ROOFTOP_TLS_CERT, ROOFTOP_TLS_KEY     serve https itself, without a proxy
   ROOFTOP_MEDIA_UDP  7882, and ROOFTOP_MEDIA_TCP 7881: where calls travel. Both must be
@@ -116,7 +117,7 @@ export function run(options: Options = {}, asked: string | undefined = process.a
     console.error(`rooftop: « ${asked} » is not something it does.\n\n${HELP}`)
     process.exit(2)
   } else {
-    const server = start(options)
+    const server = start({ ...options, roleRooms: options.roleRooms ?? process.env.ROOFTOP_ROLE_ROOMS ?? '' })
     // Asked to stop, broadcast a planned reboot countdown to connected clients (SIGTERM defaults to 10 s)
     // before shutting down cleanly so everyone sees & hears why Rooftop is restarting.
     let stopping = false

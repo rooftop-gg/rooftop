@@ -1,5 +1,4 @@
-/** « + Salon » on the home: a name, a subject, public or private. */
-import { icon } from '../../icons'
+/** « + Salon » on the home: a name and a subject. */
 import { tr } from '../../words'
 import { make } from '../core'
 import { button } from './dom'
@@ -16,21 +15,6 @@ export function launchForm({ deps, state, close, redraw }: Home): HTMLFormElemen
   topic.maxLength = 120
   topic.placeholder = tr('Sujet (optionnel)', 'Topic (optional)')
 
-  let isPrivate = false
-  const visibility = make('div', 'hv-launch-vis')
-  visibility.dataset.feature = 'home.quick_launch_visibility'
-  const choices = [[false, 'globe', tr('Public', 'Public')], [true, 'lock', tr('Privé', 'Private')]] as const
-  const buttons = choices.map(([priv, ico, label]) => {
-    const one = button('', `b b-quiet b-sm${priv ? '' : ' on'}`)
-    one.innerHTML = `${icon(ico)}<span>${label}</span>`
-    one.addEventListener('click', () => {
-      isPrivate = priv
-      buttons.forEach((other) => other.classList.toggle('on', other === one))
-    })
-    return one
-  })
-  visibility.append(...buttons)
-
   const submit = button('', 'b b-main b-sm')
   submit.type = 'submit'
   submit.textContent = tr('Ouvrir', 'Open')
@@ -42,8 +26,8 @@ export function launchForm({ deps, state, close, redraw }: Home): HTMLFormElemen
     const called = name.value.trim()
     if (!called) { name.focus(); return }
     close()
-    deps.createRoom(called, topic.value.trim(), isPrivate)
+    deps.createRoom(called, topic.value.trim())
   })
-  form.append(name, topic, visibility, submit, cancel)
+  form.append(name, topic, submit, cancel)
   return form
 }

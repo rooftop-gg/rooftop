@@ -114,7 +114,7 @@ final class RoomSettingsTests: XCTestCase {
 
     func testThePageIsSaidInEveryLanguage() {
         for lang in RooftopLang.allCases where lang != .en && lang != .fr {
-            for en in ["Room settings", "Topic", "My notifications", "Notify me", "Mute for", "Until tomorrow 8 AM", "Muted until", "Room link", "The whole server", "On a key", "Banned from this room", "Delete this room?", "Voice, reports and webhooks are set on the web or a computer."] {
+            for en in ["Room settings", "Topic", "My notifications", "Notify me", "Mute for", "Until tomorrow 8 AM", "Muted until", "Room link", "The whole server", "Chosen roles", "Banned from this room", "Delete this room?", "Voice, reports and webhooks are set on the web or a computer."] {
                 XCTAssertNotEqual(L10n(lang).t(en, en), en, "\(en) \(lang.rawValue)")
             }
         }

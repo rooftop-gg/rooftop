@@ -11,8 +11,8 @@ import { icon } from '../../icons'
 import { t, lang, locale } from '../../words'
 import { make, net, rooftop } from '../core'
 import {
-  canDeleteChannel, channelCaps, createAvatar, deleteChannelNow, face, hasRealFriends, home, iconButton, inviteMenu, isAfk,
-  isTrustedRooftopServer, joiningState, me, modLogOf, placeCaps, reportsOf, resolveAvatarUrl, rolesModal, roomActionsState,
+  canDeleteChannel, channelCaps, createAvatar, deleteChannelNow, face, hasRealFriends, iconButton, inviteMenu, isAfk,
+  joiningState, me, modLogOf, placeCaps, reportsOf, resolveAvatarUrl, rolesModal, roomActionsState,
   roomCutUntil, roomLink, roomMembers, roomNotifyOf, roomPicture, setRoomNotify, showNoticeToast, stamp, tr, unmuteRoom, webhooksOf,
 } from '../index'
 import { modLogList } from './mod-log'
@@ -248,10 +248,7 @@ export function roomSettingsParts(room: Channel, redraw: () => void): HTMLElemen
       lang: lang === 'fr' ? 'fr' : 'en',
       tr,
       roles: net.roles,
-      members: [...net.members.values()],
-      friendHandles: new Set(isTrustedRooftopServer(net.base) ? [...home.friends.values()].map((f) => f.name.toLowerCase()) : []),
       me: me(),
-      permanentLobby: caps.permanentLobby,
       ...(placeCaps().manageRoles ? { manageRoles: () => { closeRoomModal(); rolesModal.open() } } : {}),
       send: (msg) => net.send(msg),
     }))

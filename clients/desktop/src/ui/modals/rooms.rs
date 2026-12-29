@@ -231,21 +231,6 @@ pub(super) fn render_create_room(app: &mut RooftopApp, max_w: f32, t: ThemeToken
                 ),
             )
     });
-    let private = (!is_category).then(|| {
-        switch_line(
-            "create-room-private",
-            if draft.private { "lock" } else { "unlock" },
-            w.t("Salon privé", "Private room"),
-            w.t("Seules les personnes invitées entrent", "Only invited people can enter"),
-            draft.private,
-            t,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            let on = !this.room_draft.private;
-            this.room_draft.set_private(on);
-            cx.notify();
-        }))
-    });
     let encrypted = (manages && draft.kind == RoomKind::Text).then(|| {
         switch_line(
             "create-room-e2ee-toggle",
@@ -276,7 +261,6 @@ pub(super) fn render_create_room(app: &mut RooftopApp, max_w: f32, t: ThemeToken
         .child(name)
         .children(topic)
         .children(categories)
-        .children(private)
         .children(encrypted)
         .children(about)
         .child(
