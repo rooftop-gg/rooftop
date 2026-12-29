@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Rooftop</string>
+    <string name="title_activity_main">Rooftop</string>
+    <string name="push_channel">Messages</string>
+    <string name="push_channel_calls">Incoming calls</string>
+    <string name="push_channel_mentions">Server mentions</string>
+    <string name="push_fallback_body">New message</string>
+    <string name="push_action_answer">Answer</string>
+    <string name="push_action_dismiss">Decline</string>
+    <string name="push_action_reply">Reply</string>
+    <string name="push_action_reply_hint">Write a reply…</string>
+    <string name="push_action_mark_read">Mark as read</string>
+    <string name="push_group_summary">New messages</string>
+    <string name="call_channel_ongoing">Ongoing call</string>
+    <string name="call_action_mute">Mute</string>
+    <string name="call_action_unmute">Unmute</string>
+    <string name="call_action_speaker">Speaker</string>
+    <string name="call_action_earpiece">Earpiece</string>
+    <string name="call_action_stop_sharing">Stop screen</string>
+    <string name="widget_voice_title">Live in voice</string>
+    <string name="widget_voice_empty">No active voice rooms · Tap to open</string>
+    <string name="widget_voice_join">Join</string>
+    <string name="widget_voice_desc">See active Rooftop voice rooms and join in one tap.</string>
+</resources>

@@ -1,0 +1,90 @@
+[package]
+name = "rooftop-platform"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+rooftop-core = { path = "../rooftop-core" }
+rooftop-rtc = { path = "../rooftop-rtc" }
+gpui = { package = "gpui-ce", version = "0.3.0" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "rustls-tls-native-roots", "system-proxy", "cookies"] }
+serde_json = "1"
+base64 = "0.22"
+cpal = "0.18"
+xcap = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+smallvec = "1"
+parking_lot = "0.12"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+log = "0.4"
+anyhow = "1"
+dirs = "6"
+url = "2"
+rfd = "0.17"
+open = "5"
+notify-rust = "4.19"
+resvg = { version = "0.48", default-features = false, features = ["text"] }
+hayro = "0.10"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = "0.3"
+libc = "0.2"
+x11rb = { version = "0.13", features = ["xtest"] }
+raw-window-handle = "0.6"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+tempfile = "3"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+tray-icon = "0.21"
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.61"
+zenhook-feedback = { path = "../zenhook-feedback", default-features = false, features = ["capture"] }
+windows-sys = { version = "0.60", features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[dev-dependencies]
+rooftop-rtc = { path = "../rooftop-rtc", features = ["test-support"] }
+gpui = { package = "gpui-ce", version = "0.3.0", features = ["test-support"] }
+gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
+gpui_ce_parley = "0.3.0"
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

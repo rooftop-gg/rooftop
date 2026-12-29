@@ -1,0 +1,470 @@
+{
+  "$schema": "https://rooftop.gg/schemas/parity.v1.json",
+  "description": "Canonical Web <-> Native <-> Mobile feature parity contract. Every feature must declare its platform status; any asymmetry between web and native requires reason, owner, and a non-expired expires date (YYYY-MM-DD). Each phone that has a feature proves it: where it is seen, and where it is sent when it acts (\"file#words found there\").",
+  "features": [
+    {
+      "id": "home.presence_rail",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Home/HomeFriends.swift#Button { app.joinFriend(friend) }", "sent": "State/AppModel.swift#await voice.join(" },
+        "android": { "seen": "ui/screens/HomeScreen.kt#FriendsRail(feed", "sent": "ui/RooftopViewModel.kt#voiceEngine.connectMedia(" }
+      }
+    },
+    {
+      "id": "home.hero",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Home/HomeView.swift#HomeHero(room: hero", "sent": "State/AppModel.swift#await voice.join(" },
+        "android": { "seen": "ui/screens/HomeScreen.kt#LaunchHero(feed.online", "sent": "ui/RooftopViewModel.kt#voiceEngine.connectMedia(" }
+      }
+    },
+    {
+      "id": "home.room_feed",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Home/HomeView.swift#app.joinLiveVoiceFromCatchup(item: item)", "sent": "State/AppModel.swift#await voice.join(" },
+        "android": { "seen": "ui/screens/HomeScreen.kt#CatchupCard(", "sent": "ui/RooftopViewModel.kt#voiceEngine.connectMedia(" }
+      }
+    },
+    {
+      "id": "home.quick_launch_visibility",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Servers/NewRoomSheet.swift#Toggle(isOn: $draft.closed)", "sent": "State/ServerChange.swift#placeSocket.sendNow(change.message" },
+        "android": { "seen": "ui/screens/RoomSheet.kt#.toggleable(closed", "sent": "ui/RooftopViewModel.kt#viewPlaceSocket.send(change.message)" }
+      }
+    },
+    {
+      "id": "dock.mic",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#await app.voice.toggleMute()", "sent": "Core/SealedLine.swift#$0.setMicrophone(enabled: true)" },
+        "android": { "seen": "ui/screens/CallDock.kt#voice.muted, onToggleMute,", "sent": "voice/LiveKitVoiceEngine.kt#localParticipant.setMicrophoneEnabled(" }
+      }
+    },
+    {
+      "id": "dock.headphone",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#await app.voice.toggleDeafen()", "sent": "Core/VoiceEngine.swift#as? RemoteAudioTrack)?.volume = target" },
+        "android": { "seen": "ui/screens/CallDock.kt#voice.deafened, onToggleDeafen)", "sent": "voice/LiveKitVoiceEngine.kt#remoteAudio.setVolume(" }
+      }
+    },
+    {
+      "id": "dock.camera",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#await app.voice.toggleCamera()", "sent": "Core/PlaceSocket.swift#sObj[\"cam\"] = cam" },
+        "android": { "seen": "ui/screens/CallDock.kt#voice.cameraOn, onToggleCamera)", "sent": "core/net/PlaceSocket.kt#put(\"cam\", state.cam)" }
+      }
+    },
+    {
+      "id": "dock.screen_share",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "reason": "iOS 27+ uses in-process ScreenCaptureKit; Android uses MediaProjection via CallService.",
+      "owner": "Rooftop Core",
+      "expires": "2027-06-30",
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#await app.voice.toggleScreen()", "sent": "Core/SealedLine.swift#try await $0.publish(videoTrack: track)" },
+        "android": { "seen": "ui/RooftopApp.kt#onToggleScreen = if (showsScreen) ::toggleScreen", "sent": "voice/LiveKitVoiceEngine.kt#r.localParticipant.publishVideoTrack(" }
+      }
+    },
+    {
+      "id": "dock.soundbox",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/CallToolsMenu.swift#row(.soundbox, tools.listenOnly", "sent": "State/SoundboxModel.swift#app.placeSocket.sendSound(" },
+        "android": { "seen": "ui/components/CallToolsMenu.kt#onClick = onSoundbox", "sent": "ui/Soundbox.kt#place.sendSound(" }
+      }
+    },
+    {
+      "id": "dock.wizz",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/CallToolsMenu.swift#row(.wizz, l10n.wizz", "sent": "Core/PlaceSocket.swift#[\"t\": \"wizz\", \"channel\": channel]" },
+        "android": { "seen": "ui/components/CallToolsMenu.kt#onClick = onWizz", "sent": "core/net/PlaceSocket.kt#put(\"t\", \"wizz\")" }
+      }
+    },
+    {
+      "id": "dock.tools",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "reason": "A choice, not a gap: recording and clips are not in the menu of the phones, which do not have them.",
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#CallToolsButton(watching: app.watching", "sent": "State/AppModel.swift#placeSocket.sendVoiceWizz(" },
+        "android": { "seen": "ui/screens/VoiceRoomScreen.kt#CallToolsMenu(", "sent": "ui/RooftopViewModel.kt#voicePlaceSocket.sendWizz(" }
+      }
+    },
+    {
+      "id": "dock.leave",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#await app.voice.leave()", "sent": "Core/VoiceEngine.swift#await lk.disconnect()" },
+        "android": { "seen": "ui/screens/CallDock.kt#p.redHi, onLeave)", "sent": "ui/RooftopViewModel.kt#voiceEngine.leave()" }
+      }
+    },
+    {
+      "id": "dock.voice_timer",
+      "group": "voice_dock",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#VoiceTimerText(session: session)" },
+        "android": { "seen": "ui/screens/VoiceRoomScreen.kt#VoiceTimerText(ui.voiceStart(voice)" }
+      }
+    },
+    {
+      "id": "room.camera_fullscreen",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#FullscreenVoiceTileView(" },
+        "android": { "seen": "ui/screens/VoiceRoomScreen.kt#if (fullscreenTarget != null) {" }
+      }
+    },
+    {
+      "id": "room.camera_resolution",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#CameraQualityMenu()", "sent": "Core/SealedLine.swift#me.putCamera(wish, self)" },
+        "android": { "seen": "ui/screens/VoiceRoomScreen.kt#CameraQualityChip(ui.cameraQuality", "sent": "voice/RoomCamera.kt#me.publishVideoTrack(" }
+      }
+    },
+    {
+      "id": "room.private_settings",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "reason": "Smaller gap on phones: the room's voice options, reports and webhooks are set on the web or the desktop.",
+      "proof": {
+        "ios": { "seen": "Views/Servers/RoomSettingsView.swift#RoomAccessSections(room: room", "sent": "State/ServerChange.swift#placeSocket.sendNow(change.message" },
+        "android": { "seen": "ui/screens/RoomSettingsScreen.kt#RoomAccessParts(room, ui", "sent": "ui/RooftopViewModel.kt#viewPlaceSocket.send(change.message)" }
+      }
+    },
+    {
+      "id": "room.invite_link",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "reason": "Smaller gap on phones: the room's settings copy the link, a friend is invited from the info of their conversation.",
+      "proof": {
+        "ios": { "seen": "Views/Servers/RoomSettingsView.swift#UIPasteboard.general.string = url", "sent": "State/AppModel.swift#placeSocket.sendNow(RoomVisit.unlockMessage(" },
+        "android": { "seen": "ui/screens/RoomSettingsScreen.kt#clipboard.setText(AnnotatedString(link))", "sent": "ui/RooftopViewModel.kt#viewPlaceSocket.unlockRoom(" }
+      }
+    },
+    {
+      "id": "room.watch_together",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "reason": "Smaller gap: before iOS 16.4 the video would cut the call, so it does not play in the app. On Android the video has no sound: the system keeps it for the call.",
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#WatchListSheet(watching: app.watching)", "sent": "State/AppModel.swift#placeSocket.sendWatch(" },
+        "android": { "seen": "ui/components/CallToolsMenu.kt#onClick = onWatch", "sent": "ui/RooftopViewModel.kt#voicePlaceSocket.sendWatch(" }
+      }
+    },
+    {
+      "id": "room.radio",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": false,
+      "android": false,
+      "reason": "Android only plays or stops a radio already on, for oneself: it cannot start, change or stop it for the room. The iPhone has nothing of it. Frozen for 30 days by the team on 2026-12-26: its use is looked at again on 2027-01-26.",
+      "owner": "Rooftop Mobile",
+      "expires": "2027-01-31"
+    },
+    {
+      "id": "room.recorder",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": false,
+      "android": false,
+      "reason": "Recording a call targets desktop browsers and Native desktop. Frozen for 30 days by the team on 2026-12-26: its use is looked at again on 2027-01-26.",
+      "owner": "Rooftop Core",
+      "expires": "2027-01-31"
+    },
+    {
+      "id": "room.video_clip",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": false,
+      "android": false,
+      "reason": "Video clip creation ships on Web and Desktop (phones do not screen share; clips sent in chat play natively on iOS and Android).",
+      "owner": "Rooftop Core",
+      "expires": "2027-06-30"
+    },
+    {
+      "id": "room.lobby_guide",
+      "group": "room",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Voice/VoiceStageView.swift#{ LobbyGuide() }" },
+        "android": { "seen": "ui/screens/VoiceRoomScreen.kt#item(key = \"lobby-guide\"" }
+      }
+    },
+    {
+      "id": "statusbar.feedback",
+      "group": "chrome",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Profile/ProfileView.swift#app.openFeedbackWithSnapshot()", "sent": "State/AppModel.swift#api.sendFeedback(" },
+        "android": { "seen": "ui/screens/ProfileScreen.kt#onClick = onOpenFeedback", "sent": "ui/RooftopViewModel.kt#http.sendFeedback(" }
+      }
+    },
+    {
+      "id": "statusbar.whats_new",
+      "group": "chrome",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Profile/ProfileView.swift#app.showWhatsNew = true" },
+        "android": { "seen": "ui/screens/ProfileScreen.kt#onClick = onOpenWhatsNew" }
+      }
+    },
+    {
+      "id": "statusbar.version",
+      "group": "chrome",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Profile/ProfileView.swift#Text(\"Rooftop \\(RooftopConfig.appVersionString)\")" },
+        "android": { "seen": "ui/screens/ProfileScreen.kt#text = \"Rooftop ${ui.appVersion}\"" }
+      }
+    },
+    {
+      "id": "chrome.voice_return_banner",
+      "group": "chrome",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/RootView.swift#compactVoicePill(voiceSession)" },
+        "android": { "seen": "ui/RooftopApp.kt#MiniVoiceDock(" }
+      }
+    },
+    {
+      "id": "dm.bubbles",
+      "group": "dm",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Chat/ChatView.swift#.dmBubble(side" },
+        "android": { "seen": "ui/screens/ChatScreens.kt#Modifier.dmBubble(side" }
+      }
+    },
+    {
+      "id": "dm.info_panel",
+      "group": "dm",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Chat/ChatView.swift#ConversationInfoView(destination: destination", "sent": "Views/Messages/DmPersonSections.swift#app.homeSocket.askMutuals(" },
+        "android": { "seen": "ui/screens/ChatScreens.kt#DmInfoSheet(", "sent": "ui/RooftopViewModel.kt#homeSocket.askMutuals(" }
+      }
+    },
+    {
+      "id": "media.animated_gif_webp",
+      "group": "media",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Chat/ChatView.swift#AnimatedRemoteImageView(" },
+        "android": { "seen": "ui/screens/ChatScreens.kt#imageLoader = gifLoader" }
+      }
+    },
+    {
+      "id": "chat.translate",
+      "group": "chat",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Chat/ChatView.swift#await app.translateMessage(", "sent": "State/AppModel.swift#api.translate(" },
+        "android": { "seen": "ui/screens/ChatScreens.kt#ActionSheetRow(Icons.Rounded.Translate", "sent": "ui/RooftopViewModel.kt#http.translateText(" }
+      }
+    },
+    {
+      "id": "chat.pins_panel",
+      "group": "chat",
+      "web": true,
+      "native": true,
+      "ios": false,
+      "android": true,
+      "reason": "The iOS panel is written (jump, unpin, pins of a conversation) but nobody has tried it on a device yet. Frozen for 30 days by the team on 2026-12-26: its use is looked at again on 2027-01-26.",
+      "owner": "Rooftop Core",
+      "expires": "2027-01-31",
+      "proof": {
+        "android": { "seen": "ui/screens/ChatScreens.kt#showMoreMenu = false; showPinsSheet = true", "sent": "ui/RooftopViewModel.kt#viewPlaceSocket.fetchPins(" }
+      }
+    },
+    {
+      "id": "chat.text_style",
+      "group": "chat",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Chat/ChatView.swift#ChatStyleSheetView(sampleDraft: draft)", "sent": "State/AppModel.swift#homeSocket.saveProfileStyle(" },
+        "android": { "seen": "ui/screens/ChatScreens.kt#ChatStyleSheet(", "sent": "ui/RooftopViewModel.kt#homeSocket.saveProfile(" }
+      }
+    },
+    {
+      "id": "rail.discover",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Servers/ServersView.swift#showDiscover = true", "sent": "State/AppModel.swift#api.discoverPlaces(" },
+        "android": { "seen": "ui/screens/ServersScreen.kt#.clickable(onClick = onOpenDiscover)", "sent": "ui/RooftopViewModel.kt#http.discoverPlaces(" }
+      }
+    },
+    {
+      "id": "rail.loot",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Profile/DropsInventoryView.swift#{ open(crate) }", "sent": "State/AppModel.swift#homeSocket.openLootCrate(" },
+        "android": { "seen": "ui/screens/LootScreen.kt#{ onOpen(crate) }", "sent": "ui/RooftopViewModel.kt#homeSocket.openLootCrate(" }
+      }
+    },
+    {
+      "id": "rail.folders",
+      "group": "home",
+      "web": true,
+      "native": true,
+      "ios": false,
+      "android": true,
+      "reason": "The iOS folders are written but nobody has tried them on a device yet. Frozen for 30 days by the team on 2026-12-26: its use is looked at again on 2027-01-26.",
+      "owner": "Rooftop Core",
+      "expires": "2027-01-31",
+      "proof": {
+        "android": { "seen": "ui/screens/ServersScreen.kt#onChange = onChangeRail", "sent": "core/net/HomeSocket.kt#socket?.send(spaceLayoutMessage(" }
+      }
+    },
+    {
+      "id": "space.server_card",
+      "group": "space",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "proof": {
+        "ios": { "seen": "Views/Servers/ServersView.swift#ServerCardBody()" },
+        "android": { "seen": "ui/screens/ServersScreen.kt#ServerCardBody(sp" }
+      }
+    },
+    {
+      "id": "space.events",
+      "group": "space",
+      "web": true,
+      "native": true,
+      "ios": false,
+      "android": false,
+      "reason": "Scheduled server events, RSVPs, recurring series, and .ics/Google Calendar linking are shipping on Web and Desktop first; native iOS and Android UI follow in Wave 2.",
+      "owner": "Rooftop Mobile",
+      "expires": "2027-06-30"
+    },
+    {
+      "id": "appearance.ambiances",
+      "group": "appearance",
+      "web": true,
+      "native": true,
+      "ios": true,
+      "android": true,
+      "reason": "Smaller gap on phones: the four scenes only, without one's own picture, the intensity or the accent colour.",
+      "proof": {
+        "ios": { "seen": "Views/Profile/AppearanceSettingsView.swift#AmbiancePicker()", "sent": "State/AppModel.swift#api.updateAccount(prefs: patch" },
+        "android": { "seen": "ui/screens/LookScreen.kt#Ambiances(ui, strings, onSetAmbiance)", "sent": "ui/RooftopViewModel.kt#http.saveAccount(prefs = patch)" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,335 @@
+/* Rooftop's look: five button components and the surfaces they sit on (html.sober, the app's look).
+   A violet ground shows behind the sign-in only, where nothing else happens.
+   Every button of the app carries one of them: .b plus
+     b-main    the one action of a screen: light fill, dark text
+     b-soft    a common action: a tone above its surface
+     b-quiet   an icon or a word that acts: no fill until the mouse is on it
+     b-danger  what cuts or destroys: red, and red means nothing else
+     b-tab     one of several views: the chosen one is lit, never red
+   and a size: 36 by default, b-sm 28; b-icon makes it square. A row of a list is b-row, a count is b-badge.
+   One colour, one meaning: red is danger, live or waiting for you; the chosen thing is shown by light. */
+@layer base {
+  /* how a component lays itself out: below the old rules, so what they hide ([hidden], a row's menu until the mouse is on it) stays hidden */
+  html.sober .b { display: inline-flex; align-items: center; justify-content: center }
+  html.sober .b-row { display: flex; justify-content: flex-start }
+  html.sober .dock-split { display: inline-flex; align-items: center }
+}
+
+@layer look {
+  /* Multi-palette theme layer:
+     - `data-theme="dark" | "light"` sets the base polarity (preserving all `html.sober[data-theme=light]` rules).
+     - `data-palette="<id>"` selects the active palette (`obsidian` is the default dark base, `paper` is the light base).
+     - Additional palettes override tokens via `html.sober[data-theme=dark][data-palette=<id>]` or
+       `html.sober[data-theme=light][data-palette=<id>]`, while `#win.login` stays dark across all themes and palettes.
+     Board 03 · Intimate Obsidian + Electric Violet (#6554FA) + Board 01 glass + Board 04 warm paper light.
+     Pure obsidian surfaces (zero muddy purple background), electric violet brand accent, emerald live presence.
+     Every text and control surface is calibrated to pass WCAG 2.2 AA (4.5:1 text, 3:1 icons, tests/geometry.mjs). */
+  html.sober, html.sober[data-theme=light] #win.login, html.sober[data-palette] #win.login {
+    color-scheme: dark;
+    --s0: #111216;   /* softened charcoal obsidian ground (Onyx stays pure #000000 OLED) */
+    --s1: #18191F;   /* tactile card / panel */
+    --s2: #21222A;   /* elevated surface / input */
+    --s3: #2A2C36;   /* under the mouse */
+    --s4: #353744;   /* pressed, chosen */
+    --t1: #E8E9EF;   /* soft off-white text: 9.7:1 on s4, zero harsh glare */
+    --t2: #B8BAC7;   /* quieter text: 6.1:1 on s4 */
+    --t3: #A6A9B8;   /* metadata, crisp AA: 5.05:1 on s4 */
+    --accent: #6554FA;       /* electric indigo-violet: #FFFFFF on it 5.0:1 */
+    --accent-ink: #FFFFFF;   /* ink on primary electric violet controls */
+    --accent-soft: #A499FF;  /* soft electric violet highlight: 7.16:1 on s1 */
+    --red: #D63042;          /* danger fill: white on it 4.82:1 */
+    --red-hi: #FF8F99;       /* danger words & muted icon: 5.41:1 on s4 */
+    --green: #34E58C; --amber: #FFB830;  /* vocal / online emerald, away amber */
+    --main-hover: #5B48F0; --main-press: #4C3AD9;
+    /* a few tabs side by side: a track a shade off what it sits on, the chosen one a pill on it, its words in bold */
+    --well: rgb(255 255 255 / 0.055); --chosen: #303240; --lift: none;
+    /* <rail> written by tools/design-tokens.mjs */
+    --rail-width: 60px; --rail-pad-y: 8px; --rail-gap: 8px; --rail-tile: 40px; --rail-radius: 20px; --rail-radius-on: 13px; --rail-icon: 18px; --rail-mark-width: 4px; --rail-mark-on: 30px; --rail-mark-unread: 10px; --rail-top-bar: 40px;
+    /* </rail> */
+    /* clean rounded corners */
+    --r-sm: 8px; --r: 14px;
+    --text: var(--t1); --muted: var(--t2); --crimson: var(--red); --ember: var(--red-hi);
+    /* Tactile machined GUI tokens (Obsidian + Electric Violet palette, zero double-border) */
+    --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    --track-ui: -0.003em; --track-title: -0.014em; --track-heading: -0.02em;
+    --hairline: rgb(255 255 255 / 0.068);
+    --hairline-strong: rgb(255 255 255 / 0.125);
+    --rim-ring: rgb(255 255 255 / 0.09);
+    --rim-top: rgb(255 255 255 / 0.18);
+    --sheet-rim-top: rgb(255 255 255 / 0.055);
+    --dialog-border: rgb(0 0 0 / 0.78);
+    --dialog-drop-near: rgb(0 0 0 / 0.36);
+    --dialog-drop: rgb(0 0 0 / 0.56);
+    --input-well: rgb(14 15 20 / 0.62);
+    --track-well: rgb(12 13 18 / 0.56);
+    --btn-pri-top: #7363FF; --btn-pri-bot: #5846ED;
+    --btn-pri-hover-top: #7F70FF; --btn-pri-hover-bot: #6453F7;
+    --btn-pri-border: #4231C8; --btn-pri-rim: rgb(235 232 255 / 0.34); --btn-pri-drop: rgb(0 0 0 / 0.46);
+    --btn-sec-top: rgb(255 255 255 / 0.09); --btn-sec-bot: rgb(255 255 255 / 0.04);
+    --btn-sec-hover-top: rgb(255 255 255 / 0.13); --btn-sec-hover-bot: rgb(255 255 255 / 0.065);
+    --btn-sec-border: rgb(255 255 255 / 0.14); --btn-sec-border-hover: rgb(255 255 255 / 0.23);
+    --btn-sec-rim: rgb(255 255 255 / 0.16); --btn-sec-drop: rgb(0 0 0 / 0.38); --btn-sec-press: rgb(0 0 0 / 0.55);
+    --btn-dan-top: #E33B4D; --btn-dan-bot: #C52638; --btn-dan-border: #961B2A; --btn-dan-rim: rgb(255 220 225 / 0.28);
+    --btn-live-top: color-mix(in oklab, var(--green) 20%, var(--s1));
+    --btn-live-bot: color-mix(in oklab, var(--green) 11%, var(--s1));
+    --btn-live-border: color-mix(in oklab, var(--green) 42%, transparent);
+    --btn-live-rim: color-mix(in oklab, var(--green) 26%, rgb(255 255 255 / 0.18));
+  }
+  html.sober[data-theme=dark][data-palette=onyx] {
+    color-scheme: dark;
+    /* True OLED pure black with crisp high-contrast surfaces and electric violet accent */
+    --s0: #000000;
+    --s1: #0A0A0D;
+    --s2: #141419;
+    --s3: #1E1E26;
+    --s4: #2A2A34;
+    --t1: #F2F2F6;
+    --t2: #C2C2CE;
+    --t3: #9C9CAE;
+    --accent: #6D5CFF;
+    --accent-ink: #FFFFFF;
+    --accent-soft: #A59BFF;
+    --main-hover: #5E4DF5;
+    --main-press: #4E3DE0;
+    --well: rgb(255 255 255 / 0.065);
+    --chosen: #24242E;
+    --hairline: rgb(255 255 255 / 0.09);
+    --hairline-strong: rgb(255 255 255 / 0.16);
+    --rim-ring: rgb(255 255 255 / 0.11);
+    --rim-top: rgb(255 255 255 / 0.24);
+    --sheet-rim-top: rgb(255 255 255 / 0.07);
+    --input-well: #050507;
+    --track-well: #050507;
+    --btn-pri-top: #6D5CFF;
+    --btn-pri-bot: #5645EB;
+    --btn-pri-hover-top: #6655F8;
+    --btn-pri-hover-bot: #4E3DE0;
+    --btn-pri-border: #3F2EC4;
+    --btn-pri-rim: rgb(235 232 255 / 0.34);
+    --btn-pri-drop: rgb(0 0 0 / 0.56);
+    --btn-sec-top: rgb(255 255 255 / 0.10);
+    --btn-sec-bot: rgb(255 255 255 / 0.045);
+    --btn-sec-hover-top: rgb(255 255 255 / 0.14);
+    --btn-sec-hover-bot: rgb(255 255 255 / 0.07);
+    --btn-sec-border: rgb(255 255 255 / 0.16);
+    --btn-sec-border-hover: rgb(255 255 255 / 0.25);
+    --btn-sec-rim: rgb(255 255 255 / 0.18);
+    --btn-sec-drop: rgb(0 0 0 / 0.48);
+    --btn-sec-press: rgb(0 0 0 / 0.65);
+    --red-hi: #FF8590;
+  }
+  html.sober[data-theme=dark][data-palette=sumi] {
+    color-scheme: dark;
+    /* Matte dark ink (墨) with slate-ink accent calibrated for WCAG AA */
+    --s0: #131516;
+    --s1: #1A1D1E;
+    --s2: #222628;
+    --s3: #2C3133;
+    --s4: #373D40;
+    --t1: #F0F2EF;
+    --t2: #C1C7C3;
+    --t3: #A2ACA7;
+    --accent: #487088;
+    --accent-ink: #FFFFFF;
+    --accent-soft: #8DB6CC;
+    --red: #D63042;
+    --red-hi: #FF8A94;
+    --green: #48DC92;
+    --amber: #F5BE4F;
+    --main-hover: #40657C;
+    --main-press: #36586D;
+    --well: rgb(240 242 239 / 0.06);
+    --chosen: #33393B;
+    --hairline: rgb(210 220 218 / 0.09);
+    --hairline-strong: rgb(210 220 218 / 0.16);
+    --rim-ring: rgb(210 220 218 / 0.11);
+    --rim-top: rgb(240 245 242 / 0.20);
+    --sheet-rim-top: rgb(240 245 242 / 0.06);
+    --input-well: rgb(10 12 13 / 0.62);
+    --track-well: rgb(10 12 13 / 0.56);
+    --btn-pri-top: #4E7790;
+    --btn-pri-bot: #3D6278;
+    --btn-pri-hover-top: #487088;
+    --btn-pri-hover-bot: #36596E;
+    --btn-pri-border: #2B485A;
+    --btn-pri-rim: rgb(214 232 242 / 0.30);
+    --btn-pri-drop: rgb(0 0 0 / 0.44);
+    --btn-sec-top: rgb(235 242 240 / 0.085);
+    --btn-sec-bot: rgb(235 242 240 / 0.035);
+    --btn-sec-hover-top: rgb(235 242 240 / 0.125);
+    --btn-sec-hover-bot: rgb(235 242 240 / 0.06);
+    --btn-sec-border: rgb(210 220 218 / 0.15);
+    --btn-sec-border-hover: rgb(210 220 218 / 0.24);
+    --btn-sec-rim: rgb(240 245 242 / 0.15);
+    --btn-sec-drop: rgb(0 0 0 / 0.36);
+    --btn-sec-press: rgb(0 0 0 / 0.52);
+  }
+  html.sober[data-theme=dark][data-palette=ruri] {
+    color-scheme: dark;
+    /* Deep lapis midnight blue (瑠璃) with royal cobalt accent calibrated >= 4.8:1 */
+    --s0: #090E1D;
+    --s1: #10172C;
+    --s2: #17213E;
+    --s3: #202E54;
+    --s4: #2A3B6A;
+    --t1: #F2F5FC;
+    --t2: #BDCBE8;
+    --t3: #94A8D1;
+    --accent: #3A64E0;
+    --accent-ink: #FFFFFF;
+    --accent-soft: #8CB0FF;
+    --red: #D63042;
+    --red-hi: #FF8D98;
+    --green: #4AE89B;
+    --amber: #FFC447;
+    --main-hover: #325AD6;
+    --main-press: #274CC2;
+    --well: rgb(135 174 222 / 0.08);
+    --chosen: #24335C;
+    --hairline: rgb(135 174 222 / 0.12);
+    --hairline-strong: rgb(135 174 222 / 0.20);
+    --rim-ring: rgb(135 174 222 / 0.13);
+    --rim-top: rgb(200 220 255 / 0.22);
+    --sheet-rim-top: rgb(180 208 255 / 0.08);
+    --input-well: rgb(5 8 18 / 0.68);
+    --track-well: rgb(5 8 18 / 0.60);
+    --btn-pri-top: #3F69E5;
+    --btn-pri-bot: #2E56CF;
+    --btn-pri-hover-top: #3A64E0;
+    --btn-pri-hover-bot: #284EC4;
+    --btn-pri-border: #1F40A8;
+    --btn-pri-rim: rgb(210 226 255 / 0.34);
+    --btn-pri-drop: rgb(3 6 18 / 0.50);
+    --btn-sec-top: rgb(160 194 242 / 0.10);
+    --btn-sec-bot: rgb(160 194 242 / 0.04);
+    --btn-sec-hover-top: rgb(160 194 242 / 0.145);
+    --btn-sec-hover-bot: rgb(160 194 242 / 0.07);
+    --btn-sec-border: rgb(135 174 222 / 0.18);
+    --btn-sec-border-hover: rgb(135 174 222 / 0.28);
+    --btn-sec-rim: rgb(200 220 255 / 0.17);
+    --btn-sec-drop: rgb(3 6 18 / 0.42);
+    --btn-sec-press: rgb(3 6 18 / 0.58);
+  }
+  html.sober[data-theme=dark][data-palette=hinoki] {
+    color-scheme: dark;
+    /* Warm dark cypress wood (檜) with brushed cedar-gold accent and deep ink */
+    --s0: #13100D;
+    --s1: #1B1713;
+    --s2: #251F1A;
+    --s3: #312922;
+    --s4: #3D332B;
+    --t1: #F6F0E8;
+    --t2: #CFC0AD;
+    --t3: #B19F8B;
+    --accent: #C7925B;
+    --accent-ink: #16100A;
+    --accent-soft: #E0B280;
+    --red: #D63042;
+    --red-hi: #FF919B;
+    --green: #4AE095;
+    --amber: #FFC145;
+    --main-hover: #D4A06A;
+    --main-press: #B8824C;
+    --well: rgb(215 190 148 / 0.08);
+    --chosen: #382E26;
+    --hairline: rgb(215 190 148 / 0.12);
+    --hairline-strong: rgb(215 190 148 / 0.20);
+    --rim-ring: rgb(215 190 148 / 0.13);
+    --rim-top: rgb(246 232 208 / 0.22);
+    --sheet-rim-top: rgb(246 232 208 / 0.08);
+    --input-well: rgb(10 8 6 / 0.66);
+    --track-well: rgb(10 8 6 / 0.58);
+    --btn-pri-top: #D29E68;
+    --btn-pri-bot: #BA844E;
+    --btn-pri-hover-top: #DBA772;
+    --btn-pri-hover-bot: #C48E58;
+    --btn-pri-border: #8B5E30;
+    --btn-pri-rim: rgb(255 242 220 / 0.42);
+    --btn-pri-drop: rgb(8 5 2 / 0.48);
+    --btn-sec-top: rgb(236 214 182 / 0.095);
+    --btn-sec-bot: rgb(236 214 182 / 0.04);
+    --btn-sec-hover-top: rgb(236 214 182 / 0.14);
+    --btn-sec-hover-bot: rgb(236 214 182 / 0.065);
+    --btn-sec-border: rgb(215 190 148 / 0.17);
+    --btn-sec-border-hover: rgb(215 190 148 / 0.27);
+    --btn-sec-rim: rgb(246 232 208 / 0.16);
+    --btn-sec-drop: rgb(8 5 2 / 0.40);
+    --btn-sec-press: rgb(8 5 2 / 0.56);
+  }
+  html.sober[data-theme=light] {
+    color-scheme: light;
+    /* Warm matte paper ground with soft deep inks and calibrated violet/emerald semantics */
+    --s0: #F4F2ED;
+    --s1: #FCFBF9;
+    --s2: #ECE9E2;
+    --s3: #E2DED5;
+    --s4: #D6D1C6;
+    --t1: #18181B;
+    --t2: #484852;
+    --t3: #585863;
+    --accent: #5645E8;
+    --accent-ink: #FFFFFF;
+    --accent-soft: #4635D2;
+    --red: #C42739;
+    --red-hi: #A61B2B;
+    --green: #0A6638;
+    --amber: #824C00;
+    --main-hover: #4B3AD9;
+    --main-press: #3F2FC4;
+    --well: rgb(24 24 27 / 0.055);
+    --chosen: #E8E5DE;
+    --lift: 0 1px 2px rgb(24 24 27 / 0.07), 0 0 1px rgb(24 24 27 / 0.07);
+    /* Tactile machined GUI tokens (Warm Paper Light) */
+    --hairline: rgb(24 24 27 / 0.08);
+    --hairline-strong: rgb(24 24 27 / 0.14);
+    --rim-ring: rgb(255 255 255 / 0.65);
+    --rim-top: rgb(255 255 255 / 0.94);
+    --sheet-rim-top: rgb(255 255 255 / 0.88);
+    --dialog-border: rgb(24 24 27 / 0.13);
+    --dialog-drop-near: rgb(24 24 27 / 0.07);
+    --dialog-drop: rgb(24 24 27 / 0.16);
+    --input-well: rgb(24 24 27 / 0.045);
+    --track-well: rgb(24 24 27 / 0.055);
+    --btn-pri-top: #6454F0;
+    --btn-pri-bot: #4B3AD9;
+    --btn-pri-hover-top: #5C4CEB;
+    --btn-pri-hover-bot: #4232CE;
+    --btn-pri-border: #3B2AB8;
+    --btn-pri-rim: rgb(255 255 255 / 0.36);
+    --btn-pri-drop: rgb(42 30 120 / 0.22);
+    --btn-sec-top: #FCFBF9;
+    --btn-sec-bot: #F2EFE9;
+    --btn-sec-hover-top: #FFFFFF;
+    --btn-sec-hover-bot: #EAE6DE;
+    --btn-sec-border: rgb(24 24 27 / 0.13);
+    --btn-sec-border-hover: rgb(24 24 27 / 0.22);
+    --btn-sec-rim: rgb(255 255 255 / 0.94);
+    --btn-sec-drop: rgb(24 24 27 / 0.07);
+    --btn-sec-press: rgb(24 24 27 / 0.12);
+    --btn-dan-top: #D23041;
+    --btn-dan-bot: #B62031;
+    --btn-dan-border: #8B1624;
+    --btn-dan-rim: rgb(255 255 255 / 0.32);
+    --btn-live-top: color-mix(in oklab, var(--green) 14%, #FCFBF9);
+    --btn-live-bot: color-mix(in oklab, var(--green) 8%, #F4F2ED);
+    --btn-live-border: color-mix(in oklab, var(--green) 34%, transparent);
+    --btn-live-rim: rgb(255 255 255 / 0.85);
+  }
+  /* Softly integrate dark avatars and room thumbnails on warm paper surfaces */
+  html.sober[data-theme=light] :where(.stage-ava, .roomimg) {
+    outline: 1px solid rgb(24 24 27 / 0.10);
+    outline-offset: -1px }
+  html.sober[data-theme=light] .stage-ava {
+    box-shadow: 0 2px 8px -4px rgb(24 24 27 / 0.14) }
+  /* Who someone is, in the colour of their name (rankIn in main.ts): WoW's ladder, each meeting AA on every surface a
+     name sits on. Grey is kept for bots, for when they exist. */
+  html.sober { --rank-mod: oklch(0.74 0.17 305); --rank-admin: oklch(0.76 0.16 60) }
+  html.sober[data-theme=light] { --rank-mod: oklch(0.45 0.17 305); --rank-admin: oklch(0.45 0.16 60) }
+  html.sober [data-rank=mod] { color: var(--rank-mod) !important }
+  html.sober [data-rank=owner] { color: var(--rank-admin) !important }
+  html.sober .guest-tag { margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--s2); color: var(--t3); font: 500 calc(11px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); font-style: normal }
+  html.sober, html.sober body { background: var(--s0) }
+  /* One family for everything one reads, in its own case: Barlow. The logo and the sign-in keep the poster type.
+     Sizes: 12 a time or a count, 13 what explains, 14 what acts, 15 what one reads, 20 a title. Weights: 400, 600. */
+  :where(html.sober body:not(:has(#win.login)) *) { font-family: var(--body); letter-spacing: 0; text-transform: none }
+}

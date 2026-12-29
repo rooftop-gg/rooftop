@@ -1,0 +1,199 @@
+/* The devices one is signed in on. */
+
+@layer look {
+  /* Devices Management Card (Settings -> Account) */
+  html.sober #settings .dev-card { display: flex; flex-direction: column; gap: 10px }
+  html.sober .dev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
+  html.sober .dev-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100% }
+  html.sober .dev-row.is-agent .dev-ico {
+    background: color-mix(in oklab, #C084FC 16%, var(--s3)); color: #D8B4FE;
+  }
+  html.sober[data-theme=light] .dev-row.is-agent .dev-ico {
+    background: color-mix(in oklab, #9333EA 12%, var(--s3)); color: #7E22CE;
+  }
+  html.sober #settings .ag-card { min-width: 0; max-width: 100%; box-sizing: border-box }
+  html.sober #settings .ag-explain {
+    display: flex; flex-direction: column; gap: 8px;
+    background: color-mix(in oklab, var(--accent) 8%, var(--s2));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 32%, transparent) }
+  html.sober .ag-explain-head {
+    display: flex; align-items: center; gap: 7px;
+    font: 600 calc(13.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober .ag-explain-head .ico { width: 15px; height: 15px; color: var(--accent-soft); flex: none }
+  html.sober .ag-explain-list {
+    margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px;
+    font: 400 calc(12.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t2) }
+  html.sober #settings .ag-input-wrap {
+    flex: 1 1 250px; max-width: 340px; min-width: 0; height: 38px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 9px; padding: 0 12px; border-radius: 9px;
+    background: var(--input-well); box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    transition: box-shadow .14s ease;
+  }
+  html.sober #settings .ag-input-wrap:focus-within {
+    box-shadow: inset 0 0 0 1.5px var(--accent-soft), 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+  html.sober #settings .ag-input-ico {
+    flex: none; display: inline-flex; align-items: center; color: var(--t3); transition: color .14s ease;
+  }
+  html.sober #settings .ag-input-wrap:focus-within .ag-input-ico { color: var(--accent-soft) }
+  html.sober #settings .ag-input-ico .ico { width: 15px; height: 15px }
+  html.sober #settings .ag-name-in {
+    flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0;
+    background: transparent; color: var(--t1); font: 400 calc(13.5px * var(--font-scale, 1))/1 var(--body); outline: none;
+  }
+  html.sober #settings .ag-name-in::placeholder { color: var(--t3) }
+  html.sober #settings .srow .ag-seg {
+    flex: 1 1 250px; max-width: 340px; padding: 3px; border-radius: 9px; box-sizing: border-box;
+  }
+  html.sober #settings .ag-seg .b-tab {
+    height: 32px; padding: 0 10px; gap: 6px; font-size: calc(13px * var(--font-scale, 1)); white-space: nowrap;
+  }
+  html.sober #settings .ag-seg .b-tab .ico { width: 13.5px; height: 13.5px; flex: none; opacity: .75 }
+  html.sober #settings .ag-seg .b-tab[aria-checked=true] { background-color: var(--chosen) }
+  html.sober #settings .ag-seg .b-tab[aria-checked=true] .ico { opacity: 1; color: var(--accent-soft) }
+  html.sober[data-theme=light] #settings .ag-seg .b-tab[aria-checked=true] .ico { color: var(--accent) }
+  html.sober #win.compact #settings .ag-input-wrap,
+  html.sober #win.compact #settings .srow .ag-seg { max-width: none; width: 100% }
+  html.sober #win.compact #settings .ag-card .ag-submit { width: 100% }
+  html.sober #win.compact #settings .ag-ready .srow .what { flex: 1 1 220px }
+  html.sober #win.compact #settings .ag-ready .ag-copy-btn { width: 100% }
+  html.sober .ag-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
+    padding-top: 12px; margin-top: 4px; box-shadow: 0 -1px 0 var(--s3);
+  }
+  html.sober .ag-safe {
+    display: inline-flex; align-items: center; gap: 7px; flex: 1 1 220px; min-width: 0;
+    font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3);
+  }
+  html.sober .ag-safe .ico { width: 14px; height: 14px; flex: none; opacity: .75 }
+  html.sober .ag-submit,
+  html.sober .ag-copy-btn {
+    flex: none; height: 36px; padding: 0 15px; gap: 7px; font-size: calc(13.5px * var(--font-scale, 1)); white-space: nowrap;
+  }
+  html.sober .ag-submit .ico,
+  html.sober .ag-copy-btn .ico { width: 14px; height: 14px; flex: none }
+  html.sober .ag-doc-link { flex: none; gap: 5px; font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t2); white-space: nowrap }
+  html.sober .ag-doc-link .ico { width: 13px; height: 13px; flex: none; opacity: .8 }
+  html.sober #win.compact #settings .ag-quick .srow .what { flex: 1 1 220px }
+  html.sober #settings .ag-manual .ag-card { padding: 0; background: none }
+  html.sober .ag-row-title { display: inline-flex; align-items: center; gap: 7px }
+  html.sober .ag-row-title .ico { width: 14px; height: 14px; flex: none; color: var(--accent-soft) }
+  html.sober[data-theme=light] .ag-row-title .ico { color: var(--accent) }
+  html.sober .ag-ready-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 10px; margin-bottom: 2px; box-shadow: 0 1px 0 var(--s3);
+  }
+  html.sober .ag-ready-badge {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+    padding: 4px 10px; border-radius: 999px;
+    background: color-mix(in oklab, var(--green) 14%, var(--s3));
+    border: 1px solid color-mix(in oklab, var(--green) 36%, transparent);
+    font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+  }
+  html.sober .ag-ready-badge .ico { width: 13px; height: 13px; flex: none; color: var(--green) }
+  html.sober #settings .ag-pair-card {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 42%, transparent);
+    background: color-mix(in oklab, var(--accent) 5%, var(--s2));
+  }
+  html.sober .ag-pair-badge {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+    padding: 4px 10px; border-radius: 999px;
+    background: color-mix(in oklab, var(--accent) 18%, var(--s3));
+    border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
+    font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+  }
+  html.sober .ag-pair-badge .ico { width: 13px; height: 13px; flex: none; color: var(--accent-soft) }
+  html.sober[data-theme=light] .ag-pair-badge .ico { color: var(--accent) }
+  html.sober .ag-pair-acts { display: flex; align-items: center; gap: 8px; flex: none }
+  html.sober #win.compact #settings .ag-pair-acts { width: 100% }
+  html.sober #win.compact #settings .ag-pair-acts > button { flex: 1 }
+  html.sober .ag-tok-pill {
+    display: inline-block; align-self: flex-start; margin-top: 4px;
+    padding: 4px 9px; border-radius: 7px; max-width: 100%; box-sizing: border-box;
+    background: var(--input-well); box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    color: var(--t2); font: 500 calc(12.5px * var(--font-scale, 1))/1.35 var(--mono, ui-monospace, monospace);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all;
+  }
+  html.sober .ag-err { margin: 8px 0 0; font: 500 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--red-hi, #ff6b6b) }
+  html.sober .ag-scope-pill {
+    flex: none; display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px;
+    font: 600 calc(11px * var(--font-scale, 1))/1.2 var(--body); letter-spacing: .01em;
+    background: var(--s3); color: var(--t2);
+  }
+  html.sober .ag-scope-pill .ico { width: 11px; height: 11px; flex: none }
+  html.sober .ag-scope-pill.ag-scope-draft {
+    background: color-mix(in oklab, #38BDF8 16%, var(--s3)); color: #7DD3FC;
+  }
+  html.sober .ag-scope-pill.ag-scope-send {
+    background: color-mix(in oklab, var(--accent) 20%, var(--s3)); color: var(--accent-soft);
+  }
+  html.sober .ag-scope-pill.ag-scope-servers {
+    background: color-mix(in oklab, var(--green) 18%, var(--s3)); color: var(--green);
+  }
+  html.sober[data-theme=light] .ag-scope-pill.ag-scope-draft {
+    background: color-mix(in oklab, #0284C7 12%, var(--s3)); color: #0369A1;
+  }
+  html.sober[data-theme=light] .ag-scope-pill.ag-scope-send {
+    background: color-mix(in oklab, var(--accent) 14%, var(--s3)); color: var(--accent);
+  }
+  html.sober[data-theme=light] .ag-scope-pill.ag-scope-servers {
+    background: color-mix(in oklab, #16A34A 12%, var(--s3)); color: #15803D;
+  }
+  html.sober .dev-head h4 { margin: 0 }
+  html.sober .dev-count {
+    padding: 2px 8px; border-radius: 999px;
+    font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2);
+    background: var(--s3); white-space: nowrap;
+  }
+  html.sober .dev-head .spinning .ico { animation: dev-spin .85s linear infinite }
+  @keyframes dev-spin { to { transform: rotate(360deg) } }
+  html.sober .dev-list { display: flex; flex-direction: column }
+  html.sober .dev-row {
+    display: flex; align-items: center; gap: 12px; padding: 10px 0;
+    min-width: 0;
+  }
+  html.sober .dev-row + .dev-row { box-shadow: 0 -1px 0 var(--s3) }
+  html.sober .dev-ico {
+    position: relative; flex: none; width: 38px; height: 38px; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--s3); color: var(--t2);
+  }
+  html.sober .dev-row.is-current .dev-ico {
+    background: color-mix(in oklab, var(--accent) 18%, var(--s3)); color: var(--accent-soft);
+  }
+  html.sober .dev-ico .ico { width: 18px; height: 18px }
+  html.sober .dev-live-dot {
+    position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--green); border: 2px solid var(--s2);
+  }
+  html.sober .dev-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px }
+  html.sober .dev-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0 }
+  html.sober .dev-title b {
+    font: 600 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px;
+  }
+  html.sober .dev-badge {
+    flex: none; padding: 2px 7px; border-radius: 999px;
+    font: 600 calc(10.5px * var(--font-scale, 1))/1.2 var(--body); letter-spacing: .02em;
+    background: color-mix(in oklab, var(--accent) 20%, var(--s3)); color: var(--accent-soft);
+  }
+  html.sober .dev-meta {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    font: 400 calc(12.5px * var(--font-scale, 1))/1.25 var(--body); color: var(--t3);
+  }
+  html.sober .dev-state.live { color: var(--green); font-weight: 500 }
+  html.sober .dev-extra { color: var(--t3) }
+  html.sober .dev-acts { flex: none; display: flex; align-items: center; gap: 6px }
+  html.sober .dev-rename-form { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 300px }
+  html.sober .dev-rename-in {
+    flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: var(--r-sm);
+    background: var(--input-well); color: var(--t1); border: 1px solid var(--hairline-strong);
+    font: 500 calc(13.5px * var(--font-scale, 1))/1 var(--body); outline: none;
+  }
+  html.sober .dev-rename-in:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 26%, transparent) }
+  /* Tinted, as on the desktop app: solid red is for the last click alone */
+  html.sober #settings .dev-acts .act.b-danger { background: color-mix(in oklab, var(--red) 10%, transparent); color: var(--red-hi); box-shadow: none }
+  html.sober #settings .dev-acts .act.b-danger:is(:hover, .sure) { background: color-mix(in oklab, var(--red) 33%, transparent) }
+  html.sober .dev-empty { margin: 0; font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+}

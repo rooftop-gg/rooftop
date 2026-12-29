@@ -1,0 +1,320 @@
+/* A room: its settings, picture, pins, welcome guide, joining its voice, its members. */
+
+@layer look {
+  /* Group member quick-bar (1-click return to 1-to-1 DM + owner kick) & sound preview chips */
+  html.sober .voice-toast {
+    display: flex; align-items: center; gap: 9px; padding: 7px 12px 7px 8px;
+    border-radius: 999px; width: max-content; max-width: 100%; align-self: flex-end;
+  }
+  html.sober .voice-toast.join { border-color: color-mix(in oklab, var(--green) 42%, transparent) }
+  html.sober .voice-toast.leave { border-color: color-mix(in oklab, var(--red-hi) 35%, transparent) }
+  html.sober .voice-toast-ava {
+    position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--s3) center / cover;
+  }
+  html.sober .voice-toast-dot {
+    position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px;
+    border-radius: 50%; border: 1.5px solid var(--s1);
+  }
+  html.sober .voice-toast.join .voice-toast-dot { background: var(--green) }
+  html.sober .voice-toast.leave .voice-toast-dot { background: var(--red-hi) }
+  html.sober .voice-toast-text { font: 500 calc(12.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+  /* Hall, Pin Bar, Readonly Bar, & Room Settings/Roles Modal */
+  html.sober .hall-sec { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px }
+  html.sober .hall-sec-head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 2px }
+  html.sober .hall-sec-head h5 { margin: 0; font: 600 calc(13px * var(--font-scale, 1))/1.1 var(--body); color: var(--t1); letter-spacing: .01em }
+  html.sober .hall-sec-cnt {
+    padding: 2px 7px; border-radius: 999px; background: var(--s2); border: 1px solid var(--hairline);
+    font: 600 calc(11px * var(--font-scale, 1))/1.1 var(--body); color: var(--t2) }
+  html.sober .hall-sec-sub { font: 400 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+  html.sober .hall-quickbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 14px; margin-bottom: 16px; border-radius: 14px;
+    background: var(--s1); border: 1px solid var(--hairline) }
+  html.sober .hq-txt { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 240px }
+  html.sober .hq-txt .ico { width: 18px; height: 18px; color: var(--accent-soft); flex: none }
+  html.sober .hq-txt > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 }
+  html.sober .hq-txt b { font: 600 calc(13.5px * var(--font-scale, 1))/1.25 var(--body); color: var(--t1) }
+  html.sober .hq-txt small { font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  html.sober .hq-acts { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; flex-wrap: wrap }
+  html.sober #win.compact .hall-quickbar,
+  html.sober.fluid .hall-quickbar { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px }
+  html.sober #win.compact .hq-txt,
+  html.sober.fluid .hq-txt { flex: 0 0 auto; width: 100%; align-items: flex-start }
+  html.sober #win.compact .hq-acts,
+  html.sober.fluid .hq-acts { width: 100% }
+  html.sober #win.compact .hq-acts .b,
+  html.sober.fluid .hq-acts .b { flex: 1 1 auto; justify-content: center }
+
+  html.sober .hall-chan-list { display: flex; flex-direction: column; gap: 7px }
+  html.sober .hall-chan {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 12px; margin: 0; border-radius: 13px;
+    background: var(--s1); border: 1px solid var(--hairline);
+    cursor: pointer; transition: background-color .12s, border-color .12s }
+  html.sober .hall-chan span { margin-right: 0 }
+  html.sober .hall-chan:hover { background: var(--s2); border-color: var(--hairline-strong) }
+  html.sober .hall-chan.live { border-color: color-mix(in oklab, var(--green) 36%, var(--hairline)) }
+  html.sober .hall-chan.mine { background: color-mix(in oklab, var(--green) 10%, var(--s1)); border-color: color-mix(in oklab, var(--green) 48%, transparent) }
+  html.sober .hc-top { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0 }
+  html.sober .hall-chan .roomico {
+    flex: none; width: 32px; height: 32px; border-radius: 9px;
+    display: grid; place-items: center; background: var(--s2); color: var(--t2) }
+  html.sober .hall-chan .roomico.live {
+    background: color-mix(in oklab, var(--green) 16%, var(--s2)); color: var(--green) }
+  html.sober .hall-chan .roomico .ico { width: 15px; height: 15px }
+  /* A room's picture, where its icon would be: on its card, at the head of its text, in its settings. */
+  html.sober .roomimg { flex: none; display: block; object-fit: cover; overflow: hidden; background: var(--s2) }
+  html.sober .hall-chan .roomimg { width: 32px; height: 32px; border-radius: 9px }
+  html.sober #contactbook .cb-room-go > .roomimg { width: 22px; height: 22px; border-radius: 6px }
+  html.sober #talklabel .roomimg { width: 22px; height: 22px; border-radius: 6px }
+  html.sober #talklabel .roomimg.editable, html.sober #talklabel .roomico.editable { cursor: pointer; transition: transform .12s ease, box-shadow .12s ease }
+  html.sober #talklabel .roomimg.editable:hover, html.sober #talklabel .roomico.editable:hover { transform: scale(1.08); box-shadow: 0 0 0 2px var(--accent-soft) }
+  html.sober .hc-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start }
+  html.sober .hc-namerow { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; justify-content: flex-start }
+  html.sober .hc-namerow .rname { flex: 0 1 auto; margin-right: 0; font: 600 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .hc-live {
+    flex: none; display: inline-flex; align-items: center; gap: 4px;
+    height: calc(18px * var(--font-scale, 1)); padding: 0 7px; border-radius: 999px;
+    background: var(--red); color: #fff; font: 700 calc(10px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); letter-spacing: .04em }
+  html.sober .hc-live::before {
+    content: ''; width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: live-pulse 1.8s ease-in-out infinite }
+  html.sober .hc-ro { flex: none; display: inline-flex; align-items: center; color: var(--t3) }
+  html.sober .hc-ro .ico { width: 12px; height: 12px }
+  html.sober .hc-unread { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-soft) }
+  html.sober .hc-namerow .dot.tagged { flex: none; height: calc(18px * var(--font-scale, 1)); padding: 0 5px; border-radius: 999px; background: var(--red); color: oklch(1 0 0); font: 600 calc(12px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); font-style: normal }
+  html.sober .hc-topic { margin: 0; font: 400 calc(12.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100% }
+  html.sober .hall-chan .card-faces {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px;
+    width: 100%; padding-left: 42px }
+  html.sober .hall-chan .card-faces .p:is(.chip) {
+    margin: 0; max-width: 100%; flex: 0 0 auto; width: auto }
+  html.sober .hall-chan .card-faces .p:is(.chip) > span {
+    overflow: visible; text-overflow: clip; white-space: nowrap }
+  html.sober #win.compact .hall-chan .card-faces { padding-left: 0 }
+  html.sober .hc-acts { flex: none; display: inline-flex; align-items: center; gap: 5px }
+  html.sober #roomjoinvoice {
+    flex: none; gap: 6px; padding: 0 12px; border-radius: 999px;
+    background: color-mix(in oklab, var(--green) 24%, var(--s2));
+    border: 1px solid color-mix(in oklab, var(--green) 50%, transparent);
+    box-shadow: none;
+    color: var(--t1); font-weight: 600 }
+  html.sober #roomjoinvoice:hover { background: color-mix(in oklab, var(--green) 34%, var(--s2)); box-shadow: none }
+  html.sober #roomjoinvoice .ico { width: 14px; height: 14px; color: var(--green) }
+  html.sober #roominvite { flex: none; gap: 6px; padding: 0 12px }
+  html.sober #roominvite .ico { width: 14px; height: 14px }
+  /* Under a room's stage: join voice, leave it */
+  html.sober .roomstage .stage-voice {
+    flex: none; gap: 7px; height: 36px; min-height: 36px; padding: 0 18px; border-radius: 999px;
+    background: color-mix(in oklab, var(--green) 24%, var(--s2));
+    border: 1px solid color-mix(in oklab, var(--green) 50%, transparent); box-shadow: none;
+    color: var(--t1); font: 600 calc(13.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .roomstage .stage-voice:hover { background: color-mix(in oklab, var(--green) 34%, var(--s2)); box-shadow: none }
+  html.sober .roomstage .stage-voice .ico { width: 15px; height: 15px; color: var(--green) }
+  html.sober .roomstage .stage-voice.leave { background: var(--s2); border-color: var(--hairline-strong) }
+  html.sober .roomstage .stage-voice.leave:hover { background: color-mix(in oklab, var(--red) 18%, var(--s2)) }
+  html.sober .roomstage .stage-voice.leave .ico { color: var(--red-hi) }
+  /* An empty room's stage: quick voice */
+  html.sober .roomstage .stage-express {
+    display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 380px; padding: 22px 24px;
+    border-radius: var(--r); background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline); text-align: center }
+  html.sober .roomstage .stage-express-title { font: 600 calc(16px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober .roomstage .stage-express p { margin: 0 0 4px; font: 400 calc(13.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t2) }
+  /* Universal #Lobby collapsible Welcome Guide card + preview-mode helper note */
+  /* The stage starts under the room's head: the guide first, then who talks in the middle of what is left, over the dock (the desktop app's places) */
+  html.sober #win.extended.inroom:not(.watching) .roomstage:not(.has-watch) { justify-content: flex-start; padding: 74px 12px 64px; gap: 0 }
+  html.sober #win.extended.inroom:not(.watching) .invitebanner:not([hidden]) ~ .roomstage:not(.has-watch) { padding-top: 0 }
+  html.sober #win.extended.inroom:not(.watching) .roomstage:not(.has-watch) > .stage-body { flex: 1 0 auto; justify-content: center; gap: 20px; padding: 56px 0 12px }
+  html.sober #win.extended.inroom:not(.watching) .roomstage.has-lobby-guide:not(.has-watch) > .stage-body { padding-top: 0 }
+  html.sober #win.extended.inroom:not(.watching) .roomstage:not(.has-watch) .lobby-guide-card + * { margin-top: auto; padding-top: 44px }
+  html.sober #win.extended.inroom:not(.watching) .roomstage:not(.has-watch) .lobby-guide-card ~ :last-child { margin-bottom: auto }
+  html.sober .lobby-guide-card {
+    width: 100%; box-sizing: border-box;
+    padding: 12px; border-radius: 12px; background: var(--s2);
+    border: 1px solid color-mix(in oklab, var(--accent) 27%, transparent);
+    display: flex; flex-direction: column; gap: 10px; text-align: left }
+  html.sober .lobby-guide-card.is-collapsed {
+    padding: 0; background: transparent; border: 0; align-items: center }
+  html.sober .lobby-guide-pill {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+    padding: 7px 14px; border-radius: 999px;
+    background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 14%, var(--s2)) 0%, var(--s2) 100%);
+    border: 1px solid color-mix(in oklab, var(--accent) 32%, var(--hairline));
+    color: var(--t1); font: 600 calc(12.5px * var(--font-scale, 1))/1.2 var(--body);
+    cursor: pointer; transition: border-color .14s, background .14s, transform .12s }
+  html.sober .lobby-guide-pill:hover {
+    border-color: color-mix(in oklab, var(--accent) 56%, var(--hairline));
+    background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 20%, var(--s2)) 0%, var(--s2) 100%) }
+  html.sober .lobby-guide-pill:active { transform: scale(.985) }
+  html.sober .lobby-guide-star {
+    color: color-mix(in oklab, var(--accent) 88%, var(--t1)); font-style: normal; flex: none }
+  html.sober .lobby-guide-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px }
+  html.sober .lobby-guide-title-wrap {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0 }
+  html.sober .lobby-guide-title {
+    font: 600 calc(13px * var(--font-scale, 1))/calc(21px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .lobby-guide-badge {
+    padding: 2px 7px; border-radius: 999px;
+    background: color-mix(in oklab, var(--accent) 13%, transparent); color: var(--accent-soft);
+    font: 600 calc(10.5px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body) }
+  html.sober .lobby-guide-toggle {
+    flex: none; height: 24px; min-height: 24px; padding: 0 8px; border-radius: 6px; font: 500 calc(11.5px * var(--font-scale, 1))/1 var(--body); color: var(--t3) }
+  html.sober .lobby-guide-grid {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px }
+  html.sober .lobby-guide-item {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+    padding: 10px; border-radius: 10px; text-align: left; background: var(--s1);
+    border: 1px solid var(--hairline); color: var(--t1);
+    cursor: pointer; transition: border-color .14s, background .14s, transform .12s }
+  html.sober .lobby-guide-item:hover {
+    border-color: color-mix(in oklab, var(--accent) 46%, var(--hairline));
+    background: var(--s1); transform: translateY(-1px) }
+  html.sober .lobby-guide-item:active { transform: translateY(0) }
+  html.sober .lobby-guide-item-title {
+    font: 600 calc(12.5px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .lobby-guide-item-desc {
+    margin: 0; font: 400 calc(11.5px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body); color: var(--t3); flex: 1; white-space: normal }
+  html.sober .lobby-guide-item-cta {
+    margin-top: 4px; font: 600 calc(11.5px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body); color: var(--accent-soft) }
+  html.sober .lobby-preview-note,
+  html.sober .roomstage .stage-express p.lobby-preview-note {
+    margin: 2px 0 0; padding: 0 6px;
+    font: 400 calc(12px * var(--font-scale, 1))/1.4 var(--body); color: var(--t3); text-align: center }
+  @media (max-width: 720px) {
+    html.sober .lobby-guide-card { padding: 12px 13px; gap: 10px }
+    html.sober .lobby-guide-grid { grid-auto-flow: row; grid-template-columns: 1fr; gap: 8px }
+    html.sober .lobby-guide-item { padding: 10px 11px }
+  }
+  html.sober .hc-voice { gap: 5px; height: 28px; min-height: 28px; padding: 0 10px; border-radius: 999px; font: 600 calc(12px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .hc-voice .ico { width: 13px; height: 13px }
+  html.sober .hc-voice.live {
+    background: color-mix(in oklab, var(--green) 22%, var(--s2));
+    border: 1px solid color-mix(in oklab, var(--green) 48%, transparent); color: var(--t1) }
+  html.sober .hc-voice.live .ico { color: var(--green) }
+  html.sober .hc-voice.live:hover { background: color-mix(in oklab, var(--green) 32%, var(--s2)) }
+  html.sober .hc-read { height: 28px; min-height: 28px; padding: 0 9px; font-size: calc(12px * var(--font-scale, 1)); color: var(--t2) }
+  html.sober .hall-chan .more { display: inline-flex; margin: 0 }
+  html.sober #win.compact .hall-sec-sub,
+  html.sober #win.compact .hc-read { display: none }
+  html.sober #win.compact .hc-voice { padding: 0 8px; font-size: calc(11.5px * var(--font-scale, 1)) }
+  html.sober #win.compact .hall-chan { padding: 9px 10px }
+
+  /* Post-invite welcome banner, & Readonly composer notice */
+  html.sober .invitebanner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px; border-radius: 11px; margin-bottom: 8px;
+    background: color-mix(in oklab, var(--accent) 14%, var(--s1));
+    border: 1px solid color-mix(in oklab, var(--accent) 34%, transparent) }
+  html.sober .invitebanner[hidden] { display: none }
+  html.sober .ib-txt { font: 500 calc(12.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  html.sober .ib-acts { display: flex; align-items: center; gap: 6px }
+
+  html.sober .readonlybar {
+    display: flex; align-items: center; justify-content: center;
+    font: 500 calc(12.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3); text-align: center;
+    border-top: 1px solid var(--hairline) }
+  html.sober .readonlybar[hidden] { display: none }
+
+  /* Room Members, Access, Roles & Settings Modal (#roommodal) */
+  html.sober .roommodal {
+    position: fixed; inset: 0; z-index: 84;
+    display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    background: oklch(0 0 0 / .66); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px) }
+  html.sober[data-theme=light] .roommodal { background: rgb(17 17 20 / .42) }
+  html.sober .roommodal[hidden] { display: none }
+  html.sober .rm-card {
+    width: min(760px, 100%); height: min(88dvh, 736px);
+    display: flex; flex-direction: column; border-radius: 18px;
+    background: var(--s1); border: 1px solid var(--dialog-border);
+    box-shadow: inset 0 0 0 1px var(--rim-ring), inset 0 1px 0 0 var(--rim-top), 0 24px 60px -12px var(--dialog-drop);
+    overflow: hidden }
+  html.sober .rm-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--hairline) }
+  html.sober .rm-ico {
+    flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; overflow: hidden; padding: 0; border: 0;
+    background: color-mix(in oklab, var(--accent) 18%, var(--s2)); color: var(--accent-soft) }
+  html.sober .rm-ico .ico { width: 17px; height: 17px }
+  html.sober .rm-ico .roomimg { width: 100%; height: 100%; border-radius: 0; object-fit: cover }
+  html.sober .rm-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+  html.sober .rm-titles h3 { margin: 0; font: 700 calc(17px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .rm-titles small { font: 400 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .rm-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 18px 20px 22px }
+  html.sober .rm-body > * { flex: none }
+  html.sober .rm-list { display: flex; flex-direction: column; border: 1px solid var(--hairline); border-radius: 12px; background: var(--s2); overflow: hidden }
+  html.sober .rm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 8px 14px }
+  html.sober .rm-row + .rm-row:not(.rm-unfolded) { border-top: 1px solid var(--hairline) }
+  html.sober .rm-row > b { font: 600 calc(13.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober .rm-fold { width: 100%; border: 0; background: none; color: var(--t3); text-align: start; cursor: pointer }
+  html.sober .rm-fold:hover:not(:disabled) { background: var(--s3) }
+  html.sober .rm-fold:disabled { cursor: default }
+  html.sober .rm-fold b { flex: 1 }
+  html.sober .rm-fold .ico { width: 15px; height: 15px; flex: none; transition: transform .12s ease }
+  html.sober .rm-log:disabled .ico { display: none }
+  html.sober .rm-log[aria-expanded=true] .ico { transform: rotate(180deg) }
+  html.sober .rm-hook-new, html.sober .rm-hook-new b { color: var(--accent-soft) }
+  html.sober .rm-unfolded { padding-top: 0; padding-bottom: 12px; min-height: 0 }
+  html.sober .rm-unfolded.rm-row-acts { justify-content: flex-start }
+  html.sober .rm-unfolded .audit-log-list { flex: 1; min-width: 0 }
+  html.sober .rm-hook-form { flex-direction: column; align-items: stretch }
+  html.sober .rm-choice .rm-seg { flex: 0 1 420px; background: var(--s1) }
+  html.sober .rm-who { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 }
+  html.sober .rm-who .face { width: 28px; height: 28px; flex: none }
+  html.sober .rm-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0 }
+  html.sober .rm-meta b { font: 600 calc(13.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .rm-meta small { font: 400 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .rm-meta small.here { color: var(--green) }
+  html.sober .rm-row-acts { display: flex; align-items: center; gap: 4px; flex: none; flex-wrap: wrap; justify-content: flex-end }
+  html.sober .rm-empty { margin: 0; justify-content: flex-start; font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  html.sober .rm-report { flex-wrap: wrap }
+  html.sober .blockedline { margin: 2px 0; padding-left: 52px; font: italic 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--t3) }
+  html.sober .rm-report .rm-meta small { white-space: normal }
+  html.sober .rm-sec { display: flex; flex-direction: column; gap: 9px; scroll-margin-top: 4px }
+  html.sober .rm-sec-head { display: flex; align-items: center; gap: 8px; min-height: 20px }
+  html.sober .rm-sec-head > :first-child { flex: 1; min-width: 0 }
+  html.sober .rm-sec h4 { margin: 0; font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2); letter-spacing: 0; text-transform: none }
+  html.sober .rm-seg button .ico { width: 12px; height: 12px; flex: none }
+  html.sober .rm-cut { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: calc(12px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober .rm-cut-label, html.sober .rm-cut-until { margin-right: 4px }
+  html.sober .rm-cut-until { color: var(--t1); font-weight: 600 }
+  html.sober .rm-id { display: flex; gap: 12px }
+  html.sober .rm-id-pic { flex: none; width: 80px; height: 80px; border-radius: 20px; overflow: hidden; display: grid; place-items: center; background: var(--s2); color: var(--t2) }
+  html.sober .rm-id-pic .ico { width: 34px; height: 34px }
+  html.sober .rm-id-pic .roomimg { width: 100%; height: 100%; border-radius: 0; object-fit: cover }
+  html.sober .rm-id-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px }
+  html.sober .rm-input {
+    width: 100%; height: 36px; padding: 0 12px; border-radius: var(--r-sm); background: var(--s2); color: var(--t1); border: 0;
+    box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober .rm-input::placeholder { color: var(--t2); opacity: .78 }
+  html.sober .rm-input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--accent-soft) }
+  html.sober .rm-input:disabled { color: var(--t3) }
+  html.sober .rm-hook-form .rm-input { background: var(--s1) }
+  html.sober .rm-look { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+  html.sober .rm-look .b { gap: 6px }
+  html.sober .rm-look .b .ico { width: 13px; height: 13px }
+  html.sober .rm-look .danger { color: var(--red-hi) }
+  html.sober .rm-look .rm-bg-row { margin-inline-start: auto }
+  html.sober .rm-sec-head .b .ico { width: 13px; height: 13px }
+  html.sober .wh-secret { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in oklab, var(--green) 40%, transparent); background: color-mix(in oklab, var(--green) 9%, var(--s1)) }
+  html.sober .wh-secret b { font: 600 calc(13px * var(--font-scale, 1))/1.3 var(--body) }
+  html.sober .wh-secret code { overflow-wrap: anywhere; font-size: calc(12px * var(--font-scale, 1)); color: var(--t2); user-select: all }
+  html.sober .wh-secret .rm-row-acts { justify-content: flex-start }
+  html.sober .rm-note { margin: 0; font: 400 calc(12px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  html.sober .rm-row.banned .face { opacity: .5 }
+  html.sober .rm-row.banned small { color: var(--red-hi) }
+  html.sober .rm-old { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+  html.sober .rm-del { align-self: flex-start }
+  @media (max-width: 640px) {
+    html.sober .roommodal { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) }
+    html.sober .rm-card { height: 100% }
+    html.sober .rm-body { padding-inline: 14px }
+    html.sober .rm-id-pic { width: 56px; height: 56px; border-radius: 15px }
+    html.sober .rm-look .rm-bg-row { margin-inline-start: 0 }
+    html.sober .rm-choice { flex-direction: column; align-items: stretch }
+    html.sober .rm-choice .rm-seg { flex: none }
+    html.sober .rm-body .rm-seg .b-tab { flex: 1 1 auto; padding-inline: 8px }
+    html.sober .rm-row { flex-wrap: wrap }
+  }
+}

@@ -1,0 +1,28 @@
+[package]
+name = "rooftop-net"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+rooftop-core = { path = "../rooftop-core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util", "process"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "rustls-tls-native-roots", "system-proxy", "cookies"] }
+bytes = "1"
+http-body = "1"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+sha2 = "0.10"
+parking_lot = "0.12"
+log = "0.4"
+anyhow = "1"
+dirs = "6"
+url = "2"
+
+[lints]
+workspace = true

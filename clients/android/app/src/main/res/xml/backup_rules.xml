@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier. Keep in step with data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="file" path="rooftop-e2ee" />
+    <exclude domain="file" path="rooftop-cache" />
+    <exclude domain="file" path="rooftop-outbox.dat" />
+    <exclude domain="file" path="rooftop-outbox.dat.tmp" />
+    <exclude domain="root" path="app_webview" />
+    <exclude domain="sharedpref" path="rooftop_device_identity.xml" />
+    <exclude domain="sharedpref" path="rooftop_native_prefs.xml" />
+    <exclude domain="sharedpref" path="rooftop.push.xml" />
+    <exclude domain="sharedpref" path="rooftop.internal_intent.xml" />
+    <exclude domain="sharedpref" path="rooftop.voice_widget.xml" />
+    <exclude domain="sharedpref" path="rooftop.error_reporter.xml" />
+</full-backup-content>

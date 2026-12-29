@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 96" width="490" height="96">
+  <defs>
+    <linearGradient id="b3r39d" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7665FF"/>
+      <stop offset="52%" stop-color="#6C5BFF"/>
+      <stop offset="100%" stop-color="#4435CC"/>
+    </linearGradient>
+    <mask id="rSlash39d">
+      <rect width="512" height="512" fill="#fff"/>
+      <polygon points="124,234 314,158 314,174 124,250" fill="#000"/>
+    </mask>
+  </defs>
+  <g transform="translate(2,2) scale(0.1796875)">
+    <rect width="512" height="512" rx="112" fill="url(#b3r39d)"/>
+    <g fill="#FFFFFF" mask="url(#rSlash39d)">
+      <polygon points="104,196 378,86 352,136 376,154 376,248 212,324 212,398 140,398 140,224 212,196 212,258 304,216 304,168 140,234 140,196"/>
+    </g>
+    <polygon fill="#FFFFFF" points="258,316 326,282 406,398 314,398"/>
+  </g>
+  <text x="112" y="67" font-family="'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="900" font-size="52" letter-spacing="2" fill="#111114">ROOFTOP<tspan fill="#5B48F0">.GG</tspan></text>
+</svg>

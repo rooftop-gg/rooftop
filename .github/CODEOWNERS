@@ -1,0 +1,38 @@
+# Release, version, wire protocol, cryptography, licensing, and governance files
+# require maintainer (@alexfrih) approval before merge once GitHub Rulesets are enabled.
+
+/package.json @alexfrih
+/package-lock.json @alexfrih
+/clients/desktop/Cargo.toml @alexfrih
+/clients/desktop/Cargo.lock @alexfrih
+/shared/notes.ts @alexfrih
+/shared/protocol.ts @alexfrih
+/shared/protocol/ @alexfrih
+/clients/desktop/crates/rooftop-core/src/protocol/ @alexfrih
+/clients/desktop/crates/rooftop-crypto/ @alexfrih
+/clients/ios/App/RooftopApp/Sources/RooftopApp/Models/ProtocolModels.swift @alexfrih
+/clients/android/app/src/main/java/gg/rooftop/Rooftop/core/model/Models.kt @alexfrih
+/clients/android/app/build.gradle @alexfrih
+/tools/version.mjs @alexfrih
+/tools/build-notes.mjs @alexfrih
+/tools/check-changelog.mjs @alexfrih
+/tools/check-dep-licenses.mjs @alexfrih
+/tools/check-web-gate.mjs @alexfrih
+/tools/verify.ts @alexfrih
+/.githooks/ @alexfrih
+/.gitleaks.toml @alexfrih
+/.github/ @alexfrih
+/server/ @alexfrih
+/worker/ @alexfrih
+/deploy/ @alexfrih
+/LICENSE* @alexfrih
+/LICENSES/ @alexfrih
+/REUSE.toml @alexfrih
+/NOTICE @alexfrih
+/docs/trademark.md @alexfrih
+/AGENTS.md @alexfrih
+/docs/README.md @alexfrih
+/docs/cryptography.md @alexfrih
+/docs/reproducible-builds.md @alexfrih
+/docs/design.md @alexfrih
+/docs/artistic-direction.md @alexfrih

@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="push_channel">Messages</string>
+    <string name="push_channel_calls">Appels entrants</string>
+    <string name="push_channel_mentions">Mentions serveur</string>
+    <string name="push_fallback_body">Nouveau message</string>
+    <string name="push_action_answer">Répondre</string>
+    <string name="push_action_dismiss">Refuser</string>
+    <string name="push_action_reply">Répondre</string>
+    <string name="push_action_reply_hint">Écrire une réponse…</string>
+    <string name="push_action_mark_read">Marquer comme lu</string>
+    <string name="push_group_summary">Nouveaux messages</string>
+    <string name="call_channel_ongoing">Appel en cours</string>
+    <string name="call_action_mute">Muet</string>
+    <string name="call_action_unmute">Micro</string>
+    <string name="call_action_speaker">Haut-parleur</string>
+    <string name="call_action_earpiece">Écouteur</string>
+    <string name="call_action_stop_sharing">Stop écran</string>
+    <string name="widget_voice_title">En vocal</string>
+    <string name="widget_voice_empty">Aucun vocal actif · Ouvrir Rooftop</string>
+    <string name="widget_voice_join">Rejoindre</string>
+    <string name="widget_voice_desc">Voir qui est en vocal sur Rooftop et rejoindre en un tap.</string>
+</resources>

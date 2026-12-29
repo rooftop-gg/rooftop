@@ -1,0 +1,371 @@
+diff --git a/src/shaders/common.rs b/src/shaders/common.rs
+index d28513c..f7c3f82 100644
+--- a/src/shaders/common.rs
++++ b/src/shaders/common.rs
+@@ -143,15 +143,36 @@ mod source {
+     pub struct ContentMask {
+         pub bounds: Bounds,
+         pub fade_out: Edges,
++        pub corner_bounds: Bounds,
++        pub corner_radii: Corners,
++        pub secondary_corner_bounds: Bounds,
++        pub secondary_corner_radii: Corners,
+     }
+ 
+     impl ContentMask {
+         /// The mask's coverage at the given window-space position: 1 inside,
+-        /// 0 outside, and a linear ramp to 0 across each edge's fade distance.
++        /// 0 outside, antialiased along up to two rounded-rectangle clip curves,
++        /// and a linear ramp to 0 across each edge's fade distance.
+         pub fn alpha(content_mask: ContentMask, position: Vec2f) -> f32 {
+             let bounds = content_mask.bounds;
+             let fade = content_mask.fade_out;
+             let mut alpha = 1.0;
++            if !Corners::is_zero(content_mask.corner_radii) {
++                let distance = rounded_rectangle_signed_distance(
++                    position,
++                    content_mask.corner_bounds,
++                    content_mask.corner_radii,
++                );
++                alpha *= antialiased_coverage(distance);
++            }
++            if !Corners::is_zero(content_mask.secondary_corner_radii) {
++                let distance = rounded_rectangle_signed_distance(
++                    position,
++                    content_mask.secondary_corner_bounds,
++                    content_mask.secondary_corner_radii,
++                );
++                alpha *= antialiased_coverage(distance);
++            }
+             if fade.left > 0.0 {
+                 alpha *= saturate((position.x - bounds.origin.x) / fade.left);
+             }
+diff --git a/src/shaders/host.rs b/src/shaders/host.rs
+index 036f0a2..80a05fb 100644
+--- a/src/shaders/host.rs
++++ b/src/shaders/host.rs
+@@ -26,11 +26,59 @@ impl From<gpui::Edges<gpui::ScaledPixels>> for common::Edges {
+     }
+ }
+ 
++fn finite_scaled_bounds(bounds: gpui::Bounds<gpui::ScaledPixels>) -> bool {
++    bounds.origin.x.0.is_finite()
++        && bounds.origin.y.0.is_finite()
++        && bounds.size.width.0.is_finite()
++        && bounds.size.height.0.is_finite()
++        && bounds.size.width.0 > 0.0
++        && bounds.size.height.0 > 0.0
++}
++
++fn sanitize_mask_pair(
++    cb: gpui::Bounds<gpui::ScaledPixels>,
++    radii: gpui::Corners<gpui::ScaledPixels>,
++    fallback: gpui::Bounds<gpui::ScaledPixels>,
++) -> (common::Bounds, common::Corners) {
++    let target = if finite_scaled_bounds(cb) {
++        cb
++    } else if finite_scaled_bounds(fallback) {
++        fallback
++    } else {
++        return (
++            gpui::Bounds::default().into(),
++            gpui::Corners::default().into(),
++        );
++    };
++    let max_r = (target.size.width.0.min(target.size.height.0) * 0.5).max(0.0);
++    let clamp = |v: gpui::ScaledPixels| if v.0.is_finite() { v.0.clamp(0.0, max_r) } else { 0.0 };
++    (
++        target.into(),
++        common::Corners {
++            top_left: clamp(radii.top_left),
++            top_right: clamp(radii.top_right),
++            bottom_right: clamp(radii.bottom_right),
++            bottom_left: clamp(radii.bottom_left),
++        },
++    )
++}
++
+ impl From<gpui::ContentMask<gpui::ScaledPixels>> for common::ContentMask {
+     fn from(mask: gpui::ContentMask<gpui::ScaledPixels>) -> Self {
++        let (corner_bounds, corner_radii) =
++            sanitize_mask_pair(mask.corner_bounds, mask.corner_radii, mask.bounds);
++        let (secondary_corner_bounds, secondary_corner_radii) = sanitize_mask_pair(
++            mask.secondary_corner_bounds,
++            mask.secondary_corner_radii,
++            gpui::Bounds::default(),
++        );
+         Self {
+             bounds: mask.bounds.into(),
+             fade_out: mask.fade_out.into(),
++            corner_bounds,
++            corner_radii,
++            secondary_corner_bounds,
++            secondary_corner_radii,
+         }
+     }
+ }
+diff --git a/src/shaders/tests.rs b/src/shaders/tests.rs
+index c4a41b9..909d0e0 100644
+--- a/src/shaders/tests.rs
++++ b/src/shaders/tests.rs
+@@ -103,12 +103,12 @@ fn ordinary_vertex_interfaces_stay_within_compact_budgets() {
+ #[test]
+ fn scene_instance_storage_sizes_are_bounded() {
+     for (name, actual, maximum) in [
+-        ("Quad", std::mem::size_of::<gpui::Quad>(), 248),
+-        ("Shadow", std::mem::size_of::<gpui::Shadow>(), 184),
++        ("Quad", std::mem::size_of::<gpui::Quad>(), 312),
++        ("Shadow", std::mem::size_of::<gpui::Shadow>(), 248),
+         (
+             "PolychromeSprite",
+             std::mem::size_of::<gpui::PolychromeSprite>(),
+-            112,
++            176,
+         ),
+     ] {
+         assert!(
+@@ -246,3 +246,244 @@ fn linear_gradients_preserve_native_dithering() {
+ 
+     assert_ne!(first.w, second.w);
+ }
++
++#[test]
++fn rounded_content_mask_handles_thin_overlapping_and_single_axis_clips() {
++    use gpui::{
++        Bounds, ContentMask, Corners, Edges, Overflow, Point, ScaledPixels, Style, blue, point, px,
++        size,
++    };
++
++    let card_bounds = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(100.)));
++    let card = ContentMask {
++        bounds: card_bounds,
++        corner_radii: Corners::all(px(12.)),
++        ..Default::default()
++    };
++
++    // Thin 6px top strip (shorter than 2*r = 24px) preserves the card's full r=12 curve.
++    let strip = ContentMask {
++        bounds: Bounds::new(point(px(0.), px(0.)), size(px(100.), px(6.))),
++        ..Default::default()
++    };
++    let clipped_strip = strip.intersect(&card);
++    assert_eq!(clipped_strip.bounds, strip.bounds);
++    assert_eq!(clipped_strip.corner_bounds, card_bounds);
++    assert_eq!(clipped_strip.corner_radii, Corners::all(px(12.)));
++    assert_eq!(clipped_strip.secondary_corner_radii, Corners::default());
++    assert!(!clipped_strip.contains(&point(px(4.), px(1.))));
++    assert!(clipped_strip.contains(&point(px(14.), px(1.))));
++    assert!(!clipped_strip.contains(&point(px(14.), px(7.))));
++
++    // Narrow 8px flush sidebar also keeps full r=12 curve.
++    let rail = ContentMask {
++        bounds: Bounds::new(point(px(0.), px(0.)), size(px(8.), px(100.))),
++        ..Default::default()
++    };
++    let clipped_rail = rail.intersect(&card);
++    assert!(!clipped_rail.contains(&point(px(1.), px(5.))));
++    assert!(clipped_rail.contains(&point(px(1.), px(15.))));
++
++    // Two partially overlapping rounded masks (scrolled r=8 child crossing r=12 card corner):
++    // BOTH curves are retained so neither the card corner nor the child's own bottom-left leaks.
++    let crossing_child = ContentMask {
++        bounds: Bounds::new(point(px(0.), px(-2.)), size(px(60.), px(30.))),
++        corner_radii: Corners::all(px(8.)),
++        ..Default::default()
++    };
++    let crossed = crossing_child.intersect(&card);
++    assert_ne!(crossed.corner_radii, Corners::default());
++    assert_ne!(crossed.secondary_corner_radii, Corners::default());
++    // Card's r=12 top-left clips (4, 1), which is inside crossing_child (centered at (8, 6) r=8).
++    assert!(!crossed.contains(&point(px(4.), px(1.))));
++    // Child's r=8 bottom-left clips (1, 27), which is inside card.
++    assert!(!crossed.contains(&point(px(1.), px(27.))));
++    // Child's r=8 bottom-right clips (59, 27), which is inside card.
++    assert!(!crossed.contains(&point(px(59.), px(27.))));
++    // Interior survives both.
++    assert!(crossed.contains(&point(px(20.), px(14.))));
++
++    // Concentric rounded child (2px inset, r=10) fits inside card (r=12), collapsing to 1 slot.
++    let concentric = ContentMask {
++        bounds: Bounds::new(point(px(2.), px(2.)), size(px(96.), px(96.))),
++        corner_radii: Corners::all(px(10.)),
++        ..Default::default()
++    };
++    let nested = concentric.intersect(&card);
++    assert_eq!(nested.corner_bounds, concentric.bounds);
++    assert_eq!(nested.corner_radii, Corners::all(px(10.)));
++    assert_eq!(nested.secondary_corner_radii, Corners::default());
++
++    // Rounded child scrolled past card top but clear of card's corners collapses to 1 slot.
++    let scrolled_mid = ContentMask {
++        bounds: Bounds::new(point(px(16.), px(-10.)), size(px(68.), px(40.))),
++        corner_radii: Corners::all(px(8.)),
++        ..Default::default()
++    };
++    let clipped_mid = scrolled_mid.intersect(&card);
++    assert_eq!(clipped_mid.corner_bounds, scrolled_mid.bounds);
++    assert_eq!(clipped_mid.secondary_corner_radii, Corners::default());
++    assert!(!clipped_mid.contains(&point(px(17.), px(29.))));
++
++    // Rounded rect completely clear of card's corner curves drops card's curve.
++    let center = ContentMask {
++        bounds: Bounds::new(point(px(20.), px(20.)), size(px(60.), px(60.))),
++        ..Default::default()
++    };
++    assert_eq!(center.intersect(&card).corner_radii, Corners::default());
++
++    // Single-axis overflow leaves corner rounding off so the Visible axis is never clipped.
++    let scroller_bounds = Bounds::new(point(px(10.), px(20.)), size(px(200.), px(40.)));
++    let mut x_scroll = Style::default();
++    x_scroll.overflow = Point {
++        x: Overflow::Scroll,
++        y: Overflow::Visible,
++    };
++    x_scroll.corner_radii = Corners {
++        top_left: px(8.).into(),
++        top_right: px(8.).into(),
++        bottom_right: px(8.).into(),
++        bottom_left: px(8.).into(),
++    };
++    let x_mask = x_scroll.overflow_mask(scroller_bounds, px(16.)).unwrap();
++    assert_eq!(x_mask.corner_radii, Corners::default());
++    assert_eq!(x_mask.corner_bounds, Bounds::default());
++
++    let mut y_scroll_visible_x = x_scroll.clone();
++    y_scroll_visible_x.overflow = Point {
++        x: Overflow::Visible,
++        y: Overflow::Scroll,
++    };
++    assert_eq!(
++        y_scroll_visible_x
++            .overflow_mask(scroller_bounds, px(16.))
++            .unwrap()
++            .corner_radii,
++        Corners::default()
++    );
++
++    // Clipping both axes (overflow_x_hidden + overflow_y_scroll) rounds and insets cleanly.
++    let mut both_scroll = y_scroll_visible_x.clone();
++    both_scroll.overflow.x = Overflow::Hidden;
++    both_scroll.border_color = Some(blue().into());
++    both_scroll.border_widths = Edges {
++        top: px(2.).into(),
++        right: px(2.).into(),
++        bottom: px(2.).into(),
++        left: px(2.).into(),
++    };
++    let y_mask = both_scroll.overflow_mask(scroller_bounds, px(16.)).unwrap();
++    assert_eq!(y_mask.corner_bounds, y_mask.bounds);
++    assert_eq!(y_mask.corner_bounds.size, size(px(196.), px(36.)));
++    assert_eq!(y_mask.corner_radii, Corners::all(px(6.)));
++
++    // CPU hit-test rejects points outside corner_bounds even if bounds is wider (GPU SDF parity).
++    let tighter_cb = ContentMask {
++        bounds: Bounds::new(point(px(0.), px(0.)), size(px(100.), px(100.))),
++        corner_bounds: Bounds::new(point(px(10.), px(10.)), size(px(80.), px(80.))),
++        corner_radii: Corners::all(px(4.)),
++        ..Default::default()
++    };
++    assert!(!tighter_cb.contains(&point(px(5.), px(50.))));
++    assert!(tighter_cb.contains(&point(px(11.), px(50.))));
++
++    // Non-finite bounds are sanitized to zero radii instead of producing NaN in shaders.
++    let inf_mask = gpui::ContentMask {
++        bounds: Bounds::new(
++            point(ScaledPixels(0.), ScaledPixels(f32::MIN)),
++            size(ScaledPixels(100.), ScaledPixels(f32::INFINITY)),
++        ),
++        corner_radii: Corners::all(ScaledPixels(10.)),
++        ..Default::default()
++    };
++    let gpu_inf: common::ContentMask = inf_mask.into();
++    assert_eq!(gpu_inf.corner_radii.top_left, 0.0);
++
++    // Mutually equivalent curves on `bounds` (different unclipped heights, same top-left) must not drop both.
++    let tall_tl = ContentMask {
++        bounds: Bounds::new(point(px(0.), px(0.)), size(px(100.), px(200.))),
++        corner_radii: Corners {
++            top_left: px(12.),
++            ..Default::default()
++        },
++        ..Default::default()
++    };
++    let short_tl = ContentMask {
++        bounds: Bounds::new(point(px(0.), px(0.)), size(px(100.), px(50.))),
++        corner_radii: Corners {
++            top_left: px(12.),
++            ..Default::default()
++        },
++        ..Default::default()
++    };
++    let eq = short_tl.intersect(&tall_tl);
++    assert_eq!(eq.corner_radii.top_left, px(12.));
++    assert_eq!(eq.secondary_corner_radii, Corners::default());
++    assert!(!eq.contains(&point(px(2.), px(2.))));
++
++    // Same corner_bounds merges per-corner maximum radii in 1 slot.
++    let tl_only = ContentMask {
++        bounds: card_bounds,
++        corner_radii: Corners {
++            top_left: px(12.),
++            ..Default::default()
++        },
++        ..Default::default()
++    };
++    let br_only = ContentMask {
++        bounds: card_bounds,
++        corner_radii: Corners {
++            bottom_right: px(8.),
++            ..Default::default()
++        },
++        ..Default::default()
++    };
++    let merged = tl_only.intersect(&br_only);
++    assert_eq!(merged.corner_radii.top_left, px(12.));
++    assert_eq!(merged.corner_radii.bottom_right, px(8.));
++    assert_eq!(merged.secondary_corner_radii, Corners::default());
++
++    // Scaling + host conversion preserve both slots.
++    let gpu_crossed: common::ContentMask = crossed.scale(2.0).into();
++    assert_eq!(gpu_crossed.corner_radii.top_left, 24.0);
++    assert_eq!(gpu_crossed.secondary_corner_radii.top_left, 16.0);
++
++    // Style::overflow_mask border inset & scroll_mask forwarding.
++    let box_bounds = Bounds::new(point(px(0.), px(0.)), size(px(32.), px(32.)));
++    let mut style = Style::default();
++    style.overflow = Point {
++        x: Overflow::Hidden,
++        y: Overflow::Hidden,
++    };
++    style.corner_radii = Corners {
++        top_left: px(10.).into(),
++        top_right: px(999.).into(),
++        bottom_right: px(4.).into(),
++        bottom_left: px(0.).into(),
++    };
++    style.border_color = Some(blue().into());
++    style.border_widths = Edges {
++        top: px(2.).into(),
++        left: px(1.).into(),
++        right: px(2.).into(),
++        bottom: px(5.).into(),
++    };
++    let mask = style.overflow_mask(box_bounds, px(16.)).unwrap();
++    assert_eq!(mask.corner_bounds, mask.bounds);
++    assert_eq!(mask.corner_radii.top_left, px(8.));
++    assert_eq!(mask.corner_radii.top_right, px(12.5));
++    assert_eq!(mask.corner_radii.bottom_right, px(0.));
++    assert_eq!(mask.corner_radii.bottom_left, px(0.));
++
++    let mut scroll_only = Style::default();
++    scroll_only.corner_radii = x_scroll.corner_radii;
++    assert_eq!(
++        scroll_only.scroll_mask(box_bounds, px(16.)).corner_radii,
++        Corners::default()
++    );
++    scroll_only.overflow.x = Overflow::Hidden;
++    assert_eq!(
++        scroll_only.scroll_mask(box_bounds, px(16.)).corner_radii,
++        Corners::all(px(8.))
++    );
++}

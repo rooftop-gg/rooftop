@@ -1,0 +1,16 @@
+{
+  "source_crate": "clients/desktop/crates/rooftop-crypto",
+  "build_script": "tools/build-crypto-wasm.sh",
+  "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+  "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+  "wasm_bindgen": "0.2.130",
+  "target": "wasm32-unknown-unknown",
+  "features": "wasm",
+  "locked": true,
+  "sha256": {
+    "rooftop_crypto_bg.wasm": "5a38c29518533cd39bf0553624867c46704853c6875d5bdc9b34057438f69c19",
+    "rooftop_crypto.js": "069ef53f126233bf3edb8edee40d3952882dc9622091d42df57d7c365077f637",
+    "rooftop_crypto.d.ts": "f8c224f20ac31dd2c5d490928c7e5451714727199f441137426f494fb6944cb7",
+    "rooftop_crypto_bg.wasm.d.ts": "8473442216268f3fc13b6c6cc59b11e673c126759a1b3bf8ac6d21f18176e836"
+  }
+}

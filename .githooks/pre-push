@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Contributor pre-push guardrail (`npm run hooks`).
+# Note: local hooks complement server-side GitHub permissions and release gates.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+# Reject unreviewed autonomous/local-LLM commits, dummy emails, GitHub Actions, and invalid release tags.
+ZERO="0000000000000000000000000000000000000000"
+queued=1 # only refs/land/*: remote merge verification runs this same suite before anything reaches main
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "${local_sha:-}" ] || continue
+  [ "$local_sha" = "$ZERO" ] && continue
+  local_sha_seen=1
+
+  [[ "$remote_ref" == refs/land/* ]] || queued=0
+
+  # Release tags must strictly match v<N> and agree with the tagged commit's package.json ("N.0.0").
+  if [[ "$remote_ref" == refs/tags/v* ]]; then
+    tag_name="${remote_ref#refs/tags/}"
+    if [[ ! "$tag_name" =~ ^v[0-9]+$ ]]; then
+      echo "pre-push: refused tag '$tag_name'. Rooftop release tags must be single-integer v<N> (e.g. v2846), never SemVer or pre-release suffixes." >&2
+      exit 1
+    fi
+    tag_num="${tag_name#v}"
+    if ! git show "${local_sha}:package.json" 2>/dev/null | grep -q "\"version\": \"${tag_num}\.0\.0\""; then
+      echo "pre-push: refused tag '$tag_name'. Tagged commit package.json must have version \"${tag_num}.0.0\" (cut releases via node tools/version.mjs --next)." >&2
+      exit 1
+    fi
+  fi
+
+  # Reject .github/workflows in pushed tree (this repository does not use GitHub Actions).
+  if [ -n "$(git ls-tree -r --name-only "$local_sha" -- .github/workflows 2>/dev/null)" ]; then
+    echo "pre-push: refused .github/workflows/ (this repository does not use GitHub Actions)." >&2
+    exit 1
+  fi
+
+  if [ "$remote_sha" = "$ZERO" ] || ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+    range_args=("$local_sha" --not --remotes)
+  else
+    range_args=("$remote_sha..$local_sha")
+  fi
+  if git log --format='%ae%n%ce' "${range_args[@]}" 2>/dev/null | grep -iE '@(local\.com|localhost|example\.com)$' >/dev/null; then
+    echo "pre-push: refused commit authored with dummy local email (@local.com/@localhost). Fix author identity before pushing." >&2
+    exit 1
+  fi
+
+  # Every app commit carries its own 11-locale changelog fragment in shared/changelog/ (or Changelog: none (<reason>)).
+  if [[ "$remote_ref" == refs/heads/main || "$remote_ref" == refs/land/* ]]; then
+    if [ "$remote_sha" = "$ZERO" ] || ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+      node tools/check-changelog.mjs || exit 1
+    else
+      node tools/check-changelog.mjs --range "${remote_sha}..${local_sha}" || exit 1
+    fi
+  fi
+done
+
+if [ "$queued" = 1 ] && [ -n "${local_sha_seen:-}" ]; then
+  echo "pre-push: handed to remote merge verification before reaching main."
+  exit 0
+fi
+
+if ! command -v bun >/dev/null 2>&1; then
+  echo "pre-push: bun not found; install Bun before pushing so verification runs." >&2
+  exit 1
+fi
+
+echo "pre-push: running fast Rooftop verification (typecheck + parity/protocol + Bun tests)..."
+bun tools/verify.ts --no-build

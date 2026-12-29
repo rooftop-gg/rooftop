@@ -1,0 +1,6 @@
+"NSMicrophoneUsageDescription" = "Ton micro sert à parler dans les salons vocaux et les appels.";
+"NSCameraUsageDescription" = "Ta caméra sert uniquement quand tu actives la vidéo dans un salon ou un appel.";
+"NSPhotoLibraryUsageDescription" = "Ta photothèque sert à choisir des photos et vidéos à partager dans le chat ou pour ton avatar.";
+"NSPhotoLibraryAddUsageDescription" = "Ta photothèque sert à enregistrer les images et vidéos partagées sur Rooftop.";
+"NSLocalNetworkUsageDescription" = "Permet de rejoindre un serveur sur ton réseau local et les personnes dans l'appel.";
+"NSScreenCaptureUsageDescription" = "Ton écran est montré aux personnes de ton appel, uniquement quand tu choisis de le partager.";

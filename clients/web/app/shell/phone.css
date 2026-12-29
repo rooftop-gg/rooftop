@@ -1,0 +1,344 @@
+/* Phones, tablets and narrow windows: the tabs at the bottom, the page's title on top, and every page made to fit. Comes last: it overrides the others. */
+@layer shell {
+  /* On touch phones (Android/iOS), disable native text selection & OS callout on chat messages so
+     long-press opens the reply/action bottom sheet cleanly (Copy text lives in the sheet) without
+     Android's floating ActionMode bar or selection handles blocking the Reply button. */
+  html.phone .lines,
+  html.phone .lines *:not(input):not(textarea):not([contenteditable="true"]) {
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    -webkit-touch-callout: none !important;
+  }
+
+  /* ---- Mobile & Tablet Compact Bottom Tabs & Top Header (<= 999px OR landscape phone) ---- */
+  html.sober :is(#mobiletabs, #mobtitle, #mobfeedback, #mobsearch, #mobaddfriend) { display: none }
+  @media (max-width: 999px), (max-height: 500px) and (pointer: coarse) {
+    html.sober #topsearch, html.sober #status { display: none !important }
+    html.sober #topnewroom { height: 38px }
+
+    /* Hard horizontal containment across all mobile views so iOS/Android navigation containers never drift sideways */
+    html.sober #win, html.sober .ui, html.sober #talk {
+      max-width: 100%; overflow-x: hidden; overflow-x: clip; overscroll-behavior-x: none }
+    html.sober #win .bar { max-width: 100%; overflow: hidden }
+    html.sober #win .bar-right { gap: 6px; min-width: 0 }
+    /* Keep vertical scroll containers on `overflow-x: hidden` (never `overflow-x: clip`, which can stall iOS WebKit scroll layers) */
+    html.sober #friends, html.sober #settings, html.sober #settings .secs, html.sober #talk .lines {
+      max-width: 100%; min-width: 0; overflow-x: hidden !important; overscroll-behavior-x: none }
+    html.sober :is(#talk .lines, .rooms, #friends, #homeview, .roomstage, #spacerail, #settings .secs) {
+      overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch }
+    html.sober :is(.rooms, #friends, .roomstage) { touch-action: pan-y }
+    html.sober #settings .secs { touch-action: pan-y pinch-zoom }
+    html.sober #friends > *, html.sober #homeview .hv-sec, html.sober #homeview .hv-hero {
+      min-width: 0; max-width: 100%; box-sizing: border-box }
+
+    /* Top bar covers iOS & Android status bar cleanly so scrolled content never bleeds behind clock/Dynamic Island/camera cutout */
+    html.sober #win:not(.login) .bar {
+      top: 0 !important;
+      height: calc(var(--shell-top) + var(--safe-top)) !important;
+      padding: var(--safe-top) max(12px, var(--safe-right)) 0 max(16px, var(--safe-left)) !important;
+      box-sizing: border-box; z-index: 30 }
+    html.sober #mobtitle:not([hidden]) {
+      display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font: 700 calc(19px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); letter-spacing: -.018em }
+    html.sober #mobfeedback:not([hidden]) {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 38px; padding: 0 10px; border-radius: 9px; flex: none;
+      background: var(--s1); color: var(--t1); box-shadow: inset 0 0 0 1px var(--hairline);
+      font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+    html.sober #mobfeedback .ico { width: 15px; height: 15px; flex: none; color: var(--accent-soft) }
+    @media (max-width: 364px) {
+      html.sober #win:not([data-view=settings]) #mobfeedback { width: 38px; padding: 0 }
+      html.sober #win:not([data-view=settings]) #mobfeedback span { display: none }
+    }
+    html.sober #mobsearch:not([hidden]),
+    html.sober #topinbox:not([hidden]) {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 38px; height: 38px; border-radius: 9px; padding: 0; flex: none;
+      background: var(--s1); color: var(--t2); box-shadow: inset 0 0 0 1px var(--hairline) }
+    html.sober #mobsearch .ico,
+    html.sober #topinbox .ico { width: 16px; height: 16px }
+    html.sober #mobaddfriend:not([hidden]) {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 38px; padding: 0 11px; border-radius: 9px; flex: none;
+      font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+    html.sober #mobaddfriend .ico { width: 15px; height: 15px; flex: none }
+
+    /* Feedback dialog fits mobile viewport cleanly above bottom tabs & safe areas */
+    html.sober .fb-dialog {
+      left: 10px; right: 10px; width: auto; max-width: 460px; margin: 0 auto;
+      bottom: calc(68px + var(--safe-bottom));
+      max-height: calc(100dvh - 84px - var(--safe-top) - var(--safe-bottom));
+      overflow-y: auto; overflow-x: hidden }
+
+    /* What's new modal floats cleanly over mobile bottom tabs & respects safe areas */
+    html.sober #notes:not([hidden]) {
+      inset: 0; z-index: 65;
+      padding: calc(16px + var(--safe-top)) max(12px, var(--safe-right)) calc(16px + var(--safe-bottom)) max(12px, var(--safe-left)) }
+    html.sober #notes .notes-card {
+      box-sizing: border-box; min-width: 0; width: min(580px, 100%); max-height: 100%;
+      height: 100%; overflow-wrap: anywhere }
+    html.sober #notes .top { padding: 8px 10px; display: grid; grid-template-columns: minmax(0, 1fr) 44px }
+    html.sober #notes .top h3 { min-width: 0; white-space: normal }
+    html.sober #notes .top .notes-site {
+      grid-column: 1 / -1; height: auto; min-height: 44px; max-width: 100%; white-space: normal; line-height: 1.2 }
+    html.sober #notes .top #notesclose { grid-area: 1 / 2; width: 44px; height: 44px }
+    html.sober #notes .notes-filters { padding: 8px 12px; flex-wrap: wrap; overflow-x: visible }
+    html.sober #notes .notes-filter { flex: none; height: 36px; padding: 0 10px }
+    html.sober #notes .notes-body { padding: 12px; min-width: 0 }
+    html.sober #notes .release { flex: none; min-width: 0 }
+    html.sober #notes .release ul { min-width: 0 }
+
+    /* Mobile toasts float cleanly at top instead of burying chat input or tabs */
+    html.sober #win.compact #toaststack {
+      top: calc(var(--shell-top) + var(--vb-h) + var(--safe-top) + 8px) !important;
+      bottom: auto !important; left: max(12px, var(--safe-left)) !important; right: max(12px, var(--safe-right)) !important; z-index: 70 }
+    html.sober #win.compact:not(.home-open):is(.inroom, .dm) #toaststack {
+      top: calc(var(--vb-h) + var(--safe-top) + 54px) !important }
+
+    /* Live Voice Return Banner (respects iOS Dynamic Island, Android edge-to-edge status bar, and landscape cutouts) */
+    html.sober #voicebanner {
+      left: max(8px, var(--safe-left)); right: max(8px, var(--safe-right));
+      height: 38px; padding: 0 9px; gap: 6px; border-radius: 10px;
+      border: 1px solid color-mix(in oklab, var(--green) 36%, var(--hairline-strong)) }
+    html.sober #voicebanner .vb-left { gap: 5px }
+    html.sober #voicebanner .vb-kind, html.sober #voicebanner .vb-sep, html.sober #voicebanner .vb-server, html.sober #voicebanner .vb-count { display: none }
+    html.sober #voicebanner .vb-return { width: 26px; height: 26px; padding: 0; justify-content: center }
+    html.sober #voicebanner .vb-return span { display: none }
+    html.sober #win.compact:not(.home-open):is(.dm, .inroom) #voicebanner {
+      top: 0; left: 0; right: 0; border-radius: 0; border-left: 0; border-right: 0; border-top: 0;
+      height: calc(40px + var(--safe-top));
+      padding: var(--safe-top) max(9px, var(--safe-right)) 0 max(9px, var(--safe-left)) }
+    /* Mobile text channel already renders the bottom voice controls bar above the tabs (unless Home or keyboard hides it): avoid duplicate mic/head/leave */
+    html.sober #win.compact:not(.home-open).inroom.chanread.invoice:not(.kb-open) #voicebanner :is(#vb-mic, #vb-head, #vb-leave) { display: none !important }
+
+    /* Bottom Tab Bar (Accueil · Serveurs · Messages · Profil) */
+    html.sober #mobiletabs:not([hidden]) {
+      touch-action: pan-y pinch-zoom;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      height: calc(60px + var(--safe-bottom));
+      padding: 6px 6px calc(6px + var(--safe-bottom));
+      background: color-mix(in oklab, var(--s0) 94%, transparent);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--hairline); box-sizing: border-box }
+    /* a stream in the page's own full screen (iOS): the tabs go, the stream's bar and text are under them */
+    html.sober:has(#win.mobile-tile-fs) #mobiletabs:not([hidden]) { display: none }
+    html.sober #mobiletabs .mobtab-btn {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      min-height: 46px; padding: 4px 4px; min-width: 0;
+      background: transparent; color: var(--t3); font: 600 calc(10.5px * var(--font-scale, 1))/1 var(--body); border-radius: 11px; box-shadow: none }
+    html.sober #mobiletabs .mobtab-ico {
+      position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px }
+    html.sober #mobiletabs .mobtab-btn .ico { width: 20px; height: 20px }
+    html.sober #mobiletabs .mobtab-btn.on { color: var(--t1); background: color-mix(in oklab, var(--t1) 8%, transparent) }
+    /* Profile tab user avatar + live presence dot */
+    html.sober #mobiletabs .mobtab-ava {
+      position: relative; width: 23px; height: 23px; border-radius: 50%; flex: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 0 1.5px var(--hairline-strong); transition: box-shadow .12s }
+    html.sober #mobiletabs #mobtab-prof.on .mobtab-ava { box-shadow: 0 0 0 2px var(--t1) }
+    html.sober #mobiletabs .mobtab-ava .face {
+      width: 100%; height: 100%; border-radius: 50%; object-fit: cover; font-size: calc(10px * var(--font-scale, 1)); line-height: 1 }
+    html.sober #mobiletabs .mobtab-dot {
+      position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%;
+      border: 1.5px solid var(--s0); box-sizing: border-box; background: var(--green) }
+    html.sober #mobiletabs .mobtab-dot.tone-away { background: var(--amber, #F59E0B) }
+    html.sober #mobiletabs .mobtab-dot.tone-busy { background: var(--red) }
+    html.sober #mobiletabs .mobtab-dot.tone-invisible { background: var(--s0); box-shadow: inset 0 0 0 1.5px var(--t3) }
+    html.sober #mobiletabs .mobtab-dot.tone-offline { background: var(--t3) }
+    html.sober #mobiletabs .mobtab-badge {
+      position: absolute; top: -5px; right: -11px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+      background: var(--red); color: #fff; font: 700 calc(10px * var(--font-scale, 1))/calc(13px * var(--font-scale, 1)) var(--body); font-style: normal;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 2px solid var(--s0); box-sizing: border-box }
+    html.sober #mobiletabs .mobtab-badge[hidden] { display: none }
+
+    /* Tabbed shell viewport bounds */
+    html.sober #win.has-mobtabs #homeview { bottom: calc(60px + var(--safe-bottom)) }
+    html.sober #win.has-mobtabs.compact .col {
+      left: 0 !important; right: 0 !important; translate: none !important; width: 100% !important; max-width: 100% !important;
+      top: calc(var(--shell-top) + var(--vb-h) + var(--safe-top)) !important;
+      bottom: calc(60px + var(--safe-bottom)) !important;
+      padding: 0 !important; box-sizing: border-box; overflow-x: hidden !important; overscroll-behavior-x: none; transition: none }
+    /* Zero duplicate bottom voice/profile dock outside active rooms or active 1:1 DM calls */
+    html.sober #win.compact:not(.inroom):not(.in-this-call):not(.login) .oneself { display: none !important }
+
+    /* Mobile Servers Tab: 58px server rail + categorized channels column */
+    html.sober #win.compact.mob-servers:not(.login):not(.prefs):not(.inroom):not(.dm) #spacerail:not([hidden]) {
+      position: fixed; inset-inline-start: 0;
+      top: calc(var(--shell-top) + var(--vb-h) + var(--safe-top));
+      bottom: calc(60px + var(--safe-bottom));
+      width: 58px; z-index: 25;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 10px 0 14px; gap: 8px; overflow-y: auto; scrollbar-width: none;
+      background: var(--s0); border-inline-end: 1px solid var(--hairline); box-sizing: border-box }
+    html.sober #win.compact.mob-servers #spacerail :is(.sr-item:has(.sr-home), .sr-item:has(.sr-dm), .sr-sep) {
+      display: none !important }
+    html.sober #win.compact.mob-servers:not(.inroom):not(.dm) .col {
+      inset-inline-start: 58px !important; inset-inline-end: 0 !important; width: calc(100% - 58px) !important;
+      padding: 6px 10px 10px !important }
+    html.sober #win.compact.mob-servers .mob-srv-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      height: 44px; padding: 0 4px 6px; margin-bottom: 4px;
+      border-bottom: 1px solid var(--hairline); box-sizing: border-box }
+    html.sober #win.compact.mob-servers .mob-srv-title {
+      display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
+      padding: 6px 8px; border-radius: 9px; text-align: start; color: var(--t1);
+      font: 700 calc(15.5px * var(--font-scale, 1))/1.2 var(--body); background: transparent }
+    html.sober #win.compact.mob-servers .mob-srv-title:active { background: var(--s2) }
+    html.sober #win.compact.mob-servers .mob-srv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    html.sober #win.compact.mob-servers .mob-srv-lock .ico { width: 13px; height: 13px; color: var(--t3) }
+    html.sober #win.compact.mob-servers .mob-srv-chev .ico { width: 15px; height: 15px; color: var(--t3) }
+    html.sober #win.compact.mob-servers .mob-srv-card { margin: 0 0 4px; border-bottom: 1px solid var(--hairline) }
+    html.sober #win.compact.mob-servers .mob-srv-card .mob-srv-head { border-bottom: 0; margin-bottom: 0 }
+    html.sober #win.compact.mob-servers .mob-srv-card .srv-card-banner { margin: -6px -10px 6px; height: 120px }
+    html.sober #win.compact.mob-servers .mob-srv-card .srv-card-body { border-bottom: 0; padding: 0 12px 10px }
+    html.sober #win.compact.mob-servers .mob-srv-loading {
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      padding: 28px 12px; text-align: center; color: var(--t3); font: 500 calc(13px * var(--font-scale, 1))/1.4 var(--body) }
+
+    /* Messages tab (#friends): SOTA Récents | En ligne toggle, clean full-width spacing, no redundant title */
+    html.sober #win.has-mobtabs.compact[data-view=friends]:not(.dm) .col { padding: 10px 14px 12px !important }
+    html.sober #win.has-mobtabs.compact[data-view=friends] #friends > h5.with { display: none }
+    html.sober #friends .mob-msg-sort {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; margin-bottom: 10px;
+      border-radius: 10px; background: var(--track-well, var(--s1));
+      box-shadow: inset 0 0 0 1px var(--hairline) }
+    html.sober #friends .mob-msg-sort .cb-sort-btn {
+      height: 32px; border-radius: 7.5px; font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t2); background: transparent; box-shadow: none }
+    html.sober #friends .mob-msg-sort .cb-sort-btn.on {
+      color: var(--t1); background: linear-gradient(180deg, var(--btn-sec-top), var(--btn-sec-bot));
+      box-shadow: inset 0 0 0 1px var(--btn-sec-border), inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 55%, transparent) }
+    html.sober[data-theme=light] #friends .mob-msg-sort .cb-sort-btn.on { background: #FFFFFF }
+    html.sober #friends h6.group.live { color: var(--green) }
+
+    /* DM view on mobile: hides redundant top bar, keeps bottom tabs accessible above home indicator */
+    html.sober #win.compact.dm .bar { display: none !important }
+    html.sober #win.compact.dm .col {
+      left: 0 !important; right: 0 !important; translate: none !important; width: 100% !important; max-width: 100% !important;
+      top: calc(var(--vb-h) + var(--safe-top)) !important;
+      bottom: calc(60px + var(--safe-bottom)) !important;
+      padding: 0 10px 6px !important; box-sizing: border-box; overflow-x: hidden !important; overscroll-behavior-x: none }
+    html.sober #win.compact.dm.in-this-call .oneself :is(#me, #gear) { display: none !important }
+    html.sober #win.compact.dm.in-this-call .oneself { justify-content: center !important }
+
+    /* Profil & réglages tab: crisp equal-width tab bar (4 guest / 5 signed-in, zero overflow), utility card at bottom of scroll */
+    html.sober #win.has-mobtabs.compact #settings {
+      top: 0; padding: 8px 0 0 !important; flex: 1; min-height: 0; max-width: 100%; overflow-x: hidden !important; overflow-x: clip !important }
+    html.sober #win.has-mobtabs.compact #settings .top { display: none !important }
+    html.sober #win.compact #settings .secnav {
+      display: grid !important; grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+      margin: 0 14px 10px !important; padding: 3px !important; gap: 2px !important;
+      border-radius: 11px !important; background: var(--track-well, var(--s1)) !important;
+      box-shadow: inset 0 0 0 1px var(--hairline) !important; overflow: hidden !important; flex: none; max-width: calc(100% - 28px); box-sizing: border-box }
+    html.sober #win.compact #settings .secnav button {
+      min-width: 0; height: 34px; padding: 0 3px; border-radius: 8px;
+      font: 600 calc(11.5px * var(--font-scale, 1))/1 var(--body); justify-content: center; overflow: hidden; text-overflow: ellipsis }
+    @media (max-width: 360px) {
+      html.sober #win.compact #settings .secnav button { font-size: calc(10.5px * var(--font-scale, 1)); padding: 0 2px }
+    }
+    html.sober #win.compact #settings .secs { padding: 0 14px 28px !important; overflow-x: hidden !important; overflow-x: clip !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y pinch-zoom }
+    html.sober #win.compact #settings .secs > :first-child { padding-top: 14px }
+    html.sober #win.compact #settings .secs > .secnav-utils {
+      margin-top: 24px; padding: 8px; border-radius: 14px;
+      background: var(--s2); border: 1px solid var(--hairline); gap: 2px }
+    html.sober #win.compact #settings .secs > .secnav-utils .secnav-util {
+      height: 40px; padding: 0 12px; font-size: calc(13.5px * var(--font-scale, 1)); color: var(--t1) }
+
+    /* Home feed spacing & crisp Hero action row */
+    html.sober #homeview .hv-feed { padding: 14px 14px 24px; gap: 16px }
+    html.sober #homeview .hv-hero { padding: 16px; gap: 14px }
+    html.sober #homeview .hv-hero-titles h2 { font-size: calc(20px * var(--font-scale, 1)) }
+    html.sober #homeview .hv-hero-bot { flex-wrap: nowrap; gap: 10px }
+    html.sober #homeview .hv-hero-who { flex: 1; min-width: 0 }
+    html.sober #homeview .hv-hero-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    html.sober #homeview .hv-hero-join { flex: none; padding: 0 14px }
+
+    /* Live Room + persistent Bottom Tabs */
+    html.sober #win.compact.inroom:not(.home-open) .bar,
+    html.sober #win.compact.inroom .oneself :is(#me, #gear) { display: none !important }
+    html.sober #win.compact.inroom .oneself { justify-content: center !important; padding-bottom: 4px }
+    html.sober #win.compact.inroom .col {
+      left: 0 !important; right: 0 !important; translate: none !important; width: 100% !important; max-width: 100% !important;
+      top: calc(var(--vb-h) + var(--safe-top)) !important;
+      bottom: calc(60px + var(--safe-bottom)) !important;
+      padding: 0 10px 6px !important; box-sizing: border-box; overflow-x: hidden !important; overscroll-behavior-x: none; transition: none }
+    /* Full-height voice stage, chat hidden cleanly */
+    html.sober #win.compact.inroom:not(.chanread).chat-closed .roomstage {
+      flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; overflow-x: hidden;
+      padding: 12px 10px; border-radius: 16px; background: var(--s1);
+      border: 1px solid var(--hairline); margin-bottom: 6px;
+      display: flex; flex-direction: column; justify-content: flex-start }
+    html.sober #win.compact.inroom:not(.chanread).chat-closed :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) {
+      display: none !important }
+    /* iOS & Android virtual keyboard lift & zero-jump `+` drawer: hide bottom tabs + room voice dock while active */
+    html.sober #win.compact:is(.kb-open, .drawer-open) #mobiletabs { display: none !important }
+    html.sober #win.compact.kb-open #homeview { bottom: var(--kb-inset, 0px) !important }
+    html.sober #win.compact.kb-open:not(.login) .col {
+      bottom: var(--kb-inset, 0px) !important; padding-bottom: 4px !important }
+    /* The sign-in is never stretched to the keyboard: covered by it, it takes the whole height left above, the language
+       menu being under the keyboard then */
+    html.sober #win.login.compact.kb-lifted { --door-top: 4px }
+    html.sober #win.login.compact.kb-lifted .col {
+      max-height: calc(100dvh - 8px - env(safe-area-inset-top, 0px) - var(--kb-inset, 0px)) }
+    html.sober #win.compact.kb-open.kb-lifted .col {
+      transition: bottom 180ms cubic-bezier(.22, 1, .36, 1) }
+    html.sober #win.compact.drawer-open .col { bottom: 0 !important; padding-bottom: 0 !important }
+    html.sober #win.compact:is(.kb-open, .drawer-open):is(.inroom.chanread, .dm) .oneself { display: none !important }
+    html.sober #win.compact:is(.kb-open, .drawer-open).inroom .talkhead { margin-bottom: 2px }
+    /* Compact vertical rhythm when a short viewport / keyboard resize shrinks layout height */
+    @media (max-height: 520px) {
+      html.sober #win.compact:is(.inroom, .dm) #mobiletabs { display: none !important }
+      html.sober #win.compact:not(.kb-open):is(.inroom, .dm) .col { bottom: var(--safe-bottom) !important }
+      html.sober #win.compact.inroom .talkhead { margin-bottom: 2px }
+      html.sober #win.compact.inroom .oneself { padding-top: 4px }
+    }
+    /* Landscape phone in room: hide tabs, side-by-side 58% stage + 42% chat, slim header & dock (min-width guards portrait phones when keyboard shrinks height below width) */
+    @media (orientation: landscape) and (min-width: 500px) and (max-height: 500px) and (pointer: coarse) {
+      html.sober #win.compact:is(.inroom, .dm) #mobiletabs { display: none !important }
+      html.sober #win.compact.inroom .col {
+        top: calc(var(--vb-h) + var(--safe-top)) !important;
+        bottom: var(--safe-bottom) !important;
+        padding: 0 max(10px, var(--safe-right)) 2px max(10px, var(--safe-left)) !important }
+      html.sober #win.compact.inroom.kb-open .col {
+        bottom: var(--kb-inset, 0px) !important;
+        padding-bottom: 4px !important }
+      html.sober #win.compact.inroom:not(.chanread):not(.watching) .talk {
+        display: flex !important; flex-direction: column; padding: 2px 0 0 }
+      html.sober #win.compact.inroom .talkhead {
+        grid-template-rows: 34px; min-height: 34px; max-height: 36px;
+        margin-bottom: 4px; gap: 0 6px }
+      html.sober #win.compact.inroom .talkhead .roomsub { display: none !important }
+      html.sober #win.compact.inroom .talkhead :is(#roomback, #talklabel, #roomjoinvoice, #roomwatch, #roominvite, #roomtranslate, #roomfav, #roompins, #roomsettings) {
+        grid-row: 1 }
+      html.sober #win.compact.inroom #talklabel { font-size: calc(14px * var(--font-scale, 1)) }
+      html.sober #win.compact.inroom:not(.chanread):not(.watching) .roomstage:not([hidden]) {
+        display: flex !important; flex-direction: column; justify-content: flex-start;
+        flex: 1 1 0; min-height: 0; min-width: 0; max-height: none;
+        overflow-y: auto; overflow-x: hidden;
+        margin: 0; padding: 8px; border-radius: 12px;
+        background: var(--s1); border: 1px solid var(--hairline) }
+      html.sober #win.compact.inroom:not(.chanread) .invitebanner:not([hidden]) {
+        margin-bottom: 4px }
+      html.sober #win.compact.inroom:not(.chanread) :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) {
+        display: none !important }
+      html.sober #win.compact.inroom .oneself {
+        height: 38px; min-height: 38px; padding: 2px 0 !important; gap: 6px }
+      html.sober #win.compact.inroom .oneself .controls { gap: 4px }
+      html.sober #win.compact.inroom .oneself .b { height: 32px; min-height: 32px }
+      html.sober #win.compact.inroom .oneself .b-icon { width: 32px }
+    }
+  }
+}
+
+@layer shell {
+  /* Keep underlying views mounted at their scroll position, out of Inventory's
+     paint and hit-testing even when the background is transparent. */
+  html.sober #win.compact #lootpanel:not([hidden]) ~ :is(.col, #contactbook, #spacerail, #homeview, #homedock, #memberspanel, #membersbackdrop) {
+    visibility: hidden; pointer-events: none }
+  html.sober #win.compact #lootpanel { z-index: 26 }
+  html.sober #win.compact:not(.home-open):is(.inroom, .dm) #lootpanel {
+    top: calc(var(--vb-h) + var(--safe-top)) }
+  html.sober #win.has-mobtabs #lootpanel { bottom: calc(60px + var(--safe-bottom)) }
+  html.sober #win.kb-open #lootpanel { bottom: 0 }
+}

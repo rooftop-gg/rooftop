@@ -1,0 +1,47 @@
+/* « C'était comment ? »: the note after voice (src/rate.ts), in the middle of the screen over a lightly darkened app that
+   stays usable (the shade lets clicks through; a click beside the card or Escape is « later »). */
+@layer look {
+  .rate-shade { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgb(0 0 0 / .38); pointer-events: none; animation: rate-fade .2s ease-out }
+  .rate-shade.out { opacity: 0; transition: opacity .28s }
+  @keyframes rate-fade { from { opacity: 0 } }
+  .rate-card { pointer-events: auto; width: min(380px, calc(100vw - 32px)); background: var(--s2, #1C1C22); color: var(--t1, #F7F7FA); border: 1px solid var(--hairline-strong, rgb(255 255 255 / .16)); border-radius: 14px; box-shadow: 0 18px 44px rgb(0 0 0 / .6); overflow: hidden; font: 500 calc(13px * var(--font-scale, 1))/1.4 var(--body, Barlow, system-ui, sans-serif); animation: rate-in .28s cubic-bezier(.2, .8, .3, 1) }
+  @keyframes rate-in { from { opacity: 0; transform: translateY(14px) scale(.98) } }
+  .rate-in { padding: 14px 16px 16px }
+  .rate-hd { display: flex; align-items: flex-start; gap: 8px }
+  .rate-tx { flex: 1; min-width: 0 }
+  .rate-tx b { display: block; font-size: calc(16px * var(--font-scale, 1)); font-weight: 700; line-height: 1.2 }
+  .rate-sub { display: block; font-size: calc(12px * var(--font-scale, 1)); color: var(--t3, #A2A2B2); margin-top: 3px }
+  .rate-x { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--t3, #A2A2B2); background: none; border: 0; cursor: pointer; margin: -4px -6px 0 0; flex: none }
+  .rate-x:hover { background: var(--s3, #26262E); color: var(--t1, #F7F7FA) }
+  .rate-x .ico { width: 14px; height: 14px }
+  .rate-scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 14px }
+  .rate-scale button { height: 42px; border-radius: 9px; background: var(--s3, #26262E); border: 1px solid var(--hairline, rgb(255 255 255 / .085)); font: 700 calc(17px * var(--font-scale, 1))/1 var(--body, Barlow, sans-serif); color: var(--t1, #F7F7FA); cursor: pointer; transition: transform .08s, background .12s, border-color .12s }
+  .rate-scale:not(.done) button:hover { transform: translateY(-1px); border-color: var(--hairline-strong, rgb(255 255 255 / .16)); background: var(--s4, #31313C) }
+  .rate-scale.done button { cursor: default }
+  .rate-scale.done button:not(.on) { opacity: .45 }
+  .rate-scale button.on.lo { background: rgb(214 48 66 / .28); border-color: rgb(255 133 144 / .7); color: var(--red-hi, #FF8590) }
+  .rate-scale button.on.mid { background: rgb(255 184 48 / .2); border-color: rgb(255 184 48 / .6); color: var(--amber, #FFB830) }
+  .rate-scale button.on.hi { background: rgb(52 229 140 / .2); border-color: rgb(52 229 140 / .6); color: var(--green, #34E58C) }
+  .rate-ends { display: flex; justify-content: space-between; font-size: calc(11px * var(--font-scale, 1)); color: var(--t3, #A2A2B2); margin-top: 5px; padding: 0 2px }
+  .rate-bar { height: 3px; background: var(--accent-soft, #9E92FF); opacity: .7; animation: rate-down linear forwards }
+  .rate-card:hover .rate-bar { animation-play-state: paused }
+  @keyframes rate-down { from { width: 100% } to { width: 0 } }
+  .rate-more:not(.on) { display: none }
+  .rate-more { margin-top: 12px; display: flex; flex-direction: column; gap: 8px }
+  .rate-saved { display: flex; align-items: center; gap: 6px; font-size: calc(11.5px * var(--font-scale, 1)); color: var(--green, #34E58C); font-weight: 700 }
+  .rate-saved .ico, .rate-thanks .ico { width: 14px; height: 14px }
+  .rate-more label { font-size: calc(13px * var(--font-scale, 1)); font-weight: 700 }
+  .rate-more label small { font-weight: 500; color: var(--t3, #A2A2B2) }
+  .rate-more textarea { width: 100%; height: 58px; resize: none; border-radius: 9px; background: var(--input-well, #0D0D11); border: 1px solid var(--hairline, rgb(255 255 255 / .085)); padding: 8px 10px; font: 500 calc(13px * var(--font-scale, 1))/1.4 var(--body, Barlow, sans-serif); color: var(--t1, #F7F7FA); outline: none; box-sizing: border-box }
+  .rate-more textarea:focus { border-color: rgb(158 146 255 / .55) }
+  .rate-more textarea::placeholder { color: var(--t3, #A2A2B2) }
+  .rate-chips { display: flex; flex-wrap: wrap; gap: 6px }
+  .rate-chip { height: 28px; padding: 0 10px; border-radius: 8px; background: var(--s3, #26262E); border: 1px solid var(--hairline, rgb(255 255 255 / .085)); font: 700 calc(12.5px * var(--font-scale, 1))/1 var(--body, Barlow, sans-serif); color: var(--t2, #C6C6D2); cursor: pointer }
+  .rate-chip:hover { color: var(--t1, #F7F7FA); border-color: var(--hairline-strong, rgb(255 255 255 / .16)) }
+  .rate-chip.on { background: rgb(101 84 250 / .2); border-color: rgb(158 146 255 / .6); color: var(--t1, #F7F7FA) }
+  .rate-act { display: flex; justify-content: flex-end; gap: 6px }
+  .rate-act .ico { width: 13px; height: 13px; margin-right: 5px }
+  .rate-thanks { display: flex; align-items: center; gap: 8px; padding: 18px 16px; font-weight: 700; font-size: calc(14px * var(--font-scale, 1)) }
+  .rate-thanks .ico { color: var(--green, #34E58C) }
+  @media (prefers-reduced-motion: reduce) { .rate-shade, .rate-card { animation: none } }
+}

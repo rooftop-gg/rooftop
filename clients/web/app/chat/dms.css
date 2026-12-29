@@ -1,0 +1,592 @@
+/* Messages between two (their bubbles, a long one folded, the panel about the other) and group conversations. */
+
+/* ---- 1-on-1 DM Bubbles, Long-Message Fold ("Show more"), and Collapsible DM Info Panel ---- */
+@layer look {
+  html.sober {
+    --dm-mine-bg: color-mix(in oklab, var(--accent) 20%, var(--s2));
+    --dm-mine-border: color-mix(in oklab, var(--accent) 36%, var(--hairline));
+  }
+  html.sober[data-theme=light] {
+    --dm-mine-bg: color-mix(in oklab, var(--accent) 13%, var(--s2));
+    --dm-mine-border: color-mix(in oklab, var(--accent) 28%, var(--hairline));
+  }
+
+  /* Header info toggle button beside Call */
+  html.sober .talkhead #dminfobtn { flex: none; margin-left: 0 }
+  html.sober .talkhead #dminfobtn[hidden] { display: none !important }
+  html.sober .talkhead #dminfobtn.on { background: var(--s3); color: var(--t1) }
+
+  /* Long-message non-destructive collapse (works in BOTH DMs and server rooms) */
+  html.sober .lines .msg-fold { position: relative; display: block; min-width: 0 }
+  html.sober .lines .msg-fold[data-expanded="0"] { max-height: 236px; overflow: hidden }
+  html.sober .lines .msg-fold[data-expanded="0"]::after {
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; pointer-events: none;
+    background: linear-gradient(180deg, transparent 0%, var(--fold-fade, var(--s1)) 92%) }
+  html.sober .lines p:hover .msg-fold[data-expanded="0"]::after {
+    background: linear-gradient(180deg, transparent 0%, var(--fold-fade-hover, var(--s2)) 92%) }
+  html.sober .lines .msg-expand {
+    margin-top: 6px; height: 26px; padding: 0 10px; gap: 5px;
+    border-radius: var(--r-sm); background: var(--s3); color: var(--accent-soft);
+    font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+  html.sober .lines .msg-expand:hover { background: var(--s4); color: var(--t1) }
+  html.sober .lines .msg-expand .ico { width: 13px; height: 13px }
+
+  /* 1-on-1 DM Bubbles inside a centered reading column (max 820px on wide screens, 100% on compact/mobile) */
+  html.sober #talk.dm-bubbles #lines {
+    display: flex; flex-direction: column;
+    padding-inline: max(18px, calc((100% - 820px) / 2));
+    padding-bottom: 16px }
+  html.sober #talk.dm-bubbles :is(#say, #tray, #typingbar, #replybar) {
+    width: 100%; max-width: 820px; margin-inline: auto; box-sizing: border-box }
+  html.sober #talk.dm-bubbles #lines > p[data-message],
+  html.sober #talk.dm-bubbles #lines > p.pending {
+    position: relative; width: fit-content; max-width: min(74%, 560px); min-width: 56px;
+    padding: 9px 14px; margin: 0; box-sizing: border-box;
+    border: 1px solid var(--hairline); background: var(--s2);
+    --fold-fade: var(--s2); --fold-fade-hover: var(--s2) }
+  html.sober #talk.dm-bubbles #lines > p[data-message]:hover { background: var(--s2) }
+  html.sober #talk.dm-bubbles #lines > p.is-editing { width: min(100%, 560px) }
+  html.sober #talk.dm-bubbles #lines > p.opens { margin-top: 12px; min-height: 0; padding-top: 9px }
+  html.sober #talk.dm-bubbles #lines > p.follows { margin-top: 3px }
+
+  /* Their bubbles (left side, avatar aligned cleanly in left gutter) */
+  html.sober #talk.dm-bubbles #lines > p.dm-theirs {
+    align-self: flex-start; margin-left: 38px;
+    border-radius: 14px 14px 14px 4px }
+  html.sober #talk.dm-bubbles #lines > p.dm-theirs.follows {
+    border-radius: 4px 14px 14px 4px }
+  html.sober #talk.dm-bubbles #lines > p.dm-theirs.opens > .face {
+    position: absolute; left: -38px; top: 2px; width: 30px; height: 30px; font: 600 calc(13px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #talk.dm-bubbles #lines > p.dm-theirs.opens.has-reply > .face { top: 2px }
+  html.sober #talk.dm-bubbles #lines > p.dm-theirs.opens.has-reply::before { display: none }
+
+  /* My bubbles (right side, refined accent tint, symmetric avatar in right gutter) */
+  html.sober #talk.dm-bubbles #lines > p.dm-mine {
+    align-self: flex-end; margin-left: auto; margin-right: 38px;
+    background: var(--dm-mine-bg); border-color: var(--dm-mine-border);
+    border-radius: 14px 14px 4px 14px;
+    --fold-fade: var(--dm-mine-bg); --fold-fade-hover: var(--dm-mine-bg) }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine:hover { background: var(--dm-mine-bg) }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine.follows {
+    border-radius: 14px 4px 4px 14px }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine.opens > .face {
+    position: absolute; right: -38px; left: auto; top: 2px; width: 30px; height: 30px; font: 600 calc(13px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine.opens.has-reply > .face { top: 2px }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine.opens.has-reply::before { display: none }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine .who { justify-content: flex-end }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine .who b,
+  html.sober #talk.dm-bubbles #lines > p.dm-theirs:not(:has(.persona-handle)) .who b {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  html.sober #talk.dm-bubbles #lines > p.dm-mine .reacts { justify-content: flex-end }
+
+  /* Subtle header meta & reply pill inside 1-on-1 DM bubbles */
+  html.sober #talk.dm-bubbles #lines > p .who { margin-bottom: 2px; gap: 6px; font-size: calc(12px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+  html.sober #talk.dm-bubbles #lines > p .who b { font-size: calc(15px * var(--font-scale, 1)); font-weight: 600; color: var(--t1) }
+  html.sober #win[data-view=friends] .lines .who b { font-size: calc(15px * var(--font-scale, 1)); font-weight: 600; color: var(--t1) }
+  html.sober #talk.dm-bubbles #lines > p .who time { font-size: calc(12px * var(--font-scale, 1)); line-height: calc(16px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober #talk.dm-bubbles #lines > p.follows > time {
+    position: static; width: auto; display: none; opacity: 0 }
+  html.sober #talk.dm-bubbles #lines > p .replyref {
+    display: flex; width: 100%; margin: 0 0 5px; padding: 3px 8px;
+    border-radius: var(--r-sm); background: color-mix(in oklab, var(--s0) 42%, transparent);
+    font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober #talk.dm-bubbles #lines > p.wizzline,
+  html.sober #talk.dm-bubbles #lines > p.soundline,
+  html.sober #talk.dm-bubbles #lines > p.blockedline {
+    align-self: center; width: 100%; max-width: 100%; margin: 10px 0; padding: 0;
+    border: 0; background: transparent; border-radius: 0 }
+  html.sober #talk.dm-bubbles #lines > p:first-child { margin-top: auto }
+  html.sober #talk.dm-bubbles #lines > p.pending { opacity: .82 }
+
+  /* Compact / mobile DM bubbles: full width, zero clipping */
+  html.sober #win.compact.dm #talk.dm-bubbles #lines {
+    padding-inline: 10px }
+  html.sober #win.compact.dm #talk.dm-bubbles #lines > p[data-message],
+  html.sober #win.compact.dm #talk.dm-bubbles #lines > p.pending {
+    max-width: 84%; padding: 8px 12px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+  html.sober #win.compact.dm #talk.dm-bubbles #lines > p.dm-theirs { margin-left: 34px }
+  html.sober #win.compact.dm #talk.dm-bubbles #lines > p.dm-theirs.opens > .face {
+    left: -34px; width: 26px; height: 26px; font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober #win.compact.dm #talk.dm-bubbles #say { max-width: 100% }
+
+  /* Collapsible Right Info Panel (`#dminfo`): docked on wide >= 1040px, overlay drawer below */
+  html.sober .dminfo[hidden],
+  html.sober .dminfo-backdrop[hidden] { display: none !important }
+
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 308px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto auto;
+    column-gap: 0;
+    align-content: stretch }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > .talkhead { grid-column: 1 / -1; grid-row: 1 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > .callstrip { grid-column: 1; grid-row: 2 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > :is(#lines, .emptyroom) { grid-column: 1; grid-row: 3; min-height: 0 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > .tray { grid-column: 1; grid-row: 4 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > .typingbar { grid-column: 1; grid-row: 5 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > .replybar { grid-column: 1; grid-row: 6 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > .readonlybar { grid-column: 1; grid-row: 7 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > #say { grid-column: 1; grid-row: 8 }
+  html.sober #win.extended[data-view=friends] #talk.dm-info-open > #dminfo:not([hidden]) {
+    grid-column: 2; grid-row: 2 / -1;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    border-left: 1px solid var(--hairline); padding: 14px }
+
+  /* Overlay drawer mode on narrow/compact viewports (< 1040px) */
+  html.sober #talk.dm-info-overlay { position: relative !important }
+  html.sober #talk.dm-info-overlay > .dminfo-backdrop:not([hidden]) {
+    position: absolute; inset: 50px 0 0; z-index: 11;
+    background: rgb(0 0 0 / .48) }
+  html.sober[data-theme=light] #talk.dm-info-overlay > .dminfo-backdrop:not([hidden]) {
+    background: rgb(20 20 24 / .24) }
+  html.sober #talk.dm-info-overlay > #dminfo:not([hidden]) {
+    position: absolute; top: 50px; right: 0; bottom: 0; width: min(304px, 88%); z-index: 12;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    background: var(--s1); border-left: 1px solid var(--hairline-strong);
+    box-shadow: -8px 0 28px rgb(0 0 0 / .36); padding: 0 14px 14px }
+
+  /* Panel interior styling (strictly aligned with Rooftop tokens & type scale) */
+  html.sober .dminfo-head {
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    height: 40px; border-bottom: 1px solid var(--hairline); margin-bottom: 12px }
+  html.sober .dminfo-title { font: 600 calc(13px * var(--font-scale, 1))/1 var(--body); color: var(--t2) }
+  html.sober .dminfo-body {
+    flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+    padding-bottom: 8px }
+  html.sober .dminfo-card {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+    padding: 14px 12px; border-radius: var(--r); background: var(--s2);
+    border: 1px solid var(--hairline) }
+  html.sober .dminfo-card .face { width: 52px; height: 52px; font-size: calc(15px * var(--font-scale, 1)) }
+  html.sober .dminfo-name { font: 600 calc(15px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .dminfo-state { font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .dminfo-state.live { color: var(--green); font-weight: 600 }
+  html.sober .dminfo-mood { font: 400 calc(12px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body); color: var(--t2); overflow-wrap: anywhere }
+  html.sober .dminfo-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 2px }
+  html.sober .dminfo-badges > * { margin-top: 0 }
+  html.sober .dminfo-bio { margin: 4px 0 0; width: 100%; padding: 8px 10px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--hairline); text-align: left; font: 400 calc(12px * var(--font-scale, 1))/1.45 var(--body); color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere }
+  html.sober .dminfo-add { width: 100%; margin-top: 4px }
+  html.sober .dminfo-none { margin: 0; font: 400 calc(13px * var(--font-scale, 1))/1.4 var(--body); color: var(--t3) }
+  html.sober .dminfo-ask { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--r-sm); background: var(--s2); border: 1px solid var(--red) }
+  html.sober .dminfo-join { width: 100%; margin-top: 4px; background: var(--green); color: #06160c; font-weight: 600 }
+  html.sober .dminfo-join:hover { opacity: .9; background: var(--green); color: #06160c }
+  html.sober .dminfo-join .ico { width: 14px; height: 14px; color: #06160c }
+  html.sober .dminfo-sec { display: flex; flex-direction: column; gap: 8px }
+  html.sober .dminfo-sechead {
+    display: flex; align-items: center; justify-content: space-between;
+    font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .dminfo-cnt { font-weight: 400; color: var(--t3) }
+  html.sober .dminfo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
+  html.sober .dminfo-thumb {
+    display: block; aspect-ratio: 4 / 3; border-radius: var(--r-sm); overflow: hidden;
+    background: var(--s2); border: 1px solid var(--hairline) }
+  html.sober .dminfo-thumb:hover { border-color: var(--accent-soft) }
+  html.sober .dminfo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block }
+  html.sober .dminfo-list { display: flex; flex-direction: column; gap: 6px }
+  html.sober .dminfo-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: var(--r-sm);
+    background: var(--s2); border: 1px solid var(--hairline); color: var(--t1); text-decoration: none;
+    transition: background-color .12s }
+  html.sober .dminfo-row:hover { background: var(--s3) }
+  html.sober .dminfo-ico, html.sober .dminfo-ext {
+    flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-soft) }
+  html.sober .dminfo-ext { color: var(--t3) }
+  html.sober .dminfo-ico .ico { width: 14px; height: 14px }
+  html.sober .dminfo-ext .ico { width: 12px; height: 12px }
+  html.sober .dminfo-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+  html.sober .dminfo-row-main {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .dminfo-row-sub {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+}
+
+/* ── Group DMs ──────────────────────────────────────────────────── */
+.friends-head-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+#newgroupbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#newgroupbtn .ico { width: 13px; height: 13px; }
+#dmgroupadd {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+/* Their display above would beat [hidden]: « Ajouter » showed in every room head (77e81d6e). */
+#newgroupbtn[hidden], #dmgroupadd[hidden] { display: none; }
+#dmgroupadd .ico { width: 13px; height: 13px; }
+.grp-av {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--s2, #22252e));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--hairline));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-soft, var(--accent));
+  overflow: hidden;
+}
+.dminfo-card .grp-av { width: 52px; height: 52px; font-size: calc(24px * var(--font-scale, 1)); }
+/* In the Messages list a group's face is a friend's face (.face). */
+.knownrow .grp-av { width: 42px; height: 42px; }
+.grp-av .ico { width: 16px; height: 16px; }
+.grp-av.emoji { font-size: calc(17px * var(--font-scale, 1)); line-height: 1; }
+.grp-av-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grp-av.stacked { background: transparent; border: 0; overflow: visible; }
+.grp-av-sub {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--s3, #2b2f3a);
+  color: var(--t1, var(--ink));
+  font: 700 calc(10px * var(--font-scale, 1))/1 var(--body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.grp-av-sub:first-child { top: 0; left: 0; }
+.grp-av-sub:last-child { bottom: 0; right: 0; border: 2px solid var(--s1, #181a20); }
+.dminfo-card .grp-av-sub { width: 34px; height: 34px; font-size: calc(13px * var(--font-scale, 1)); }
+.knownrow .grp-av-sub { width: 28px; height: 28px; }
+.grp-av-sub img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grp-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.grp-rename-btn { width: 22px; height: 22px; padding: 0; opacity: 0.72; }
+.grp-rename-btn:hover { opacity: 1; }
+.grp-member-row { display: flex; align-items: center; gap: 10px; min-height: 44px }
+.grp-member-row > .presence { flex: none }
+.grp-member-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+.grp-member-left > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.grp-member-left > small { color: var(--t3); font: 400 calc(12px * var(--font-scale, 1))/1.3 var(--body) }
+.grp-member-name { font: 600 calc(13px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1, var(--ink)) }
+.grp-owner-badge { flex: none; display: grid; place-items: center; width: 28px; color: var(--amber) }
+.grp-owner-badge .ico { width: 15px; height: 15px }
+.grp-member-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.grp-kick-btn { color: var(--red, #ef4444); }
+.grp-leave-btn {
+  width: 100%;
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: color-mix(in srgb, var(--red, #ef4444) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red, #ef4444) 36%, transparent);
+  color: var(--red, #ef4444);
+  font-weight: 600;
+}
+.grp-leave-btn:hover {
+  background: color-mix(in srgb, var(--red, #ef4444) 24%, transparent);
+}
+.grp-leave-btn .ico { width: 13px; height: 13px; }
+.group-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 10, 14, 0.62);
+  backdrop-filter: blur(4px);
+}
+.group-modal-card {
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--s1, #181a20);
+  border: 1px solid var(--hairline-strong, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+.group-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.group-modal-titles h4 { margin: 0; font: 700 calc(15px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1, var(--ink)); }
+.group-modal-sub { margin: 2px 0 0; font: 400 calc(12px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3, var(--muted)); }
+.group-modal-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--input-well, rgba(255, 255, 255, 0.05));
+  color: var(--t1, var(--ink));
+  font: inherit;
+  font-size: calc(13px * var(--font-scale, 1));
+}
+.group-modal-input:focus { outline: none; border-color: var(--accent); }
+.group-modal-list {
+  flex: 1;
+  min-height: 140px;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.group-modal-empty {
+  margin: 20px 0;
+  text-align: center;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  color: var(--t3, var(--muted));
+}
+.group-modal-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--t1, var(--ink));
+  font: inherit;
+  cursor: pointer;
+}
+.group-modal-item:hover:not(:disabled) { background: var(--s2, rgba(255, 255, 255, 0.05)); }
+.group-modal-item.on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.group-modal-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.group-modal-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.group-modal-item-name {
+  font: 500 calc(13px * var(--font-scale, 1))/1.3 var(--body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-modal-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.group-modal-check.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.group-modal-check .ico { width: 12px; height: 12px; }
+.group-modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+
+/* ---- SOTA 2027 Post-Quantum E2EE badges, Safety Code, Channel toggle, and Vault Settings ---- */
+.hv-e2ee-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #22c55e 42%, var(--hairline));
+  background: color-mix(in srgb, #22c55e 14%, transparent);
+  color: #4ade80;
+  font: 600 calc(11px * var(--font-scale, 1))/1 var(--body);
+  cursor: pointer;
+  flex: none;
+}
+.hv-e2ee-badge:hover { background: color-mix(in srgb, #22c55e 22%, transparent); }
+.hv-e2ee-badge .ico { width: 12px; height: 12px; }
+html[data-theme=light] .hv-e2ee-badge { color: #15803d; }
+
+.e2ee-head-lbl { display: inline-flex; align-items: center; gap: 6px; }
+.e2ee-head-lbl .ico { width: 14px; height: 14px; color: #4ade80; }
+.e2ee-head-lbl.is-off .ico { color: var(--t3); }
+html[data-theme=light] .e2ee-head-lbl:not(.is-off) .ico { color: #15803d; }
+.e2ee-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 600 calc(10.5px * var(--font-scale, 1))/1.2 var(--body);
+  background: var(--s3);
+  color: var(--t2);
+}
+.e2ee-pill.is-off {
+  background: var(--s2);
+  color: var(--t3);
+  border: 1px solid var(--hairline);
+}
+.e2ee-pill.is-on {
+  background: color-mix(in srgb, #22c55e 16%, transparent);
+  color: #4ade80;
+}
+html[data-theme=light] .e2ee-pill.is-on { color: #15803d; }
+.e2ee-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+}
+.e2ee-toggle-btn .ico { width: 13px; height: 13px; flex: none; }
+.e2ee-toggle-btn.is-off { color: var(--t3); font-weight: 500; }
+.e2ee-toggle-btn.is-off:hover { color: var(--t1); }
+.e2ee-safety-code {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #22c55e 30%, var(--hairline));
+  background: color-mix(in srgb, #22c55e 7%, var(--s2));
+  cursor: pointer;
+}
+.e2ee-safety-code:hover { background: color-mix(in srgb, #22c55e 12%, var(--s2)); }
+.e2ee-safety-code small { font: 500 calc(11px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3); }
+.e2ee-safety-code code {
+  font: 600 calc(12.5px * var(--font-scale, 1))/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  color: var(--t1);
+  word-break: break-word;
+}
+.e2ee-meta, .e2ee-note, .e2ee-vault-desc {
+  display: block;
+  margin: 6px 0 0;
+  font: 400 calc(12px * var(--font-scale, 1))/1.45 var(--body);
+  color: var(--t3);
+}
+.e2ee-note.warn { color: #f59e0b; margin-bottom: 8px; }
+.e2ee-vault-acts, .e2ee-unlock-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.e2ee-rec-form {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.e2ee-rec-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--s1);
+  color: var(--t1);
+  font: 500 calc(12.5px * var(--font-scale, 1))/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.e2ee-key-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--s1);
+}
+.e2ee-key-code {
+  font: 600 calc(12px * var(--font-scale, 1))/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--t1);
+  word-break: break-all;
+}
+.e2ee-locked-note {
+  width: 100%;
+  margin: 0;
+  font: 500 calc(12.5px * var(--font-scale, 1))/1.4 var(--body);
+  color: var(--t1);
+}
+.e2ee-reset-wrap {
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.e2ee-reset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.e2ee-reset-hint {
+  font: 400 calc(12px * var(--font-scale, 1))/1.35 var(--body);
+  color: var(--t3);
+}
+.e2ee-reset-warn {
+  margin: 0;
+  font: 500 calc(12px * var(--font-scale, 1))/1.4 var(--body);
+  color: var(--red-hi, #ff6b6b);
+}
+.e2ee-reset-acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.e2ee-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.e2ee-reset-btn .ico { width: 12px; height: 12px; flex: none }
+.msg-e2ee-notice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font: 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body);
+  color: var(--t3);
+}
+p.dm-mine .msg-e2ee-notice { color: var(--t2); }
+.msg-e2ee-ico {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--t3);
+}
+.msg-e2ee-ico .ico { width: 13px; height: 13px; display: block }
+.msg-e2ee-notice.is-pre-join-vault-locked .msg-e2ee-ico { color: var(--amber, #f59e0b); }
+.msg-e2ee-notice.is-syncing .msg-e2ee-ico { color: var(--accent-soft, var(--accent)); }
+.msg-e2ee-text { min-width: 0; }
+.msg-e2ee-unlock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-soft, var(--accent));
+  font: 600 calc(11.5px * var(--font-scale, 1))/1 var(--body);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.msg-e2ee-unlock:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.msg-e2ee-unlock .ico { width: 11px; height: 11px; flex: none }

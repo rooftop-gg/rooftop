@@ -1,0 +1,64 @@
+title = "Rooftop gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Cargo.lock libcrux-secrets crate name (package metadata, not a secret)"
+condition = "AND"
+paths = [
+  '''^clients/desktop/Cargo\.lock$''',
+]
+regexTarget = "line"
+regexes = [
+  '''libcrux-secrets''',
+]
+
+[[allowlists]]
+description = "Swift CryptoKit type annotation, not a key value"
+condition = "AND"
+paths = [
+  '''^clients/ios/App/RooftopApp/Sources/RooftopApp/Core/DeviceIdentity\.swift$''',
+]
+regexTarget = "line"
+regexes = [
+  '''private let privateKey: P256\.Signing\.PrivateKey''',
+]
+
+[[allowlists]]
+description = "SQLite setting key names (column lookup keys, not secret values)"
+condition = "AND"
+paths = [
+  '''^server/admin/schema\.ts$''',
+  '''^server/crypto/kt-log\.ts$''',
+  '''^server/tests/oss-security-regressions\.test\.ts$''',
+]
+regexTarget = "line"
+regexes = [
+  '''WHERE key = 'loot_early26_migrated_v1\'''',
+  '''WHERE key = 'kt_priv_pkcs8_b64\'''',
+]
+
+[[allowlists]]
+description = "Verified synthetic test fixtures (JWT redaction, voice region keys, push tokens, protocol tests)"
+condition = "AND"
+paths = [
+  '''^clients/desktop/crates/rooftop-core/src/protocol/tests\.rs$''',
+  '''^clients/web/runtime/error-filter\.test\.ts$''',
+  '''^clients/ios/App/RooftopApp/Tests/RooftopAppTests/RooftopAppTests\.swift$''',
+  '''^server/calls/voice-regions\.test\.ts$''',
+  '''^server/home/tests/push\.test\.ts$''',
+  '''^worker/media\.test\.ts$''',
+  '''^clients/desktop/crates/rooftop-net/src/account/self_host_auth\.rs$''',
+  '''^server/services/zenhook\.test\.ts$''',
+]
+regexes = [
+  '''^gh_secret_123456$''',
+  '''^eyJhbGciOiJ(?:F|I)UzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdef(?:gh)?1234567890$''',
+  '''^eyJhbGciOiJFUzI1NiJ9\.eyJzdWIiOiJ1MSJ9\.sig$''',
+  '''^sk_live_abc123456$''',
+  '''^(?:eu|sg)-secret-(?:val-)?(?:123456|654321)$''',
+  '''^hkg-ws-secret-123$''',
+  '''^abcdef1234567890$''',
+  '''^previous-rotated-signing-key-32bytes$''',
+]

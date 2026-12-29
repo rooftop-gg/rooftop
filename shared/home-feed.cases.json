@@ -1,0 +1,57 @@
+{
+  "cases": [
+    {
+      "what": "nobody and nothing",
+      "friends": [], "groups": [], "items": [],
+      "voice": [], "online": [], "offline": [], "live": [], "chats": [], "rooms": [], "missed": 0
+    },
+    {
+      "what": "online friends, without the Rooftop account, the hidden and the gone",
+      "friends": [
+        { "id": "anna", "name": "Anna", "online": true },
+        { "id": "bot", "name": "Rooftop", "online": true, "official": true },
+        { "id": "leo", "name": "Leo", "online": true, "status": "invisible" },
+        { "id": "theo", "name": "Theo", "online": true, "status": "busy" },
+        { "id": "zoe", "name": "Zoe", "online": false }
+      ],
+      "groups": [], "items": [],
+      "voice": [], "online": ["anna", "theo"], "offline": ["leo", "zoe"], "live": [], "chats": [], "rooms": [], "missed": 0
+    },
+    {
+      "what": "friends in voice apart from the others, each by the name they show",
+      "friends": [
+        { "id": "zoe", "name": "zoe", "displayName": "Abby", "online": true, "where": { "base": "https://den.rooftop.gg", "server": "Den", "room": "Lobby", "roomId": "r1" } },
+        { "id": "mia", "name": "Mia", "online": true, "where": { "base": "https://den.rooftop.gg", "server": "Den" } },
+        { "id": "leo", "name": "leo", "online": true },
+        { "id": "bob", "name": "Bob", "online": true, "where": { "base": "https://hub.rooftop.gg", "server": "Rooftop", "room": "Chill", "roomId": "r2" } },
+        { "id": "ted", "name": "Ted", "online": false, "where": { "base": "https://hub.rooftop.gg", "server": "Rooftop", "room": "Chill", "roomId": "r2" } }
+      ],
+      "groups": [], "items": [],
+      "voice": ["zoe", "bob"], "online": ["leo", "mia"], "offline": ["ted"], "live": [], "chats": [], "rooms": [], "missed": 0
+    },
+    {
+      "what": "unread private conversations, the latest first, groups among them",
+      "friends": [
+        { "id": "anna", "name": "Anna", "unread": 1, "lastAt": 10 },
+        { "id": "theo", "name": "Theo", "unread": 0, "lastAt": 40 },
+        { "id": "bot", "name": "Rooftop", "official": true, "unread": 2, "lastAt": 20 }
+      ],
+      "groups": [{ "id": "squad", "name": "Squad", "unread": 3, "lastAt": 30 }],
+      "items": [],
+      "voice": [], "online": [], "offline": ["anna", "theo"], "live": [], "chats": ["squad", "bot", "anna"], "rooms": [], "missed": 3
+    },
+    {
+      "what": "rooms in the order of the server, those already read included, the empty ones left out",
+      "friends": [], "groups": [],
+      "items": [
+        { "serverSlug": "hub", "channelId": "named", "unread": 2, "mentions": 1, "lastAt": 5, "lastSnippet": "Mia ?" },
+        { "serverSlug": "hub", "channelId": "photo", "unread": 1, "lastAt": 9 },
+        { "serverSlug": "den", "channelId": "voice", "channelKind": "voice", "liveCount": 2 },
+        { "serverSlug": "den", "channelId": "read", "lastAt": 3, "lastSnippet": "A demain" },
+        { "serverSlug": "den", "channelId": "pic", "lastAt": 2, "lastMediaKind": "image", "lastMediaUrl": "img1" },
+        { "serverSlug": "den", "channelId": "empty", "lastSnippet": " " }
+      ],
+      "voice": [], "online": [], "offline": [], "live": ["voice"], "chats": [], "rooms": ["named", "photo", "read", "pic"], "missed": 2
+    }
+  ]
+}

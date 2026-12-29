@@ -1,0 +1,19 @@
+{
+  // Rooftop web app & invite links on rooftop.gg/app/ and rooftop.gg/i/*.
+  // Runs alongside the marketing site Worker on those paths; shares the Rooftop account at rooftop.gg/account/*.
+  "name": "rooftop-app",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "main": "worker/app.ts",
+  "assets": { "directory": "dist/web", "binding": "ASSETS", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
+  "routes": [
+    { "pattern": "rooftop.gg/app", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/app/*", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/i/*", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/u/*", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/version.json", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/admin", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/admin/*", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/api/admin/*", "zone_name": "rooftop.gg" }
+  ]
+}

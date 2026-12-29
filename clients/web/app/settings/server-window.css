@@ -1,0 +1,151 @@
+  /* A server's settings: one window, its tabs on the left, as on the desktop app. Its fields are in spaces/column.css. */
+  .ssm-back { z-index: 92; background: color-mix(in srgb, black 72%, transparent); backdrop-filter: blur(5px) }
+  .ssm-card { box-sizing: border-box; flex-direction: row; border-color: var(--hairline-strong); border-radius: 16px; width: min(860px, 100%); max-width: none; height: min(660px, 92dvh); transition: width .16s ease, height .16s ease }
+  .ssm-card[data-tab="roles"] { width: min(1240px, 96vw); height: min(780px, 92dvh) }
+  .ssm-side { box-sizing: border-box; flex: none; width: 220px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--s0); border-right: 1px solid var(--hairline) }
+  .ssm-side-head { padding-bottom: 12px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--hairline) }
+  .ssm-side-tile { box-sizing: border-box; flex: none; width: 36px; height: 36px; border-radius: 12px; overflow: hidden; border: 1px solid var(--hairline-strong, var(--hairline)); background: var(--s2) }
+  .ssm-side-tile .face { width: 100%; height: 100%; border-radius: 0; font-size: calc(15px * var(--font-scale, 1)); font-weight: 700 }
+  .ssm-side-copy { flex: 1; min-width: 0 }
+  .ssm-side-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 calc(13.5px * var(--font-scale, 1))/1.618 var(--body); color: var(--t1) }
+  .ssm-sub { font: 400 calc(12px * var(--font-scale, 1))/1.4 var(--body); color: var(--t3); margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .ssm-side .ssm-sub { font-size: calc(11px * var(--font-scale, 1)); line-height: 1.618 }
+  .ssm-nav { flex: 1; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: auto; scrollbar-width: none }
+  html.sober .ssm-tab, .ssm-tab { box-sizing: border-box; flex: none; height: 38px; padding: 0 10px; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--t2); font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--body); text-align: left; white-space: nowrap; cursor: pointer }
+  .ssm-tab .ico, .ssm-tab svg { width: 14px; height: 14px; flex: none; color: var(--t3) }
+  .ssm-tab-name { flex: 1; min-width: 0 }
+  .ssm-count { flex: none; padding: 1.5px 7px; border-radius: 999px; background: var(--s3); color: var(--t2); font: 600 calc(10.5px * var(--font-scale, 1))/1.6 var(--body) }
+  .ssm-count[hidden] { display: none }
+  html.sober .ssm-tab:hover, .ssm-tab:hover { background: var(--s2); color: var(--t1) }
+  html.sober .ssm-tab.on, .ssm-tab.on { background: color-mix(in srgb, var(--accent) 13%, transparent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--t1); font-weight: 600 }
+  .ssm-tab.on .ico, .ssm-tab.on svg { color: var(--accent-soft) }
+  /* What cannot be undone sits apart, at the foot of the column. */
+  html.sober .ssm-tab.danger, .ssm-tab.danger { margin-top: auto; color: var(--red) }
+  .ssm-tab.danger .ico, .ssm-tab.danger svg { color: var(--red) }
+  html.sober .ssm-tab.danger.on, .ssm-tab.danger.on { background: color-mix(in srgb, var(--red) 13%, transparent); border-color: color-mix(in srgb, var(--red) 33%, transparent); color: var(--red-hi) }
+  .ssm-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+  .ssm-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column }
+  .ssm-head { box-sizing: border-box; flex: none; padding: 16px 24px; border-bottom: 1px solid var(--hairline); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px }
+  .ssm-head-copy { min-width: 0 }
+  html.sober .ssm-head .asm-close, .ssm-head .asm-close { box-sizing: border-box; flex: none; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid var(--hairline); border-radius: 8px; background: var(--s2) }
+  html.sober .ssm-head .asm-close:hover { background: var(--s3) }
+  .ssm-head .asm-close .ico { width: 15px; height: 15px }
+  .ssm-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 24px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--s4) transparent }
+  .ssm-pane[hidden] { display: none }
+  .ssm-over { display: flex; flex-direction: column; gap: 18px }
+  .ssm-foot { flex: none; padding: 12px 24px; display: flex; justify-content: flex-end; border-top: 1px solid var(--hairline); background: var(--s0) }
+  .ssm-foot[hidden] { display: none }
+  .ssm-danger-sec .ssm-delete-btn { align-self: flex-start }
+  .ssm-card[data-tab="roles"] .ssm-body { padding: 0; overflow: hidden }
+  .ssm-card[data-tab="roles"] .ssm-pane:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column }
+  /* Framing the logo or the banner: a step in place of the tab */
+  .ssm-card.cropping .ssm-body, .ssm-card.cropping .ssm-foot, .ssm-card.cropping .ssm-head { display: none }
+  .ssm-crop { flex: 1; min-height: 0; display: flex; flex-direction: column }
+  .ssm-crop-head { flex: none; padding: 12px 24px 0 }
+  .ssm-crop-head .ssm-crop-back { margin: 0 0 10px -10px; display: inline-flex; align-items: center; gap: 6px }
+  .ssm-crop-head .ssm-crop-back svg { width: 15px; height: 15px }
+  .ssm-crop .ssm-crop-body { flex: 1; min-height: 0; overflow: auto; justify-content: center }
+  .ssm-crop .ssm-crop-zoom { width: min(480px, 100%); align-self: center }
+  /* Members: a line opens on what one may change there */
+  .sm-search { flex: none; height: 36px }
+  .sm-list { display: flex; flex-direction: column; gap: 2px }
+  .sm-row { border-radius: 10px }
+  .sm-row:has(.sm-edit) { background: var(--s1) }
+  html.sober .sm-line, .sm-line { width: 100%; min-height: 40px; padding: 5px 8px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 10px; background: none; color: var(--t1); text-align: left; cursor: pointer }
+  .sm-line:not(:disabled):hover { background: var(--s3) }
+  .sm-line:disabled { cursor: default; opacity: 1 }
+  .sm-line .face { flex: none; width: 28px; height: 28px; font-size: calc(12px * var(--font-scale, 1)) }
+  .sm-line b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 calc(13px * var(--font-scale, 1))/1.3 var(--body) }
+  .sm-badge { flex: none; font: 500 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  .sm-chev { flex: none; display: inline-flex; color: var(--t3) }
+  .sm-chev svg { width: 15px; height: 15px }
+  .sm-edit { padding: 6px 10px 12px 46px; display: flex; flex-direction: column; gap: 10px }
+  .sm-acts { display: flex; flex-wrap: wrap; gap: 8px }
+  html.sober .sm-give, .sm-give { color: var(--red) }
+  /* Banned from the server */
+  .ssm-extra .ban-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 }
+  .ssm-extra .ban-row + .ban-row { border-top: 1px solid var(--hairline) }
+  .ssm-extra .ban-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  .ssm-extra .ban-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 calc(13px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  .ssm-extra .ban-row-acts, .ssm-extra .ban-note-editor { display: flex; align-items: center; gap: 6px }
+  .ssm-extra .ban-note-editor[hidden], .ssm-extra .ban-note-box[hidden] { display: none }
+  .ssm-extra .ban-note-input { flex: 1; min-width: 0 }
+  .ssm-extra .ban-note-box { font: 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--t2); cursor: pointer; overflow-wrap: anywhere }
+  .ssm-extra .ban-note-box.empty { color: var(--t3) }
+  .ssm-extra .ban-note-edit { display: inline-flex; align-items: center; gap: 4px }
+  .ssm-extra .ban-note-edit .ico { width: 12px; height: 12px }
+  /* Self-hosted VPS unified tabs inside Server settings */
+  .ssm-nav-group { margin: 12px 10px 4px; padding-top: 10px; border-top: 1px solid var(--hairline); font: 700 calc(10.5px * var(--font-scale, 1))/1.2 var(--body); letter-spacing: .07em; text-transform: uppercase; color: var(--t3) }
+  .ssm-vps-pill { flex: none; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); font: 700 calc(9.5px * var(--font-scale, 1))/1.5 var(--body); letter-spacing: .04em }
+  .ssm-tab.hosting.on { background: color-mix(in srgb, var(--green) 14%, transparent); border-color: color-mix(in srgb, var(--green) 36%, transparent) }
+  .ssm-tab.hosting.on .ico, .ssm-tab.hosting.on svg { color: var(--green) }
+  .ssm-host-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 12px; background: var(--s1); border: 1px solid var(--hairline); margin-bottom: 14px }
+  .ssm-host-card h3 { margin: 0; font: 700 calc(14px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  .ssm-host-head { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+  .ssm-host-badge { padding: 3px 9px; border-radius: 999px; background: var(--s2); border: 1px solid var(--hairline); font: 600 calc(11px * var(--font-scale, 1))/1.4 var(--body); color: var(--t2); white-space: nowrap }
+  .ssm-host-badge.ok { background: color-mix(in srgb, var(--green) 16%, transparent); border-color: color-mix(in srgb, var(--green) 36%, transparent); color: var(--green) }
+  .ssm-host-muted { margin: 0; font: 400 calc(12.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t3) }
+  .ssm-host-err { margin: 0; font: 500 calc(12.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--red) }
+  .ssm-host-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--s0); border: 1px solid var(--hairline); cursor: pointer }
+  .ssm-host-toggle-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+  .ssm-host-toggle-copy strong { font: 600 calc(13px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  .ssm-host-toggle-copy span { font: 400 calc(12px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  .ssm-host-toggle input { position: absolute; opacity: 0; pointer-events: none }
+  .ssm-host-switch { flex: none; width: 38px; height: 22px; border-radius: 999px; background: var(--s3); border: 1px solid var(--hairline); position: relative; transition: background .15s ease }
+  .ssm-host-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-ink); transition: transform .15s ease }
+  .ssm-host-toggle input:checked + .ssm-host-switch { background: var(--accent); border-color: var(--accent) }
+  .ssm-host-toggle input:checked + .ssm-host-switch::after { transform: translateX(16px) }
+  .ssm-host-grid3 { display: grid; grid-template-columns: 1fr 100px 1fr; gap: 10px }
+  .ssm-host-field { display: flex; flex-direction: column; gap: 5px; min-width: 0 }
+  .ssm-host-field > span { font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
+  .ssm-host-input { box-sizing: border-box; width: 100%; height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--input-well, var(--s0)); color: var(--t1); font: 400 calc(13px * var(--font-scale, 1))/1.2 var(--body) }
+  .ssm-host-input:focus { outline: none; border-color: var(--accent) }
+  .ssm-host-acts, .ssm-host-test-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+  .ssm-host-test-row .ssm-host-input { flex: 1; min-width: 180px }
+  .ssm-host-btn { height: 34px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--s2); color: var(--t1); font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body); display: inline-flex; align-items: center; gap: 6px; cursor: pointer }
+  .ssm-host-btn:hover:not(:disabled) { background: var(--s3) }
+  .ssm-host-btn:disabled { opacity: .55; cursor: default }
+  .ssm-host-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+  .ssm-host-btn.primary:hover:not(:disabled) { filter: brightness(1.08) }
+  .ssm-host-btn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent) }
+  .ssm-host-btn.sm { height: 30px; padding: 0 10px; font-size: calc(12px * var(--font-scale, 1)) }
+  .ssm-host-btn svg, .ssm-host-btn .ico { width: 13px; height: 13px }
+  .ssm-host-acct-list { display: flex; flex-direction: column; gap: 6px }
+  .ssm-host-acct { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--s0); border: 1px solid var(--hairline) }
+  .ssm-host-acct.banned { border-color: color-mix(in srgb, var(--red) 35%, transparent) }
+  .ssm-host-acct-info { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+  .ssm-host-acct-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+  .ssm-host-acct-top strong { font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  .ssm-host-acct-sub { font: 400 calc(12px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .ssm-host-acct-acts { display: flex; align-items: center; gap: 6px; flex: none }
+  .ssm-host-pill { padding: 2px 7px; border-radius: 999px; font: 700 calc(10.5px * var(--font-scale, 1))/1.3 var(--body) }
+  .ssm-host-pill.owner { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-soft) }
+  .ssm-host-pill.ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green) }
+  .ssm-host-pill.danger { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red-hi) }
+  .ssm-host-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px }
+  .ssm-host-stat { padding: 10px 12px; border-radius: 10px; background: var(--s0); border: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 4px }
+  .ssm-host-stat span { font: 500 calc(11px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  .ssm-host-stat strong { font: 700 calc(16px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  .ssm-host-copy-wrap { display: flex; flex-direction: column; gap: 5px }
+  .ssm-host-copy-label { font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
+  .ssm-host-copy-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--s0); border: 1px solid var(--hairline) }
+  .ssm-host-copy-line code { font: 500 calc(12px * var(--font-scale, 1))/1.4 var(--mono, ui-monospace, monospace); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  @media (max-width: 680px) {
+    .ssm-nav-group { display: none }
+    .ssm-host-grid3, .ssm-host-stats { grid-template-columns: 1fr }
+    .ssm-host-acct { flex-direction: column; align-items: stretch }
+    /* A phone's browser: the whole screen, the tabs in a line at the top, above the app's own bar at the bottom. */
+    .ssm-back { padding: 0 }
+    body:has(#win.has-mobtabs) .ssm-back { bottom: calc(60px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) }
+    .ssm-card, .ssm-card[data-tab="roles"] { flex-direction: column; width: 100%; height: 100%; border: 0; border-radius: 0 }
+    .ssm-side { width: auto; padding: max(10px, env(safe-area-inset-top, 0px)) 10px 8px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--hairline) }
+    .ssm-side-head { padding: 0 44px 0 0; border: 0 }
+    html.sober .ssm-tab.danger, .ssm-tab.danger { margin-top: 0 }
+    .ssm-nav { flex-direction: row }
+    .ssm-head { position: absolute; top: max(4px, env(safe-area-inset-top, 0px)); right: 0; padding: 6px 10px; border: 0 }
+    .ssm-head-copy { display: none }
+    .ssm-body { padding: 14px }
+    .ssm-foot { padding: 10px 14px }
+    .ssm-crop-head { padding: 10px 14px 0 }
+    .sm-edit { padding-left: 10px }
+  }

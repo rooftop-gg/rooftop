@@ -1,0 +1,553 @@
+/* The profile in the settings: its card, avatars and banners, the writing styles, the theme, the font size, the advanced boxes. */
+
+@layer look {
+  /* ==========================================================================
+     SETTINGS REDESIGN · DEDICATED CATEGORY PAGES + CROSS-SECTION SEARCH
+     ========================================================================== */
+  html.sober #settings .sec { scroll-margin-top: 24px }
+  html.sober #settings .sec.sec-sep { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--hairline) }
+  html.sober #win.extended #settings .secnav button .sec-label-short { display: none }
+  html.sober #win.extended #settings .secnav button .sec-label-full { display: inline }
+  html.sober #settings .sec-head {
+    display: flex; flex-direction: row; align-items: center; gap: 14px;
+    padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid var(--hairline) }
+  html.sober #settings .sec-head-ico {
+    width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+    flex: none; color: #ffffff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 2px 6px rgb(0 0 0 / 0.28) }
+  html.sober #settings .sec-head-ico .ico { width: 19px; height: 19px }
+  html.sober #settings .sec-head-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 }
+  html.sober #settings .sec-head h3 { margin: 0; font: 700 calc(21px * var(--font-scale, 1))/1.15 var(--body); letter-spacing: var(--track-heading); color: var(--t1) }
+  html.sober #settings .sec-head small { font: 400 calc(13px * var(--font-scale, 1))/1.4 var(--body); color: var(--t3) }
+  html.sober #settings .sec-ico {
+    width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+    flex: none; color: #ffffff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.25) }
+  html.sober #settings .sec-ico .ico { width: 13px; height: 13px }
+  html.sober #settings .sec-ico-violet { background: linear-gradient(180deg, #7464FF 0%, #5846EC 100%) }
+  html.sober #settings .sec-ico-emerald { background: linear-gradient(180deg, #2AD680 0%, #159A58 100%) }
+  html.sober #settings .sec-ico-rose { background: linear-gradient(180deg, #FB5B7B 0%, #E11D48 100%) }
+  html.sober #settings .sec-ico-amber { background: linear-gradient(180deg, #F5AE34 0%, #D48512 100%) }
+  html.sober #settings .sec-ico-indigo { background: linear-gradient(180deg, #7B7DFF 0%, #5558E6 100%) }
+  html.sober #settings .sec-nav-count {
+    margin-left: auto; flex: none; padding: 2px 7px; border-radius: 999px;
+    background: color-mix(in oklab, var(--accent) 22%, transparent); color: var(--accent-soft, var(--accent));
+    font: 600 calc(11px * var(--font-scale, 1))/1.2 var(--body) }
+  html.sober #settings .sec-nav-count[hidden] { display: none }
+  html.sober #settings .notif-busy-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; box-sizing: border-box; max-width: 100%;
+    background: rgb(239 68 68 / 0.10); border: 1px solid rgb(239 68 68 / 0.30);
+  }
+  html.sober #settings .notif-busy-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 }
+  html.sober #settings .notif-busy-copy strong { font-size: calc(13px * var(--font-scale, 1)); color: var(--t1) }
+  html.sober #settings .notif-busy-copy span { font-size: calc(12px * var(--font-scale, 1)); color: var(--t2) }
+  html.sober #settings .notif-subhead {
+    font-size: calc(11px * var(--font-scale, 1)); font-weight: 600; color: var(--t3); text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 12px 0 4px; border-top: 1px solid var(--border); margin-top: 8px;
+  }
+  html.sober #settings .snd-row-actions {
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0; max-width: 100%; min-width: 0;
+  }
+  html.sober #settings .snd-row-actions .switch {
+    width: auto; min-width: 0; flex: none; padding: 4px;
+  }
+  html.sober #settings .snd-play-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+    border-radius: 7px; font-size: calc(11.5px * var(--font-scale, 1)); white-space: nowrap;
+  }
+  html.sober #settings .snd-play-btn .ico { width: 12px; height: 12px }
+  html.sober #win.compact #settings .secnav button .sec-ico { display: none }
+
+  /* Empowering Profile Hero Card + Live Voice Preview */
+  html.sober #settings .prof-hero { padding: 0; overflow: hidden }
+  html.sober .prof-banner { position: relative; height: 108px; width: 100%; overflow: hidden }
+  html.sober .prof-banner::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.08) 0%, transparent 45%, rgb(0 0 0 / 0.28) 100%) }
+  /* The gradient is worked out from one colour by shared/banners.ts, which sets these variables. */
+  html.sober #settings .prof-swatch, html.sober .prof-banner {
+    background: radial-gradient(80% 120% at 15% 15%, var(--banner-top) 0%, var(--banner-mid) 50%, var(--banner-bottom) 100%) }
+
+  html.sober .prof-body {
+    position: relative; z-index: 2; display: flex; align-items: flex-end; gap: 16px;
+    padding: 0 18px 18px; margin-top: -36px }
+  html.sober .prof-ava-btn {
+    position: relative; width: 78px; height: 78px; padding: 0; border-radius: 50%; flex: none;
+    background: var(--s2) !important;
+    box-shadow: 0 0 0 4px var(--s2), 0 10px 24px -8px rgb(0 0 0 / 0.55) !important;
+    overflow: visible }
+  html.sober .prof-ava-btn:hover { transform: translateY(-1px) }
+  html.sober .prof-ava { width: 78px; height: 78px; border-radius: 50%; object-fit: cover; display: block }
+  html.sober .prof-ava-cam {
+    position: absolute; right: -3px; bottom: -3px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px var(--s2) }
+  html.sober .prof-ava-cam .ico { width: 14px; height: 14px }
+  html.sober #settings .prof-palette {
+    position: absolute; top: 12px; right: 12px; z-index: 2; width: 34px; height: 34px; border-radius: 50%;
+    background: rgb(10 10 14 / 0.72) !important; color: #ffffff }
+  html.sober #settings .prof-palette:hover { background: rgb(10 10 14 / 0.9) !important }
+
+  html.sober .prof-info { flex: 1; min-width: 0; padding-top: 40px; display: flex; flex-direction: column; gap: 6px }
+  html.sober .prof-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+  html.sober .prof-name-editable { cursor: pointer; border-radius: 6px; padding: 1px 4px; margin: -1px -4px; transition: background .12s }
+  html.sober .prof-name-editable:hover { background: var(--s2) }
+  html.sober .prof-name { font: 700 calc(20px * var(--font-scale, 1))/1.15 var(--body); letter-spacing: var(--track-heading); color: var(--t1) }
+  html.sober .prof-edit-btn { height: 26px; padding: 0 9px; gap: 5px; font-size: calc(12px * var(--font-scale, 1)); color: var(--t2) }
+  html.sober .prof-edit-btn .ico { width: 12px; height: 12px }
+  html.sober .prof-title-row img { flex: none }
+  html.sober .prof-hint { font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  html.sober .prof-handle-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+  html.sober .prof-handle { font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--mono); color: var(--t3) }
+  html.sober .prof-copy { height: 26px; padding: 0 10px; font-size: calc(12px * var(--font-scale, 1)); border-radius: 999px }
+  html.sober #win.compact .prof-name-in { font-size: max(16px, calc(14px * var(--font-scale, 1))); height: 44px }
+  /* Under the name: the few words and the status, or the photo and the colour, or the frame. */
+  html.sober .prof-presence { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 18px 18px }
+  html.sober .prof-mood { flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 6px }
+  html.sober #settings .prof-mood-in {
+    flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--input-well); color: var(--t1);
+    font: 400 calc(13px * var(--font-scale, 1))/1 var(--body); box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober #settings .prof-mood-in:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-soft) }
+  html.sober #settings .prof-presence .seg { max-width: 100% }
+  html.sober .prof-panel {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin: 0 18px 18px; padding: 16px;
+    border-radius: 12px; background: var(--s0); box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober .prof-panel b { font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
+  html.sober .prof-panel-part { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+  html.sober .prof-panel-acts { display: flex; flex-wrap: wrap; gap: 8px }
+  html.sober .prof-panel-acts .ico { width: 14px; height: 14px }
+  html.sober .prof-panel-end { display: flex; justify-content: flex-end; margin-top: auto }
+  html.sober #settings .prof-link { color: var(--accent-soft); padding: 0 }
+  html.sober .prof-crop { grid-template-columns: auto minmax(0, 1fr); gap: 24px }
+  html.sober .prof-crop-stage {
+    position: relative; width: 240px; height: 240px; overflow: hidden; border-radius: 12px; background: var(--s2);
+    cursor: grab; touch-action: none; user-select: none }
+  html.sober .prof-crop-stage:active { cursor: grabbing }
+  html.sober .prof-crop-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  html.sober .prof-crop-img { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; pointer-events: none }
+  html.sober .prof-crop-ring {
+    position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    box-shadow: inset 0 0 0 2px #ffffff, 0 0 0 200px rgb(0 0 0 / 0.5) }
+  html.sober .prof-crop-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; max-width: 420px }
+  html.sober .prof-crop-head, html.sober .prof-crop-words { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+  html.sober .prof-crop-head b { font-size: calc(15px * var(--font-scale, 1)); color: var(--t1) }
+  html.sober .prof-crop-words b { color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .prof-crop small { font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  html.sober .prof-crop-who { display: flex; align-items: center; gap: 12px }
+  html.sober .prof-crop-face { position: relative; width: 44px; height: 44px; flex: none; overflow: hidden; border-radius: 50%; background: var(--s2) }
+  html.sober .prof-crop-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+  html.sober .prof-crop-row .grow { flex: 1 }
+  html.sober .prof-crop-zoom {
+    flex: 1; min-width: 60px; -webkit-appearance: none; appearance: none; height: 4px; border-radius: 999px; cursor: grab;
+    background: linear-gradient(90deg, var(--accent) var(--filled, 0%), var(--s3) var(--filled, 0%)) }
+  html.sober .prof-crop-zoom::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #ffffff }
+  html.sober .prof-crop-zoom::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #ffffff }
+  html.sober #win.compact #settings .prof-hero { padding: 0 }
+  html.sober #win.compact .prof-panel { grid-template-columns: minmax(0, 1fr); gap: 18px; margin: 0 12px 12px; padding: 14px }
+  html.sober #win.compact .prof-crop-stage { justify-self: center }
+  html.sober #win.compact .prof-presence { padding: 0 14px 14px }
+  html.sober #win.compact .prof-mood-in { font-size: max(16px, calc(14px * var(--font-scale, 1))); height: 44px }
+  html.sober #win.compact .prof-presence .seg { width: 100% }
+  html.sober #win.compact .prof-presence .seg .b-tab { flex: 1 1 0; min-width: 0; padding: 0 4px }
+
+  html.sober .prof-group { min-width: 0; border-radius: 12px; background: var(--s1) }
+  html.sober .prof-group > summary {
+    min-height: 44px; padding: 12px 14px; cursor: pointer; color: var(--t1);
+    overflow-wrap: anywhere; font-weight: 600 }
+  html.sober .prof-name-form { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 340px }
+  html.sober .prof-name-in {
+    flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px;
+    background: var(--input-well); color: var(--t1); font: 600 calc(14px * var(--font-scale, 1))/1 var(--body);
+    box-shadow: inset 0 0 0 1px var(--accent-soft) }
+  html.sober .prof-err { margin: 2px 0 0; font: 500 calc(12px * var(--font-scale, 1))/1.3 var(--body); color: var(--red-hi) }
+
+  /* Avatar Studio Grid & Banner Ambiance Swatches */
+  html.sober .prof-studio-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px }
+  html.sober .prof-studio-head h4 { margin: 0 !important }
+  html.sober .prof-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px }
+  html.sober .prof-preset {
+    position: relative; width: 100%; height: auto; aspect-ratio: 1; padding: 0; border-radius: 50%; overflow: visible;
+    background: radial-gradient(circle at 50% 38%, color-mix(in oklab, var(--t1) 14%, var(--s3)), var(--s2)) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 18%, transparent) !important;
+    transition: transform 110ms ease, box-shadow 120ms ease }
+  html.sober .prof-preset:hover {
+    transform: translateY(-2px); box-shadow: 0 0 0 2px var(--hairline-strong), 0 8px 18px -6px rgb(0 0 0 / 0.45) !important }
+  html.sober .prof-preset.on {
+    box-shadow: 0 0 0 2px var(--s2), 0 0 0 4px var(--accent) !important }
+  html.sober .prof-preset img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; filter: brightness(1.06) contrast(1.03) }
+  html.sober .prof-preset-check {
+    display: none; position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%;
+    align-items: center; justify-content: center; background: var(--accent); color: #fff;
+    box-shadow: 0 0 0 2px var(--s1) }
+  html.sober .prof-preset-check .ico { width: 12px; height: 12px }
+  html.sober .prof-preset.on .prof-preset-check { display: inline-flex }
+  html.sober .prof-avatars { display: flex; flex-direction: column; align-items: flex-start; gap: 8px }
+  html.sober .prof-avatars .prof-grid { width: 100% }
+  html.sober .mood-save.saved { background: color-mix(in oklab, var(--green) 22%, var(--s3)); color: var(--green) }
+
+  html.sober .prof-swatches { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; margin-top: 6px }
+  html.sober #win.compact .prof-swatches { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px }
+  html.sober .prof-swatch {
+    position: relative; width: 100%; height: 30px; padding: 0; border-radius: 9px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.24) !important;
+    transition: transform 110ms ease, box-shadow 120ms ease }
+  html.sober .prof-swatch:hover, html.sober .prof-swatch:focus-visible { transform: translateY(-1px); filter: brightness(1.08) }
+  html.sober .prof-swatch svg { display: none; width: 14px; height: 14px; color: var(--banner-tick) }
+  html.sober .prof-swatch.on svg { display: block; margin: auto }
+  html.sober .prof-swatch.on { box-shadow: 0 0 0 2px var(--s2), 0 0 0 4px var(--accent) !important }
+  html.sober .prof-panel .prof-swatches { grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0 }
+  html.sober .prof-hue-row { display: flex }
+  html.sober .prof-hue {
+    position: relative; flex: 1; height: 22px; border-radius: 999px; cursor: crosshair; touch-action: none;
+    background: linear-gradient(90deg, #D62929, #D68029, #D6D629, #80D629, #29D629, #29D680, #29D6D6, #2980D6, #2929D6, #8029D6, #D629D6, #D62980, #D62929);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16) }
+  html.sober .prof-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+  html.sober .prof-hue i {
+    display: none; position: absolute; top: -3px; width: 12px; height: 28px; margin-left: -6px; border-radius: 6px; pointer-events: none;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgb(0 0 0 / 0.5) }
+  html.sober .prof-hue.on i { display: block }
+
+  /* ---- RP Profiles, Alts Studio & 2026 mIRC / MSN Expressive Writing ---- */
+  html.sober #say #sayinput.cs-font-chronicle, html.sober .cs-font-chronicle { font-family: 'Noto Serif Display', Georgia, 'Times New Roman', serif }
+  html.sober #say #sayinput.cs-font-terminal, html.sober .cs-font-terminal { font-family: var(--mono), 'JetBrains Mono', ui-monospace, monospace; font-size: 0.94em }
+  html.sober #say #sayinput.cs-font-msn, html.sober .cs-font-msn { font-family: 'FantasqueSansM Nerd Font', 'Trebuchet MS', 'Segoe UI', rounded, sans-serif; letter-spacing: 0.01em }
+  html.sober #say #sayinput.cs-font-impact, html.sober .cs-font-impact { font-family: var(--display), 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em }
+  /* the whole message wears its font: coloured runs and mentions inside it would otherwise take the reading font, while OOC and code keep their own faces */
+  html.sober :is(.msgtext, .rooftop-rich)[class*="cs-font-"] :not(.cs-ooc, .mdcode, .mdpre, .mdpre *) { font-family: inherit }
+  html.sober #say #sayinput.cs-bold, html.sober .cs-bold { font-weight: 700 }
+  html.sober #say #sayinput.cs-italic, html.sober .cs-italic { font-style: italic }
+  html.sober .cs-underline { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: var(--cs-ul, currentColor) }
+  html.sober .cs-strike { text-decoration: line-through }
+  html.sober .cs-underline.cs-strike { text-decoration: underline line-through; text-decoration-color: var(--cs-ul, currentColor) }
+  html.sober .cs-frame { user-select: none; opacity: 1; font-weight: 600 }
+  html.sober .cs-action { font-style: italic; opacity: 0.92; padding-right: 2px }
+  html.sober .cs-ooc { color: var(--t3); font-size: 0.92em; font-family: var(--body) }
+  html.sober[data-theme=light] .cs-ooc { color: var(--t2) }
+  html.sober .cs-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 6px;
+    background: var(--cs-pill-bg); color: var(--cs-pill-fg);
+    box-shadow: inset 0 0 0 1px var(--cs-pill-bd) }
+  html.sober .persona-handle {
+    display: inline-block; margin-left: 5px; font: 500 calc(11px * var(--font-scale, 1))/1 var(--mono);
+    color: var(--t2); vertical-align: baseline }
+
+  /* Composer Aa style button & popover */
+  html.sober #stylebutton { font: 700 calc(13px * var(--font-scale, 1))/1 var(--body); letter-spacing: -0.02em; width: 30px; min-width: 30px }
+  html.sober #stylebutton.on { background: color-mix(in oklab, var(--accent) 16%, transparent) }
+  html.sober #say > #translatebutton[hidden] { display: none }
+  html.sober #say > #translatebutton.has-lang,
+  html.sober #win.extended.inroom:not(.chanread) #say > #translatebutton.has-lang,
+  html.sober #win.compact #say > #translatebutton.has-lang {
+    width: auto; min-width: 30px; padding: 0 6px; gap: 4px;
+    color: var(--accent-soft, var(--accent));
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
+  }
+  html.sober #say > #translatebutton .tr-code { font: 700 calc(10.5px * var(--font-scale, 1))/1 var(--body); letter-spacing: 0.02em }
+  html.sober #say > #translatebutton.busy { opacity: 0.55; pointer-events: none }
+  html.sober .stylemenu { width: min(412px, calc(100vw - 24px)); max-height: min(86vh, 720px); overflow-y: auto; padding: 11px 12px !important; display: flex; flex-direction: column; gap: 6px }
+  html.sober .stylepop-body { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0 }
+  html.sober .stylepop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober .stylepop-head b { font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober .stylepop-swatches { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px }
+  html.sober .stylepop-swatch {
+    width: 100%; height: 20px; padding: 0; border-radius: 5px; border: 0; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12) }
+  html.sober .stylepop-swatch .ico { width: 11px; height: 11px; opacity: 0 }
+  html.sober .stylepop-swatch.on { box-shadow: 0 0 0 1.5px var(--s1), 0 0 0 3px var(--t1) }
+  html.sober .stylepop-swatch.on .ico { opacity: 1 }
+  html.sober .stylepop-row { display: flex; gap: 6px }
+  html.sober .stylepop-fmt { flex: 1; height: 28px; padding: 0; font-size: calc(13px * var(--font-scale, 1)); justify-content: center }
+  html.sober .stylepop-fmt.fmt-bold { font-weight: 800 }
+  html.sober .stylepop-fmt.fmt-italic { font-style: italic; font-family: Georgia, serif }
+  html.sober .stylepop-fmt.fmt-underline { text-decoration: underline }
+  html.sober .stylepop-fmt.fmt-strike { text-decoration: line-through }
+  html.sober .stylepop-fmt.on, html.sober .stylepop-chips button.on {
+    background: color-mix(in oklab, var(--accent) 22%, var(--s3)) !important;
+    color: var(--t1) !important;
+    box-shadow: inset 0 0 0 1px var(--accent) !important }
+  html.sober .stylepop-lbl { font: 600 calc(10.5px * var(--font-scale, 1))/1 var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--t3); margin-top: 2px }
+  html.sober .stylepop-chips { display: flex; flex-wrap: wrap; gap: 5px }
+  html.sober .stylepop-chips button { height: 26px; padding: 0 9px; font-size: calc(12px * var(--font-scale, 1)); border-radius: 7px }
+  html.sober .stylepop-reader { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--hairline) }
+  html.sober .stylepop-reader-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober .stylepop-reader-head .stylepop-lbl { margin-top: 0 }
+  html.sober .stylepop-reader-note { font-size: calc(10.5px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober .stylepop-view-btn { flex: 1; min-height: 26px; height: auto; padding: 4px 8px; justify-content: center; font-size: calc(12px * var(--font-scale, 1)); border-radius: 7px }
+  html.sober .stylepop-reader-help { font-size: calc(11px * var(--font-scale, 1)); line-height: 1.3; color: var(--t3) }
+  html.sober .trlang-menu { width: min(328px, calc(100vw - 24px)); padding: 8px }
+  html.sober .trlang-pop { display: flex; flex-direction: column; gap: 7px; width: 100%; min-width: 0 }
+  html.sober .trlang-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px }
+  html.sober .trlang-head b { font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t1) }
+  html.sober .trlang-search {
+    width: 100%; height: 30px; padding: 0 10px; border-radius: 8px; box-sizing: border-box;
+    border: 1px solid var(--hairline-strong); background: var(--s0); color: var(--t1);
+    font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--body); outline: none }
+  html.sober .trlang-search:focus { border-color: var(--accent) }
+  html.sober .trlang-body { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; padding-right: 2px }
+  html.sober .trlang-recent { display: flex; flex-wrap: wrap; gap: 5px }
+  html.sober .trlang-chip { height: 26px; padding: 0 9px; border-radius: 999px; font-size: calc(11.5px * var(--font-scale, 1)) }
+  html.sober .trlang-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px }
+  html.sober .trlang-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0;
+    height: auto; min-height: 29px; padding: 5px 8px; border-radius: 7px; font-size: calc(12px * var(--font-scale, 1)); text-align: left }
+  html.sober .trlang-native { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+  html.sober .trlang-code { font: 600 calc(10px * var(--font-scale, 1))/1 var(--mono); color: var(--t3); flex: none }
+  html.sober .trlang-empty { padding: 14px 8px; text-align: center; font-size: calc(12px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober .stylepop-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-top: 7px; margin-top: 2px; border-top: 1px solid var(--hairline) }
+  html.sober .stylepop-rp-hint { font: 500 calc(11px * var(--font-scale, 1))/1.2 var(--mono); color: var(--t3) }
+  html.sober .stylepop-studio { justify-content: center; font-weight: 600 }
+
+  /* Live WYSIWYG Dual Preview (Voice tile + 2-message chat preview + RP syntax strip) */
+  html.sober .cs-dual-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0 }
+  html.sober .cs-dual-grid { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 8px; align-items: stretch; width: 100%; min-width: 0 }
+  html.sober #win.compact .cs-dual-grid { grid-template-columns: minmax(0, 1fr) }
+  html.sober .cs-voice-preview {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    padding: 8px 8px 9px; border-radius: 11px; background: var(--s0);
+    box-shadow: inset 0 0 0 1px var(--hairline); min-width: 0; box-sizing: border-box }
+  html.sober #win.compact .cs-voice-preview { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 8px 10px }
+  html.sober .cs-voice-tag {
+    font: 600 calc(9.5px * var(--font-scale, 1))/1 var(--body); text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--t3); align-self: flex-start; margin-bottom: 1px }
+  html.sober #win.compact .cs-voice-tag { display: none }
+  html.sober .cs-voice-preview .face { width: 42px; height: 42px; flex: none }
+  html.sober .cs-voice-meta { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100% }
+  html.sober #win.compact .cs-voice-meta { align-items: flex-start }
+  html.sober .cs-voice-meta b {
+    font: 700 calc(12px * var(--font-scale, 1))/1.2 var(--body); max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .cs-voice-meta small {
+    font: 400 calc(10.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3); max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .cs-rp-strip {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    font: 500 calc(11px * var(--font-scale, 1))/1.2 var(--mono); color: var(--t3); padding: 0 2px }
+  html.sober .cs-rp-pill {
+    padding: 2px 7px; border-radius: 5px; background: var(--s0);
+    box-shadow: inset 0 0 0 1px var(--hairline); color: var(--t2); font: 500 calc(10.5px * var(--font-scale, 1))/1.2 var(--mono) }
+
+  /* Live WYSIWYG 2-message chat preview (Sticky in Profile Studio + Composer Aa popover) */
+  html.sober .cs-preview-stage {
+    display: flex; flex-direction: column; gap: 0; padding: 8px; border-radius: 11px;
+    background: var(--s0); box-shadow: inset 0 0 0 1px var(--hairline);
+    box-sizing: border-box; width: 100%; min-width: 0; max-width: 100% }
+  html.sober .cs-preview-line {
+    display: flex; align-items: flex-start; gap: 10px; padding: 5px 8px; border-radius: 7px;
+    box-sizing: border-box; width: 100%; min-width: 0; max-width: 100% }
+  html.sober .cs-preview-follow { align-items: baseline; padding-top: 2px; padding-bottom: 4px }
+  html.sober .cs-preview-gutter {
+    width: 30px; flex: none; text-align: right; font: 500 calc(10px * var(--font-scale, 1))/1 var(--mono); color: var(--t3); opacity: 0.55 }
+  html.sober .cs-preview-time { font: 500 calc(10.5px * var(--font-scale, 1))/1 var(--mono); color: var(--t3); margin-left: 3px }
+  html.sober .cs-preview-line .face { width: 30px; height: 30px; flex: none }
+  html.sober .cs-preview-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+  html.sober .cs-preview-head { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap }
+  html.sober .cs-preview-head b { font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body) }
+  html.sober .cs-preview-line .msgtext { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(13px * var(--font-scale, 1)); line-height: 1.45 }
+
+  /* Settings -> Profile & Alts Studio */
+  html.sober .prof-studio-title { display: flex; align-items: center; gap: 7px }
+  html.sober .prof-studio-title h4 { margin: 0 }
+  html.sober .prof-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none }
+  html.sober .prof-preview-sticky {
+    position: sticky; top: 0; z-index: 6;
+    background: var(--s2); padding: 10px 16px 12px; margin: 0 -16px 2px;
+    border-bottom: 1px solid var(--hairline) }
+  html.sober .prof-presets-row { display: flex; flex-wrap: wrap; gap: 6px }
+  html.sober .prof-preset-chip {
+    height: 28px; padding: 0 11px; border-radius: 999px; gap: 6px; font-size: calc(12px * var(--font-scale, 1)); font-weight: 500;
+    box-shadow: inset 0 0 0 1px var(--hairline-strong) !important }
+  html.sober .prof-preset-chip.on {
+    background: color-mix(in oklab, var(--accent) 22%, var(--s3)) !important;
+    color: var(--t1) !important; font-weight: 600;
+    box-shadow: inset 0 0 0 1.5px var(--accent) !important }
+  html.sober .prof-preset-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block }
+  html.sober .prof-preset-chip.is-locked { opacity: .55; color: var(--t3) }
+  html.sober .prof-preset-lock { display: inline-flex; width: 11px; height: 11px; align-items: center; justify-content: center; flex: none }
+  html.sober .prof-preset-lock .ico { width: 11px; height: 11px }
+  html.sober .prof-style-sec { display: flex; flex-direction: column; gap: 11px }
+  html.sober .prof-style-div { padding-top: 10px; border-top: 1px solid var(--hairline) }
+  html.sober .prof-style-group { display: flex; flex-direction: column; gap: 6px }
+  html.sober .prof-style-group label { font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+
+  /* One-click theme palette swatches (Settings -> Appearance) */
+  html.sober #settings .srow.srow-theme {
+    flex-direction: column; align-items: stretch; gap: 10px; padding: 8px 0 10px }
+  html.sober #settings .srow.srow-theme .what { flex: none }
+  html.sober .theme-swatches {
+    display: flex; flex-wrap: wrap; gap: 8px; width: 100% }
+  html.sober .theme-swatch {
+    height: 34px; min-height: 34px; padding: 0 12px 0 8px; gap: 8px;
+    border-radius: 999px; flex: 0 0 auto;
+    background: var(--s3); color: var(--t1);
+    font: 400 calc(13px * var(--font-scale, 1))/1 var(--body); white-space: nowrap;
+    box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    transition: background-color 120ms ease, box-shadow 120ms ease, transform 110ms ease }
+  html.sober .theme-swatch:not(.on):hover:not(:disabled) {
+    background: var(--s4); transform: translateY(-1px);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 24%, transparent) }
+  html.sober .theme-swatch:not(.on):active:not(:disabled) { transform: translateY(0) }
+  html.sober .theme-swatch:focus-visible {
+    outline: 2px solid var(--accent-soft); outline-offset: 2px }
+  html.sober .theme-swatch.on {
+    background: var(--s4); color: var(--t1); font-weight: 600;
+    box-shadow: 0 0 0 2px var(--s2), 0 0 0 4px var(--accent) }
+  html.sober .theme-swatch.on:focus-visible { outline-offset: 5px }
+  html.sober[data-theme=light] .theme-swatch {
+    background: var(--s1);
+    box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 1px 2px rgb(24 24 27 / 0.05) }
+  html.sober[data-theme=light] .theme-swatch:not(.on):hover:not(:disabled) {
+    background: var(--s1);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 24%, transparent), 0 2px 4px rgb(24 24 27 / 0.08) }
+  html.sober[data-theme=light] .theme-swatch.on {
+    background: var(--s1);
+    box-shadow: 0 0 0 2px var(--s2), 0 0 0 4px var(--accent) }
+  html.sober .theme-swatch .swatch-dot {
+    flex: none; width: 18px; height: 18px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--swatch-bg) 56%, var(--swatch-accent) 56%);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 26%, transparent) }
+  html.sober .theme-swatch.is-system .swatch-dot {
+    background: linear-gradient(135deg, var(--swatch-bg) 50%, var(--swatch-accent) 50%) }
+  html.sober .theme-swatch .swatch-name { line-height: 1 }
+  @media (prefers-reduced-motion: reduce) {
+    html.sober .theme-swatch { transition: none }
+    html.sober .theme-swatch:not(.on):hover:not(:disabled) { transform: none }
+  }
+
+  /* SOTA Font Size setting (Appearance) + global chat/UI scaling */
+  html.sober body { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
+  html.sober .lines p,
+  html.sober #win.compact.inroom .lines p,
+  html.sober #win.compact.dm .lines p { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
+  html.sober #say #sayinput,
+  html.sober #win.compact.inroom #say #sayinput,
+  html.sober #win.compact.dm #say #sayinput { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
+  /* Prevent iOS Safari / WKWebView auto-zoom on focus (requires >= 16px on touch text inputs) */
+  html.sober.phone #say #sayinput,
+  html.sober.phone #win.compact.inroom #say #sayinput,
+  html.sober.phone #win.compact.dm #say #sayinput {
+    font-size: max(16px, var(--chat-font-size, 16px)); line-height: 22px; min-height: 40px }
+  /* Keep Profile Studio inputs and color swatches comfortable on narrow phone screens */
+  html.sober #win.compact .stylepop-swatches { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px }
+  html.sober .fs-wrap { display: flex; flex-direction: column; gap: 10px; width: 100% }
+  html.sober .fs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober .fs-badge {
+    display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+    background: color-mix(in oklab, var(--accent) 16%, var(--s2));
+    border: 1px solid color-mix(in oklab, var(--accent) 42%, transparent);
+    color: var(--t1); font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 600 }
+  html.sober .fs-preview {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+    border-radius: 10px; background: var(--s0); border: 1px solid var(--hairline) }
+  html.sober .fs-preview-av {
+    flex: none; width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: color-mix(in oklab, var(--accent) 26%, var(--s2));
+    color: var(--t1); font-size: calc(13px * var(--font-scale, 1)); font-weight: 700 }
+  html.sober .fs-preview-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px }
+  html.sober .fs-preview-meta { display: flex; align-items: baseline; gap: 6px; font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober .fs-preview-meta b { color: var(--t1); font-weight: 600 }
+  html.sober .fs-preview-meta span { color: var(--t3); font-size: calc(11px * var(--font-scale, 1)) }
+  html.sober .fs-preview-msg { margin: 0; color: var(--t1); transition: font-size .12s ease }
+  html.sober .fs-preview-msg .at {
+    display: inline-block; padding: 0 5px; border-radius: 5px;
+    background: color-mix(in oklab, var(--accent) 20%, var(--s2));
+    color: var(--accent-soft, var(--accent)); font-weight: 600 }
+  html.sober .fs-scale { display: flex; align-items: center; gap: 10px; width: 100% }
+  html.sober .fs-aa { color: var(--t3); font-weight: 600; user-select: none; flex: none }
+  html.sober .fs-aa-sm { font-size: calc(11px * var(--font-scale, 1)) }
+  html.sober .fs-aa-lg { font-size: calc(18px * var(--font-scale, 1)) }
+  html.sober .fs-steps {
+    flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+    padding: 3px; border-radius: 10px; background: var(--s0); border: 1px solid var(--hairline) }
+  html.sober .fs-step {
+    height: 28px; border-radius: 7px; font-size: calc(12px * var(--font-scale, 1)); font-weight: 600;
+    color: var(--t2); background: transparent; transition: background .12s, color .12s }
+  html.sober .fs-step:hover { background: var(--s2); color: var(--t1) }
+  html.sober .fs-step.on {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 1px 4px color-mix(in oklab, var(--accent) 45%, transparent) }
+
+  html.sober #win.compact .prof-body { gap: 12px; padding: 0 14px 14px }
+  html.sober #win.compact .prof-ava-cam { right: 0; bottom: 0 }
+
+  /* Collapsible Advanced Audio Disclosure */
+  html.sober #settings .sadv { padding: 0; overflow: hidden }
+  html.sober #settings .sadv-sum {
+    list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 16px; cursor: pointer; font: 600 calc(13.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2);
+    user-select: none; transition: color 120ms ease, background-color 120ms ease }
+  html.sober #settings .sadv-sum::-webkit-details-marker { display: none }
+  html.sober #settings .sadv-sum:hover { color: var(--t1); background: color-mix(in oklab, var(--t1) 3%, transparent) }
+  html.sober #settings .sadv-chev { display: inline-flex; color: var(--t3); transition: transform 150ms ease }
+  html.sober #settings .sadv-chev .ico { width: 15px; height: 15px }
+  html.sober #settings .sadv[open] > .sadv-sum .sadv-chev { transform: rotate(180deg) }
+  html.sober #settings .sadv-body {
+    padding: 8px 16px 14px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 4px }
+  html.sober #settings .sadv-body > .b-row.switch { width: calc(100% + 20px); margin: 0 -10px }
+  html.sober #win.compact #settings .sadv-body > .b-row.switch { width: 100%; margin: 0; box-sizing: border-box }
+
+  /* « Se déconnecter », red without shouting, as on the desktop app */
+  html.sober #settings .act.settings-logout {
+    background: color-mix(in oklab, var(--red) 10%, transparent); color: var(--red-hi); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 33%, transparent) }
+  html.sober #settings .act.settings-logout:is(:hover, .sure) { background: color-mix(in oklab, var(--red) 33%, transparent) }
+
+  /* Who may write to one: the choices under their words, as on the desktop app */
+  html.sober #settings .srow.dm-privacy { flex-direction: column; align-items: stretch; gap: 10px }
+  html.sober #settings .srow.dm-privacy .what { flex: none }
+  html.sober #settings .dm-pills { display: flex; flex-wrap: wrap; gap: 8px }
+  html.sober #settings .dm-pills button {
+    padding: 6px 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--s2); color: var(--t2);
+    font: 400 calc(12.5px * var(--font-scale, 1))/1.3 var(--body); cursor: pointer }
+  html.sober #settings .dm-pills button:hover { background: var(--s3) }
+  html.sober #settings .dm-pills button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600 }
+
+  /* Collapsible Advanced · AI Agents drawer inside Account tab */
+  html.sober #settings .adv-drawer-sum {
+    padding: 14px 16px; gap: 12px; font: 600 calc(14px * var(--font-scale, 1))/1.25 var(--body); color: var(--t1) }
+  html.sober #settings .adv-drawer-title {
+    display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1 }
+  html.sober #settings .adv-drawer-ico {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    margin-top: 2px; color: var(--t2) }
+  html.sober #settings .adv-drawer-ico .ico { width: 16px; height: 16px }
+  html.sober #settings .adv-drawer-text {
+    display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+  html.sober #settings .adv-drawer-text b {
+    font: 600 calc(14px * var(--font-scale, 1))/1.25 var(--body); color: var(--t1) }
+  html.sober #settings .adv-drawer-text small {
+    font: 400 calc(13px * var(--font-scale, 1))/1.35 var(--body); color: var(--t2) }
+  html.sober #settings .adv-drawer-body {
+    padding: 14px 16px 16px; gap: 12px }
+  html.sober #settings .adv-drawer-body > .sbox:not(.ag-pair-card) {
+    background: var(--s1); box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober #win.compact #settings .adv-drawer-sum { padding: 12px 14px }
+  html.sober #win.compact #settings .adv-drawer-body { padding: 12px 12px 14px }
+
+  /* Banned members list with editable moderator note below each pseudo */
+  html.sober #settings .ban-row {
+    display: flex; flex-direction: column; gap: 6px; padding: 10px 0;
+    border-top: 1px solid var(--hairline) }
+  html.sober #settings .ban-row:first-of-type { border-top: 0 }
+  html.sober #settings .ban-row-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober #settings .ban-row-name {
+    font: 600 calc(13.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1);
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober #settings .ban-row-acts { display: flex; align-items: center; gap: 6px; flex: none }
+  html.sober #settings .ban-note-edit { display: inline-flex; align-items: center; gap: 4px }
+  html.sober #settings .ban-note-edit .ico { width: 12px; height: 12px }
+  html.sober #settings .ban-note-box {
+    padding: 6px 9px; border-radius: 7px; background: var(--s2);
+    border: 1px solid var(--hairline); color: var(--t2);
+    font: 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body);
+    cursor: pointer; word-break: break-word }
+  html.sober #settings .ban-note-box:hover { background: var(--s3); color: var(--t1) }
+  html.sober #settings .ban-note-box.empty {
+    background: transparent; border-color: transparent; padding: 2px 0;
+    color: var(--t3); font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober #settings .ban-note-box.empty:hover { background: transparent; color: var(--t2) }
+  html.sober #settings .ban-note-editor { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+  html.sober #settings .ban-note-editor[hidden] { display: none }
+  html.sober #settings .ban-note-input { flex: 1; min-width: 180px }
+}

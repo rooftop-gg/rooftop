@@ -1,0 +1,6 @@
+App/build
+App/output
+App/RooftopApp/.build
+App/RooftopApp/Frameworks/RooftopCrypto.xcframework
+DerivedData
+xcuserdata

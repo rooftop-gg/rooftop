@@ -1,0 +1,105 @@
+{
+  "how": "A column is written « a [k: b c] d »: server a, folder k with b and c, server d. « #k » is folder k, « end » is under everything. An out of null: nothing changes.",
+  "rail": [
+    { "about": "no folder: the kept order alone", "slugs": "a b c", "order": "c a", "folders": "", "out": "c a b" },
+    { "about": "a folder is where its first server is, even when an older app moved one away", "slugs": "a b c d", "order": "a b c d", "folders": "[k: d b]", "out": "a [k: b d] c" },
+    { "about": "a server just joined comes last, in no folder", "slugs": "new a b c", "order": "a b c", "folders": "[k: b c]", "out": "a [k: b c] new" },
+    { "about": "a server left is taken out", "slugs": "a b c", "order": "a gone b c", "folders": "[k: gone b c]", "out": "a [k: b c]" },
+    { "about": "one server left in a folder: the folder stays", "slugs": "a b", "order": "a b c", "folders": "[k: b c]", "out": "a [k: b]" },
+    { "about": "nothing left in a folder", "slugs": "a", "order": "b c a", "folders": "[k: b c]", "out": "a" },
+    { "about": "in two folders: the first keeps it", "slugs": "a b c d", "order": "a b c d", "folders": "[k: a b] [m: b c d]", "out": "[k: a b] [m: c d]" },
+    { "about": "servers twice or without a name", "slugs": "a b a c", "order": "b b", "folders": "[k: c c a]", "out": "b [k: a c]" }
+  ],
+  "move": [
+    { "about": "between servers, as before folders", "rail": "a b c d", "drag": "d", "target": "b", "where": "before", "out": "a d b c" },
+    { "about": "after a server", "rail": "a b c d", "drag": "a", "target": "c", "where": "after", "out": "b c a d" },
+    { "about": "on itself", "rail": "a b c", "drag": "a", "target": "a", "where": "before", "out": null },
+    { "about": "where it is already, before the next", "rail": "a b c", "drag": "a", "target": "b", "where": "before", "out": null },
+    { "about": "where it is already, after the one above", "rail": "a b c", "drag": "b", "target": "a", "where": "after", "out": null },
+    { "about": "a server one does not have", "rail": "a b c", "drag": "gone", "target": "b", "where": "before", "out": null },
+    { "about": "by a server one does not have", "rail": "a b c", "drag": "a", "target": "gone", "where": "before", "out": null },
+    { "about": "a server into a server makes a folder there", "rail": "a b c", "drag": "c", "target": "a", "where": "into", "out": "[new: a c] b" },
+    { "about": "a server into a folder goes last", "rail": "a [k: b c] d", "drag": "a", "target": "#k", "where": "into", "out": "[k: b c a] d" },
+    { "about": "into the folder it is in", "rail": "[k: b c]", "drag": "b", "target": "#k", "where": "into", "out": null },
+    { "about": "beside a server of a folder: in the folder, there", "rail": "a [k: b c] d", "drag": "d", "target": "b", "where": "after", "out": "a [k: b d c]" },
+    { "about": "in order within a folder", "rail": "[k: a b c]", "drag": "c", "target": "a", "where": "before", "out": "[k: c a b]" },
+    { "about": "dragged out of a folder", "rail": "a [k: b c d]", "drag": "c", "target": "a", "where": "before", "out": "c a [k: b d]" },
+    { "about": "out of a folder of two: the other stays in it", "rail": "a [k: b c]", "drag": "c", "target": "a", "where": "before", "out": "c a [k: b]" },
+    { "about": "the last one out: no folder any more", "rail": "a [k: b]", "drag": "b", "target": "a", "where": "before", "out": "b a" },
+    { "about": "just above its own folder", "rail": "[k: b c d]", "drag": "d", "target": "#k", "where": "before", "out": "d [k: b c]" },
+    { "about": "just under its own folder of two", "rail": "[k: b c]", "drag": "b", "target": "#k", "where": "after", "out": "[k: c] b" },
+    { "about": "from one folder to another", "rail": "[k: a b] [m: c d]", "drag": "a", "target": "#m", "where": "into", "out": "[k: b] [m: c d a]" },
+    { "about": "out of a folder, into a server", "rail": "a [k: b c d]", "drag": "b", "target": "a", "where": "into", "out": "[new: a b] [k: c d]" },
+    { "about": "a folder among servers", "rail": "a [k: b c] d", "drag": "#k", "target": "d", "where": "after", "out": "a d [k: b c]" },
+    { "about": "a folder by a server of another: beside that folder", "rail": "[k: a b] [m: c d]", "drag": "#k", "target": "d", "where": "after", "out": "[m: c d] [k: a b]" },
+    { "about": "a folder by one of its own servers", "rail": "[k: a b] c", "drag": "#k", "target": "b", "where": "after", "out": null },
+    { "about": "never a folder in a folder", "rail": "[k: a b] [m: c d]", "drag": "#k", "target": "#m", "where": "into", "out": null },
+    { "about": "never a folder in a server", "rail": "[k: a b] c", "drag": "#k", "target": "c", "where": "into", "out": null },
+    { "about": "out of the last folder, under everything", "rail": "a [k: b c d]", "drag": "b", "target": "end", "where": "after", "out": "a [k: c d] b" },
+    { "about": "a folder under everything", "rail": "[k: a b] c", "drag": "#k", "target": "end", "where": "after", "out": "c [k: a b]" }
+  ],
+  "out": [
+    { "about": "out: right under its folder", "rail": "[k: a b c] d", "slug": "a", "out": "[k: b c] a d" },
+    { "about": "not in a folder", "rail": "a b", "slug": "a", "out": null }
+  ],
+  "new": [
+    { "about": "a server in a new folder, where it is", "rail": "a b c", "slug": "b", "out": "a [new: b] c" },
+    { "about": "from another folder: right under it", "rail": "[k: a b] c", "slug": "a", "out": "[k: b] [new: a] c" },
+    { "about": "alone in its folder already", "rail": "[k: a] c", "slug": "a", "out": null },
+    { "about": "a server one does not have", "rail": "a", "slug": "gone", "out": null }
+  ],
+  "ungroup": [
+    { "about": "its servers, where it was", "rail": "a [k: b c] d", "id": "k", "out": "a b c d" },
+    { "about": "no such folder", "rail": "a b", "id": "k", "out": null }
+  ],
+  "drop": [
+    { "about": "the gap above a server", "rail": "a b", "drag": "a", "target": "b", "down": -0.1, "open": false, "out": "before" },
+    { "about": "the top of a server", "rail": "a b", "drag": "a", "target": "b", "down": 0.3, "open": false, "out": "before" },
+    { "about": "lower: with it", "rail": "a b", "drag": "a", "target": "b", "down": 0.4, "open": false, "out": "into" },
+    { "about": "down to its bottom", "rail": "a b", "drag": "a", "target": "b", "down": 1, "open": false, "out": "into" },
+    { "about": "itself", "rail": "a b", "drag": "a", "target": "a", "down": 0.5, "open": false, "out": null },
+    { "about": "the top of a folder", "rail": "a [k: b c]", "drag": "a", "target": "#k", "down": 0.2, "open": false, "out": "before" },
+    { "about": "into a closed folder", "rail": "a [k: b c]", "drag": "a", "target": "#k", "down": 0.5, "open": false, "out": "into" },
+    { "about": "into an open folder", "rail": "a [k: b c]", "drag": "a", "target": "#k", "down": 0.9, "open": true, "out": "into" },
+    { "about": "into the folder it is in", "rail": "a [k: b c]", "drag": "b", "target": "#k", "down": 0.9, "open": true, "out": null },
+    { "about": "in a folder: only above a server", "rail": "a [k: b c]", "drag": "a", "target": "b", "down": 0.45, "open": false, "out": "before" },
+    { "about": "or under it", "rail": "a [k: b c]", "drag": "a", "target": "b", "down": 0.55, "open": false, "out": "after" },
+    { "about": "a folder on a server: above or under", "rail": "a [k: b c]", "drag": "#k", "target": "a", "down": 0.45, "open": false, "out": "before" },
+    { "about": "a folder on a closed folder", "rail": "[m: a d] [k: b c]", "drag": "#k", "target": "#m", "down": 0.6, "open": false, "out": "after" },
+    { "about": "a folder on an open one: above it", "rail": "[m: a d] [k: b c]", "drag": "#k", "target": "#m", "down": 0.6, "open": true, "out": "before" },
+    { "about": "a folder on the last server of an open one: under it", "rail": "[m: a d] [k: b c]", "drag": "#k", "target": "d", "down": 0.2, "open": false, "out": "after" },
+    { "about": "a folder on another server of an open one", "rail": "[m: a d] [k: b c]", "drag": "#k", "target": "a", "down": 0.2, "open": false, "out": null },
+    { "about": "a folder on its own servers", "rail": "[k: b c]", "drag": "#k", "target": "c", "down": 0.2, "open": false, "out": null }
+  ],
+  "hidden": [
+    { "about": "all shown: as on screen", "rail": "b [k: a]", "order": "a b", "folders": "[k: a]", "out": "b [k: a]" },
+    { "about": "only one server shown yet, put in a folder: the rest stays", "rail": "[new: hub]", "order": "a b c hub d", "folders": "[k: b c]", "out": "a [k: b c] [new: hub] d" },
+    { "about": "a hidden server follows its folder", "rail": "c [k: a d]", "order": "a b d c", "folders": "[k: a b d]", "out": "c [k: a b d]" },
+    { "about": "first of its folder", "rail": "c [k: b]", "order": "a b c", "folders": "[k: a b]", "out": "c [k: a b]" },
+    { "about": "a folder undone is for its hidden servers too", "rail": "a c", "order": "a b c", "folders": "[k: a b]", "out": "a b c" },
+    { "about": "a hidden server follows the one it was under", "rail": "b a", "order": "a h b", "folders": "", "out": "b a h" }
+  ],
+  "sync": [
+    { "about": "first device: what it has goes to the account", "own": { "at": 0, "changed": false }, "at": 0, "ordered": false, "welcome": true, "order": true, "folders": true, "out": "send" },
+    { "about": "the same with an order alone", "own": { "at": 0, "changed": false }, "at": 0, "ordered": false, "welcome": true, "order": true, "folders": false, "out": "send" },
+    { "about": "nothing on either side", "own": { "at": 0, "changed": false }, "at": 0, "ordered": false, "welcome": true, "order": false, "folders": false, "out": "keep" },
+    { "about": "the account has an order from an app without folders: its order, this device's folders", "own": { "at": 0, "changed": true }, "at": 0, "ordered": true, "welcome": true, "order": true, "folders": true, "out": "join" },
+    { "about": "the same, without folders here", "own": { "at": 0, "changed": true }, "at": 0, "ordered": true, "welcome": true, "order": true, "folders": false, "out": "take" },
+    { "about": "a second device takes the account's, whatever it had", "own": { "at": 0, "changed": true }, "at": 50, "ordered": true, "welcome": true, "order": true, "folders": true, "out": "take" },
+    { "about": "changed while away, the account's not moved: sent", "own": { "at": 50, "changed": true }, "at": 50, "ordered": true, "welcome": true, "order": true, "folders": true, "out": "send" },
+    { "about": "changed while away, the account's moved: the account's", "own": { "at": 50, "changed": true }, "at": 60, "ordered": true, "welcome": true, "order": true, "folders": true, "out": "take" },
+    { "about": "back with nothing changed here", "own": { "at": 50, "changed": false }, "at": 60, "ordered": true, "welcome": true, "order": true, "folders": true, "out": "take" },
+    { "about": "another device's change", "own": { "at": 50, "changed": false }, "at": 60, "ordered": true, "welcome": false, "order": true, "folders": true, "out": "take" },
+    { "about": "an older one, late", "own": { "at": 50, "changed": false }, "at": 40, "ordered": true, "welcome": false, "order": true, "folders": true, "out": "keep" }
+  ],
+  "shows": [
+    { "about": "nothing new", "name": "Games", "servers": [{ "name": "A" }, { "name": "B" }], "mentions": 0, "unread": false, "voice": "", "title": "Games", "lines": [], "rest": "A, B" },
+    { "about": "mentions together, a line for each server with some, the others after", "name": "Games", "servers": [{ "name": "A", "mentions": 2 }, { "name": "B", "unread": true }, { "name": "C", "mentions": 3 }], "mentions": 5, "unread": true, "voice": "", "title": "Games", "lines": ["A", "C"], "rest": "B" },
+    { "about": "unread without a mention: no line", "name": "Games", "servers": [{ "name": "A", "unread": true }], "mentions": 0, "unread": true, "voice": "", "title": "Games", "lines": [], "rest": "A" },
+    { "about": "others in voice", "name": "Games", "servers": [{ "name": "A", "live": 4 }, { "name": "B" }], "mentions": 0, "unread": false, "voice": "others", "title": "Games", "lines": ["A"], "rest": "B" },
+    { "about": "oneself in voice comes before the others", "name": "Games", "servers": [{ "name": "A", "live": 4 }, { "name": "B", "live": 1, "mine": true }], "mentions": 0, "unread": false, "voice": "mine", "title": "Games", "lines": ["A", "B"], "rest": "" },
+    { "about": "without a name: its servers' names, not said twice", "name": "", "servers": [{ "name": "A", "mentions": 1 }, { "name": "B" }], "mentions": 1, "unread": true, "voice": "", "title": "A, B", "lines": ["A"], "rest": "" },
+    { "about": "long names are cut at 64 characters", "name": "", "servers": [{ "name": "Les compagnons de la taverne" }, { "name": "Guilde du soir et du matin" }, { "name": "Été à la mer" }], "mentions": 0, "unread": false, "voice": "", "title": "Les compagnons de la taverne, Guilde du soir et du matin, Été à…", "lines": [], "rest": "" },
+    { "about": "five lines at most, the sixth is named after", "name": "Games", "servers": [{ "name": "A", "live": 1 }, { "name": "B", "live": 1 }, { "name": "C", "live": 1 }, { "name": "D", "live": 1 }, { "name": "E", "live": 1 }, { "name": "F", "mentions": 1 }], "mentions": 1, "unread": true, "voice": "others", "title": "Games", "lines": ["A", "B", "C", "D", "E"], "rest": "F" }
+  ]
+}

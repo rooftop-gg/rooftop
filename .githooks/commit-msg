@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Contributor commit-msg guardrail (`npm run hooks`).
+# Blocks dummy local git identities.
+set -euo pipefail
+
+MSG_FILE="${1:-}"
+[ -f "$MSG_FILE" ] || exit 0
+
+AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-$(git config user.email 2>/dev/null || true)}"
+COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-$(git config user.email 2>/dev/null || true)}"
+
+if printf '%s\n%s\n' "$AUTHOR_EMAIL" "$COMMITTER_EMAIL" | grep -iE '@(local\.com|localhost|example\.com)$' >/dev/null; then
+  echo "commit-msg: refused dummy local git email ($AUTHOR_EMAIL). Configure your real GitHub noreply or personal email." >&2
+  exit 1
+fi

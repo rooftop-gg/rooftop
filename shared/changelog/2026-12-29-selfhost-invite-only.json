@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Le mode sur invitation seule protège désormais aussi les serveurs auto-hébergés.",
+      "en": "Invite-only mode is now enforced on standalone self-hosted servers.",
+      "es": "El modo solo por invitación ahora también protege los servidores autoalojados.",
+      "es-419": "El modo solo con invitación ahora también protege los servidores autoalojados.",
+      "pt": "O modo somente por convite agora também protege servidores auto-hospedados.",
+      "pt-PT": "O modo apenas por convite agora também protege servidores auto-hospedados.",
+      "de": "Der Modus nur auf Einladung schützt jetzt auch selbst gehostete Server.",
+      "ja": "招待限定モードがセルフホストサーバーでも正しく適用されるようになりました。",
+      "zh-CN": "仅限邀请模式现已可在自托管服务器上生效。",
+      "zh-TW": "僅限邀請模式現已可在自架伺服器上生效。",
+      "ar": "أصبح وضع الدعوة فقط مفعلاً الآن على الخوادم المستضافة ذاتياً."
+    }
+  ]
+}

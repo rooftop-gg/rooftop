@@ -1,0 +1,110 @@
+diff -ruN a/src/directx_renderer.rs b/src/directx_renderer.rs
+--- a/src/directx_renderer.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/directx_renderer.rs	2026-12-21 04:08:23.470562676 +0100
+@@ -24,7 +24,7 @@
+ use wgsl_rs::std::{vec2f, vec4f};
+ use windows::{
+     Win32::{
+-        Foundation::{FreeLibrary, HMODULE, HWND},
++        Foundation::{FreeLibrary, HMODULE, HWND, RECT},
+         Graphics::{
+             Direct3D::*,
+             Direct3D11::*,
+@@ -33,6 +33,7 @@
+             Dxgi::{Common::*, *},
+         },
+         System::LibraryLoader::LoadLibraryA,
++        UI::WindowsAndMessaging::GetClientRect,
+     },
+     core::{HSTRING, Interface, PCSTR},
+ };
+@@ -469,6 +470,19 @@
+             // and so likely do not have the textures anymore that are required for drawing
+             return Ok(());
+         }
++        // Guarantee 1:1 physical client pixels before presenting to DirectComposition
++        // (`DXGI_SCALING_STRETCH`), so fractional 2K/1440p DPI changes or restore-from-tray
++        // can never stretch a mismatched swap chain.
++        if !self.hwnd.is_invalid() {
++            let mut client_rect = RECT::default();
++            if unsafe { GetClientRect(self.hwnd, &mut client_rect) }.is_ok() {
++                let cw = client_rect.right - client_rect.left;
++                let ch = client_rect.bottom - client_rect.top;
++                if cw > 0 && ch > 0 && (cw as u32 != self.width || ch as u32 != self.height) {
++                    self.resize(size(DevicePixels(cw), DevicePixels(ch)))?;
++                }
++            }
++        }
+         self.render(scene, background_appearance)?;
+         self.present()
+     }
+diff -ruN a/src/events.rs b/src/events.rs
+--- a/src/events.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/events.rs	2026-12-21 04:08:23.432562578 +0100
+@@ -237,17 +237,17 @@
+         let new_size = size(DevicePixels(width), DevicePixels(height));
+ 
+         let scale_factor = self.state.scale_factor.get();
+-        let mut should_resize_renderer = false;
+         if let Some(restore_from_minimized) = self.state.restore_from_minimized.take() {
+             self.state
+                 .callbacks
+                 .request_frame
+                 .set(Some(restore_from_minimized));
+-        } else {
+-            should_resize_renderer = true;
+         }
+ 
+-        self.handle_size_change(new_size, scale_factor, should_resize_renderer);
++        // Always sync the swap chain to the physical client rect on restore too:
++        // DirectXRenderer::resize no-ops when unchanged, and skipping it leaves a
++        // stale or 1x1 DirectComposition swap chain stretched/blurry on 2K/4K monitors.
++        self.handle_size_change(new_size, scale_factor, true);
+         Some(0)
+     }
+ 
+@@ -908,8 +908,21 @@
+                 }
+ 
+                 // SetWindowPos may not send WM_SIZE for maximized windows in some cases,
+-                // so we manually update the size to ensure proper rendering
+-                let device_size = size(DevicePixels(width), DevicePixels(height));
++                // so sync against the actual client rect (never the outer work_area, which
++                // differs by frame_thickness under WM_NCCALCSIZE and causes DirectComposition
++                // DXGI_SCALING_STRETCH to bilinearly blur the entire window on 2K/1440p).
++                let mut client_rect = RECT::default();
++                let device_size = if unsafe { GetClientRect(handle, &mut client_rect) }.is_ok()
++                    && client_rect.right > client_rect.left
++                    && client_rect.bottom > client_rect.top
++                {
++                    size(
++                        DevicePixels(client_rect.right - client_rect.left),
++                        DevicePixels(client_rect.bottom - client_rect.top),
++                    )
++                } else {
++                    size(DevicePixels(width), DevicePixels(height))
++                };
+                 self.handle_size_change(device_size, new_scale_factor, true);
+             }
+         } else {
+@@ -933,6 +946,20 @@
+                 .context("unable to set window position after dpi has changed")
+                 .log_err();
+             }
++            // In-place DPI changes (e.g. switching Windows display scale 100% -> 125%/150%
++            // on a 2K display) may keep identical outer bounds and skip WM_SIZE: still
++            // refresh logical_size, scale_factor, and the swap chain from GetClientRect.
++            let mut client_rect = RECT::default();
++            if unsafe { GetClientRect(handle, &mut client_rect) }.is_ok()
++                && client_rect.right > client_rect.left
++                && client_rect.bottom > client_rect.top
++            {
++                let device_size = size(
++                    DevicePixels(client_rect.right - client_rect.left),
++                    DevicePixels(client_rect.bottom - client_rect.top),
++                );
++                self.handle_size_change(device_size, new_scale_factor, true);
++            }
+         }
+ 
+         Some(0)

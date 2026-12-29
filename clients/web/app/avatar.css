@@ -1,0 +1,68 @@
+/* Single reusable Rooftop Avatar component: zero-flicker loading, webhook squircles, crisp cover crop. */
+
+@layer look {
+  html.sober .rt-av {
+    object-fit: cover;
+    flex: none;
+    user-select: none;
+  }
+
+  /* Custom remote avatars show a clean neutral surface ONLY while decoding (never flashing a wrong portrait,
+     and never leaving a grey plate behind transparent SVGs/logos once decoded). */
+  html.sober img.rt-av.rt-av-loading {
+    background: var(--s3);
+    color: transparent;
+  }
+
+  /* Canonical webhook / deploy squircle avatar (shared across chat lines, room settings, and Home catch-up). */
+  .wh-av {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    color: var(--wh-col, var(--accent));
+    background: color-mix(in srgb, var(--wh-col, var(--accent)) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--wh-col, var(--accent)) 40%, transparent);
+    box-sizing: border-box;
+    flex: none;
+  }
+  .wh-av .ico {
+    width: 16px;
+    height: 16px;
+  }
+  .wh-av.has-img {
+    padding: 0;
+    overflow: hidden;
+    background: var(--s3);
+    border-color: var(--hairline, var(--s3));
+  }
+  .wh-av.has-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: opacity .12s ease;
+  }
+  .wh-av.has-img.rt-av-loading img {
+    opacity: 0;
+  }
+
+  /* Compact 16px webhook squircle inside Home Catch-up (« Rattrapage ») rows. */
+  #homeview .hv-cu-ava .wh-av {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+  }
+  #homeview .hv-cu-ava .wh-av .ico {
+    width: 10px;
+    height: 10px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wh-av.has-img img {
+      transition: none;
+    }
+  }
+}

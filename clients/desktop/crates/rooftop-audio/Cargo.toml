@@ -1,0 +1,66 @@
+[package]
+name = "rooftop-audio"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+rooftop-core = { path = "../rooftop-core" }
+zenhook-feedback = { path = "../zenhook-feedback", default-features = false }
+livekit = { version = "0.12.2", features = ["rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "rustls-tls-native-roots", "system-proxy", "cookies"] }
+futures-util = "0.3"
+serde_json = "1"
+cpal = "0.18"
+dfn3_rs = "0.1.2"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "mp2", "mp1", "pcm", "adpcm", "wav", "aiff", "ogg", "vorbis", "flac", "isomp4", "aac", "alac", "mkv", "caf"] }
+opus-pure = "0.2"
+parking_lot = "0.12"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+log = "0.4"
+anyhow = "1"
+url = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+pipewire = { version = "0.10", features = ["v0_3_49"] }
+x11rb = { version = "0.13", features = ["xtest"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.61"
+windows-sys = { version = "0.60", features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

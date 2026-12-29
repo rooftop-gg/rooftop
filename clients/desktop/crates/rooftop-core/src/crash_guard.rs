@@ -1,0 +1,957 @@
+//! Cross-platform native crash capture, disk persistence, and dirty-exit sentinel.
+//!
+//! Captures crashes that Rust's `std::panic::set_hook` never sees:
+//! - Unix fatal signals (`SIGSEGV`, `SIGABRT`, `SIGBUS`, `SIGILL`, `SIGFPE`) via an
+//!   async-signal-safe raw-syscall writer.
+//! - Windows fatal exceptions (`0xC0000005` Access Violation, stack overflow, etc.) via
+//!   `SetUnhandledExceptionFilter`.
+//! - Silent OOM kills, GPU driver crashes, and force-killed freezes via a `session_alive.json`
+//!   dirty-exit sentinel written at startup and removed on clean shutdown.
+//!
+//! All crashes are persisted to `pending_crash.json` on disk and deleted ONLY after the server
+//! confirms delivery (HTTP 2xx), so offline or timed-out crashes are never lost.
+
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub const PENDING_CRASH_FILE: &str = "pending_crash.json";
+pub const SESSION_ALIVE_FILE: &str = "session_alive.json";
+pub const MAX_PENDING_AGE_SECS: u64 = 7 * 86_400;
+
+const VIEW_STARTUP: u8 = 0;
+const VIEW_HOME: u8 = 1;
+const VIEW_ROOM: u8 = 2;
+const VIEW_DM: u8 = 3;
+const VIEW_SETTINGS: u8 = 4;
+const VIEW_GAMES: u8 = 5;
+
+static CTX_VIEW: AtomicU8 = AtomicU8::new(VIEW_STARTUP);
+static CTX_IN_CALL: AtomicBool = AtomicBool::new(false);
+static CTX_IN_STREAM: AtomicBool = AtomicBool::new(false);
+static CTX_WATCHING: AtomicBool = AtomicBool::new(false);
+static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
+static LAST_SENTINEL_WRITE_SECS: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_DIR: OnceLock<PathBuf> = OnceLock::new();
+static ACTIVE_VERSION: OnceLock<String> = OnceLock::new();
+static ACTIVE_SYSTEM: OnceLock<String> = OnceLock::new();
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PendingCrash {
+    #[serde(rename = "where")]
+    pub where_tag: String,
+    pub message: String,
+    pub version: String,
+    pub system: String,
+    #[serde(default)]
+    pub created_at_secs: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SessionSentinel {
+    pub version: String,
+    pub system: String,
+    pub started_at_secs: u64,
+    #[serde(default)]
+    pub view: String,
+    #[serde(default)]
+    pub in_call: bool,
+    #[serde(default)]
+    pub in_stream: bool,
+    #[serde(default)]
+    pub watching_stream: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionStartOutcome {
+    pub had_prior_crash: bool,
+}
+
+pub fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+pub fn default_crash_dir() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    let dir = crate::store::config_root()?.join("rooftop-native");
+    let _ = fs::create_dir_all(&dir);
+    Some(dir)
+}
+
+pub fn system_tag() -> String {
+    let sys = format!("rust-{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    sys.chars().take(20).collect()
+}
+
+fn view_to_code(view: &str) -> u8 {
+    match view {
+        "home" => VIEW_HOME,
+        "room" => VIEW_ROOM,
+        "dm" => VIEW_DM,
+        "settings" => VIEW_SETTINGS,
+        "games" => VIEW_GAMES,
+        _ => VIEW_STARTUP,
+    }
+}
+
+fn code_to_view(code: u8) -> &'static str {
+    match code {
+        VIEW_HOME => "home",
+        VIEW_ROOM => "room",
+        VIEW_DM => "dm",
+        VIEW_SETTINGS => "settings",
+        VIEW_GAMES => "games",
+        _ => "startup",
+    }
+}
+
+/// Update lock-free crash breadcrumbs so any subsequent panic, native signal, or dirty exit
+/// carries minimal actionable state (`view`, `in_call`, `in_stream`, `watching`) with zero PII.
+pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: bool) {
+    let code = view_to_code(view);
+    let view_changed = CTX_VIEW.swap(code, Ordering::Relaxed) != code;
+    let call_changed = CTX_IN_CALL.swap(in_call, Ordering::Relaxed) != in_call;
+    let stream_changed = CTX_IN_STREAM.swap(in_stream, Ordering::Relaxed) != in_stream;
+    let watching_changed = CTX_WATCHING.swap(watching_stream, Ordering::Relaxed) != watching_stream;
+    let changed = view_changed || call_changed || stream_changed || watching_changed;
+    if !changed || !SESSION_ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let now = now_epoch_secs();
+    let prev = LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed);
+    if now.saturating_sub(prev) < 2 && !in_call {
+        return;
+    }
+    LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
+    if let (Some(dir), Some(ver), Some(sys)) =
+        (ACTIVE_DIR.get(), ACTIVE_VERSION.get(), ACTIVE_SYSTEM.get())
+    {
+        write_sentinel_in(dir, ver, sys, now);
+    }
+}
+
+pub fn context_summary() -> String {
+    let view = code_to_view(CTX_VIEW.load(Ordering::Relaxed));
+    let in_call = CTX_IN_CALL.load(Ordering::Relaxed);
+    let in_stream = CTX_IN_STREAM.load(Ordering::Relaxed);
+    let watching = CTX_WATCHING.load(Ordering::Relaxed);
+    format!("view={view} in_call={in_call} in_stream={in_stream} watching={watching}")
+}
+
+fn write_sentinel_in(dir: &Path, version: &str, system: &str, now_secs: u64) {
+    let sentinel = SessionSentinel {
+        version: version.to_string(),
+        system: system.to_string(),
+        started_at_secs: now_secs,
+        view: code_to_view(CTX_VIEW.load(Ordering::Relaxed)).to_string(),
+        in_call: CTX_IN_CALL.load(Ordering::Relaxed),
+        in_stream: CTX_IN_STREAM.load(Ordering::Relaxed),
+        watching_stream: CTX_WATCHING.load(Ordering::Relaxed),
+    };
+    if let Ok(raw) = serde_json::to_string(&sentinel) {
+        let _ = fs::write(dir.join(SESSION_ALIVE_FILE), raw);
+    }
+}
+
+/// Inspect the previous session state on startup:
+/// 1. Preserve any valid `pending_crash.json` (from a panic or native signal).
+/// 2. Otherwise, if `session_alive.json` was left behind, synthesize a `dirty_exit` pending crash.
+/// 3. Write a fresh `session_alive.json` sentinel for the new session.
+pub fn init_session_in(
+    dir: &Path,
+    version: &str,
+    system: &str,
+    now_secs: u64,
+) -> SessionStartOutcome {
+    let _ = fs::create_dir_all(dir);
+    let mut had_prior_crash = false;
+
+    if read_valid_pending_crash(dir, now_secs).is_some() {
+        had_prior_crash = true;
+        let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
+    } else if let Ok(raw) = fs::read_to_string(dir.join(SESSION_ALIVE_FILE)) {
+        let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
+        if let Ok(prev) = serde_json::from_str::<SessionSentinel>(&raw) {
+            let age = now_secs.saturating_sub(prev.started_at_secs);
+            if age <= MAX_PENDING_AGE_SECS {
+                let view = if prev.view.is_empty() { "unknown" } else { &prev.view };
+                let msg = format!(
+                    "unclean previous exit prev_v={} view={} in_call={} in_stream={} watching={}",
+                    prev.version, view, prev.in_call, prev.in_stream, prev.watching_stream
+                );
+                let pending = PendingCrash {
+                    where_tag: "dirty_exit".to_string(),
+                    message: msg,
+                    version: prev.version,
+                    system: if prev.system.is_empty() {
+                        system.to_string()
+                    } else {
+                        prev.system
+                    },
+                    created_at_secs: now_secs,
+                };
+                if let Ok(payload) = serde_json::to_string(&pending) {
+                    let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
+                    had_prior_crash = true;
+                }
+            }
+        }
+    }
+
+    write_sentinel_in(dir, version, system, now_secs);
+    SessionStartOutcome { had_prior_crash }
+}
+
+/// Initialize the production crash directory, dirty-exit sentinel, and native signal/SEH handlers.
+pub fn init_runtime_session(version: &str) -> SessionStartOutcome {
+    let Some(dir) = default_crash_dir() else {
+        return SessionStartOutcome {
+            had_prior_crash: false,
+        };
+    };
+    let sys = system_tag();
+    let _ = ACTIVE_DIR.set(dir.clone());
+    let _ = ACTIVE_VERSION.set(version.to_string());
+    let _ = ACTIVE_SYSTEM.set(sys.clone());
+    let now = now_epoch_secs();
+    let outcome = init_session_in(&dir, version, &sys, now);
+    LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
+    SESSION_ACTIVE.store(true, Ordering::Relaxed);
+    install_native_crash_handlers(&dir, version, &sys);
+    outcome
+}
+
+/// Persist a panic payload to `pending_crash.json` synchronously so offline or timed-out panics
+/// are reliably flushed on next startup. Also clears `session_alive.json` to avoid double-reporting.
+pub fn persist_panic_in(dir: &Path, version: &str, system: &str, message: &str, now_secs: u64) {
+    let _ = fs::create_dir_all(dir);
+    let pending = PendingCrash {
+        where_tag: "panic".to_string(),
+        message: message.chars().take(380).collect(),
+        version: version.to_string(),
+        system: system.to_string(),
+        created_at_secs: now_secs,
+    };
+    if let Ok(payload) = serde_json::to_string(&pending) {
+        let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
+    }
+    let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
+}
+
+pub fn persist_panic(message: &str) {
+    if let (Some(dir), Some(ver), Some(sys)) =
+        (ACTIVE_DIR.get(), ACTIVE_VERSION.get(), ACTIVE_SYSTEM.get())
+    {
+        persist_panic_in(dir, ver, sys, message, now_epoch_secs());
+    } else if let Some(dir) = default_crash_dir() {
+        persist_panic_in(
+            &dir,
+            &crate::protocol::app_version().to_string(),
+            &system_tag(),
+            message,
+            now_epoch_secs(),
+        );
+    }
+}
+
+pub fn mark_clean_exit_in(dir: &Path) {
+    let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
+}
+
+pub fn mark_clean_exit() {
+    if !SESSION_ACTIVE.swap(false, Ordering::AcqRel) {
+        return;
+    }
+    if let Some(dir) = ACTIVE_DIR.get() {
+        mark_clean_exit_in(dir);
+    } else if let Some(dir) = default_crash_dir() {
+        mark_clean_exit_in(&dir);
+    }
+}
+
+/// Re-arm the session-alive sentinel in a directory (used when an update launch fails
+/// or a Windows session shutdown is cancelled after `mark_clean_exit`).
+pub fn restore_session_sentinel_in(dir: &Path, version: &str, system: &str, now_secs: u64) {
+    let _ = fs::create_dir_all(dir);
+    write_sentinel_in(dir, version, system, now_secs);
+}
+
+/// Re-arm the active production session sentinel after a cancelled shutdown or failed update launch.
+/// No-op when this process never initialized a production crash session (tests, headless, ephemeral).
+pub fn restore_session_sentinel() {
+    let (Some(dir), Some(ver), Some(sys)) =
+        (ACTIVE_DIR.get(), ACTIVE_VERSION.get(), ACTIVE_SYSTEM.get())
+    else {
+        return;
+    };
+    if SESSION_ACTIVE.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let now = now_epoch_secs();
+    restore_session_sentinel_in(dir, ver, sys, now);
+    LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
+}
+
+/// Read and validate `pending_crash.json`. Removes corrupt or expired (> 7d) files automatically.
+pub fn read_valid_pending_crash(dir: &Path, now_secs: u64) -> Option<PendingCrash> {
+    let path = dir.join(PENDING_CRASH_FILE);
+    let raw = fs::read_to_string(&path).ok()?;
+    let parsed = match serde_json::from_str::<PendingCrash>(&raw) {
+        Ok(p) => p,
+        Err(_) => {
+            let _ = fs::remove_file(&path);
+            return None;
+        }
+    };
+    let valid_where = !parsed.where_tag.is_empty() && parsed.where_tag.len() <= 40;
+    let valid_msg = parsed.message.trim().len() >= 4;
+    let expired = parsed.created_at_secs > 0
+        && now_secs.saturating_sub(parsed.created_at_secs) > MAX_PENDING_AGE_SECS;
+    if !valid_where || !valid_msg || expired {
+        let _ = fs::remove_file(&path);
+        return None;
+    }
+    Some(parsed)
+}
+
+pub fn clear_pending_crash_in(dir: &Path) {
+    let _ = fs::remove_file(dir.join(PENDING_CRASH_FILE));
+}
+
+pub fn clear_pending_crash() {
+    if let Some(dir) = ACTIVE_DIR.get() {
+        clear_pending_crash_in(dir);
+    } else if let Some(dir) = default_crash_dir() {
+        clear_pending_crash_in(&dir);
+    }
+}
+
+pub fn active_or_default_dir() -> Option<PathBuf> {
+    ACTIVE_DIR.get().cloned().or_else(default_crash_dir)
+}
+
+// ---- Async-signal-safe / SEH-safe native crash handlers (zero heap, zero locks) ----
+
+struct StackBuf {
+    data: [u8; 512],
+    len: usize,
+}
+
+impl StackBuf {
+    const fn new() -> Self {
+        Self {
+            data: [0; 512],
+            len: 0,
+        }
+    }
+
+    fn push_bytes(&mut self, src: &[u8]) {
+        let avail = self.data.len().saturating_sub(self.len);
+        let n = src.len().min(avail);
+        self.data[self.len..self.len + n].copy_from_slice(&src[..n]);
+        self.len += n;
+    }
+
+    fn push_sanitized(&mut self, src: &[u8]) {
+        for &b in src {
+            if self.len >= self.data.len() {
+                break;
+            }
+            if b == b'"' || b == b'\\' || b < 0x20 || b >= 0x7f {
+                continue;
+            }
+            self.data[self.len] = b;
+            self.len += 1;
+        }
+    }
+
+    fn push_u32_dec(&mut self, mut n: u32) {
+        let mut tmp = [0u8; 10];
+        let mut i = 0;
+        if n == 0 {
+            self.push_bytes(b"0");
+            return;
+        }
+        while n > 0 {
+            tmp[i] = b'0' + (n % 10) as u8;
+            n /= 10;
+            i += 1;
+        }
+        while i > 0 {
+            i -= 1;
+            self.push_bytes(&[tmp[i]]);
+        }
+    }
+
+    fn push_u32_hex(&mut self, n: u32) {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        self.push_bytes(b"0x");
+        for shift in (0..8).rev() {
+            let nib = ((n >> (shift * 4)) & 0xF) as usize;
+            self.push_bytes(&[HEX[nib]]);
+        }
+    }
+
+    fn push_usize_hex(&mut self, n: usize) {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        self.push_bytes(b"0x");
+        if n == 0 {
+            self.push_bytes(b"0");
+            return;
+        }
+        let mut tmp = [0u8; 16];
+        let mut len = 0usize;
+        let mut v = n;
+        while v > 0 && len < tmp.len() {
+            tmp[len] = HEX[v & 0xF];
+            v >>= 4;
+            len += 1;
+        }
+        while len > 0 {
+            len -= 1;
+            self.push_bytes(&[tmp[len]]);
+        }
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.data[..self.len]
+    }
+}
+
+/// Optional privacy-safe fault location recorded by a native crash handler (basename + RVA, no paths).
+struct FaultLocation<'a> {
+    module: &'a [u8],
+    offset: usize,
+    access_op: Option<u8>,
+}
+
+/// Strip directory components from a stack-allocated OS module path so crash reports never carry
+/// drive letters, usernames, or install paths.
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+fn module_basename(path: &[u8]) -> &[u8] {
+    let mut start = 0;
+    for (idx, &b) in path.iter().enumerate() {
+        if b == b'\\' || b == b'/' {
+            start = idx + 1;
+        }
+    }
+    &path[start..]
+}
+
+fn format_native_crash_json(
+    out: &mut StackBuf,
+    kind_label: &[u8],
+    code: u32,
+    is_hex: bool,
+    fault: Option<&FaultLocation<'_>>,
+    version: &[u8],
+    system: &[u8],
+) {
+    let view = code_to_view(CTX_VIEW.load(Ordering::Relaxed)).as_bytes();
+    let in_call = if CTX_IN_CALL.load(Ordering::Relaxed) {
+        b"true".as_slice()
+    } else {
+        b"false".as_slice()
+    };
+    let in_stream = if CTX_IN_STREAM.load(Ordering::Relaxed) {
+        b"true".as_slice()
+    } else {
+        b"false".as_slice()
+    };
+    let watching = if CTX_WATCHING.load(Ordering::Relaxed) {
+        b"true".as_slice()
+    } else {
+        b"false".as_slice()
+    };
+
+    out.push_bytes(b"{\"where\":\"native_crash\",\"message\":\"");
+    out.push_sanitized(kind_label);
+    if is_hex {
+        out.push_u32_hex(code);
+    } else {
+        out.push_u32_dec(code);
+    }
+    if let Some(loc) = fault {
+        if let Some(op) = loc.access_op {
+            out.push_bytes(b" op=");
+            out.push_bytes(&[op]);
+        }
+        if !loc.module.is_empty() {
+            out.push_bytes(b" at=");
+            out.push_sanitized(loc.module);
+            out.push_bytes(b"+");
+            out.push_usize_hex(loc.offset);
+        }
+    }
+    out.push_bytes(b" view=");
+    out.push_bytes(view);
+    out.push_bytes(b" in_call=");
+    out.push_bytes(in_call);
+    out.push_bytes(b" in_stream=");
+    out.push_bytes(in_stream);
+    out.push_bytes(b" watching=");
+    out.push_bytes(watching);
+    out.push_bytes(b"\",\"version\":\"");
+    out.push_sanitized(version);
+    out.push_bytes(b"\",\"system\":\"");
+    out.push_sanitized(system);
+    out.push_bytes(b"\",\"created_at_secs\":0}");
+}
+
+#[cfg(unix)]
+mod platform_crash {
+    use super::{PENDING_CRASH_FILE, StackBuf, format_native_crash_json};
+    use std::path::Path;
+    use std::sync::OnceLock;
+
+    const SIGILL: i32 = 4;
+    const SIGABRT: i32 = 6;
+    const SIGFPE: i32 = 8;
+    const SIGSEGV: i32 = 11;
+    #[cfg(target_os = "macos")]
+    const SIGBUS: i32 = 10;
+    #[cfg(not(target_os = "macos"))]
+    const SIGBUS: i32 = 7;
+
+    #[cfg(target_os = "macos")]
+    const O_WRONLY_CREAT_TRUNC: i32 = 0x0001 | 0x0200 | 0x0400;
+    #[cfg(not(target_os = "macos"))]
+    const O_WRONLY_CREAT_TRUNC: i32 = 0x0001 | 0x0040 | 0x0200;
+
+    static CRASH_PATH_CSTR: OnceLock<Vec<u8>> = OnceLock::new();
+    static VER_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    static SYS_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+
+    unsafe extern "C" {
+        fn signal(sig: std::ffi::c_int, handler: usize) -> usize;
+        fn raise(sig: std::ffi::c_int) -> std::ffi::c_int;
+        fn open(path: *const std::ffi::c_char, oflag: std::ffi::c_int, ...) -> std::ffi::c_int;
+        fn write(fd: std::ffi::c_int, buf: *const std::ffi::c_void, count: usize) -> isize;
+        fn close(fd: std::ffi::c_int) -> std::ffi::c_int;
+    }
+
+    extern "C" fn unix_signal_handler(sig: std::ffi::c_int) {
+        if let (Some(path), Some(ver), Some(sys)) =
+            (CRASH_PATH_CSTR.get(), VER_BYTES.get(), SYS_BYTES.get())
+        {
+            let mut buf = StackBuf::new();
+            format_native_crash_json(&mut buf, b"sig=", sig.max(0) as u32, false, None, ver, sys);
+            let bytes = buf.as_bytes();
+            unsafe {
+                let fd = open(
+                    path.as_ptr().cast::<std::ffi::c_char>(),
+                    O_WRONLY_CREAT_TRUNC,
+                    0o600u32 as std::ffi::c_uint,
+                );
+                if fd >= 0 {
+                    let _ = write(fd, bytes.as_ptr().cast::<std::ffi::c_void>(), bytes.len());
+                    let _ = close(fd);
+                }
+            }
+        }
+        unsafe {
+            // Reset to default handler and re-raise so the OS preserves normal crash termination.
+            signal(sig, 0);
+            raise(sig);
+        }
+    }
+
+    pub fn install(dir: &Path, version: &str, system: &str) {
+        use std::os::unix::ffi::OsStrExt;
+        let mut path_bytes = dir.join(PENDING_CRASH_FILE).as_os_str().as_bytes().to_vec();
+        path_bytes.push(0);
+        let _ = CRASH_PATH_CSTR.set(path_bytes);
+        let _ = VER_BYTES.set(version.as_bytes().to_vec());
+        let _ = SYS_BYTES.set(system.as_bytes().to_vec());
+
+        let fn_addr = unix_signal_handler as *const () as usize;
+        for sig in [SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE] {
+            unsafe {
+                signal(sig, fn_addr);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod platform_crash {
+    use super::{
+        FaultLocation, PENDING_CRASH_FILE, StackBuf, format_native_crash_json, module_basename,
+    };
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+    use std::sync::OnceLock;
+
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const CREATE_ALWAYS: u32 = 2;
+    const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
+    const INVALID_HANDLE_VALUE: *mut c_void = (-1isize) as *mut c_void;
+    const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
+    const EXCEPTION_ACCESS_VIOLATION: u32 = 0xC000_0005;
+    const EXCEPTION_IN_PAGE_ERROR: u32 = 0xC000_0006;
+    const GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: u32 = 0x0000_0002;
+    const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: u32 = 0x0000_0004;
+    const STACK_OVERFLOW_GUARD_BYTES: u32 = 32 * 1024;
+
+    #[repr(C)]
+    struct ExceptionRecord {
+        exception_code: u32,
+        exception_flags: u32,
+        exception_record: *const ExceptionRecord,
+        exception_address: *const c_void,
+        number_parameters: u32,
+        exception_information: [usize; 15],
+    }
+
+    #[repr(C)]
+    struct ExceptionPointers {
+        exception_record: *const ExceptionRecord,
+        context_record: *const c_void,
+    }
+
+    type UnhandledFilter = unsafe extern "system" fn(*const ExceptionPointers) -> i32;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetUnhandledExceptionFilter(filter: Option<UnhandledFilter>) -> Option<UnhandledFilter>;
+        fn SetThreadStackGuarantee(stack_size_in_bytes: *mut u32) -> i32;
+        fn GetModuleHandleExW(
+            dw_flags: u32,
+            lp_module_name: *const c_void,
+            ph_module: *mut *mut c_void,
+        ) -> i32;
+        fn GetModuleFileNameA(h_module: *mut c_void, lp_filename: *mut u8, n_size: u32) -> u32;
+        fn CreateFileW(
+            lp_file_name: *const u16,
+            dw_desired_access: u32,
+            dw_share_mode: u32,
+            lp_security_attributes: *const c_void,
+            dw_creation_disposition: u32,
+            dw_flags_and_attributes: u32,
+            h_template_file: *mut c_void,
+        ) -> *mut c_void;
+        fn WriteFile(
+            h_file: *mut c_void,
+            lp_buffer: *const u8,
+            n_number_of_bytes_to_write: u32,
+            lp_number_of_bytes_written: *mut u32,
+            lp_overlapped: *mut c_void,
+        ) -> i32;
+        fn CloseHandle(h_object: *mut c_void) -> i32;
+    }
+
+    static CRASH_PATH_UTF16: OnceLock<Vec<u16>> = OnceLock::new();
+    static VER_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    static SYS_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+
+    unsafe extern "system" fn windows_seh_handler(info: *const ExceptionPointers) -> i32 {
+        let mut code = 0u32;
+        let mut addr = std::ptr::null::<c_void>();
+        let mut access_op: Option<u8> = None;
+        if !info.is_null() {
+            let rec = unsafe { (*info).exception_record };
+            if !rec.is_null() {
+                code = unsafe { (*rec).exception_code };
+                addr = unsafe { (*rec).exception_address };
+                if (code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR)
+                    && unsafe { (*rec).number_parameters } >= 1
+                {
+                    access_op = match unsafe { (*rec).exception_information[0] } {
+                        0 => Some(b'r'),
+                        1 => Some(b'w'),
+                        8 => Some(b'x'),
+                        _ => None,
+                    };
+                }
+            }
+        }
+        let mut mod_path = [0u8; 260];
+        let mut mod_name: &[u8] = b"";
+        let mut mod_rva = 0usize;
+        if !addr.is_null() {
+            let mut hmod: *mut c_void = std::ptr::null_mut();
+            let flags =
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+            let got = unsafe { GetModuleHandleExW(flags, addr, &mut hmod) };
+            if got != 0 && !hmod.is_null() {
+                mod_rva = (addr as usize).saturating_sub(hmod as usize);
+                let len = unsafe {
+                    GetModuleFileNameA(hmod, mod_path.as_mut_ptr(), mod_path.len() as u32)
+                } as usize;
+                if len > 0 && len <= mod_path.len() {
+                    mod_name = module_basename(&mod_path[..len]);
+                }
+            }
+        }
+        let fault = (!mod_name.is_empty() || access_op.is_some()).then_some(FaultLocation {
+            module: mod_name,
+            offset: mod_rva,
+            access_op,
+        });
+        if let (Some(path), Some(ver), Some(sys)) =
+            (CRASH_PATH_UTF16.get(), VER_BYTES.get(), SYS_BYTES.get())
+        {
+            let mut buf = StackBuf::new();
+            format_native_crash_json(&mut buf, b"exc=", code, true, fault.as_ref(), ver, sys);
+            let bytes = buf.as_bytes();
+            unsafe {
+                let handle = CreateFileW(
+                    path.as_ptr(),
+                    GENERIC_WRITE,
+                    0,
+                    std::ptr::null(),
+                    CREATE_ALWAYS,
+                    FILE_ATTRIBUTE_NORMAL,
+                    std::ptr::null_mut(),
+                );
+                if handle != INVALID_HANDLE_VALUE && !handle.is_null() {
+                    let mut written: u32 = 0;
+                    let _ = WriteFile(
+                        handle,
+                        bytes.as_ptr(),
+                        bytes.len() as u32,
+                        &mut written,
+                        std::ptr::null_mut(),
+                    );
+                    let _ = CloseHandle(handle);
+                }
+            }
+        }
+        EXCEPTION_CONTINUE_SEARCH
+    }
+
+    pub fn install(dir: &Path, version: &str, system: &str) {
+        let mut wide: Vec<u16> = dir
+            .join(PENDING_CRASH_FILE)
+            .as_os_str()
+            .encode_wide()
+            .collect();
+        wide.push(0);
+        let _ = CRASH_PATH_UTF16.set(wide);
+        let _ = VER_BYTES.set(version.as_bytes().to_vec());
+        let _ = SYS_BYTES.set(system.as_bytes().to_vec());
+        // Reserve stack space so stack-overflow exceptions (0xC00000FD) can run our SEH writer.
+        let mut guard = STACK_OVERFLOW_GUARD_BYTES;
+        unsafe {
+            let _ = SetThreadStackGuarantee(&mut guard);
+            let _ = SetUnhandledExceptionFilter(Some(windows_seh_handler));
+        }
+    }
+}
+
+#[cfg(not(any(unix, target_os = "windows")))]
+mod platform_crash {
+    use std::path::Path;
+    pub fn install(_dir: &Path, _version: &str, _system: &str) {}
+}
+
+pub fn install_native_crash_handlers(dir: &Path, version: &str, system: &str) {
+    if cfg!(test) {
+        return;
+    }
+    platform_crash::install(dir, version, system);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use parking_lot::Mutex;
+
+    static CTX_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!(
+            "rooftop-crash-guard-{label}-{}-{}",
+            std::process::id(),
+            now_epoch_secs()
+        ));
+        let _ = fs::remove_dir_all(&p);
+        fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    #[test]
+    fn clean_exit_produces_no_dirty_exit_report_on_next_launch() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("clean");
+        let now = 1_800_000_000;
+        let first = init_session_in(&dir, "3250", "rust-linux-x86_64", now);
+        assert!(!first.had_prior_crash);
+        assert!(dir.join(SESSION_ALIVE_FILE).exists());
+
+        mark_clean_exit_in(&dir);
+        assert!(!dir.join(SESSION_ALIVE_FILE).exists());
+
+        let second = init_session_in(&dir, "3251", "rust-linux-x86_64", now + 60);
+        assert!(!second.had_prior_crash);
+        assert!(read_valid_pending_crash(&dir, now + 60).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_session_sentinel_rearms_dirty_exit_after_failed_update_or_cancelled_shutdown() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("restore-sentinel");
+        let now = 1_800_000_000;
+        let first = init_session_in(&dir, "3587", "rust-windows-x86_64", now);
+        assert!(!first.had_prior_crash);
+        assert!(dir.join(SESSION_ALIVE_FILE).exists());
+
+        // Marking clean exit (e.g. before spawning silent updater or on WM_QUERYENDSESSION) clears sentinel.
+        mark_clean_exit_in(&dir);
+        assert!(!dir.join(SESSION_ALIVE_FILE).exists());
+
+        // If updater launch fails or Windows shutdown is cancelled (WM_ENDSESSION wparam=0), sentinel returns.
+        restore_session_sentinel_in(&dir, "3587", "rust-windows-x86_64", now + 30);
+        assert!(dir.join(SESSION_ALIVE_FILE).exists());
+
+        // A real crash afterwards is still caught on next launch.
+        let second = init_session_in(&dir, "3587", "rust-windows-x86_64", now + 90);
+        assert!(second.had_prior_crash);
+        let pending = read_valid_pending_crash(&dir, now + 90).expect("dirty_exit after restore");
+        assert_eq!(pending.where_tag, "dirty_exit");
+        assert_eq!(pending.version, "3587");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mark_clean_exit_is_idempotent_when_session_not_active() {
+        let _guard = CTX_TEST_LOCK.lock();
+        SESSION_ACTIVE.store(false, Ordering::Release);
+        // Must be a no-op when called from an ephemeral/headless process or called twice.
+        mark_clean_exit();
+        assert!(!SESSION_ACTIVE.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn unclean_exit_synthesizes_dirty_exit_pending_crash_with_previous_context() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("dirty");
+        let now = 1_800_000_000;
+        set_context("room", true, false, true);
+        let first = init_session_in(&dir, "3250", "rust-windows-x86_64", now);
+        assert!(!first.had_prior_crash);
+
+        // Simulate abrupt crash/OOM/kill (no mark_clean_exit_in call).
+        let second = init_session_in(&dir, "3251", "rust-windows-x86_64", now + 120);
+        assert!(second.had_prior_crash);
+
+        let pending = read_valid_pending_crash(&dir, now + 120).expect("dirty_exit pending crash");
+        assert_eq!(pending.where_tag, "dirty_exit");
+        assert_eq!(pending.version, "3250");
+        assert_eq!(pending.system, "rust-windows-x86_64");
+        assert!(pending.message.contains("view=room"));
+        assert!(pending.message.contains("in_call=true"));
+        assert!(pending.message.contains("watching=true"));
+
+        // Stays on disk until explicitly cleared (HTTP 2xx).
+        assert!(read_valid_pending_crash(&dir, now + 125).is_some());
+        clear_pending_crash_in(&dir);
+        assert!(read_valid_pending_crash(&dir, now + 125).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn persisted_panic_takes_precedence_over_dirty_exit_and_survives_offline_restart() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("panic");
+        let now = 1_800_000_000;
+        let _ = init_session_in(&dir, "3250", "rust-macos-aarch64", now);
+        persist_panic_in(
+            &dir,
+            "3250",
+            "rust-macos-aarch64",
+            "src/ui/room.rs:42:5: index out of bounds",
+            now + 10,
+        );
+        assert!(!dir.join(SESSION_ALIVE_FILE).exists());
+
+        let second = init_session_in(&dir, "3250", "rust-macos-aarch64", now + 30);
+        assert!(second.had_prior_crash);
+        let pending = read_valid_pending_crash(&dir, now + 30).expect("panic pending crash");
+        assert_eq!(pending.where_tag, "panic");
+        assert!(pending.message.contains("index out of bounds"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn signal_handler_stack_json_is_valid_pending_crash_for_unix_and_windows() {
+        let _guard = CTX_TEST_LOCK.lock();
+        set_context("room", true, true, false);
+        let mut unix_buf = StackBuf::new();
+        format_native_crash_json(
+            &mut unix_buf,
+            b"sig=",
+            11,
+            false,
+            None,
+            b"3250",
+            b"rust-linux-x86_64",
+        );
+        let unix_parsed: PendingCrash =
+            serde_json::from_slice(unix_buf.as_bytes()).expect("valid unix crash JSON");
+        assert_eq!(unix_parsed.where_tag, "native_crash");
+        assert_eq!(unix_parsed.version, "3250");
+        assert!(unix_parsed.message.starts_with("sig=11 "));
+        assert!(unix_parsed.message.contains("view=room"));
+        assert!(unix_parsed.message.contains("in_call=true"));
+        assert!(unix_parsed.message.contains("in_stream=true"));
+
+        let mut win_buf = StackBuf::new();
+        let loc = FaultLocation {
+            module: module_basename(b"C:\\Users\\Alice\\AppData\\Local\\Rooftop\\rooftop-native.exe"),
+            offset: 0x1A_2B3C,
+            access_op: Some(b'r'),
+        };
+        format_native_crash_json(
+            &mut win_buf,
+            b"exc=",
+            0xC000_0005,
+            true,
+            Some(&loc),
+            b"3659",
+            b"rust-windows-x86_64",
+        );
+        let win_parsed: PendingCrash =
+            serde_json::from_slice(win_buf.as_bytes()).expect("valid windows crash JSON");
+        assert_eq!(win_parsed.where_tag, "native_crash");
+        assert!(win_parsed.message.starts_with("exc=0xC0000005 op=r at=rooftop-native.exe+0x1A2B3C "));
+        assert!(!win_parsed.message.contains("Alice"));
+        assert_eq!(module_basename(b"C:\\Windows\\System32\\mfh264dec.dll"), b"mfh264dec.dll");
+        assert_eq!(module_basename(b"/usr/bin/rooftop-native"), b"rooftop-native");
+        assert_eq!(module_basename(b"bare.dll"), b"bare.dll");
+    }
+
+    #[test]
+    fn corrupt_or_expired_pending_crash_is_deleted_cleanly() {
+        let dir = temp_dir("corrupt");
+        let now = 1_800_000_000;
+        fs::write(dir.join(PENDING_CRASH_FILE), "{not json").unwrap();
+        assert!(read_valid_pending_crash(&dir, now).is_none());
+        assert!(!dir.join(PENDING_CRASH_FILE).exists());
+
+        persist_panic_in(
+            &dir,
+            "3250",
+            "rust-linux-x86_64",
+            "old panic message",
+            now - MAX_PENDING_AGE_SECS - 10,
+        );
+        assert!(read_valid_pending_crash(&dir, now).is_none());
+        assert!(!dir.join(PENDING_CRASH_FILE).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

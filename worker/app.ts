@@ -1,0 +1,258 @@
+import { APP_STORE_LOOKUP, PLAY_STORE_HEADERS, PLAY_STORE_PAGE, parseAppStoreLookup, parsePlayStoreVersionHtml } from '../shared/phone-stores'
+import { isAppSpaPath } from '../shared/routes'
+import { wellKnownResponse, type WellKnownEnv } from '../shared/well-known'
+
+/**
+ * rooftop.gg/app/ are the page's files, served before this runs. rooftop.gg/i/<server> and /i/@<pseudo> are
+ * that same page, told where its files are and, for a chat that shows a link before anyone opens it, what it leads to.
+ * Legacy /patch-notes redirects permanently to /changelog.
+ */
+declare class HTMLRewriter {
+  on(selector: string, handlers: { element(element: { prepend(content: string, options: { html: boolean }): void; append(content: string, options: { html: boolean }): void; setInnerContent(content: string): void; remove(): void }): void }): HTMLRewriter
+  transform(response: Response): Response
+}
+interface Env extends WellKnownEnv {
+  ASSETS: { fetch(input: Request | URL): Promise<Response> }
+  /** Optional secret/env override for the `/admin` backend origin (HTTPS URL, e.g. via `wrangler secret put ADMIN_UPSTREAM`). */
+  ADMIN_UPSTREAM?: string
+  /** Optional Cloudflare Access service token credentials when the backend origin sits behind Zero Trust Access. */
+  CF_ACCESS_CLIENT_ID?: string
+  CF_ACCESS_CLIENT_SECRET?: string
+}
+
+const ADMIN_PROXY_ALLOWED_HEADERS = [
+  'accept',
+  'accept-language',
+  'authorization',
+  'content-type',
+  'cookie',
+  'origin',
+  'referer',
+  'sec-fetch-site',
+  'sec-fetch-mode',
+  'sec-fetch-dest',
+  'user-agent',
+  'if-none-match',
+  'if-modified-since',
+  'cf-connecting-ip',
+  'cf-ipcountry',
+  'cf-access-jwt-assertion',
+  'cf-access-authenticated-user-email',
+] as const
+
+function resolveAdminUpstream(env: Env, requestHost: string): string | null {
+  const configured = (env.ADMIN_UPSTREAM ?? '').trim()
+  if (configured) {
+    try {
+      const parsed = new URL(configured)
+      if (parsed.protocol === 'https:' && parsed.hostname) return parsed.origin
+    } catch { /* fall closed */ }
+    return null
+  }
+  const host = requestHost.trim().toLowerCase()
+  if (!host || host.startsWith('new.') || !/^[a-z0-9.-]+$/.test(host)) return null
+  return `https://new.${host}`
+}
+
+/** The app's own picture: always there, whether or not a place answers. */
+const DEFAULT_OG_IMAGE = 'https://rooftop.gg/app/og.jpg?look=2'
+
+export function buildOgMetaTags(opts: { title: string; description: string; url: string; image: string }): string {
+  const title = quoted(opts.title)
+  const description = quoted(opts.description)
+  const url = quoted(opts.url)
+  const image = quoted(opts.image)
+  return [
+    `<meta property="og:site_name" content="Rooftop" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:image" content="${image}" />`,
+    `<meta property="og:image:type" content="image/jpeg" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${description}" />`,
+    `<meta name="twitter:image" content="${image}" />`,
+  ].join('')
+}
+
+const quoted = (text: string): string => text.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)
+
+async function placeAt(name: string): Promise<{ name?: string; about?: string } | null> {
+  if (!/^[a-z0-9-]{1,63}$/.test(name)) return null
+  try {
+    const answer = await fetch(`https://${name}.rooftop.gg/api/info`, { signal: AbortSignal.timeout(2000) })
+    return answer.ok ? await answer.json() as { name?: string; about?: string } : null
+  } catch { return null }
+}
+
+/** The last app of each phone that does not take over what the page in a shell kept: going to it signs people out. */
+const WITHOUT_TAKEOVER = { android: 3095, ios: 3100 }
+/**
+ * The newest app in the phone's store, asked by the phone apps of before 2792 (a page inside a shell) from their own
+ * address: nothing else tells them. They hear of an app that keeps their session and their keys, never of one before.
+ * Not known is said as such, never as « up to date ».
+ */
+async function storeVersion(request: Request): Promise<Response> {
+  const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' }
+  const phone = request.headers.get('origin')?.startsWith('capacitor:') ? 'ios' : 'android'
+  const [url, asked, read] = phone === 'ios'
+    ? [`${APP_STORE_LOOKUP}&_=${Date.now()}`, {}, parseAppStoreLookup] as const
+    : [PLAY_STORE_PAGE, PLAY_STORE_HEADERS, parsePlayStoreVersionHtml] as const
+  const page = await fetch(url, { headers: asked, signal: AbortSignal.timeout(8000) }).catch(() => null)
+  const version = page?.ok ? read(await page.text().catch(() => '')) : null
+  if (!version || version <= WITHOUT_TAKEOVER[phone]) return Response.json({}, { status: 503, headers })
+  return Response.json({ [phone]: String(version) }, { headers })
+}
+
+function patchNotesRedirect(url: URL): Response {
+  return Response.redirect(`${url.origin}/changelog${url.search}`, 301)
+}
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'geolocation=(), payment=(), usb=()',
+  'content-security-policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+}
+
+function withSecurityHeaders(res: Response): Response {
+  const headers = new Headers(res.headers)
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(k)) headers.set(k, v)
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const res = await handleRequest(request, env)
+    return withSecurityHeaders(res)
+  },
+}
+
+async function handleRequest(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url)
+    // Keep the address shared by web and desktop stable across YouTube broadcasts.
+    if ((request.method === 'GET' || request.method === 'HEAD') && ['/app/live', '/app/live/', '/app/live.html'].includes(url.pathname)) {
+      return Response.redirect('https://www.youtube.com/watch?v=l9wmMFV1L30', 302)
+    }
+    if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname.startsWith('/.well-known/')) {
+      const wellKnown = wellKnownResponse(url.pathname, env)
+      if (wellKnown) return wellKnown
+    }
+    // Proxy /admin, /admin/*, and /api/admin/* directly to the backend so the server enforces
+    // session auth before ever emitting the admin shell HTML, admin.js, or extension bundles.
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/') || url.pathname.startsWith('/api/admin/')) {
+      const adminOrigin = resolveAdminUpstream(env, url.hostname)
+      if (!adminOrigin) return new Response('Admin upstream not configured', { status: 503 })
+      const upstream = new URL(url.pathname + url.search, adminOrigin)
+      const headers = new Headers()
+      for (const name of ADMIN_PROXY_ALLOWED_HEADERS) {
+        const val = request.headers.get(name)
+        if (val !== null) headers.set(name, val)
+      }
+      if (env.CF_ACCESS_CLIENT_ID?.trim() && env.CF_ACCESS_CLIENT_SECRET?.trim()) {
+        headers.set('cf-access-client-id', env.CF_ACCESS_CLIENT_ID.trim())
+        headers.set('cf-access-client-secret', env.CF_ACCESS_CLIENT_SECRET.trim())
+      }
+      headers.set('x-forwarded-proto', 'https')
+      headers.set('x-forwarded-host', url.hostname)
+      return fetch(new Request(upstream.toString(), {
+        method: request.method,
+        headers,
+        body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+        redirect: 'manual',
+      }))
+    }
+    if (url.pathname === '/version.json') return storeVersion(request)
+    if (url.pathname === '/patch-notes') return patchNotesRedirect(url)
+    // An old address of a server in the browser app is a link people copy too: it leads to that server's invitation,
+    // which says it (its name, its picture) and opens it. The app itself no longer reads that address.
+    const server = /^\/app\/s\/([a-z0-9-]{1,63})(?:\/[^/]*)?\/?$/i.exec(url.pathname)
+    if (server && (request.method === 'GET' || request.method === 'HEAD') && !/^g-[a-f0-9]{16}$/i.test(server[1]!)) {
+      return Response.redirect(`${url.origin}/i/${server[1]!.toLowerCase()}${url.search}`, 302)
+    }
+    if (isAppSpaPath(url.pathname)) {
+      const asset = await env.ASSETS.fetch(request)
+      if (asset.status !== 404) return asset
+      const page = await env.ASSETS.fetch(new URL('/app/', url))
+      const headers = new Headers(page.headers)
+      headers.set('cache-control', 'no-cache')
+      return new Response(page.body, { status: page.status, headers })
+    }
+    const shortProfile = /^\/u\/(@|%40)?([^/]+)\/?$/.exec(url.pathname)
+    if (shortProfile && (request.method === 'GET' || request.method === 'HEAD')) {
+      let handle = ''
+      try {
+        handle = decodeURIComponent(shortProfile[2] ?? '').replace(/^@/, '').trim()
+      } catch {
+        return new Response('Bad request', { status: 400 })
+      }
+      if (!handle || handle.includes('/') || handle.includes('\\')) {
+        return new Response('Not found', { status: 404 })
+      }
+      return Response.redirect(`${url.origin}/i/@${encodeURIComponent(handle)}${url.search}`, 302)
+    }
+    const found = /^\/i\/(@|%40)?([^/]+)\/?$/.exec(url.pathname)
+    if (!found) return env.ASSETS.fetch(request)
+    let name = ''
+    try {
+      name = decodeURIComponent(found[2] ?? '')
+    } catch {
+      return new Response('Bad request', { status: 400 })
+    }
+    return invitation(env, url, name, !!found[1], request.method === 'HEAD')
+}
+
+/** The app's page, with what a link to a server (or a friend) leads to in its head, for a chat that shows it before anyone opens it. */
+async function invitation(env: Env, url: URL, name: string, friend: boolean, head = false): Promise<Response> {
+    const page = await env.ASSETS.fetch(new URL('/app/', url))
+    const fr = url.searchParams.get('lang') !== 'en'
+    const place = friend ? null : await placeAt(name.toLowerCase())
+    if (!friend && !place && /^g-[a-f0-9]{16}$/i.test(name)) {
+      const guestLang = fr ? 'fr' : 'en'
+      const expiredTitle = fr ? 'Salon temporaire supprimé' : 'Temporary room retired'
+      const expiredBody = fr ? 'Les salons invités temporaires ne sont plus disponibles. Connecte-toi pour rejoindre ou créer un salon.' : 'Temporary guest rooms are no longer available. Sign in to join or start a room.'
+      const expiredCta = fr ? 'Ouvrir Rooftop' : 'Open Rooftop'
+      const html = `<!doctype html><html lang="${guestLang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><title>${expiredTitle}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0A0A0C;color:#F7F7FA;font:400 15px/1.5 system-ui,sans-serif;padding:24px}main{max-width:420px;background:#131317;border:1px solid #2C2C36;border-radius:14px;padding:24px;text-align:center}h1{margin:0 0 8px;font-size:20px}p{margin:0 0 18px;color:#A6A6B6}a{display:inline-block;padding:10px 16px;border-radius:9px;background:#6554FA;color:#fff;text-decoration:none;font-weight:600}</style></head><body><main><h1>${expiredTitle}</h1><p>${expiredBody}</p><a href="https://rooftop.gg/app/">${expiredCta}</a></main></body></html>`
+      return new Response(head ? null : html, {
+        status: 410,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-robots-tag': 'noindex, nofollow',
+          'referrer-policy': 'no-referrer',
+          'content-security-policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'none'",
+        },
+      })
+    }
+    const where = place?.name ?? name
+    const title = friend
+      ? (fr ? `Ajouter ${name} en ami sur Rooftop` : `Add ${name} as a friend on Rooftop`)
+      : (fr ? `Rejoins ${where}` : `Join ${where}`)
+    const about = place?.about ?? (fr ? 'Vocal instantané, chat et stream jusqu\'à 1440p60 entre potes.' : 'Instant voice, chat and up to 1440p60 screen share with friends.')
+    // The picture in the title's language; look is the server's CARD.look, so a new look is a new address no app has kept.
+    const imageUrl = place ? `https://${name.toLowerCase()}.rooftop.gg/invite.jpg?look=2&lang=${fr ? 'fr' : 'en'}` : DEFAULT_OG_IMAGE
+    const ogTags = buildOgMetaTags({
+      title,
+      description: about,
+      url: `${url.origin}/i/${friend ? '@' : ''}${encodeURIComponent(friend ? name : name.toLowerCase())}`,
+      image: imageUrl,
+    })
+    const answer = new HTMLRewriter()
+      .on('meta[property^="og:"], meta[name^="twitter:"]', { element(el) { el.remove() } })
+      .on('head', { element(head) {
+        head.append(ogTags, { html: true })
+      } })
+      .on('title', { element(element) { element.setInnerContent(title) } })
+      .transform(page)
+    const headers = new Headers(answer.headers)
+    headers.set('cache-control', 'no-cache')
+    return new Response(answer.body, { status: answer.status, headers })
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Keys and the session stay on this phone: encryption state and recovery key, device identity,
+     session (with the settings of the same file), push key; also who was in voice (widget) and a crash not sent yet. Keep in step with backup_rules.xml. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="rooftop-e2ee" />
+        <exclude domain="file" path="rooftop-cache" />
+        <exclude domain="file" path="rooftop-outbox.dat" />
+        <exclude domain="file" path="rooftop-outbox.dat.tmp" />
+        <exclude domain="root" path="app_webview" />
+        <exclude domain="sharedpref" path="rooftop_device_identity.xml" />
+        <exclude domain="sharedpref" path="rooftop_native_prefs.xml" />
+        <exclude domain="sharedpref" path="rooftop.push.xml" />
+        <exclude domain="sharedpref" path="rooftop.internal_intent.xml" />
+        <exclude domain="sharedpref" path="rooftop.voice_widget.xml" />
+        <exclude domain="sharedpref" path="rooftop.error_reporter.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="rooftop-e2ee" />
+        <exclude domain="file" path="rooftop-cache" />
+        <exclude domain="file" path="rooftop-outbox.dat" />
+        <exclude domain="file" path="rooftop-outbox.dat.tmp" />
+        <exclude domain="root" path="app_webview" />
+        <exclude domain="sharedpref" path="rooftop_device_identity.xml" />
+        <exclude domain="sharedpref" path="rooftop_native_prefs.xml" />
+        <exclude domain="sharedpref" path="rooftop.push.xml" />
+        <exclude domain="sharedpref" path="rooftop.internal_intent.xml" />
+        <exclude domain="sharedpref" path="rooftop.voice_widget.xml" />
+        <exclude domain="sharedpref" path="rooftop.error_reporter.xml" />
+    </device-transfer>
+</data-extraction-rules>

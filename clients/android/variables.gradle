@@ -1,0 +1,21 @@
+ext {
+    minSdkVersion = 24
+    compileSdkVersion = 36
+    targetSdkVersion = 36
+    androidxActivityVersion = '1.11.0'
+    androidxAppCompatVersion = '1.7.1'
+    androidxCoreVersion = '1.17.0'
+    coreSplashScreenVersion = '1.2.0'
+    composeBomVersion = '2026.06.01'
+    navigationComposeVersion = '2.8.6'
+    coroutinesVersion = '1.10.2'
+    serializationVersion = '1.8.1'
+    okhttpVersion = '4.12.0'
+    coilVersion = '2.7.0'
+    media3Version = '1.10.1'
+    livekitVersion = '2.32.0'
+    firebaseBomVersion = '33.8.0'
+    junitVersion = '4.13.2'
+    androidxJunitVersion = '1.3.0'
+    androidxEspressoCoreVersion = '3.7.0'
+}

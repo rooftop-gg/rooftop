@@ -1,0 +1,44 @@
+Rooftop Licensing
+=================
+
+Copyright (c) 2026 Solar Beam SAS
+
+This repository uses an open-core split license by component:
+
+1. Clients, Shared Protocol, Tools, and Docs -> Apache-2.0
+----------------------------------------------------------
+Unless explicitly stated otherwise, all files outside `server/` and `worker/`
+(including `clients/desktop/`, `clients/web/`, `shared/`, `clients/android/`, `clients/ios/`, `clients/cli/`,
+`tools/`, `tests/`, `docs/`, `deploy/`, and `resources/`) are licensed under the
+Apache License, Version 2.0 (`SPDX-License-Identifier: Apache-2.0`).
+
+See `LICENSES/Apache-2.0.txt` for the full license text and `NOTICE` for attributions.
+
+2. Server and Edge Workers (`server/`, `worker/`) -> AGPL-3.0-only
+------------------------------------------------------------------
+All files in `server/` and `worker/` are licensed under the
+GNU Affero General Public License, Version 3.0 only
+(`SPDX-License-Identifier: AGPL-3.0-only`).
+
+See `LICENSES/AGPL-3.0-only.txt` (also mirrored at `server/LICENSE` and `worker/LICENSE`)
+for the full license text.
+
+Commercial licenses for `server/` and `worker/` (without AGPL-3.0 copyleft
+obligations) are available from Solar Beam SAS. Contact: hello@solarbeam.studio.
+
+3. Third-Party Code and Patches
+-------------------------------
+Vendored third-party crates and files carrying their own explicit license
+file or header (see `REUSE.toml` and `NOTICE`, including `clients/desktop/patches/`)
+remain governed by their respective upstream licenses and copyright holders.
+
+4. Trademarks
+-------------
+Neither Apache-2.0 (Section 6) nor AGPL-3.0 (Section 7(e)) grants permission
+to use the trade names, trademarks, service marks, logos, or product names of
+Solar Beam SAS or Rooftop, except as required for reasonable
+and customary use in describing the origin of the software. You may describe
+an unmodified self-hosted instance factually (for example, "Self-hosted Rooftop
+server") as permitted by `docs/trademark.md`; modified forks, redistributions, or
+commercial hosting services must not brand themselves as "Rooftop" or imply
+endorsement by or affiliation with rooftop.gg (see `docs/trademark.md`).

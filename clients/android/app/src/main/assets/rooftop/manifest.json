@@ -1,0 +1,311 @@
+{
+  "generator": "tools/sync-android-assets.mjs",
+  "directCount": 55,
+  "brandRenders": {
+    "clients/android/app/src/main/assets/rooftop/brand/rooftop-mark.png": {
+      "source": "clients/web/public/assets/rooftop-mark.svg",
+      "width": 512,
+      "height": 512,
+      "sourceSha256": "55af87d48fe9e542e42cb48e1d1b8cf3617a25fd752626f7ccf54d8e7eca6549",
+      "outputSha256": "eade35a2c37e7bcc9da6943e3536e332ac43d409cdd7c23b105fe639fb20270f"
+    },
+    "clients/android/app/src/main/assets/rooftop/brand/rooftop-logomark.png": {
+      "source": "clients/web/public/assets/rooftop-logomark.svg",
+      "width": 512,
+      "height": 512,
+      "sourceSha256": "55af87d48fe9e542e42cb48e1d1b8cf3617a25fd752626f7ccf54d8e7eca6549",
+      "outputSha256": "eade35a2c37e7bcc9da6943e3536e332ac43d409cdd7c23b105fe639fb20270f"
+    },
+    "clients/android/app/src/main/assets/rooftop/brand/rooftop-logo-light.png": {
+      "source": "clients/web/public/assets/rooftop-logo-light.svg",
+      "width": 980,
+      "height": 192,
+      "sourceSha256": "1a1fcf8ee507507c2bf3074c5dc4df2b1ed73c61b702289e8d5d98d351bc67e9",
+      "outputSha256": "6a2de002ecf8fb38a5eb99fb44c5037937acf27b6c0555ba47d16eb601b683bf"
+    },
+    "clients/android/app/src/main/assets/rooftop/brand/rooftop-logo-dark.png": {
+      "source": "clients/web/public/assets/rooftop-logo-dark.svg",
+      "width": 980,
+      "height": 192,
+      "sourceSha256": "eecbc6890c47b6d09fd11b94133272c9007eeb18fc20b26f2a094b92da7d5365",
+      "outputSha256": "25f7e8885fef418569a373a01612fc5aaf4c3f2456ca6c550bbec11e7e4e6e94"
+    }
+  },
+  "directAssets": {
+    "clients/android/app/src/main/assets/rooftop/avatars/0.webp": {
+      "source": "clients/web/public/assets/avatars/0.webp",
+      "category": "avatars",
+      "sha256": "2d2688cc6a7070d6de8fbd02bcf74e9432900ae027a6c32e3d1a0f56402fcdc1"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/1.webp": {
+      "source": "clients/web/public/assets/avatars/1.webp",
+      "category": "avatars",
+      "sha256": "c8539d83d3eab5f6a6d520aade1e069c20efb0d004273839a83947b0f52db3fc"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/2.webp": {
+      "source": "clients/web/public/assets/avatars/2.webp",
+      "category": "avatars",
+      "sha256": "5cc40faff30064cc91436f99d5bef534997ac7f268733abced91df07ddf9777a"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/3.webp": {
+      "source": "clients/web/public/assets/avatars/3.webp",
+      "category": "avatars",
+      "sha256": "1454a9c9d953634f748eeee769d765e8b0c237a9dbbfb26f0fdeb3479046f1f0"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/4.webp": {
+      "source": "clients/web/public/assets/avatars/4.webp",
+      "category": "avatars",
+      "sha256": "ef78230d2059cf07a505b853d79ac07d1e554830edd6e64c2e737539c761e714"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/5.webp": {
+      "source": "clients/web/public/assets/avatars/5.webp",
+      "category": "avatars",
+      "sha256": "6331cc1f28dde61df4d8bf1c21aa99b0df4483d42524aa7842fc04e0f9eca1c9"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/6.webp": {
+      "source": "clients/web/public/assets/avatars/6.webp",
+      "category": "avatars",
+      "sha256": "d2c63c31c6647b5c155b84f6e92f7ddd8254af433eba26df62b7062e97a41cb9"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/7.webp": {
+      "source": "clients/web/public/assets/avatars/7.webp",
+      "category": "avatars",
+      "sha256": "605be5cdd74c0498213977167d6ddc3c30872e81afc740a19ebbb474c61ee93f"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/8.webp": {
+      "source": "clients/web/public/assets/avatars/8.webp",
+      "category": "avatars",
+      "sha256": "aa304cdd195f4f8cae418f42d6125f6863e708018e74885a4d04cf6057cc2361"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/9.webp": {
+      "source": "clients/web/public/assets/avatars/9.webp",
+      "category": "avatars",
+      "sha256": "486412d45b576609e8c18e9bc22102fd65d3ae2cbc78321c7f3142ec050ea3f3"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/10.webp": {
+      "source": "clients/web/public/assets/avatars/10.webp",
+      "category": "avatars",
+      "sha256": "36c89347f677927cc82d43c9eaa9d670e1714b0090e333807addf836642555d9"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/11.webp": {
+      "source": "clients/web/public/assets/avatars/11.webp",
+      "category": "avatars",
+      "sha256": "6e25654ea638a75908f530481ecf02aeb3d522e6fa1b207a822c17e384bf02e2"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/12.webp": {
+      "source": "clients/web/public/assets/avatars/12.webp",
+      "category": "avatars",
+      "sha256": "7b41998336f58ac0512d95efed0a60dee99f484f5056a1cd2a78fa0003af3f5b"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/13.webp": {
+      "source": "clients/web/public/assets/avatars/13.webp",
+      "category": "avatars",
+      "sha256": "52f85fd0aef8df369a377eb85cc9b7fec820c5c6493e111291cf1f7a28b7d34f"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/14.webp": {
+      "source": "clients/web/public/assets/avatars/14.webp",
+      "category": "avatars",
+      "sha256": "57a55f224b31dbd71391f5aafa1df440f4334d25a85a3d7c9c0ab927087a82d1"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/15.webp": {
+      "source": "clients/web/public/assets/avatars/15.webp",
+      "category": "avatars",
+      "sha256": "0664d8cbbcbc76cbe7def05004c6c0c6a02b9185ba15a04dcc2e90ad853ea64d"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/16.webp": {
+      "source": "clients/web/public/assets/avatars/16.webp",
+      "category": "avatars",
+      "sha256": "08d1c220d90c2cbcc9aa5633b1658ac8696c6023a5b5c93efa1dda3c84251a05"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/17.webp": {
+      "source": "clients/web/public/assets/avatars/17.webp",
+      "category": "avatars",
+      "sha256": "27e72b76d254cbc8414fcf41af1faf0ae049addd3b07a3e58aa7528b2a0dfc65"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/18.webp": {
+      "source": "clients/web/public/assets/avatars/18.webp",
+      "category": "avatars",
+      "sha256": "9326a3785d6db27381b56fa85867e552f372949a7b33e4fe9bcf43f03a729c0d"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/19.webp": {
+      "source": "clients/web/public/assets/avatars/19.webp",
+      "category": "avatars",
+      "sha256": "de04bfd6e1e7894347496d4efd83d8b1e2bbb3ff61a37b0c28967bdda291f64d"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/20.webp": {
+      "source": "clients/web/public/assets/avatars/20.webp",
+      "category": "avatars",
+      "sha256": "b1f73d66bde0453304c94cdb17c82cca1f2f702376e8b06a09e0e12ab6c98911"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/21.webp": {
+      "source": "clients/web/public/assets/avatars/21.webp",
+      "category": "avatars",
+      "sha256": "c622243eaa61c99bcdcde6be425197cf981adc440e7baf48e61ad987d44294e4"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/22.webp": {
+      "source": "clients/web/public/assets/avatars/22.webp",
+      "category": "avatars",
+      "sha256": "6717f065495e1c36b55faf92073c08d2bf0384439995f7dd056249912ad0b7d8"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/23.webp": {
+      "source": "clients/web/public/assets/avatars/23.webp",
+      "category": "avatars",
+      "sha256": "832da350fa30dca8bf8fa05050a42954f39d558f66a27c0ab71da358da4f0220"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/24.webp": {
+      "source": "clients/web/public/assets/avatars/24.webp",
+      "category": "avatars",
+      "sha256": "a1e2e2cb14cf73ec52f223693d619727e6eec3d11b7aedf1e9fbef17636f12f0"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/25.webp": {
+      "source": "clients/web/public/assets/avatars/25.webp",
+      "category": "avatars",
+      "sha256": "64c203e31be616a7b67395ebbcfff7b722f2918e0b17f0677d8973105f29b95c"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/26.webp": {
+      "source": "clients/web/public/assets/avatars/26.webp",
+      "category": "avatars",
+      "sha256": "b55746eefd33b0a05a462c54524aceff442d93fbb5dff17657a3c2b26358f454"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/27.webp": {
+      "source": "clients/web/public/assets/avatars/27.webp",
+      "category": "avatars",
+      "sha256": "574bc14ae6677b5d9aefce469a300f136459bc36b7e6c919b3a48911cf8acd74"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/28.webp": {
+      "source": "clients/web/public/assets/avatars/28.webp",
+      "category": "avatars",
+      "sha256": "fced9a14f4090ec656a48bdedc06f8ad7f53e45dc4145b3a1266a55bcf4d77a9"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/29.webp": {
+      "source": "clients/web/public/assets/avatars/29.webp",
+      "category": "avatars",
+      "sha256": "a64d01a08cf8b1fa2d0eb716e60aef170281e57b5d6352e980ff1b7e339700bf"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/30.webp": {
+      "source": "clients/web/public/assets/avatars/30.webp",
+      "category": "avatars",
+      "sha256": "bf1cd25dbb4ad3cf68171ebc63216d6688578d70082c8f84f38934ecdab9eea5"
+    },
+    "clients/android/app/src/main/assets/rooftop/avatars/31.webp": {
+      "source": "clients/web/public/assets/avatars/31.webp",
+      "category": "avatars",
+      "sha256": "723e464514de01486357b42d7a665e6d6fea93fd2dd817ddda36a9a7297a7d93"
+    },
+    "clients/android/app/src/main/assets/rooftop/ambiances/crepuscule.webp": {
+      "source": "clients/web/public/assets/ambiances/crepuscule.webp",
+      "category": "ambiances",
+      "sha256": "1656318a9992bdc06ad93c67096c3cc39a496e233018c4c4f20d71fa34187fc4"
+    },
+    "clients/android/app/src/main/assets/rooftop/ambiances/matin.webp": {
+      "source": "clients/web/public/assets/ambiances/matin.webp",
+      "category": "ambiances",
+      "sha256": "07a1b6c8840cc6dee2e13dce3957af090cafef764e5c415dd0de556b5d04500e"
+    },
+    "clients/android/app/src/main/assets/rooftop/ambiances/nuit.webp": {
+      "source": "clients/web/public/assets/ambiances/nuit.webp",
+      "category": "ambiances",
+      "sha256": "b68e651fa57cdd35558cd42a37f1d92317f59eb6743b2752e2a2fab42bd002d7"
+    },
+    "clients/android/app/src/main/assets/rooftop/ambiances/pluie.webp": {
+      "source": "clients/web/public/assets/ambiances/pluie.webp",
+      "category": "ambiances",
+      "sha256": "a67be3f4f81bf12a88885166866b44aa1ea639b1e48b2af9ba3c9ca49452c292"
+    },
+    "clients/android/app/src/main/assets/rooftop/loot/lootbox-closed.webp": {
+      "source": "clients/web/public/assets/loot/lootbox-closed.webp",
+      "category": "loot",
+      "sha256": "dae600a6cfea2356db13901335a2584e3692e3f1f4d87b49b2c20c1671858cf9"
+    },
+    "clients/android/app/src/main/assets/rooftop/loot/lootbox-cracked.webp": {
+      "source": "clients/web/public/assets/loot/lootbox-cracked.webp",
+      "category": "loot",
+      "sha256": "1e7b463a7c15c3e16531d27eae403491930f402c5c374f5e063e6f47370e2999"
+    },
+    "clients/android/app/src/main/assets/rooftop/loot/lootbox-open.webp": {
+      "source": "clients/web/public/assets/loot/lootbox-open.webp",
+      "category": "loot",
+      "sha256": "740f8254fbf036d7528efbebcebc5f6e571909ffa3f701d79cbc0448fe77b215"
+    },
+    "clients/android/app/src/main/assets/rooftop/loot/lootbox-open-empty.webp": {
+      "source": "clients/web/public/assets/loot/lootbox-open-empty.webp",
+      "category": "loot",
+      "sha256": "84268d53f341f03fc1cd3e554bc48f6f88cc7251c6bd8e2ccf4b528c99ee2280"
+    },
+    "clients/android/app/src/main/assets/rooftop/badges/early26-front-r-64px.png": {
+      "source": "clients/desktop/assets/badges-native/early26-front-r-64px.png",
+      "category": "badges",
+      "sha256": "223b039fc7fd79f8e75d175baa76f72f49053d44f30d90b5ea3ed4728d9e6f9b"
+    },
+    "clients/android/app/src/main/assets/rooftop/badges/early26-spin-64px.webp": {
+      "source": "clients/desktop/assets/badges-native/early26-spin-64px.webp",
+      "category": "badges",
+      "sha256": "dc06f32841ad5d20e1be9dde24dd5738874423cd2c048dcebe13c808e23bfdab"
+    },
+    "clients/android/app/src/main/assets/rooftop/badges/o4b-front-64px.png": {
+      "source": "clients/desktop/assets/badges-native/o4b-front-64px.png",
+      "category": "badges",
+      "sha256": "bb0112626ed06c9455fdb7d009e4b135c51d9ed2f01dcadd03576d683f21ec0e"
+    },
+    "clients/android/app/src/main/assets/rooftop/badges/o4b-spin-64px.webp": {
+      "source": "clients/desktop/assets/badges-native/o4b-spin-64px.webp",
+      "category": "badges",
+      "sha256": "d0ecdd798afd704c69b45000a1ca9211406f53418340fc8ddb8890712061e7c2"
+    },
+    "clients/android/app/src/main/assets/rooftop/badges/werewolf-front-64px.png": {
+      "source": "clients/desktop/assets/badges-native/werewolf-front-64px.png",
+      "category": "badges",
+      "sha256": "4cf8a3a3e9689fea43b34c97845debead9820899565b24b07044e2892444d242"
+    },
+    "clients/android/app/src/main/assets/rooftop/badges/werewolf-spin-64px.webp": {
+      "source": "clients/desktop/assets/badges-native/werewolf-spin-64px.webp",
+      "category": "badges",
+      "sha256": "83c614f716f0eaf9640eaaa42ab778d7016732568cfdfeb01c0d47416c67e62f"
+    },
+    "clients/android/app/src/main/res/font/anton_regular.ttf": {
+      "source": "clients/desktop/assets/fonts/anton-latin-400-normal.ttf",
+      "category": "fonts",
+      "sha256": "56ff0da14df67cbdd38d47bd657c7bb65c3defe2af792472c895c21cb1c4e341"
+    },
+    "clients/android/app/src/main/res/font/barlow_regular.ttf": {
+      "source": "clients/desktop/assets/fonts/barlow-latin-400-normal.ttf",
+      "category": "fonts",
+      "sha256": "59c6910d7076d8c83e18757d87a3c0fdc0b9f340c56e585773449d73d6146f4c"
+    },
+    "clients/android/app/src/main/res/font/barlow_medium.ttf": {
+      "source": "clients/desktop/assets/fonts/barlow-latin-500-normal.ttf",
+      "category": "fonts",
+      "sha256": "218280e3b274927308f7ee18a3a4c3cc7b9e134b190874ef62c59fe90c181f79"
+    },
+    "clients/android/app/src/main/res/font/barlow_semibold.ttf": {
+      "source": "clients/desktop/assets/fonts/barlow-latin-600-normal.ttf",
+      "category": "fonts",
+      "sha256": "86577cb32f8abe3673db53ca0f4221e6856751a4f6730c867e00f720f8bb1fc5"
+    },
+    "clients/android/app/src/main/res/font/barlow_bold.ttf": {
+      "source": "clients/desktop/assets/fonts/barlow-latin-700-normal.ttf",
+      "category": "fonts",
+      "sha256": "84e6a4d61e7c3e21f3c50ea6a4f7e5303a3467864c038be6ea3759bab8d547f9"
+    },
+    "clients/android/app/src/main/res/font/barlow_condensed_medium.ttf": {
+      "source": "clients/desktop/assets/fonts/barlow-condensed-latin-500-normal.ttf",
+      "category": "fonts",
+      "sha256": "d1f57a93527501674b25738971a1037675ef4c8c156a1dcd76c26fc347b67519"
+    },
+    "clients/android/app/src/main/res/font/barlow_condensed_semibold.ttf": {
+      "source": "clients/desktop/assets/fonts/barlow-condensed-latin-600-normal.ttf",
+      "category": "fonts",
+      "sha256": "862007107be41a5d05459cd39e7daf12e10fcd2f5f3b144ee80244dd7665d02d"
+    },
+    "clients/android/app/src/main/res/raw/notify_message.mp3": {
+      "source": "clients/web/runtime/sounds/neutral/message.mp3",
+      "category": "sounds",
+      "sha256": "c2c17abe8488f3522623b6252bc495bd3ca57f9f35950892a4a84e4ab852b491"
+    },
+    "clients/android/app/src/main/res/raw/notify_mention.mp3": {
+      "source": "clients/web/runtime/sounds/neutral/mention.mp3",
+      "category": "sounds",
+      "sha256": "bf9a116c8f63e1bad1e7d170a7b49b0527c015094c8ddb1a89f9959189bff0c6"
+    }
+  }
+}

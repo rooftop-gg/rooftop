@@ -1,0 +1,76 @@
+services:
+  rooftop:
+    image: ghcr.io/rooftop-gg/rooftop:${ROOFTOP_VERSION:-latest}
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "4300"
+      ROOFTOP_DATA: "/data"
+      ROOFTOP_URL: "https://${ROOFTOP_DOMAIN:?Set ROOFTOP_DOMAIN in .env (e.g. chat.example.com)}"
+      ROOFTOP_MEDIA_TCP: "7881"
+      ROOFTOP_MEDIA_UDP: "7882"
+      # Optional: set public IPv4 if auto-detection picks a private NAT address.
+      ROOFTOP_MEDIA_IP: "${ROOFTOP_MEDIA_IP:-}"
+      # Optional SMTP for 6-digit email login codes (email + password accounts work with zero SMTP).
+      ROOFTOP_MAIL_URL: "${ROOFTOP_MAIL_URL:-}"
+      ROOFTOP_MAIL_FROM: "${ROOFTOP_MAIL_FROM:-}"
+      # Optional: set to 1 on private LANs to print all login codes in container logs without SMTP.
+      ROOFTOP_MAIL_LOG: "${ROOFTOP_MAIL_LOG:-0}"
+      # Optional: one-time first-boot owner claim key (keeps the claim secret out of container logs).
+      ROOFTOP_ADMIN_KEY: "${ROOFTOP_ADMIN_KEY:-}"
+      # Optional: restrict trusted reverse-proxy IPs (e.g. exact Caddy container IP on shared VPCs).
+      ROOFTOP_TRUSTED_PROXIES: "${ROOFTOP_TRUSTED_PROXIES:-}"
+      # Optional: door password required to enter this server (in addition to Invite only in Server settings).
+      ROOFTOP_PASSWORD: "${ROOFTOP_PASSWORD:-}"
+      # Optional: override enabled login methods (code,password,passkey). Configurable live in Server settings.
+      ROOFTOP_AUTH_METHODS: "${ROOFTOP_AUTH_METHODS:-}"
+      # Optional: set to "off" to disable local server-side usage metrics in usage.db.
+      ROOFTOP_METRICS_MODE: "${ROOFTOP_METRICS_MODE:-}"
+      # Optional third-party & self-hosted integrations (all disabled by default):
+      ROOFTOP_KLIPY_KEY: "${ROOFTOP_KLIPY_KEY:-}"
+      ROOFTOP_TRANSLATE_URL: "${ROOFTOP_TRANSLATE_URL:-}"
+      ROOFTOP_TRANSLATE_KEY: "${ROOFTOP_TRANSLATE_KEY:-}"
+      ROOFTOP_CLAMD: "${ROOFTOP_CLAMD:-}"
+      # Optional multi-region voice relays & autonomous regional hosts:
+      ROOFTOP_MEDIA_REGION: "${ROOFTOP_MEDIA_REGION:-}"
+      ROOFTOP_MEDIA_REGION_LABEL: "${ROOFTOP_MEDIA_REGION_LABEL:-}"
+      ROOFTOP_MEDIA_REGIONS: "${ROOFTOP_MEDIA_REGIONS:-}"
+      ROOFTOP_MEDIA_NAMESPACE: "${ROOFTOP_MEDIA_NAMESPACE:-}"
+      ROOFTOP_PLACE_HOSTS: "${ROOFTOP_PLACE_HOSTS:-}"
+      ROOFTOP_PLACE_HOST_SECRET: "${ROOFTOP_PLACE_HOST_SECRET:-}"
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    volumes:
+      - rooftop_data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - rooftop
+    environment:
+      ROOFTOP_DOMAIN: "${ROOFTOP_DOMAIN:?Set ROOFTOP_DOMAIN in .env (e.g. chat.example.com)}"
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  rooftop_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,46 @@
+{
+  "description": "Shared cross-language golden vectors executed identically by Bun (TypeScript) and Cargo (Rust) to prevent Home section and Hero selection drift.",
+  "hero_cases": [
+    {
+      "name": "friend_in_room_beats_stranger_streaming",
+      "friends": ["nora"],
+      "rooms": [
+        { "id": "r1", "name": "Lobby", "members": ["Nora", "Liam"], "hasStream": false, "inThisRoom": false, "pinned": false },
+        { "id": "r2", "name": "Donjon", "members": ["Nox"], "hasStream": true, "inThisRoom": false, "pinned": false },
+        { "id": "r3", "name": "Chill", "members": [], "hasStream": false, "inThisRoom": false, "pinned": false }
+      ],
+      "expectedHero": "r1",
+      "expectedRest": ["r2", "r3"]
+    },
+    {
+      "name": "my_current_room_beats_room_with_multiple_friends",
+      "friends": ["nora", "heri", "mat"],
+      "rooms": [
+        { "id": "r1", "name": "FriendsParty", "members": ["Nora", "Heri", "MaT"], "hasStream": true, "inThisRoom": false, "pinned": false },
+        { "id": "r2", "name": "MyRoom", "members": ["Ayk"], "hasStream": false, "inThisRoom": true, "pinned": false }
+      ],
+      "expectedHero": "r2",
+      "expectedRest": ["r1"]
+    },
+    {
+      "name": "no_hero_when_only_strangers_are_live",
+      "friends": ["nora"],
+      "rooms": [
+        { "id": "r1", "name": "PublicA", "members": ["Stranger1", "Stranger2"], "hasStream": true, "inThisRoom": false, "pinned": false },
+        { "id": "r2", "name": "PublicB", "members": [], "hasStream": false, "inThisRoom": false, "pinned": false }
+      ],
+      "expectedHero": null,
+      "expectedRest": ["r1", "r2"]
+    },
+    {
+      "name": "equal_score_tie_breaks_deterministically_to_first_room",
+      "friends": ["nora", "heri"],
+      "rooms": [
+        { "id": "first", "name": "Alpha", "members": ["Nora"], "hasStream": false, "inThisRoom": false, "pinned": false },
+        { "id": "second", "name": "Beta", "members": ["Heri"], "hasStream": false, "inThisRoom": false, "pinned": false }
+      ],
+      "expectedHero": "first",
+      "expectedRest": ["second"]
+    }
+  ]
+}

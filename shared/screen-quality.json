@@ -1,0 +1,24 @@
+{
+  "about": "Screen share quality, one table for the native app and the browser. The streamer picks a size and a frame rate; the picture goes out in simulcast layers (always at least 2) that the media server only relays. kbps = [at 30 fps, at 60 fps]. A size is recommended when all its layers fit in headroom x the measured upload.",
+  "sizes": [480, 720, 1080, 1440],
+  "fps": [30, 60],
+  "onlyFromSource": [1440],
+  "smallestLayerFps": 30,
+  "ladder": {
+    "480": [240, 480],
+    "720": [360, 720],
+    "1080": [360, 720, 1080],
+    "1440": [360, 720, 1440]
+  },
+  "kbps": {
+    "240": [300, 450],
+    "360": [500, 800],
+    "480": [1200, 1800],
+    "720": [2500, 4000],
+    "1080": [5000, 8000],
+    "1440": [8000, 12000]
+  },
+  "withoutEncoder": { "maxFps": 30, "layers": 1 },
+  "headroom": 0.8,
+  "default": { "size": 1080, "fps": 60 }
+}

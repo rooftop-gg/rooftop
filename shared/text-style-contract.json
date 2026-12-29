@@ -1,0 +1,931 @@
+{
+  "version": 1,
+  "description": "Canonical cross-platform text formatting & persona.style rendering contract (Web, Desktop Rust GPUI, Android Kotlin Compose, iOS SwiftUI).",
+  "markdown": {
+    "formatCasesFile": "shared/format.cases.json",
+    "inlineMarks": [
+      "bold",
+      "italic",
+      "underline",
+      "strike",
+      "spoiler",
+      "code"
+    ],
+    "blockKinds": [
+      "para",
+      "heading",
+      "subtext",
+      "list",
+      "quote",
+      "codeblock"
+    ],
+    "codeTokenKinds": [
+      "plain",
+      "keyword",
+      "string",
+      "comment",
+      "number",
+      "type"
+    ],
+    "forbidMaskedLinks": true,
+    "alwaysParseWithStyle": true
+  },
+  "contrast": {
+    "darkSurfaceRef": "#131317",
+    "lightSurfaceRef": "#F4F2ED",
+    "minContrast": 4.5,
+    "bannerDefault": "#5643F0"
+  },
+  "fonts": [
+    {
+      "id": "modern",
+      "fr": "Moderne",
+      "en": "Modern",
+      "scale": 1,
+      "letterSpacingEm": 0,
+      "uppercase": false
+    },
+    {
+      "id": "chronicle",
+      "fr": "Chronique",
+      "en": "Chronicle",
+      "scale": 1,
+      "letterSpacingEm": 0,
+      "uppercase": false
+    },
+    {
+      "id": "terminal",
+      "fr": "Terminal",
+      "en": "Terminal",
+      "scale": 0.94,
+      "letterSpacingEm": 0,
+      "uppercase": false
+    },
+    {
+      "id": "msn",
+      "fr": "MSN",
+      "en": "MSN",
+      "scale": 1,
+      "letterSpacingEm": 0.01,
+      "uppercase": false
+    },
+    {
+      "id": "impact",
+      "fr": "Impact",
+      "en": "Impact",
+      "scale": 1,
+      "letterSpacingEm": 0.04,
+      "uppercase": false
+    }
+  ],
+  "colorModes": [
+    {
+      "id": "plain",
+      "fr": "Standard",
+      "en": "Standard",
+      "needsColor2": false,
+      "subtleFallback": "plain"
+    },
+    {
+      "id": "solid",
+      "fr": "Uni",
+      "en": "Solid",
+      "needsColor2": false,
+      "subtleFallback": "solid"
+    },
+    {
+      "id": "alt_char",
+      "fr": "1 lettre / 2",
+      "en": "Alt letters",
+      "needsColor2": true,
+      "subtleFallback": "solid"
+    },
+    {
+      "id": "alt_word",
+      "fr": "1 mot / 2",
+      "en": "Alt words",
+      "needsColor2": true,
+      "subtleFallback": "solid"
+    },
+    {
+      "id": "gradient",
+      "fr": "Dégradé",
+      "en": "Gradient",
+      "needsColor2": true,
+      "subtleFallback": "solid"
+    },
+    {
+      "id": "pill",
+      "fr": "Surligné",
+      "en": "Highlight",
+      "needsColor2": false,
+      "subtleFallback": "solid"
+    }
+  ],
+  "frames": [
+    {
+      "id": "none",
+      "open": "",
+      "close": "",
+      "fr": "Aucune",
+      "en": "None"
+    },
+    {
+      "id": "guillemets",
+      "open": "« ",
+      "close": " »",
+      "fr": "« abc »",
+      "en": "« abc »"
+    },
+    {
+      "id": "stars",
+      "open": "✦ ",
+      "close": " ✦",
+      "fr": "✦ abc ✦",
+      "en": "✦ abc ✦"
+    },
+    {
+      "id": "brackets",
+      "open": "[ ",
+      "close": " ]",
+      "fr": "[ abc ]",
+      "en": "[ abc ]"
+    },
+    {
+      "id": "slash",
+      "open": "// ",
+      "close": "",
+      "fr": "// abc",
+      "en": "// abc"
+    },
+    {
+      "id": "quote",
+      "open": "» ",
+      "close": "",
+      "fr": "» abc",
+      "en": "» abc"
+    },
+    {
+      "id": "bar",
+      "open": ":: ",
+      "close": " ::",
+      "fr": ":: abc ::",
+      "en": ":: abc ::"
+    }
+  ],
+  "styleViews": [
+    {
+      "id": "full",
+      "rank": 2,
+      "fr": "Complet",
+      "en": "Full",
+      "applyAuthorColor": true,
+      "applyFont": true,
+      "applyFrame": true,
+      "applyPill": true,
+      "applyColorMode": "full",
+      "applyFormats": true,
+      "applyRp": true
+    },
+    {
+      "id": "subtle",
+      "rank": 1,
+      "fr": "Subtil",
+      "en": "Subtle",
+      "applyAuthorColor": true,
+      "applyFont": false,
+      "applyFrame": false,
+      "applyPill": false,
+      "applyColorMode": "solid_fallback",
+      "applyFormats": true,
+      "applyRp": true
+    },
+    {
+      "id": "sober",
+      "rank": 0,
+      "fr": "Sobre",
+      "en": "Sober",
+      "applyAuthorColor": false,
+      "applyFont": false,
+      "applyFrame": false,
+      "applyPill": false,
+      "applyColorMode": "none",
+      "applyFormats": false,
+      "applyRp": false
+    }
+  ],
+  "quickColors": [
+    "#C72844",
+    "#E85D3F",
+    "#D98422",
+    "#C9A227",
+    "#7CB518",
+    "#18A866",
+    "#14B8A6",
+    "#1D8FD8",
+    "#3B5BDB",
+    "#5643F0",
+    "#9D4EDD",
+    "#D9468F"
+  ],
+  "presets": [
+    {
+      "id": "clean",
+      "fr": "Sobre",
+      "en": "Clean",
+      "style": null
+    },
+    {
+      "id": "mirc",
+      "fr": "mIRC 2002",
+      "en": "mIRC 2002",
+      "color": "#14B8A6",
+      "style": {
+        "mode": "alt_word",
+        "color2": "#3B82F6",
+        "bold": true,
+        "frame": "bar"
+      }
+    },
+    {
+      "id": "msn",
+      "fr": "MSN Plus!",
+      "en": "MSN Plus!",
+      "color": "#EC4899",
+      "style": {
+        "font": "msn",
+        "mode": "gradient",
+        "color2": "#8B5CF6",
+        "italic": true,
+        "frame": "stars"
+      }
+    },
+    {
+      "id": "altchar",
+      "fr": "1 lettre / 2",
+      "en": "Alt letters",
+      "color": "#F59E0B",
+      "style": {
+        "mode": "alt_char",
+        "color2": "#A78BFA",
+        "underline": true
+      }
+    },
+    {
+      "id": "chronicle",
+      "fr": "RP Chronique",
+      "en": "RP Chronicle",
+      "color": "#EAB308",
+      "style": {
+        "font": "chronicle",
+        "mode": "solid",
+        "frame": "guillemets"
+      }
+    },
+    {
+      "id": "terminal",
+      "fr": "Terminal //",
+      "en": "Terminal //",
+      "color": "#10B981",
+      "style": {
+        "font": "terminal",
+        "mode": "gradient",
+        "color2": "#38BDF8",
+        "frame": "slash"
+      }
+    },
+    {
+      "id": "pill",
+      "fr": "Surligné",
+      "en": "Highlight",
+      "style": {
+        "mode": "pill",
+        "bold": true
+      }
+    },
+    {
+      "id": "o4b",
+      "fr": "Out 4 Blood",
+      "en": "Out 4 Blood",
+      "color": "#E5DFD3",
+      "style": {
+        "mode": "gradient",
+        "color2": "#DC2626",
+        "bold": true,
+        "frame": "slash"
+      },
+      "rewardGame": "out-4-blood"
+    },
+    {
+      "id": "werewolf",
+      "fr": "Werewolf",
+      "en": "Werewolf",
+      "color": "#C7D2FE",
+      "style": {
+        "mode": "gradient",
+        "color2": "#6366F1",
+        "bold": true,
+        "frame": "stars"
+      },
+      "rewardGame": "werewolf"
+    }
+  ],
+  "mobileFirstSections": [
+    "preview",
+    "presets",
+    "color",
+    "formats",
+    "effects",
+    "color2",
+    "font",
+    "frame",
+    "readerView"
+  ],
+  "golden": {
+    "effectiveStyleView": [
+      {
+        "reader": "full",
+        "channelPolicy": "full",
+        "expected": "full"
+      },
+      {
+        "reader": "full",
+        "channelPolicy": "subtle",
+        "expected": "subtle"
+      },
+      {
+        "reader": "full",
+        "channelPolicy": "sober",
+        "expected": "sober"
+      },
+      {
+        "reader": "subtle",
+        "channelPolicy": "full",
+        "expected": "subtle"
+      },
+      {
+        "reader": "subtle",
+        "channelPolicy": "subtle",
+        "expected": "subtle"
+      },
+      {
+        "reader": "subtle",
+        "channelPolicy": "sober",
+        "expected": "sober"
+      },
+      {
+        "reader": "sober",
+        "channelPolicy": "full",
+        "expected": "sober"
+      },
+      {
+        "reader": "sober",
+        "channelPolicy": "subtle",
+        "expected": "sober"
+      },
+      {
+        "reader": "sober",
+        "channelPolicy": "sober",
+        "expected": "sober"
+      }
+    ],
+    "adaptTextColor": [
+      {
+        "hex": "#5643F0",
+        "dark": "#7869F3",
+        "light": "#5643F0"
+      },
+      {
+        "hex": "#000000",
+        "dark": "#808080",
+        "light": "#000000"
+      },
+      {
+        "hex": "#FFFFFF",
+        "dark": "#FFFFFF",
+        "light": "#6B6B6B"
+      },
+      {
+        "hex": "#FFFF00",
+        "dark": "#FFFF00",
+        "light": "#707000"
+      },
+      {
+        "hex": "#C72844",
+        "dark": "#DC5069",
+        "light": "#C72844"
+      },
+      {
+        "hex": "#14B8A6",
+        "dark": "#14B8A6",
+        "light": "#0D786C"
+      },
+      {
+        "hex": "#EAB308",
+        "dark": "#EAB308",
+        "light": "#876805"
+      },
+      {
+        "hex": "#24242E",
+        "dark": "#7C7C98",
+        "light": "#24242E"
+      },
+      {
+        "hex": "#EC4899",
+        "dark": "#EC4899",
+        "light": "#CD1570"
+      },
+      {
+        "hex": "#3B82F6",
+        "dark": "#3B82F6",
+        "light": "#0B63F3"
+      }
+    ],
+    "adaptBgSurface": [
+      {
+        "hex": "#5643F0",
+        "dark": {
+          "bg": "#100D2B",
+          "border": "#241A75",
+          "pillBg": "#171146",
+          "pillText": "#8072F4"
+        },
+        "light": {
+          "bg": "#E9E8F8",
+          "border": "#B8B3E6",
+          "pillBg": "#D7D4F2",
+          "pillText": "#4E3AEF"
+        }
+      },
+      {
+        "hex": "#14B8A6",
+        "dark": {
+          "bg": "#0D2B28",
+          "border": "#1A756B",
+          "pillBg": "#114640",
+          "pillText": "#15C1AE"
+        },
+        "light": {
+          "bg": "#E8F8F6",
+          "border": "#B3E6E0",
+          "pillBg": "#D4F2EF",
+          "pillText": "#0D786C"
+        }
+      },
+      {
+        "hex": "#EC4899",
+        "dark": {
+          "bg": "#2B0D1C",
+          "border": "#751A47",
+          "pillBg": "#46112B",
+          "pillText": "#ED519E"
+        },
+        "light": {
+          "bg": "#F8E8F0",
+          "border": "#E6B3CC",
+          "pillBg": "#F2D4E3",
+          "pillText": "#BB1366"
+        }
+      },
+      {
+        "hex": "#EAB308",
+        "dark": {
+          "bg": "#2B240D",
+          "border": "#755F1A",
+          "pillBg": "#463911",
+          "pillText": "#EAB308"
+        },
+        "light": {
+          "bg": "#F8F4E8",
+          "border": "#E6D9B3",
+          "pillBg": "#F2EBD4",
+          "pillText": "#7E6004"
+        }
+      },
+      {
+        "hex": "#C72844",
+        "dark": {
+          "bg": "#290F13",
+          "border": "#6F202E",
+          "pillBg": "#42151D",
+          "pillText": "#DF6177"
+        },
+        "light": {
+          "bg": "#F7E8EB",
+          "border": "#E4B4BC",
+          "pillBg": "#F0D6DA",
+          "pillText": "#B6253E"
+        }
+      }
+    ],
+    "defaultSecondaryColor": [
+      {
+        "hex": "#5643F0",
+        "expected": "#EC43F0"
+      },
+      {
+        "hex": "#14B8A6",
+        "expected": "#1743CF"
+      },
+      {
+        "hex": "#EC4899",
+        "expected": "#EC8548"
+      },
+      {
+        "hex": "#C72844",
+        "expected": "#C79628"
+      },
+      {
+        "hex": "#EAB308",
+        "expected": "#5DEA08"
+      }
+    ],
+    "colorizeRun": [
+      {
+        "text": "Hello",
+        "mode": "plain",
+        "primary": "#EC4899",
+        "secondary": "#8B5CF6",
+        "isLight": false,
+        "expected": [
+          {
+            "text": "Hello"
+          }
+        ]
+      },
+      {
+        "text": "Hello",
+        "mode": "solid",
+        "primary": "#EC4899",
+        "secondary": "#8B5CF6",
+        "isLight": false,
+        "expected": [
+          {
+            "text": "Hello",
+            "color": "#EC4899"
+          }
+        ]
+      },
+      {
+        "text": "A B C",
+        "mode": "alt_char",
+        "primary": "#F472B6",
+        "secondary": "#FBBF24",
+        "isLight": false,
+        "expected": [
+          {
+            "text": "A",
+            "color": "#F472B6"
+          },
+          {
+            "text": " "
+          },
+          {
+            "text": "B",
+            "color": "#FBBF24"
+          },
+          {
+            "text": " "
+          },
+          {
+            "text": "C",
+            "color": "#F472B6"
+          }
+        ]
+      },
+      {
+        "text": "one two three",
+        "mode": "alt_word",
+        "primary": "#38BDF8",
+        "secondary": "#A78BFA",
+        "isLight": false,
+        "expected": [
+          {
+            "text": "one",
+            "color": "#38BDF8"
+          },
+          {
+            "text": " "
+          },
+          {
+            "text": "two",
+            "color": "#A78BFA"
+          },
+          {
+            "text": " "
+          },
+          {
+            "text": "three",
+            "color": "#38BDF8"
+          }
+        ]
+      },
+      {
+        "text": "Hello",
+        "mode": "gradient",
+        "primary": "#F472B6",
+        "secondary": "#38BDF8",
+        "isLight": false,
+        "expected": [
+          {
+            "text": "H",
+            "color": "#F472B6"
+          },
+          {
+            "text": "e",
+            "color": "#C585C7"
+          },
+          {
+            "text": "l",
+            "color": "#9698D7"
+          },
+          {
+            "text": "l",
+            "color": "#67AAE8"
+          },
+          {
+            "text": "o",
+            "color": "#38BDF8"
+          }
+        ]
+      },
+      {
+        "text": "Hello",
+        "mode": "gradient",
+        "primary": "#EC4899",
+        "secondary": "#8B5CF6",
+        "isLight": true,
+        "expected": [
+          {
+            "text": "H",
+            "color": "#CD1570"
+          },
+          {
+            "text": "e",
+            "color": "#B92291"
+          },
+          {
+            "text": "l",
+            "color": "#A52FB3"
+          },
+          {
+            "text": "l",
+            "color": "#913CD4"
+          },
+          {
+            "text": "o",
+            "color": "#7D49F5"
+          }
+        ]
+      },
+      {
+        "text": "Hello",
+        "mode": "pill",
+        "primary": "#5643F0",
+        "secondary": "#8B5CF6",
+        "isLight": false,
+        "expected": [
+          {
+            "text": "Hello",
+            "color": "#7869F3"
+          }
+        ]
+      }
+    ],
+    "parseRpSegments": [
+      {
+        "text": "*draws blade* Hold! (( brb 2m )) *unmatched",
+        "expected": [
+          {
+            "kind": "action",
+            "text": "*draws blade*"
+          },
+          {
+            "kind": "normal",
+            "text": " Hold! "
+          },
+          {
+            "kind": "ooc",
+            "text": "(( brb 2m ))"
+          },
+          {
+            "kind": "normal",
+            "text": " *unmatched"
+          }
+        ]
+      },
+      {
+        "text": "On tient la ligne ! (( hrp ))",
+        "expected": [
+          {
+            "kind": "normal",
+            "text": "On tient la ligne ! "
+          },
+          {
+            "kind": "ooc",
+            "text": "(( hrp ))"
+          }
+        ]
+      }
+    ],
+    "resolveStyleForView": [
+      {
+        "name": "msn_full_dark",
+        "style": {
+          "font": "msn",
+          "mode": "gradient",
+          "color2": "#8B5CF6",
+          "italic": true,
+          "frame": "stars"
+        },
+        "primary": "#EC4899",
+        "view": "full",
+        "isLight": false,
+        "expected": {
+          "view": "full",
+          "expressive": true,
+          "authorColor": "#EC4899",
+          "font": "msn",
+          "mode": "gradient",
+          "primary": "#EC4899",
+          "secondary": "#8B5CF6",
+          "accent": "#EC4899",
+          "bold": false,
+          "italic": true,
+          "underline": false,
+          "strike": false,
+          "frame": "stars",
+          "frameOpen": "✦ ",
+          "frameClose": " ✦",
+          "frameColor": "#EC4899",
+          "pill": null,
+          "rp": true
+        }
+      },
+      {
+        "name": "msn_subtle_dark",
+        "style": {
+          "font": "msn",
+          "mode": "gradient",
+          "color2": "#8B5CF6",
+          "italic": true,
+          "frame": "stars"
+        },
+        "primary": "#EC4899",
+        "view": "subtle",
+        "isLight": false,
+        "expected": {
+          "view": "subtle",
+          "expressive": true,
+          "authorColor": "#EC4899",
+          "font": "modern",
+          "mode": "solid",
+          "primary": "#EC4899",
+          "secondary": "#8B5CF6",
+          "accent": "#EC4899",
+          "bold": false,
+          "italic": true,
+          "underline": false,
+          "strike": false,
+          "frame": "none",
+          "frameOpen": "",
+          "frameClose": "",
+          "frameColor": "#EC4899",
+          "pill": null,
+          "rp": true
+        }
+      },
+      {
+        "name": "msn_sober_dark",
+        "style": {
+          "font": "msn",
+          "mode": "gradient",
+          "color2": "#8B5CF6",
+          "italic": true,
+          "frame": "stars"
+        },
+        "primary": "#EC4899",
+        "view": "sober",
+        "isLight": false,
+        "expected": {
+          "view": "sober",
+          "expressive": false,
+          "authorColor": null,
+          "font": "modern",
+          "mode": "plain",
+          "primary": "#EC4899",
+          "secondary": "#8B5CF6",
+          "accent": "#EC4899",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "strike": false,
+          "frame": "none",
+          "frameOpen": "",
+          "frameClose": "",
+          "frameColor": "#EC4899",
+          "pill": null,
+          "rp": false
+        }
+      },
+      {
+        "name": "pill_full_light",
+        "style": {
+          "mode": "pill",
+          "bold": true,
+          "frame": "guillemets"
+        },
+        "primary": "#14B8A6",
+        "view": "full",
+        "isLight": true,
+        "expected": {
+          "view": "full",
+          "expressive": true,
+          "authorColor": "#0D786C",
+          "font": "modern",
+          "mode": "pill",
+          "primary": "#14B8A6",
+          "secondary": "#1743CF",
+          "accent": "#0D786C",
+          "bold": true,
+          "italic": false,
+          "underline": false,
+          "strike": false,
+          "frame": "guillemets",
+          "frameOpen": "« ",
+          "frameClose": " »",
+          "frameColor": "#0D786C",
+          "pill": {
+            "bg": "#E8F8F6",
+            "border": "#B3E6E0",
+            "pillBg": "#D4F2EF",
+            "pillText": "#0D786C"
+          },
+          "rp": true
+        }
+      },
+      {
+        "name": "pill_subtle_light",
+        "style": {
+          "mode": "pill",
+          "bold": true,
+          "frame": "guillemets"
+        },
+        "primary": "#14B8A6",
+        "view": "subtle",
+        "isLight": true,
+        "expected": {
+          "view": "subtle",
+          "expressive": true,
+          "authorColor": "#0D786C",
+          "font": "modern",
+          "mode": "solid",
+          "primary": "#14B8A6",
+          "secondary": "#1743CF",
+          "accent": "#0D786C",
+          "bold": true,
+          "italic": false,
+          "underline": false,
+          "strike": false,
+          "frame": "none",
+          "frameOpen": "",
+          "frameClose": "",
+          "frameColor": "#0D786C",
+          "pill": null,
+          "rp": true
+        }
+      },
+      {
+        "name": "plain_underline_full_dark",
+        "style": {
+          "underline": true,
+          "strike": true,
+          "font": "impact"
+        },
+        "primary": "#EAB308",
+        "view": "full",
+        "isLight": false,
+        "expected": {
+          "view": "full",
+          "expressive": true,
+          "authorColor": "#EAB308",
+          "font": "impact",
+          "mode": "plain",
+          "primary": "#EAB308",
+          "secondary": "#5DEA08",
+          "accent": "#EAB308",
+          "bold": false,
+          "italic": false,
+          "underline": true,
+          "strike": true,
+          "frame": "none",
+          "frameOpen": "",
+          "frameClose": "",
+          "frameColor": "#EAB308",
+          "pill": null,
+          "rp": true
+        }
+      }
+    ]
+  }
+}

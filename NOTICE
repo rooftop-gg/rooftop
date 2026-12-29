@@ -1,0 +1,58 @@
+Rooftop
+Copyright 2026 Solar Beam SAS (https://rooftop.gg)
+
+This product includes software developed by Solar Beam SAS.
+
+Licensing summary:
+- Client applications, shared protocol, tools, and documentation: Apache-2.0 (see LICENSES/Apache-2.0.txt).
+- Server and edge workers (`server/`, `worker/`): AGPL-3.0-only (see LICENSES/AGPL-3.0-only.txt).
+
+Trademarks:
+"Rooftop", the Rooftop logo, and "Solar Beam" are trademarks of
+Solar Beam SAS and are not granted under the source code licenses
+(see docs/trademark.md).
+Apple, macOS, iOS, Windows, Android, Linux, NVIDIA, and CUDA are trademarks
+of their respective owners; Rooftop is not affiliated with or endorsed by them.
+
+Third-party notices:
+- clients/desktop/patches/gpui_ce_elements/Cargo.toml & gpui_ce_linux/LICENSE-APACHE (Apache-2.0, Zed Industries, Inc. and gpui-ce contributors; x11 clipboard adapted from arboard under Apache-2.0 OR MIT)
+- clients/desktop/patches/livekit/Cargo.toml & livekit-net/Cargo.toml (Apache-2.0, LiveKit, Inc.)
+- clients/desktop/patches/nokhwa-bindings-windows/Cargo.toml (Apache-2.0, l1npengtul)
+- clients/desktop/patches/webrtc-sys/NOTICE.md (Apache-2.0 and listed upstream notices, including MIT-licensed NVIDIA Video Codec SDK API headers nvEncodeAPI.h, nvcuvid.h, cuviddec.h)
+- clients/desktop/patches/webrtc-sys/src/lazy_load_deps_for/LICENSE.txt (MIT, Yury Gribov)
+- clients/desktop/patches/zed-xim/LICENSE (MIT, 2020 Riey)
+- clients/android/gradle/wrapper/gradle-wrapper.jar (Apache-2.0, Gradle Inc.)
+- Prebuilt LiveKit libwebrtc static archives linked by clients/desktop include FFmpeg under LGPL-2.1-or-later (see LICENSES/LGPL-2.1-or-later.txt; source and relinking build scripts: https://github.com/livekit/rust-sdks and https://ffmpeg.org/)
+- LiveKit SFU server (`livekit-server`, Apache-2.0, LiveKit, Inc., https://github.com/livekit/livekit) — used by self-hosted and hosted Rooftop deployments for real-time media routing
+- MPL-2.0 components (unmodified upstream crates/packages; source available from upstream repositories):
+  - hpke-rs* (MPL-2.0, Cryspen / libcrux, https://github.com/celabshq/libcrux and https://github.com/cryspen/hpke-rs)
+  - symphonia* (MPL-2.0, Project Symphonia, https://github.com/pdeljanov/Symphonia)
+  - option-ext (MPL-2.0, https://github.com/soc/directories-jvm / https://github.com/dirs-dev/option-ext-rs)
+  - cssparser & cssparser-macros (MPL-2.0, Servo / Mozilla, https://github.com/servo/rust-cssparser)
+  - dtoa-short (MPL-2.0, Servo / Mozilla, https://github.com/servo/dtoa-short)
+  - selectors (MPL-2.0, Servo / Mozilla, https://github.com/servo/stylo)
+  - dwrote (MPL-2.0, Servo / Mozilla, https://github.com/servo/dwrote-rs)
+  - @resvg/resvg-wasm (MPL-2.0, https://github.com/yisibl/resvg-js)
+  - lightningcss (MPL-2.0, dev build tool only, https://github.com/parcel-bundler/lightningcss)
+- Additional Rust cryptographic, root-store, and audio-filter notices:
+  - ring (ISC / BoringSSL / OpenSSL-derived licenses, https://github.com/briansmith/ring)
+  - webpki-roots (CDLA-Permissive-2.0, https://github.com/rustls/webpki-roots)
+  - dfn3_rs / DeepFilterNet3 (MIT OR Apache-2.0, https://github.com/Rikorose/DeepFilterNet)
+- Audio pause-gate & WebRTC client notices:
+  - @workadventure/noise-suppression (MIT, https://github.com/workadventure/noise-suppression) — bundled in clients/web and ported in clients/desktop/crates/rooftop-audio/src/audio/voice/pause_gate.rs:
+      Copyright (c) 2026 WorkAdvetu.re
+      Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+      The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+      THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  - webrtc-adapter (BSD-3-Clause, WebRTC project contributors, https://github.com/webrtcHacks/adapter) — bundled in clients/web
+- Android Play Store distribution SDKs (linked by clients/android for Google Play builds):
+  - Google Play In-App Updates SDK (`com.google.android.play:app-update`, proprietary, Google Play Core Software Development Kit Terms of Service: https://developer.android.com/guide/playcore/license)
+  - Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`, Apache-2.0 client SDK interfacing with Google Play Services under Google APIs Terms of Service)
+- Third-party fonts across Desktop, Web, iOS, Android, and Server (SIL OFL-1.1; see clients/desktop/assets/fonts/OFL-1.1.txt):
+  - Anton: Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)
+  - Barlow: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+  - Noto Sans Devanagari: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+  - Noto Serif Display: Copyright 2016 Google Inc. and The Noto Project Authors
+  - Fantasque Sans Mono: Copyright 2013-2017 Jany Belluz
+- Rooftop UI icons (`tools/rooftop-icons.ts`, https://rooftop.gg/icons): Copyright 2026 Solar Beam SAS; standalone icon pack also published under CC-BY-4.0 (excluding the Rooftop wordmark and R-Blade brand logo; see docs/trademark.md).
+- clients/desktop/assets/fonts/rooftop-emoji.ttf & clients/web/public/assets/emojis/*.webp (Apache-2.0, Solar Beam SAS; original artwork with country/region flags rendered from Public Domain SVGs via google/region-flags)

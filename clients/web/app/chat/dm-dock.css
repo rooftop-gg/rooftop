@@ -1,0 +1,145 @@
+/* Private messages' bubbles and small windows (chat/dm-dock.ts): bottom right, over the scene, never over the room's
+   text; on a phone a panel that comes up from the bottom. The pile of bubbles scrolls rather than leave the window. */
+html.sober #dmdock {
+  position: fixed; z-index: 39; inset-inline-end: 14px; bottom: calc(44px + var(--dock-h, 0px)); top: calc(var(--shell-top, 52px) + 10px);
+  display: flex; align-items: flex-end; gap: 12px; pointer-events: none }
+html.sober #dmdock[hidden] { display: none }
+/* Only what is drawn takes the pointer: the empty height above the windows leaves the scene clickable. */
+html.sober #dmdock > :not(.dmd-wins), html.sober #dmdock .dmd-win { pointer-events: auto }
+/* The other cards (a friend online, a room's line) step aside from the pile. */
+html.sober:has(#dmdock:not([hidden]):not(.phone)) .toaststack { inset-inline-end: 88px }
+/* In a room, beside its text rather than over it. */
+html.sober #win.extended.inroom:not(.chanread):not(.chat-closed) #dmdock { inset-inline-end: calc(var(--room-chat-w) + 32px) }
+
+html.sober #dmdock .dmd-pile {
+  flex: none; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  display: flex; flex-direction: column; gap: 10px; padding: 6px }
+html.sober #dmdock .dmd-pile::-webkit-scrollbar { display: none }
+html.sober #dmdock .dmd-bubble {
+  position: relative; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--s2); box-shadow: 0 0 0 2px var(--s0), 0 10px 24px rgb(0 0 0 / .45); transition: transform 120ms }
+html.sober #dmdock .dmd-bubble:hover { transform: scale(1.06) }
+html.sober #dmdock .dmd-bubble.on { box-shadow: 0 0 0 2px var(--s0), 0 0 0 4px var(--accent), 0 10px 24px rgb(0 0 0 / .45) }
+html.sober #dmdock .dmd-face {
+  display: inline-block; flex: none; width: 100%; height: 100%; border-radius: 50%;
+  background: var(--s3) center / cover no-repeat; position: relative }
+html.sober #dmdock .dmd-badge {
+  position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; font: 700 11px/1 var(--body); font-style: normal; /* sized with its box */
+  color: #fff; background: var(--red); box-shadow: 0 0 0 2px var(--s0) }
+
+html.sober #dmdock .dmd-tip {
+  flex: none; align-self: flex-end; margin-bottom: 10px; max-width: 260px; padding: 9px 12px; border: 0; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer;
+  background: color-mix(in oklab, var(--s1) 96%, black); box-shadow: 0 0 0 1px var(--hairline), 0 12px 28px rgb(0 0 0 / .45);
+  animation: dmdIn 200ms cubic-bezier(.22, 1, .36, 1) }
+html.sober #dmdock .dmd-tip b { font: 650 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+html.sober #dmdock .dmd-tip span { font: 400 calc(13px * var(--font-scale, 1))/1.3 var(--body); color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+html.sober #dmdock .dmd-wins { display: flex; align-items: flex-end; gap: 12px; height: 100%; min-width: 0 }
+html.sober #dmdock .dmd-win {
+  width: 340px; height: min(460px, 100%); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  border-radius: 14px; background: var(--s1); box-shadow: 0 0 0 1px var(--hairline), 0 18px 40px rgb(0 0 0 / .5);
+  animation: dmdIn 200ms cubic-bezier(.22, 1, .36, 1) }
+html.sober #dmdock .dmd-head {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 12px; border-bottom: 1px solid var(--hairline) }
+html.sober #dmdock .dmd-head .dmd-face { width: 28px; height: 28px }
+html.sober #dmdock .dmd-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px }
+html.sober #dmdock .dmd-name { min-width: 0; font: 650 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+html.sober #dmdock .dmd-lines {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 10px 12px;
+  display: flex; flex-direction: column; gap: 4px }
+html.sober #dmdock .dmd-msg {
+  flex: none; display: flex; align-items: flex-end; gap: 6px; width: 100%; min-width: 0 }
+html.sober #dmdock .dmd-msg:not(.follows) { margin-top: 5px }
+html.sober #dmdock .dmd-msg.mine { justify-content: flex-end }
+html.sober #dmdock .dmd-msg.theirs { justify-content: flex-start }
+html.sober #dmdock .dmd-av {
+  flex: none; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--s3) center / cover no-repeat; box-shadow: 0 0 0 1px var(--hairline) }
+html.sober #dmdock .dmd-av.spacer { background: none; box-shadow: none; visibility: hidden }
+html.sober #dmdock .dmd-col {
+  min-width: 0; max-width: calc(100% - 34px); display: flex; flex-direction: column; gap: 2px }
+html.sober #dmdock .dmd-msg.mine .dmd-col { align-items: flex-end }
+html.sober #dmdock .dmd-msg.theirs .dmd-col { align-items: flex-start }
+html.sober #dmdock .dmd-meta {
+  display: flex; align-items: baseline; gap: 6px; padding: 0 4px; max-width: 100% }
+html.sober #dmdock .dmd-msg.mine .dmd-meta { flex-direction: row-reverse }
+html.sober #dmdock .dmd-who {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
+html.sober #dmdock .dmd-time {
+  flex: none; font: 400 calc(10.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3);
+  font-variant-numeric: tabular-nums }
+html.sober #dmdock .dmd-line {
+  max-width: 100%; padding: 7px 11px; border-radius: 14px 14px 14px 4px;
+  font: 400 calc(13.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--t1);
+  background: var(--s2); overflow-wrap: anywhere; word-break: break-word }
+html.sober #dmdock .dmd-line.theirs.follows { border-radius: 4px 14px 14px 4px }
+html.sober #dmdock .dmd-line.mine {
+  background: var(--accent); color: var(--accent-ink); border-radius: 14px 14px 4px 14px }
+html.sober #dmdock .dmd-line.mine.follows { border-radius: 14px 4px 4px 14px }
+html.sober #dmdock .dmd-line.pending { opacity: .6 }
+/* The files of a message, and the state of ours on its way, on its writer's side. The width is theirs whole, or a picture would have none. */
+html.sober #dmdock .dmd-col:has(> .dmd-out) { width: 100% }
+html.sober #dmdock .dmd-out { width: 100% }
+html.sober #dmdock .dmd-msg.mine .dmd-out { text-align: end }
+html.sober #dmdock .dmd-out p { margin: 0 }
+html.sober #dmdock .dmd-msg.mine .dmd-out :is(.sending-file, .sending-view, p > .pic, p > .filecard, p > .mediacard) { margin-inline-start: auto }
+html.sober #dmdock .dmd-out .filecard { text-align: start }
+html.sober #dmdock .dmd-line a {
+  color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px;
+  font-weight: 500; overflow-wrap: anywhere; word-break: break-word }
+html.sober #dmdock .dmd-line.mine a { color: #fff; text-decoration-color: rgb(255 255 255 / .82) }
+html.sober #dmdock .dmd-line .invitecard {
+  width: 100%; min-width: 0; max-width: 100%; margin: 2px 0; padding: 8px 10px }
+html.sober #dmdock .dmd-line img { display: block; max-width: 100%; height: auto; border-radius: 8px }
+html.sober #dmdock .dmd-event {
+  flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px;
+  margin: 4px 0; padding: 3px 10px; border-radius: 999px;
+  background: var(--s2); border: 1px solid var(--hairline);
+  font: 500 calc(11.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t2) }
+html.sober #dmdock .dmd-event.wizz { color: var(--amber, #f5b942) }
+html.sober #dmdock .dmd-event-time { font-size: calc(10px * var(--font-scale, 1)); color: var(--t3) }
+html.sober #dmdock .dmd-foot { flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 8px 8px 10px; border-top: 1px solid var(--hairline) }
+html.sober #dmdock .dmd-wizz { color: var(--amber, #f5b942) }
+html.sober #dmdock .dmd-wizz:disabled { opacity: .42; color: var(--t3) }
+html.sober #dmdock .dmd-say {
+  flex: 1; min-width: 0; resize: none; max-height: 96px; padding: 9px 12px; border: 0; border-radius: 10px; outline: none;
+  font: 400 calc(14px * var(--font-scale, 1))/1.35 var(--body); color: var(--t1); background: var(--s2) }
+html.sober #dmdock .dmd-say:focus { box-shadow: 0 0 0 1px var(--accent) }
+
+/* A phone: the pile above the room's buttons, and the panel from the bottom. */
+html.sober #dmdock.phone { right: 10px; top: calc(var(--safe-top, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) + 64px); bottom: var(--dmd-floor, 150px) }
+html.sober #dmdock.phone .dmd-tip { max-width: calc(100vw - 96px) }
+html.sober #dmdock.phone.sheet-open { inset: 0; z-index: 50; display: block; pointer-events: none }
+html.sober #dmdock .dmd-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 66%; display: flex; flex-direction: column; min-height: 0;
+  border-radius: 18px 18px 0 0; background: var(--s1); pointer-events: auto;
+  box-shadow: 0 0 0 1px var(--hairline), 0 -18px 40px rgb(0 0 0 / .5); padding-bottom: var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
+  transition: transform 160ms ease-out; animation: dmdUp 220ms cubic-bezier(.22, 1, .36, 1) }
+html.sober #win.kb-open #dmdock .dmd-sheet {
+  top: 0; bottom: var(--kb-inset, 0px); height: auto; border-radius: 0; padding-top: var(--safe-top, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))); padding-bottom: 0 }
+html.sober #dmdock .dmd-voice {
+  flex: none; display: flex; align-items: center; gap: 8px; margin: 10px 12px 0; padding: 10px 14px; border: 0; border-radius: 12px;
+  font: 650 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--green); background: color-mix(in oklab, var(--green) 14%, var(--s1)); text-align: left }
+html.sober #dmdock .dmd-voice .ico { width: 18px; height: 18px; flex: none }
+html.sober #dmdock .dmd-top { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 6px 12px 10px; border-bottom: 1px solid var(--hairline); position: relative; touch-action: none }
+html.sober #dmdock .dmd-grab { position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--t3); opacity: .6 }
+html.sober #dmdock .dmd-faces { flex: 1; min-width: 0; display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding-top: 14px; touch-action: pan-x }
+html.sober #dmdock .dmd-faces::-webkit-scrollbar { display: none }
+html.sober #dmdock .dmd-pick {
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; padding: 0; border: 0; background: none; cursor: pointer }
+html.sober #dmdock .dmd-pick .dmd-face { width: 50px; height: 50px }
+html.sober #dmdock .dmd-pick.on .dmd-face { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--accent) }
+html.sober #dmdock .dmd-pick-name { max-width: 100%; font: 500 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+html.sober #dmdock .dmd-pick.on .dmd-pick-name { color: var(--t1); font-weight: 650 }
+html.sober #dmdock .dmd-all { padding-top: 14px }
+html.sober #dmdock .dmd-all-ico { display: inline-flex !important; align-items: center; justify-content: center; background: var(--s2) !important; color: var(--t1) }
+html.sober #dmdock .dmd-all-ico .ico { width: 22px; height: 22px }
+html.sober #dmdock .dmd-sheet .dmd-win { width: auto; height: auto; flex: 1; border-radius: 0; box-shadow: none; background: none; animation: none }
+html.sober #dmdock.phone .dmd-say { font-size: max(16px, calc(16px * var(--font-scale, 1))) }
+
+@keyframes dmdIn { from { opacity: 0; transform: translateY(8px) } }
+@keyframes dmdUp { from { transform: translateY(100%) } }
+@media (prefers-reduced-motion: reduce) { html.sober #dmdock :is(.dmd-tip, .dmd-win, .dmd-sheet) { animation: none } }

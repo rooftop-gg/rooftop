@@ -1,0 +1,160 @@
+// Private messages in bubbles (clients/web/app/chat/dm-dock.ts): a bubble per conversation in place of the message card,
+// a pile that stays inside the window and scrolls, two small windows at most on a computer, a window closed takes its
+// bubble away; on a phone the panel from the bottom, its faces, swiped down to close. Chromium without GPU, nothing
+// real reached. Build first: node tools/build-web.mjs web && bun tools/build-server.ts
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { startRooftop, until, wait } from './harness.mjs'
+
+const root = new URL('..', import.meta.url).pathname
+const shots = process.env.ROOFTOP_SHOTS ?? join(root, 'dist', 'shots', 'dm-bubbles')
+mkdirSync(shots, { recursive: true })
+const failures = []
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures.push(name) }
+const dock = (page) => page.evaluate(() => {
+  const pile = document.querySelector('#dmdock .dmd-pile')
+  const box = pile?.getBoundingClientRect()
+  return {
+    bubbles: [...document.querySelectorAll('#dmdock .dmd-bubble')].map((one) => one.title),
+    open: [...document.querySelectorAll('#dmdock .dmd-win')].filter((one) => one.checkVisibility()).map((one) => one.getAttribute('aria-label')),
+    pile: box ? { top: Math.round(box.top), bottom: Math.round(box.bottom), scroll: pile.scrollTop, scrollHeight: pile.scrollHeight, height: pile.clientHeight } : null,
+    sheet: !!document.querySelector('#dmdock .dmd-sheet')?.checkVisibility(),
+    faces: [...document.querySelectorAll('#dmdock .dmd-pick:not(.dmd-all) .dmd-pick-name')].map((one) => one.textContent),
+    cards: document.querySelectorAll('.toast-card.msg-toast').length,
+    height: innerHeight,
+  }
+})
+
+const r = await startRooftop()
+try {
+  const ada = await r.person('Ada', { width: 1280, height: 800 })
+  const names = ['Ben', 'Cyd', 'Dee', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy']
+  const friends = []
+  for (const name of names) {
+    const one = await r.person(name, { width: 800, height: 600 })
+    await r.befriend(one, ada)
+    friends.push(one)
+  }
+  // A short window: eight bubbles do not fit in it.
+  await ada.page.setViewportSize({ width: 1280, height: 420 })
+  for (const one of friends) {
+    await one.page.evaluate((id) => window.__rooftop.home.say(id, "salut, c'est moi"), ada.id)
+    await wait(150)
+  }
+  let seen = await until(async () => { const d = await dock(ada.page); return d.bubbles.length === names.length ? d : null }, 10_000)
+  seen ??= await dock(ada.page)
+  check('a bubble for each friend who wrote', seen.bubbles.length === names.length, JSON.stringify(seen.bubbles))
+  check('no message card besides the bubble', seen.cards === 0, String(seen.cards))
+  check('too many bubbles: the pile stays inside the window', !!seen.pile && seen.pile.top >= 0 && seen.pile.bottom <= seen.height, JSON.stringify(seen.pile))
+  check('too many bubbles: the pile scrolls', !!seen.pile && seen.pile.scrollHeight > seen.pile.height, JSON.stringify(seen.pile))
+  check('the pile starts at its newest bubble, at the bottom', !!seen.pile && seen.pile.scroll >= seen.pile.scrollHeight - seen.pile.height - 2, JSON.stringify(seen.pile))
+  const pileBox = await ada.page.locator('#dmdock .dmd-pile').boundingBox()
+  await ada.page.mouse.move(pileBox.x + pileBox.width / 2, pileBox.y + pileBox.height / 2)
+  await ada.page.mouse.wheel(0, -400)
+  await wait(400)
+  const scrolled = await dock(ada.page)
+  check('the wheel scrolls the pile up', scrolled.pile.scroll < seen.pile.scroll, `${seen.pile.scroll} → ${scrolled.pile.scroll}`)
+  await ada.page.screenshot({ path: join(shots, '01-pile-scrolls.png') })
+
+  // A computer: two windows at most, the oldest folds back into its bubble.
+  await ada.page.setViewportSize({ width: 1280, height: 800 })
+  await wait(400)
+  for (const name of ['Ben', 'Cyd', 'Dee']) { await ada.page.click(`#dmdock .dmd-bubble[title="${name}"]`); await wait(300) }
+  const two = await dock(ada.page)
+  check('two windows at most: the third opened folds the oldest', JSON.stringify(two.open) === '["Cyd","Dee"]', JSON.stringify(two.open))
+  check('the folded one keeps its bubble', two.bubbles.includes('Ben'), JSON.stringify(two.bubbles))
+  const above = await ada.page.evaluate(() => {
+    const box = document.querySelector('#dmdock .dmd-win')?.getBoundingClientRect()
+    const dock = document.querySelector('#dmdock')?.getBoundingClientRect()
+    if (!box || !dock || box.top - dock.top < 20) return null
+    return !document.elementFromPoint(box.left + box.width / 2, dock.top + 5)?.closest('#dmdock')
+  })
+  check('the empty height above the windows leaves the page clickable', above === true, String(above))
+  // Written in a window, read by the friend.
+  await ada.page.fill('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'oui je viens')
+  await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'Enter')
+  const dee = friends[2]
+  check('a line written in the window reaches the friend', !!(await until(() => dee.page.evaluate((id) => window.__rooftop.home.talk(id).notes.some((n) => n.text === 'oui je viens'), ada.id), 8000)))
+  check('the window shows the friend\'s line', !!(await until(() => ada.page.evaluate(() => [...document.querySelectorAll('#dmdock .dmd-win[aria-label="Dee"] .dmd-line')].some((l) => /c'est moi/.test(l.textContent ?? '')) || null), 5000)))
+  // Scrolled up in an open window, what comes is not read; scrolled back down, it is.
+  const deeLines = '#dmdock .dmd-win[aria-label="Dee"] .dmd-lines'
+  for (let i = 0; i < 25; i++) { await dee.page.evaluate((id) => window.__rooftop.home.say(id, 'une ligne de plus'), ada.id); await wait(40) }
+  await until(() => ada.page.evaluate((sel) => (document.querySelector(sel)?.children.length ?? 0) > 20 || null, deeLines), 8000)
+  await wait(500)
+  await ada.page.evaluate((sel) => { document.querySelector(sel).scrollTop = 0 }, deeLines)
+  await wait(300)
+  await dee.page.evaluate((id) => window.__rooftop.home.say(id, 'pas encore vu'), ada.id)
+  await until(() => ada.page.evaluate((sel) => [...document.querySelector(sel).children].some((l) => /pas encore vu/.test(l.textContent ?? '')) || null, deeLines), 5000)
+  await wait(1200)
+  const unreadUp = await ada.page.evaluate((id) => window.__rooftop.home.friends.get(id)?.unread ?? 0, dee.id)
+  check('scrolled up in a window, a new line stays unread', unreadUp > 0, String(unreadUp))
+  await ada.page.evaluate((sel) => { const l = document.querySelector(sel); l.scrollTop = l.scrollHeight }, deeLines)
+  check('scrolled back down, it is read', !!(await until(() => ada.page.evaluate((id) => (window.__rooftop.home.friends.get(id)?.unread ?? 0) === 0 || null, dee.id), 5000)))
+  await ada.page.screenshot({ path: join(shots, '02-two-windows.png') })
+  await ada.page.click('#dmdock .dmd-win[aria-label="Cyd"] .dmd-close')
+  await wait(300)
+  const closed = await dock(ada.page)
+  check('closing a window takes its bubble away', !closed.bubbles.includes('Cyd') && JSON.stringify(closed.open) === '["Dee"]', JSON.stringify(closed))
+  await ada.page.click('#dmdock .dmd-win[aria-label="Dee"] .dmd-fold')
+  await wait(300)
+  const folded = await dock(ada.page)
+  check('folding a window keeps its bubble', folded.bubbles.includes('Dee') && folded.open.length === 0, JSON.stringify(folded))
+
+  // A phone: the panel from the bottom, the faces on top, swiped down to close.
+  await ada.page.setViewportSize({ width: 390, height: 844 })
+  await until(() => ada.page.evaluate(() => document.querySelector('#win').classList.contains('compact')), 5000)
+  await wait(400)
+  await ada.page.click('#dmdock .dmd-bubble[title="Eve"]')
+  await wait(400)
+  const panel = await dock(ada.page)
+  check('a phone: the bubble opens the panel', panel.sheet, JSON.stringify(panel))
+  check('the panel shows every conversation on top, the newest first', JSON.stringify(panel.faces) === JSON.stringify([...folded.bubbles].reverse()), JSON.stringify(panel.faces))
+  await ada.page.click('#dmdock .dmd-pick:has(.dmd-pick-name:text-is("Fay"))')
+  await wait(400)
+  check('a face goes to its conversation', await ada.page.evaluate(() => !!document.querySelector('#dmdock .dmd-win[aria-label="Fay"]')?.checkVisibility()))
+  await ada.page.screenshot({ path: join(shots, '03-phone-panel.png') })
+  const top = await ada.page.locator('#dmdock .dmd-top').boundingBox()
+  await ada.page.mouse.move(top.x + top.width / 2, top.y + 4)
+  await ada.page.mouse.down()
+  await ada.page.mouse.move(top.x + top.width / 2, top.y + 400, { steps: 8 })
+  await ada.page.mouse.up()
+  await wait(400)
+  const swiped = await dock(ada.page)
+  check('swiped down, the panel closes with its bubble', !swiped.sheet && !swiped.bubbles.includes('Fay'), JSON.stringify(swiped))
+  // Someone blocked, in a group we share: no bubble, no first line; a friend in it still makes one.
+  const [ben, cyd] = friends
+  // Made by Ben, so that Ada's app does not open it.
+  await r.befriend(ben, cyd)
+  await ben.page.evaluate(([a, c]) => window.__rooftop.home.group(a, [c]), [ada.id, cyd.id])
+  const gid = await until(() => ada.page.evaluate(() => [...window.__rooftop.home.groups.keys()][0] || null), 8000)
+  await until(() => cyd.page.evaluate((g) => window.__rooftop.home.groups.has(g) || null, gid), 8000)
+  await until(() => ben.page.evaluate((g) => window.__rooftop.home.groups.has(g) || null, gid), 8000)
+  await ada.page.evaluate((c) => window.__rooftop.home.block(c, true), cyd.id)
+  await until(() => ada.page.evaluate((c) => window.__rooftop.home.blocked.has(c) || null, cyd.id), 5000)
+  const beforeGroup = (await dock(ada.page)).bubbles.length
+  await cyd.page.evaluate((g) => window.__rooftop.home.say(g, 'un mot du bloqué'), gid)
+  const cydArrived = await until(() => ada.page.evaluate((g) => window.__rooftop.home.talk(g).notes.some((n) => n.text === 'un mot du bloqué') || null, gid), 5000)
+  await wait(800)
+  const afterBlocked = await dock(ada.page)
+  const tipBlocked = await ada.page.evaluate(() => document.querySelector('#dmdock .dmd-tip')?.textContent ?? '')
+  check('the blocked one\'s line reaches the group (the case to guard)', !!cydArrived)
+  check('someone blocked in a shared group makes no bubble and no first line', afterBlocked.bubbles.length === beforeGroup && !/bloqué/.test(tipBlocked), `${beforeGroup} → ${JSON.stringify(afterBlocked)} | ${tipBlocked}`)
+  await ben.page.evaluate((g) => window.__rooftop.home.say(g, 'moi je compte'), gid)
+  check('a friend in the same group still makes its bubble', !!(await until(async () => (await dock(ada.page)).bubbles.length === beforeGroup + 1 || null, 5000)))
+  // Reported from the group: about who wrote it, not about the group, which the server does not know as someone.
+  await ada.page.setViewportSize({ width: 1280, height: 800 })
+  await until(() => ada.page.evaluate(() => !document.querySelector('#win').classList.contains('compact') || null), 5000)
+  await ada.page.click('#dmdock .dmd-bubble >> nth=-1')
+  await ada.page.click('#dmdock .dmd-win .dmd-grow')
+  const line = ada.page.locator('#lines > p[data-message]', { hasText: 'moi je compte' }).last()
+  await line.click({ button: 'right' })
+  await ada.page.click('#menu [data-act="report"]')
+  await ada.page.click('[data-why="spam"]')
+  const answer = await until(() => ada.page.evaluate(() => document.querySelector('.thanks')?.textContent || null), 5000)
+  check('a message of a group is reported about its author', /^(Merci|Thank)/.test(answer ?? ''), String(answer))
+  for (const one of r.people) check(`${one.name}: no page error`, !one.errors.length, one.errors.join(' | '))
+} finally {
+  await r.close()
+}
+if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1) }
+console.log('\nall ok')

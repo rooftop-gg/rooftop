@@ -1,0 +1,11 @@
+node_modules/
+dist/
+resources/bin/
+*.log
+.env
+.env.*
+!.env.example
+.claude/
+data/
+shared/lang/todo-*.json
+clients/android/app/google-services.json

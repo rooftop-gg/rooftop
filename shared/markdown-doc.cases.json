@@ -1,0 +1,115 @@
+[
+  {
+    "name": "headings, inline marks, and Japanese UTF-8",
+    "input": "# Rooftop Guide\n\nこんにちは **太字** と *斜体* と ~~取消~~ と `code`。",
+    "blocks": [
+      { "kind": "heading", "level": 1, "children": [{ "kind": "text", "text": "Rooftop Guide" }] },
+      {
+        "kind": "paragraph",
+        "children": [
+          { "kind": "text", "text": "こんにちは " },
+          { "kind": "bold", "children": [{ "kind": "text", "text": "太字" }] },
+          { "kind": "text", "text": " と " },
+          { "kind": "italic", "children": [{ "kind": "text", "text": "斜体" }] },
+          { "kind": "text", "text": " と " },
+          { "kind": "strike", "children": [{ "kind": "text", "text": "取消" }] },
+          { "kind": "text", "text": " と " },
+          { "kind": "code", "text": "code" },
+          { "kind": "text", "text": "。" }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fenced code block preserves raw symbols and optional language",
+    "input": "```rust\nfn main() {\n    println!(\"**not bold**\");\n}\n```",
+    "blocks": [
+      { "kind": "code", "lang": "rust", "text": "fn main() {\n    println!(\"**not bold**\");\n}" }
+    ]
+  },
+  {
+    "name": "task list and unordered items",
+    "input": "- [x] Done item\n- [ ] Open item\n  - Nested bullet",
+    "blocks": [
+      {
+        "kind": "list",
+        "ordered": false,
+        "items": [
+          { "indent": 0, "checked": true, "children": [{ "kind": "text", "text": "Done item" }] },
+          { "indent": 0, "checked": false, "children": [{ "kind": "text", "text": "Open item" }] },
+          { "indent": 1, "children": [{ "kind": "text", "text": "Nested bullet" }] }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "GFM pipe table with alignments",
+    "input": "| Platform | Status | Size |\n|---|:---:|---:|\n| Web | **Ready** | `12 KB` |\n| iOS | Ready | `14 KB` |",
+    "blocks": [
+      {
+        "kind": "table",
+        "align": ["left", "center", "right"],
+        "headers": [
+          [{ "kind": "text", "text": "Platform" }],
+          [{ "kind": "text", "text": "Status" }],
+          [{ "kind": "text", "text": "Size" }]
+        ],
+        "rows": [
+          [
+            [{ "kind": "text", "text": "Web" }],
+            [{ "kind": "bold", "children": [{ "kind": "text", "text": "Ready" }] }],
+            [{ "kind": "code", "text": "12 KB" }]
+          ],
+          [
+            [{ "kind": "text", "text": "iOS" }],
+            [{ "kind": "text", "text": "Ready" }],
+            [{ "kind": "code", "text": "14 KB" }]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "XSS and unsafe link schemes degrade to safe literal text; images never fetch",
+    "input": "<script>alert(1)</script> [ok](https://rooftop.gg) [bad](javascript:alert(1)) ![banner](https://evil.test/track.png)",
+    "blocks": [
+      {
+        "kind": "paragraph",
+        "children": [
+          { "kind": "text", "text": "<script>alert(1)</script> " },
+          { "kind": "link", "label": "ok", "href": "https://rooftop.gg" },
+          { "kind": "text", "text": " bad " },
+          { "kind": "image", "alt": "banner" }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "blockquote and horizontal rule",
+    "input": "> First line\n> Second **bold** line\n\n---",
+    "blocks": [
+      {
+        "kind": "quote",
+        "lines": [
+          [{ "kind": "text", "text": "First line" }],
+          [{ "kind": "text", "text": "Second " }, { "kind": "bold", "children": [{ "kind": "text", "text": "bold" }] }, { "kind": "text", "text": " line" }]
+        ]
+      },
+      { "kind": "hr" }
+    ]
+  },
+  {
+    "name": "intraword underscores stay literal and bare autolinks trim trailing punctuation",
+    "input": "Check foo_bar_baz at https://rooftop.gg/docs.",
+    "blocks": [
+      {
+        "kind": "paragraph",
+        "children": [
+          { "kind": "text", "text": "Check foo_bar_baz at " },
+          { "kind": "link", "label": "https://rooftop.gg/docs", "href": "https://rooftop.gg/docs" },
+          { "kind": "text", "text": "." }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,559 @@
+/* A screen shared in a room (its tile, full screen, put big), picture in picture, the voice server's limits; and the mic's level, one's key, emoji, one's own name and status. */
+
+@layer look {
+  /* on a screen, bottom left: what it really is (1080p60), shown with the sound button; pressed, the size or the way it goes out */
+  html.sober .screenview .tile .quality { position: absolute; left: 8px; bottom: 8px; display: none; background: oklch(0 0 0 / .6); color: oklch(1 0 0); font-variant-numeric: tabular-nums }
+  html.sober .screenview .tile .quality:hover { background: oklch(0 0 0 / .8) }
+  html.sober .screenview .tile:hover .quality, html.sober .screenview .tile:focus-within .quality { display: inline-flex }
+  @media (hover: none) { html.sober .screenview .tile .quality { display: inline-flex } }
+  /* a screen watched: under the pointer, over a shade at its foot, whose it is and LIVE, what
+ arrives, then its volume, its sound, the full screen and stop watching; its sound cut stays in sight */
+  html.sober .screenview .tile { overflow: hidden }
+  html.sober .screenview .tile video { transition: opacity .18s ease, filter .18s ease }
+  html.sober .screenview .tile.switching video { opacity: .42; filter: blur(4px) }
+  html.sober .screenview .tile .coming {
+    position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
+    background: color-mix(in oklab, var(--s0) 62%, transparent); backdrop-filter: blur(8px);
+    pointer-events: none }
+  html.sober .screenview .tile .coming[hidden] { display: none }
+  html.sober .screenview .tile .coming-pill {
+    display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px;
+    background: oklch(0 0 0 / .68); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .12), 0 10px 28px oklch(0 0 0 / .5);
+    color: var(--t1); font: 600 calc(13.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .screenview .tile .coming span { position: static; padding: 0; background: none; font: inherit; color: inherit; letter-spacing: 0 }
+  html.sober .screenview .tile .coming-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--red);
+    box-shadow: 0 0 10px color-mix(in oklab, var(--red) 75%, transparent);
+    animation: live-pulse 1.2s ease-in-out infinite }
+  html.sober .screenview .tile .tilebar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 28px 10px 8px; background: linear-gradient(transparent, oklch(0 0 0 / .78)); opacity: 1; transition: opacity .15s }
+  html.sober .screenview .tile:is(:hover, :focus-within, .switching) .tilebar { opacity: 1 }
+  html.sober .screenview .tile .tilebar .full { background: oklch(0 0 0 / .46); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .16) }
+  html.sober .screenview .tile .tilebar .full:hover { background: var(--accent); color: var(--accent-ink) }
+  html.sober .screenview .tile .tilebar > em { flex: 1 }
+  html.sober .screenview .tile .who { display: inline-flex; align-items: center; gap: 7px; padding: 0 6px; min-width: 0; font: 600 calc(14px * var(--font-scale, 1))/1 var(--body); color: oklch(1 0 0) }
+  html.sober .screenview .tile .who span { position: static; padding: 0; background: none; font: inherit; color: inherit }
+  html.sober .screenview .tile .who .live {
+    display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; height: calc(18px * var(--font-scale, 1)); border-radius: 999px;
+    background: var(--red); font: 700 calc(10.5px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); font-style: normal; letter-spacing: .05em; color: #ffffff }
+  html.sober .screenview .tile .who .live::before {
+    content: ''; width: 5px; height: 5px; border-radius: 50%; background: #ffffff; flex: none;
+    animation: live-pulse 1.8s ease-in-out infinite }
+  html.sober .screenview .tile .who .source {
+    max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 2px 7px; border-radius: 999px; background: oklch(1 0 0 / .12);
+    font: 500 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: oklch(1 0 0 / .85) }
+  html.sober .screenview .tile .who .source[hidden] { display: none }
+  html.sober .screenview .tile .who .viewers {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: oklch(1 0 0 / .12);
+    font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: oklch(1 0 0 / .85) }
+  html.sober .screenview .tile .who .viewers .ico { width: 13px; height: 13px }
+  html.sober .screenview .tile .who .viewers[hidden] { display: none }
+  html.sober .screenview .tile .tilebar :is(.hear, .full, .stop):not([hidden]) { position: static; display: inline-flex; color: oklch(1 0 0); background: none }
+  html.sober .screenview .tile .tilebar .quality:not([hidden]) {
+    flex: none; position: static; display: inline-flex; align-items: center; gap: 5px;
+    height: 28px; padding: 0 9px 0 11px; border-radius: 999px; white-space: nowrap; cursor: pointer;
+    background: oklch(0 0 0 / .48); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .22);
+    color: oklch(1 0 0); font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body); font-variant-numeric: tabular-nums;
+    transition: background-color .12s, color .12s }
+  html.sober .screenview .tile .tilebar .quality .q-lbl { position: static; padding: 0; background: none; font: inherit; color: inherit; letter-spacing: 0 }
+  html.sober .screenview .tile .tilebar .quality .ico { width: 13px; height: 13px; opacity: .82; flex: none }
+  html.sober .screenview .tile .tilebar .quality:hover { background: var(--accent); color: var(--accent-ink) }
+  /* One's own screen when the upload no longer holds what goes out: a word, not a warning. */
+  html.sober .screenview .tile .tile-tighter { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 10px; border-radius: 999px; background: oklch(0 0 0 / .62); color: oklch(1 0 0); font-size: calc(12px * var(--font-scale, 1)); pointer-events: none; white-space: nowrap }
+  html.sober .screenview .tile .tilebar :is(.hear, .full, .stop, .endshare) { width: 32px; height: 32px }
+  html.sober .screenview .tile .tilebar :is(.hear, .full, .stop):hover { background: oklch(1 0 0 / .16) }
+  html.sober .screenview .tile .tilebar .endshare:not([hidden]) { position: static; display: inline-flex; margin-left: 2px }
+  html.sober .screenview .tile { contain: layout paint }
+  html.sober .screenview .tile video { transform: translateZ(0) }
+  html.sober .screenview .tile .tilebar .switchshare:not([hidden]) {
+    flex: none; position: static; display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 11px; border-radius: 999px; white-space: nowrap;
+    background: oklch(0 0 0 / .48); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .16);
+    color: oklch(1 0 0); font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body);
+    transition: background-color .12s, color .12s, opacity .12s }
+  html.sober .screenview .tile .tilebar .switchshare span { position: static; padding: 0; background: none; font: inherit; color: inherit; letter-spacing: 0 }
+  html.sober .screenview .tile .tilebar .switchshare .ico { width: 14px; height: 14px; flex: none }
+  html.sober .screenview .tile .tilebar .switchshare:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink) }
+  html.sober .screenview .tile .tilebar .switchshare.busy { opacity: .75; cursor: progress }
+  html.sober #win.compact .screenview .tile .tilebar .switchshare:not([hidden]) { width: 28px; padding: 0 }
+  html.sober #win.compact .screenview .tile .tilebar .switchshare > span { display: none }
+  html.sober #shareswitch:not([hidden]) {
+    color: var(--accent-soft); background: color-mix(in oklab, var(--accent) 16%, var(--s2));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 34%, transparent) }
+  html.sober #shareswitch:not([hidden]):hover:not(:disabled) {
+    background: color-mix(in oklab, var(--accent) 26%, var(--s2)); color: var(--t1) }
+  html.sober #shareswitch.busy { opacity: .65; cursor: progress }
+  html.sober .screenview .tile .tilebar .hear.cut { color: oklch(1 0 0); background: var(--red) }
+  html.sober .screenview .tile .level { -webkit-appearance: none; appearance: none; width: 96px; height: 32px; margin: 0 4px; background: none }
+  html.sober .screenview .tile .level-pct { position: static; padding: 0; background: none; letter-spacing: 0; font: 600 calc(11px * var(--font-scale, 1))/1 var(--mono); color: rgb(255 255 255 / .82); min-width: 34px; text-align: right; margin-right: 4px }
+  html.sober .screenview .tile .level::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(90deg, oklch(1 0 0) var(--fill, 100%), oklch(1 0 0 / .3) var(--fill, 100%)) }
+  html.sober .screenview .tile .level::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: oklch(1 0 0) }
+  html.sober .screenview .tile:fullscreen { background: oklch(0 0 0) }
+  /* iOS Safari / WKWebView CSS pseudo-fullscreen fallback for stream & cam tiles */
+  html.sober .screenview .tile.tile-mobile-fs {
+    position: fixed !important; inset: 0 !important; z-index: 88 !important;
+    width: 100vw !important; height: 100dvh !important; border-radius: 0 !important;
+    background: #000 !important;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    box-sizing: border-box }
+  html.sober .screenview .tile.tile-mobile-fs .tilebar {
+    padding: 28px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    opacity: 1 }
+  html.sober .screenview .tile.tile-mobile-fs .tilebar :is(.putbig, .popout) { display: none }
+  /* a live beside the watched screens: who, how many watch, Watch; its picture only after the click */
+  html.sober .screenview .tile.live-card {
+    flex-direction: column; gap: 9px; border-radius: 10px;
+    background: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--accent) 18%, var(--s1)), var(--s1) 70%);
+    box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober .screenview .tile.live-card .stage-live-pill { position: absolute; left: 10px; top: 10px }
+  html.sober .screenview .tile.live-card .live-card-ava {
+    width: 56px; height: 56px; border-radius: 50%; background: var(--s3) center/cover no-repeat;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--red) 55%, transparent) }
+  html.sober .screenview .tile.live-card .live-card-who { font: 700 calc(15px * var(--font-scale, 1))/1 var(--body); color: var(--t1) }
+  html.sober .screenview .tile.live-card .live-card-count { font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t2) }
+  html.sober .screenview .tile.live-card span:not(.stage-live-pill) { position: static; padding: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit }
+  /* a narrow tile keeps who, LIVE, what arrives and its buttons; the volume and the eye wait for a wider one */
+  html.sober .screenview .tile:not(.live-card, .cam-tile) { container-type: inline-size }
+  @container (max-width: 560px) {
+    html.sober .screenview .tile .tilebar :is(.level, .who .viewers, .who .source) { display: none !important }
+  }
+  html.sober .screenview .tile .tilebar .quality.low:not([hidden]) { color: var(--amber) }
+  html.sober .screenview .tile .tilebar .putbig:not([hidden]) { position: static; display: inline-flex; flex: none; white-space: nowrap; background: oklch(0 0 0 / .46); color: oklch(1 0 0); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .16) }
+  html.sober .screenview .tile .tilebar .putbig:hover { background: oklch(1 0 0 / .16) }
+  html.sober .screenview .tile .tilebar .putbig.on { background: var(--accent); color: var(--accent-ink); box-shadow: none }
+  html.sober .screenview .tile .tilebar :is(.popout, .pip, .clipit):not([hidden]) { position: relative; display: inline-flex; width: 32px; height: 32px; color: oklch(1 0 0); background: none }
+  html.sober .screenview .tile .tilebar :is(.popout, .pip, .clipit):hover { background: oklch(1 0 0 / .16) }
+  html.sober .screenview .tile .tilebar .clipit.armed::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: var(--accent) }
+  html.sober .screenview .tile .tilebar .pip.on { background: var(--accent); color: var(--accent-ink) }
+  html.sober :is(.screenview .tile:fullscreen, #win.compact .screenview .tile) .tilebar :is(.putbig, .popout) { display: none }
+  html.sober .p .state .watch.live.popped { background: var(--accent); color: var(--accent-ink) }
+  html.sober .screenview .tile:not(.live-card, :fullscreen) { cursor: pointer }
+  /* full screen: the faces of who is in the voice top right */
+  html.sober .screenview .tile .fs-dots { display: none }
+  html.sober .screenview .tile:is(:fullscreen, .tile-mobile-fs) .fs-dots { position: absolute; top: 16px; right: 16px; z-index: 4; display: flex; gap: 8px }
+  html.sober .screenview .tile .fs-dot { display: block; border-radius: 50% }
+  html.sober .screenview .tile .fs-dot .face { display: block; width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 0 1px oklch(1 0 0 / .2) }
+  html.sober .screenview .tile .fs-dot.talking .face { box-shadow: 0 0 0 2px oklch(0 0 0 / .6), 0 0 0 4px var(--green) }
+  /* on a phone, the faces down the right side */
+  @media (max-width: 760px) {
+    html.sober .screenview .tile:is(:fullscreen, .tile-mobile-fs) .fs-dots {
+      top: calc(56px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); flex-direction: column }
+  }
+  /* multi-tile stage grid: draggable splitters resize individual screens & cameras in place */
+  html.sober #win.watching .screenview.stage-resizable:not(.has-big) { display: flex; flex-direction: column; gap: 0 }
+  html.sober .screenview .stage-grid-row { display: flex; flex: 1 1 0%; min-width: 0; min-height: 0 }
+  html.sober .screenview.stage-resizable:not(.has-big) .tile { min-width: 0; min-height: 0 }
+  html.sober .screenview .stage-split {
+    position: relative; flex: 0 0 10px; display: flex; align-items: center; justify-content: center;
+    background: transparent; user-select: none; touch-action: none; z-index: 4; outline: none }
+  html.sober .screenview .stage-split-v { cursor: col-resize; width: 10px; height: 100% }
+  html.sober .screenview .stage-split-h { cursor: row-resize; width: 100%; height: 10px }
+  html.sober .screenview .stage-split .stage-split-grip {
+    display: block; border-radius: 999px; background: var(--hairline-strong);
+    transition: background-color .14s ease, width .14s ease, height .14s ease; pointer-events: none }
+  html.sober .screenview .stage-split-v .stage-split-grip { width: 3px; height: 34px }
+  html.sober .screenview .stage-split-h .stage-split-grip { width: 34px; height: 3px }
+  html.sober .screenview .stage-split:is(:hover, :focus-visible, .dragging) .stage-split-grip { background: var(--accent) }
+  html.sober .screenview .stage-split-v:is(:hover, :focus-visible, .dragging) .stage-split-grip { width: 4px; height: 56px }
+  html.sober .screenview .stage-split-h:is(:hover, :focus-visible, .dragging) .stage-split-grip { width: 56px; height: 4px }
+  html.sober .screenview.has-big .stage-grid-row { display: contents }
+  html.sober .screenview.has-big .stage-split { display: none }
+  /* a stream put big: it takes the stage, the others small under it */
+  html.sober .screenview.has-big:not([data-count="1"]) { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px }
+  html.sober .screenview.has-big .tile { flex: 0 0 180px; height: 101px }
+  html.sober .screenview.has-big .tile.big { order: -1; flex: 1 1 100%; height: calc(100% - 107px) }
+  html.sober .screenview.has-big .tile.live-card { gap: 4px }
+  html.sober .screenview.has-big .tile:not(.big, .live-card) :is(.tilebar, .tile-tighter) { display: none }
+  html.sober .screenview.has-big .tile.live-card .live-card-ava { width: 30px; height: 30px; box-shadow: 0 0 0 2px color-mix(in oklab, var(--red) 55%, transparent) }
+  html.sober .screenview.has-big .tile.live-card .live-card-who { font-size: calc(12.5px * var(--font-scale, 1)) }
+  html.sober .screenview.has-big .tile.live-card .live-card-count { display: none }
+  html.sober .screenview.has-big .tile.live-card .stage-live-pill { left: 6px; top: 6px; height: 18px; padding: 0 6px; font-size: calc(9.5px * var(--font-scale, 1)) }
+  html.sober .screenview.has-big .tile.live-card .b { height: 24px; padding: 0 8px; font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober .menu .menuhead { padding: 6px 10px 4px; font: 400 calc(12px * var(--font-scale, 1))/1.4 var(--body); color: var(--t3); font-variant-numeric: tabular-nums; max-width: 260px }
+  html.sober .slide output { font: 400 calc(14px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  /* one of a few, each saying what it does: a round mark, light for the one in use */
+  html.sober #settings .option { padding: 10px 12px; border-radius: var(--r-sm); background: none; box-shadow: none }
+  html.sober #settings .option:hover { background: var(--s3); box-shadow: none }
+  html.sober #settings .option[aria-checked=true] { background: var(--s3); box-shadow: none }
+  html.sober #settings .option .what b { font: 600 calc(15px * var(--font-scale, 1))/1.25 var(--body); letter-spacing: 0 }
+  html.sober #settings .option em { padding: 0 6px; border-radius: var(--r-sm); background: var(--s4); box-shadow: none; font: 600 calc(12px * var(--font-scale, 1))/1.6 var(--body); font-style: normal; color: var(--t2) }
+  html.sober #settings .dot { width: 16px; height: 16px; margin: 1px 0 0; border-radius: 50%; transform: none; background: none; box-shadow: inset 0 0 0 2px var(--t3) }
+  html.sober #settings .option[aria-checked=true] .dot { background: var(--s0); box-shadow: inset 0 0 0 5px var(--accent) }
+  /* what the mic hears: a tone, emerald once the voice opens */
+  html.sober .meter, html.sober .mictest .meter { border-radius: 999px; background: var(--s3); box-shadow: none }
+  html.sober .meter i { background: var(--t3) }
+  html.sober .meter i.open { background: var(--green); box-shadow: none }
+  /* your key, as a key: a tone, and a lit edge while it waits for one */
+  html.sober .keycap { border-radius: var(--r-sm); background: var(--s3); box-shadow: inset 0 -2px 0 var(--s0); font: 600 calc(14px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .keycap:hover { background: var(--s4); box-shadow: inset 0 -2px 0 var(--s0) }
+  html.sober .keycap.waiting { color: var(--t1); animation: keywait-sober 1s steps(2, jump-none) infinite }
+  @keyframes keywait-sober { 50% { box-shadow: inset 0 -2px 0 var(--s0), 0 0 0 2px var(--t2) } }
+
+  /* emoji and GIFs: one to three emoji alone shown large, a GIF as it plays, what people put under a
+ line (lit when it is yours), three emoji over the line under the mouse, and the board over the text */
+  /* the servers under the name of the one shown: a face, a name, who is there */
+  html.sober .menu.servers { min-width: 260px }
+  html.sober .menu.servers .server { height: auto; gap: 10px; padding: 6px 8px; justify-content: flex-start }
+  html.sober .menu.servers .server .face { width: 32px; height: 32px; border-radius: var(--r-sm); flex: none }
+  html.sober .menu.servers .server .what { display: flex; flex-direction: column; align-items: flex-start; min-width: 0 }
+  html.sober .menu.servers .server .what small { font: 400 calc(12px * var(--font-scale, 1))/calc(14px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .menu.servers .server[data-current] { background: var(--s3) }
+  html.sober .menu.servers .server .dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--red) }
+  /* tagged there: an @ where the dot would be, as a room says it */
+  html.sober :is(.menu.servers .server, .knownrow .go) .dot.tagged { width: auto; height: calc(18px * var(--font-scale, 1)); padding: 0 5px; border-radius: 9px; background: var(--red); box-shadow: none; color: var(--t1); font: 600 calc(12px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--label) }
+  html.sober :is(.menu.servers .server, .knownrow .go) .dot.tagged::after { content: '@' }
+  html.sober .menu.servers hr { border: 0; height: 1px; margin: 4px 0; background: var(--s3) }
+  /* one's own name, live status dot, and personal status/mood underneath (MSN-style) */
+  html.sober #me .what { display: flex; flex-direction: column; gap: 1px; min-width: 0; text-align: left }
+  html.sober #me .what b { font: 600 calc(13px * var(--font-scale, 1))/calc(15px * var(--font-scale, 1)) var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober #me .what small { font: 400 calc(12px * var(--font-scale, 1))/calc(14px * var(--font-scale, 1)) var(--body); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px }
+  html.sober #me .presence .dot { width: 9px; height: 9px; right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--s0) }
+  html.sober #me .presence .dot.off { background: var(--s0); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2px var(--s0) }
+  html.sober #win.compact:not(.dm):not(.inroom) #me .presence .dot { box-shadow: 0 0 0 2px var(--s1) }
+  html.sober #win.compact:not(.dm):not(.inroom) #me .presence .dot.off { background: var(--s1); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2px var(--s1) }
+  html.sober #me:is(:hover, .on) .presence .dot { box-shadow: 0 0 0 2px var(--s3) }
+  html.sober #me:is(:hover, .on) .presence .dot.off { background: var(--s3); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2px var(--s3) }
+  /* the call's buttons beside it leave room for the name only: the live dot on the face still says the status */
+  html.sober #win.compact.invoice #me .what small { display: none }
+  html.sober #win.compact.invoice #me .what b { font-size: calc(14px * var(--font-scale, 1)); line-height: calc(18px * var(--font-scale, 1)) }
+  html.sober #me.nophoto .face { outline: none }
+  /* MSN-style presence & personal message popover (desktop) / bottom sheet (mobile) anchored to #me */
+  html.sober .menu[hidden] { display: none !important }
+  html.sober .menu.statusmenu:not(.sheet):not([hidden]) { width: 268px; padding: 8px }
+  html.sober .menu.statusmenu .menu-body { display: flex; flex-direction: column; gap: 6px }
+  html.sober .menu.statusmenu .status-head { display: flex; align-items: center; gap: 10px; padding: 4px 6px 6px }
+  html.sober .menu.statusmenu .status-head .face { width: 32px; height: 32px; font-size: calc(14px * var(--font-scale, 1)) }
+  html.sober .menu.statusmenu .status-head .presence .dot { width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--s2) }
+  html.sober .menu.statusmenu .status-head .presence .dot.off { background: var(--s2); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2px var(--s2) }
+  html.sober .menu.statusmenu .status-head .what { display: flex; flex-direction: column; min-width: 0; gap: 1px }
+  html.sober .menu.statusmenu .status-head .what b { font: 600 calc(14px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .menu.statusmenu .status-head .what small { font: 400 calc(12px * var(--font-scale, 1))/calc(14px * var(--font-scale, 1)) var(--body); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .menu.statusmenu .status-list { display: flex; flex-direction: column; gap: 2px }
+  html.sober .menu.statusmenu .status-opt { gap: 10px; padding: 7px 8px; border-radius: var(--r-sm); align-items: center }
+  html.sober .menu.statusmenu .status-opt .what { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 1px }
+  html.sober .menu.statusmenu .status-opt .what b { display: inline-flex; align-items: center; gap: 6px; font: 600 calc(13px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .menu.statusmenu .status-opt .what small { font: 400 calc(12px * var(--font-scale, 1))/calc(14px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .menu.statusmenu .status-opt .auto-tag { padding: 1px 6px; border-radius: 999px; background: var(--s3); color: var(--t2); font: 600 calc(12px * var(--font-scale, 1))/calc(14px * var(--font-scale, 1)) var(--body) }
+  html.sober .menu.statusmenu .status-opt .tick { flex: none; display: inline-flex; color: var(--accent-soft); opacity: 0 }
+  html.sober .menu.statusmenu .status-opt .tick .ico { width: 15px; height: 15px }
+  html.sober .menu.statusmenu .status-opt[aria-checked=true] .tick { opacity: 1 }
+  html.sober .sdot { position: relative; flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--green) }
+  html.sober .sdot.sdot-away { background: var(--amber) }
+  html.sober .sdot.sdot-busy { background: var(--red) }
+  html.sober .sdot.sdot-busy::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 2px; border-radius: 1px; background: #ffffff; translate: -50% -50% }
+  html.sober .sdot.sdot-invisible { background: transparent; box-shadow: inset 0 0 0 2px var(--t3) }
+  html.sober .mood-form { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 0 }
+  html.sober .mood-row { display: flex; align-items: center; gap: 6px }
+  html.sober .mood-emoji-in { width: 38px; flex: none; height: 32px; padding: 0; text-align: center; border: 0; border-radius: var(--r-sm); background: var(--input-well); color: var(--t1); font: 400 calc(15px * var(--font-scale, 1))/1 var(--body); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober .mood-emoji-in:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-soft) }
+  html.sober .mood-expiry { width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: var(--input-well); color: var(--t2); font: 400 calc(12px * var(--font-scale, 1))/1 var(--body); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober .blocked-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 8px; padding: 4px 6px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--t3); font: 600 calc(11px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); text-transform: uppercase; letter-spacing: .04em; cursor: pointer }
+  html.sober .blocked-toggle:hover { color: var(--t1); background: var(--s2) }
+  html.sober .dm-pin-ico, html.sober .dm-mute-ico { flex: none; display: inline-flex; color: var(--t3); opacity: .75; margin-left: 4px }
+  html.sober .dm-pin-ico .ico, html.sober .dm-mute-ico .ico { width: 12px; height: 12px }
+  html.sober .mood-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center }
+  html.sober .mood-in {
+    width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-sm);
+    background: var(--input-well); color: var(--t1); font: 400 calc(13px * var(--font-scale, 1))/1 var(--body);
+    box-shadow: inset 0 0 0 1px var(--hairline-strong); transition: box-shadow .14s }
+  html.sober .mood-in:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-soft) }
+  html.sober :is(.mood-in, .mood-emoji-in)::placeholder { color: var(--t3) }
+  html.sober .mood-wrap.filled .mood-in { padding-right: 30px }
+  html.sober .mood-clear { position: absolute; right: 2px; top: 50%; translate: 0 -50%; color: var(--t3) }
+  html.sober .mood-clear:hover { color: var(--t1) }
+  html.sober .menu.statusmenu hr { border: 0; height: 1px; margin: 2px 4px; background: var(--s3) }
+  html.sober .menu.statusmenu .status-settings { gap: 8px; padding: 6px 8px; border-radius: var(--r-sm); color: var(--t2) }
+  html.sober .menu.statusmenu .status-settings .ico { width: 15px; height: 15px; flex: none }
+  html.sober .menu.statusmenu .status-settings:hover { color: var(--t1) }
+  html.sober .menu.person .mood-note { margin: 0 5px 6px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--s3); color: var(--t2); font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); word-break: break-word }
+  html.sober #settings .prof-presence .seg .b-tab { gap: 6px; padding: 0 12px; white-space: nowrap }
+  /* A wide window: each choice keeps its whole label (« 30 images/s · texte net · Recommandé »), the row grows instead. */
+  html.sober #settings .srow .seg { max-width: 100% }
+  html.sober #settings .seg .b-tab { flex: 1 0 auto }
+  html.sober #settings .prof-presence .seg .b-tab[aria-checked=true] { background-color: var(--chosen) }
+}
+
+/* Voice server controls: user limit badge, server-deafened red badge, room settings stepper */
+.cb-room-name-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.cb-srv-deaf {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: #ef4444;
+  flex-shrink: 0;
+}
+.cb-srv-deaf svg {
+  width: 13px;
+  height: 13px;
+}
+.stage-badge.off.srv-deaf,
+.stage-cam-off.srv-deaf {
+  background: rgba(239, 68, 68, 0.92);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28);
+}
+
+/* ── Auto In-App Floating PiP ────────────────────────────────── */
+.inapp-pip {
+  position: fixed;
+  right: 16px;
+  bottom: 24px;
+  --pip-w: 260px;
+  width: min(var(--pip-w), 100vw - 16px);
+  box-sizing: border-box;
+  --pip-h: 146px;
+  height: min(var(--pip-h), 100vh - 16px);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #09090d;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+  z-index: 45;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.inapp-pip.dragging {
+  transition: none;
+  cursor: grabbing;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.62), 0 0 0 1.5px var(--accent, #a78bfa);
+}
+.inapp-pip.above-composer {
+  bottom: 84px;
+}
+.inapp-pip:hover {
+
+  border-color: var(--accent, #a78bfa);
+}
+.inapp-pip-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #09090d;
+}
+.inapp-pip-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: 184px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(9, 9, 13, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: calc(11px * var(--font-scale, 1));
+  font-weight: 600;
+  pointer-events: none;
+}
+.inapp-pip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+  flex-shrink: 0;
+}
+.inapp-pip-dot.is-cam {
+  background: #22c55e;
+}
+.inapp-pip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inapp-pip-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 9, 13, 0.46);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.inapp-pip:hover .inapp-pip-overlay,
+.inapp-pip:focus-within .inapp-pip-overlay {
+  opacity: 1;
+}
+@media (hover: none) {
+  .inapp-pip-overlay {
+    opacity: 1;
+    background: linear-gradient(180deg, rgba(9, 9, 13, 0.48) 0%, transparent 44%, rgba(9, 9, 13, 0.56) 100%);
+  }
+}
+html.phone .inapp-pip-overlay {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(9, 9, 13, 0.48) 0%, transparent 44%, rgba(9, 9, 13, 0.56) 100%);
+}
+html.phone .inapp-pip {
+  --pip-w: 168px;
+  --pip-h: 94px;
+  right: 12px;
+  bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+}
+html.phone .inapp-pip.above-composer {
+  bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+}
+html.phone .inapp-pip-badge { max-width: 92px; padding: 2px 6px; font-size: calc(10px * var(--font-scale, 1)); top: 5px; left: 5px; }
+html.phone .inapp-pip-overlay { padding: 5px; }
+html.phone .inapp-pip-btn { width: 26px; height: 26px; }
+html.phone .inapp-pip-return { padding: 3px 7px; font-size: calc(10px * var(--font-scale, 1)); }
+@media (max-width: 760px) {
+  .inapp-pip {
+    --pip-w: 168px;
+    --pip-h: 94px;
+    right: 12px;
+    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+  .inapp-pip.above-composer {
+    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+  .inapp-pip-badge { max-width: 92px; padding: 2px 6px; font-size: calc(10px * var(--font-scale, 1)); top: 5px; left: 5px; }
+  .inapp-pip-overlay { padding: 5px; }
+  .inapp-pip-btn { width: 26px; height: 26px; }
+  .inapp-pip-return { padding: 3px 7px; font-size: calc(10px * var(--font-scale, 1)); }
+}
+.inapp-pip.placed, html.phone .inapp-pip.placed {
+  left: clamp(8px + env(safe-area-inset-left, 0px), var(--pip-x), 100vw - var(--pip-w) - 8px - env(safe-area-inset-right, 0px));
+  top: clamp(8px + env(safe-area-inset-top, 0px), var(--pip-y), 100vh - var(--pip-h) - 8px - env(safe-area-inset-bottom, 0px));
+  right: auto;
+  bottom: auto;
+}
+.inapp-pip-top {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.inapp-pip-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(20, 20, 26, 0.86);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.inapp-pip-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.inapp-pip-btn:hover {
+  background: rgba(42, 42, 54, 0.96);
+}
+.inapp-pip-btn.muted {
+  background: rgba(239, 68, 68, 0.88);
+}
+.inapp-pip-return {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(20, 20, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 600;
+}
+.inapp-pip-return svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* ── Hide Non-Video Participants pill ────────────────────────── */
+.stage-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.stage-hide-nonvideo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: var(--s1, rgba(255, 255, 255, 0.04));
+  color: var(--t2, #a1a1aa);
+  font: inherit;
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.stage-hide-nonvideo-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.stage-hide-nonvideo-btn:hover {
+  background: var(--s2, rgba(255, 255, 255, 0.08));
+  color: var(--t1, #f4f4f5);
+}
+.stage-hide-nonvideo-btn.on {
+  background: color-mix(in oklab, var(--accent, #a78bfa) 18%, transparent);
+  border-color: var(--accent, #a78bfa);
+  color: var(--accent, #a78bfa);
+}
+#stage.hide-non-video .stage-seat.has-cam {
+  width: min(340px, 100%);
+}
+
+/* ── Quick Camera Preview inside DockCam popover ─────────────── */
+.menu-cam-preview {
+  position: relative;
+  margin: 4px 6px 6px;
+  height: 124px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #09090d;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+}
+.menu-cam-preview.is-live {
+  border-color: var(--green, #22c55e);
+}
+.menu-cam-preview[hidden] {
+  display: none;
+}
+.menu-cam-preview-vid {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.menu-cam-preview-vid.mirrored {
+  transform: scaleX(-1);
+}
+.menu-cam-preview-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(9, 9, 13, 0.8);
+  color: #fff;
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.menu-cam-preview.is-live .menu-cam-preview-badge {
+  color: #4ade80;
+}

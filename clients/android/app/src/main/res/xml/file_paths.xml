@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folders another app may read, once it is given an address in one: a photo being taken, a file shared from the viewer. -->
+<paths>
+    <cache-path
+        name="camera_captures"
+        path="camera-captures/" />
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

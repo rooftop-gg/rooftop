@@ -1,0 +1,489 @@
+package gg.rooftop.Rooftop.core.crypto
+
+import android.util.Base64
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.Closeable
+import java.io.File
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+@Serializable
+data class E2eeEnvelopeDto(
+    val v: Int = 1,
+    val suite: String = "mls-xwing-dm-v1",
+    val epoch: Long = 0L,
+    val sender_device: String = "",
+    val iv_b64: String = "",
+    val ct_b64: String = "",
+    val sig_b64: String = "",
+) {
+    fun toJsonObject(): JsonObject = buildJsonObject {
+        put("v", v)
+        put("suite", suite)
+        put("epoch", epoch)
+        put("sender_device", sender_device)
+        put("iv_b64", iv_b64)
+        put("ct_b64", ct_b64)
+        put("sig_b64", sig_b64)
+    }
+}
+
+@Serializable
+data class E2eeAttachmentDescriptorDto(
+    val id: String,
+    val key_b64: String,
+    val iv_b64: String,
+    val sha256_hex: String,
+    val name: String,
+    val mime: String,
+    val size: Long,
+    val width: Int? = null,
+    val height: Int? = null,
+    val spoiler: Boolean? = null,
+    val alt: String? = null,
+)
+
+@Serializable
+data class E2eeEncryptedAttachmentDto(
+    val ciphertext_b64: String,
+    val key_b64: String,
+    val iv_b64: String,
+    val sha256_hex: String,
+    val plaintext_size: Long,
+)
+
+@Serializable
+data class E2eeSessionInfoDto(
+    val scope: String,
+    val epoch: Long,
+    val suite: String,
+    val safety_code: String,
+    val device_count: Int,
+)
+
+@Serializable
+data class E2eeKtStatusDto(
+    val verified: Boolean,
+    val tree_size: Long,
+    val consistency_verified: Boolean,
+    val device_count: Int,
+    val mismatch: String? = null,
+)
+
+@Serializable
+data class E2eeReadySendDto(
+    val target: String,
+    val envelope: E2eeEnvelopeDto,
+    val file_ids: List<String> = emptyList(),
+    val reply: Long? = null,
+    val nonce: String? = null,
+    val edit_msg_id: Long? = null,
+)
+
+@Serializable
+data class E2eeBlockedErrorDto(
+    val target: String,
+    val nonce: String? = null,
+    /** What we report: a fixed word, never an id. A library built before it says nothing. */
+    val code: String = "unknown",
+    val message: String,
+)
+
+@Serializable
+data class E2eeStepOutcomeDto(
+    val outbound_ops: List<JsonObject> = emptyList(),
+    val ready_sends: List<E2eeReadySendDto> = emptyList(),
+    val blocked_errors: List<E2eeBlockedErrorDto> = emptyList(),
+    val kt_alerts: List<String> = emptyList(),
+    val kt_codes: List<String> = emptyList(),
+    val state_changed: Boolean = false,
+) {
+    /** What the alerts are about, once each. A library built before `kt_codes` says it in its text only. */
+    fun ktAlertCodes(): List<String> {
+        if (kt_codes.size == kt_alerts.size) return kt_codes.distinct()
+        return kt_alerts.map {
+            when {
+                it.startsWith("New device detected") -> "new_device"
+                it.contains("E2EE (") -> "proof_refused"
+                else -> "mismatch"
+            }
+        }.distinct()
+    }
+}
+
+@Serializable
+data class E2eeDecryptRespDto(
+    val ok: Boolean = false,
+    val text: String? = null,
+    val attachments: List<E2eeAttachmentDescriptorDto> = emptyList(),
+    val unreadable_reason: String? = null,
+    val sync_op: JsonObject? = null,
+)
+
+@Serializable
+data class E2eeStatusDto(
+    val vault_state: String = "initializing",
+    val recovery_key: String? = null,
+    val device_id: String = "",
+    val session: E2eeSessionInfoDto? = null,
+    val kt: E2eeKtStatusDto? = null,
+)
+
+@Serializable
+data class E2eeResetVaultRespDto(
+    val recovery_key: String,
+    val outbound_ops: List<JsonObject> = emptyList(),
+)
+
+@Serializable
+data class E2eeSignedToggleDto(
+    val device_id: String,
+    val sig_b64: String,
+)
+
+@Serializable
+private data class E2eeEnqueueSendReqDto(
+    val is_dm: Boolean,
+    val target: String,
+    val text: String,
+    val attachments: List<E2eeAttachmentDescriptorDto> = emptyList(),
+    val file_ids: List<String> = emptyList(),
+    val reply: Long? = null,
+    val nonce: String? = null,
+    val edit_msg_id: Long? = null,
+)
+
+@Serializable
+private data class E2eeDecryptReqDto(
+    val is_dm: Boolean,
+    val target: String,
+    val sender_id: String,
+    val envelope: JsonObject,
+    val msg_id: Long,
+    val is_live: Boolean = false,
+    val is_edit: Boolean = false,
+)
+
+/**
+ * JNI bindings to `librooftop_crypto.so` (`native/crates/rooftop-crypto/src/android_jni.rs`)
+ * running the exact same persistent OpenMLS X-Wing + Vault + Key Transparency + AES-256-GCM
+ * attachment engine as Desktop, Web, and iOS.
+ */
+object NativeE2eeEngine {
+    val loadError: String?
+    val isLoaded: Boolean
+
+    init {
+        var err: String? = null
+        isLoaded = try {
+            System.loadLibrary("rooftop_crypto")
+            true
+        } catch (t: Throwable) {
+            err = t.javaClass.simpleName.ifBlank { "Throwable" }
+            false
+        }
+        loadError = err
+    }
+
+    fun missingLibDetail(): String {
+        val abis = runCatching { android.os.Build.SUPPORTED_ABIS?.joinToString(",") }.getOrNull().orEmpty()
+        val cause = loadError ?: "unknown"
+        return if (abis.isNotEmpty()) "e2ee_native_lib_missing: $cause abis=$abis" else "e2ee_native_lib_missing: $cause"
+    }
+
+    @JvmStatic external fun nativeOpen(
+        origin: String,
+        ownerId: String,
+        storageDir: String,
+        devicePrefix: String,
+        withVault: Boolean,
+    ): Long
+
+    @JvmStatic external fun nativeOpenSealed(
+        origin: String,
+        ownerId: String,
+        storageDir: String,
+        devicePrefix: String,
+        withVault: Boolean,
+        storageKeyB64: String,
+    ): Long
+
+    @JvmStatic external fun nativeFree(handle: Long)
+    @JvmStatic external fun nativeOnConnected(handle: Long): String
+    @JvmStatic external fun nativeHandleServerOp(handle: Long, opJson: String): String
+    @JvmStatic external fun nativeEnqueueSend(handle: Long, reqJson: String): String
+    @JvmStatic external fun nativeRequestDeviceSync(handle: Long, isDm: Boolean, target: String): String
+    @JvmStatic external fun nativeDecryptEnvelope(handle: Long, reqJson: String): String
+    @JvmStatic external fun nativeStatus(handle: Long, isDm: Boolean, target: String): String
+    @JvmStatic external fun nativeUnlockRecovery(handle: Long, recoveryKey: String): String
+    @JvmStatic external fun nativeResetVault(handle: Long): String
+    @JvmStatic external fun nativeWipeOnLogout(handle: Long): String
+    @JvmStatic external fun nativeSignDmToggle(handle: Long, target: String, enabled: Boolean, ts: Long): String
+    @JvmStatic external fun nativeVerifyDmToggle(
+        handle: Long,
+        target: String,
+        actorAccount: String,
+        actorDevice: String,
+        enabled: Boolean,
+        ts: Long,
+        sigB64: String,
+    ): Boolean
+    @JvmStatic external fun nativeEncryptAttachmentB64(plaintextB64: String): String
+    @JvmStatic external fun nativeDecryptAttachmentB64(
+        ciphertextB64: String,
+        keyB64: String,
+        ivB64: String,
+        sha256Hex: String,
+    ): String
+}
+
+/** Where the engines keep their states, one for the private messages and one for each server, under the app's files. */
+const val E2EE_FILES = "rooftop-e2ee"
+
+/**
+ * What [leaving] takes from the phone, once the engines are closed. Every account keeps its states in one folder, each
+ * sealed with its own key, and the person written around what is sealed is not always an account: only the key tells
+ * whose a state is. Alone on the phone, it takes everything; else what is [theirs] (null when that cannot be told).
+ * Returns whether the key may go: a state still sealed with it would never open again once they are back, so any doubt
+ * keeps it.
+ */
+fun wipeE2eeFiles(filesDir: File, leaving: String, keyOwners: Set<String>, theirs: (state: JsonObject) -> Boolean?): Boolean {
+    if (leaving.isBlank()) return false
+    val dir = File(filesDir, E2EE_FILES)
+    if (keyOwners.all { it == leaving }) return dir.deleteRecursively()
+    if (leaving !in keyOwners) return true
+    if (!dir.exists()) return true
+    var keyGoes = true
+    for (file in (dir.listFiles() ?: return false).filter { it.name.endsWith(".json") }) {
+        val text = runCatching { file.readText() }.getOrNull()
+        if (text == null) {
+            keyGoes = false
+            continue
+        }
+        // A broken state opens with no key, and one from before the keys with any.
+        val state = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
+        if ("sealed" !in state) continue
+        when (theirs(state)) {
+            true -> if (!file.delete()) keyGoes = false
+            false -> Unit
+            null -> keyGoes = false
+        }
+    }
+    return keyGoes
+}
+
+/**
+ * Whether [state] is sealed with this key, null when it cannot be told. The engine says no more than "not opened",
+ * whatever the reason, so its seal is checked here: `open_vault_blob` in `native/crates/rooftop-crypto/src/vault.rs`.
+ */
+fun sealedWith(storageKeyB64: String, state: JsonObject): Boolean? = runCatching {
+    val sealed = state.getValue("sealed").jsonObject
+    fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
+    if (state.text("v") != "2" || sealed.text("v") != "1") return null
+    val from64 = java.util.Base64.getDecoder()
+    val parts = listOf("mobile-state-v2", state.text("origin"), state.text("owner_id").trim())
+    fun scope(label: String) = (label + parts.joinToString("") { ":${it.toByteArray().size}:$it" }).toByteArray()
+    fun hmac(key: ByteArray, data: ByteArray) = Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(key, "HmacSHA256")); doFinal(data) }
+    // HKDF, whose one block is the whole key.
+    val sealKey = hmac(hmac("rooftop-amk-subkey-v1".toByteArray(), from64.decode(storageKeyB64)), scope("subkey") + 1)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(sealKey, "AES"), GCMParameterSpec(128, from64.decode(sealed.text("iv_b64"))))
+    cipher.updateAAD(scope("rooftop-vault-blob-v1"))
+    val box = from64.decode(sealed.text("ct_b64"))
+    try {
+        cipher.doFinal(box)
+        true
+    } catch (_: AEADBadTagException) {
+        false
+    }
+}.getOrNull()
+
+/** Thread-safe Kotlin wrapper around one Rust `MobileE2eeEngine` instance. */
+class E2eeEngineHandle(
+    val origin: String,
+    val ownerId: String,
+    storageDir: String,
+    devicePrefix: String = "android",
+    val withVault: Boolean = true,
+    storageKeyB64: String? = null,
+) : Closeable {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
+    private val lock = Any()
+    private var handle: Long = 0L
+
+    init {
+        check(NativeE2eeEngine.isLoaded) { "librooftop_crypto.so not loaded" }
+        handle = if (!storageKeyB64.isNullOrBlank()) {
+            NativeE2eeEngine.nativeOpenSealed(origin, ownerId, storageDir, devicePrefix, withVault, storageKeyB64)
+        } else {
+            NativeE2eeEngine.nativeOpen(origin, ownerId, storageDir, devicePrefix, withVault)
+        }
+        check(handle != 0L) { "Failed to open MobileE2eeEngine" }
+    }
+
+    private inline fun <reified T> unwrap(raw: String): T {
+        val obj = json.parseToJsonElement(raw).jsonObject
+        val err = obj["err"]?.jsonPrimitive?.content
+        if (err != null) throw IllegalStateException(err)
+        val okEl = obj["ok"] ?: throw IllegalStateException("Malformed JNI response")
+        return json.decodeFromJsonElement(okEl)
+    }
+
+    private fun unwrapOptionalJsonObject(raw: String): JsonObject? {
+        val obj = json.parseToJsonElement(raw).jsonObject
+        val err = obj["err"]?.jsonPrimitive?.content
+        if (err != null) throw IllegalStateException(err)
+        val okEl = obj["ok"] ?: return null
+        if (okEl is JsonNull) return null
+        return okEl.jsonObject
+    }
+
+    fun onConnected(): List<JsonObject> = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrap(NativeE2eeEngine.nativeOnConnected(handle))
+    }
+
+    fun handleServerOp(op: JsonObject): E2eeStepOutcomeDto = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrap(NativeE2eeEngine.nativeHandleServerOp(handle, op.toString()))
+    }
+
+    fun enqueueSend(
+        isDm: Boolean,
+        target: String,
+        text: String,
+        attachments: List<E2eeAttachmentDescriptorDto> = emptyList(),
+        fileIds: List<String> = emptyList(),
+        reply: Long? = null,
+        nonce: String? = null,
+        editMsgId: Long? = null,
+    ): E2eeStepOutcomeDto = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        val req = E2eeEnqueueSendReqDto(
+            is_dm = isDm,
+            target = target,
+            text = text,
+            attachments = attachments,
+            file_ids = fileIds,
+            reply = reply,
+            nonce = nonce,
+            edit_msg_id = editMsgId,
+        )
+        unwrap(NativeE2eeEngine.nativeEnqueueSend(handle, json.encodeToString(req)))
+    }
+
+    fun requestDeviceSync(isDm: Boolean, target: String): JsonObject? = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrapOptionalJsonObject(NativeE2eeEngine.nativeRequestDeviceSync(handle, isDm, target))
+    }
+
+    fun decryptEnvelope(
+        isDm: Boolean,
+        target: String,
+        senderId: String,
+        envelope: JsonObject,
+        msgId: Long,
+        isLive: Boolean = false,
+        isEdit: Boolean = false,
+    ): E2eeDecryptRespDto = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        val req = E2eeDecryptReqDto(
+            is_dm = isDm,
+            target = target,
+            sender_id = senderId,
+            envelope = envelope,
+            msg_id = msgId,
+            is_live = isLive,
+            is_edit = isEdit,
+        )
+        unwrap(NativeE2eeEngine.nativeDecryptEnvelope(handle, json.encodeToString(req)))
+    }
+
+    fun signDmToggle(target: String, enabled: Boolean, ts: Long): E2eeSignedToggleDto = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrap(NativeE2eeEngine.nativeSignDmToggle(handle, target, enabled, ts))
+    }
+
+    fun verifyDmToggle(
+        target: String,
+        actorAccount: String,
+        actorDevice: String,
+        enabled: Boolean,
+        ts: Long,
+        sigB64: String,
+    ): Boolean = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        NativeE2eeEngine.nativeVerifyDmToggle(handle, target, actorAccount, actorDevice, enabled, ts, sigB64)
+    }
+
+    fun status(isDm: Boolean, target: String = ""): E2eeStatusDto = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrap(NativeE2eeEngine.nativeStatus(handle, isDm, target))
+    }
+
+    fun unlockRecovery(recoveryKey: String): List<JsonObject> = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrap(NativeE2eeEngine.nativeUnlockRecovery(handle, recoveryKey))
+    }
+
+    fun resetVault(): E2eeResetVaultRespDto = synchronized(lock) {
+        check(handle != 0L) { "Engine closed" }
+        unwrap(NativeE2eeEngine.nativeResetVault(handle))
+    }
+
+    fun wipeOnLogout() = synchronized(lock) {
+        if (handle == 0L) return@synchronized
+        runCatching { NativeE2eeEngine.nativeWipeOnLogout(handle) }
+    }
+
+    override fun close() = synchronized(lock) {
+        if (handle != 0L) {
+            NativeE2eeEngine.nativeFree(handle)
+            handle = 0L
+        }
+    }
+
+    companion object {
+        private val staticJson = Json { ignoreUnknownKeys = true }
+
+        fun encryptAttachment(plaintext: ByteArray): Pair<ByteArray, E2eeEncryptedAttachmentDto> {
+            check(NativeE2eeEngine.isLoaded) { "librooftop_crypto.so not loaded" }
+            val plainB64 = Base64.encodeToString(plaintext, Base64.NO_WRAP)
+            val raw = NativeE2eeEngine.nativeEncryptAttachmentB64(plainB64)
+            val obj = staticJson.parseToJsonElement(raw).jsonObject
+            val err = obj["err"]?.jsonPrimitive?.content
+            if (err != null) throw IllegalStateException(err)
+            val meta = staticJson.decodeFromJsonElement(E2eeEncryptedAttachmentDto.serializer(), obj["ok"]!!)
+            val ct = Base64.decode(meta.ciphertext_b64, Base64.DEFAULT)
+            return ct to meta
+        }
+
+        fun decryptAttachment(
+            ciphertext: ByteArray,
+            keyB64: String,
+            ivB64: String,
+            sha256Hex: String,
+        ): ByteArray {
+            check(NativeE2eeEngine.isLoaded) { "librooftop_crypto.so not loaded" }
+            val ctB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+            val raw = NativeE2eeEngine.nativeDecryptAttachmentB64(ctB64, keyB64, ivB64, sha256Hex)
+            val obj = staticJson.parseToJsonElement(raw).jsonObject
+            val err = obj["err"]?.jsonPrimitive?.content
+            if (err != null) throw IllegalStateException(err)
+            val plainB64 = obj["ok"]!!.jsonPrimitive.content
+            return Base64.decode(plainB64, Base64.DEFAULT)
+        }
+    }
+}

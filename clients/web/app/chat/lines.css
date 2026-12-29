@@ -1,0 +1,676 @@
+/* A conversation's lines: the blocks, files, invite and link cards, mentions, timestamps, spoilers and forwards. */
+
+@layer look {
+  /* the conversation in blocks, grouped by author: a face, a name and the time once, then that
+ person's lines under them; a label per day, « new » in red where reading resumes; lines no wider than one can read */
+  html.sober .lines { font: 400 calc(15px * var(--font-scale, 1))/calc(22px * var(--font-scale, 1)) var(--body); color: var(--t1); padding-bottom: 14px; overflow-x: hidden }
+  html.sober .lines p { position: relative; min-width: 0; padding-block: 2px; padding-inline: 64px max(16px, calc(100% - 64px - 76ch)); border-radius: var(--r-sm) }
+  html.sober .lines p:has(.reacts) { padding-bottom: 6px }
+  html.sober .lines p:hover { background: var(--s2) }
+  html.sober .lines p.opens { margin-top: 12px; padding-top: 3px; min-height: 46px }
+  html.sober #lines > :first-child { margin-top: auto }
+  /* a line never gives way when the conversation runs past its height: its picture would cover the next one */
+  html.sober .lines > * { flex: none }
+  /* Few lines sit just above where one writes, whatever the first one is. */
+  html.sober #win .lines > :first-child { margin-top: auto }
+  html.sober .lines p.opens > .face { position: absolute; inset-inline-start: 14px; top: 5px; width: 36px; height: 36px; font: 600 calc(15px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .lines p.opens > .wh-av { position: absolute; inset-inline-start: 14px; top: 5px; width: 36px; height: 36px }
+  html.sober .lines p.opens.has-reply > .face,
+  html.sober .lines p.opens.has-reply > .wh-av { top: 29px }
+  html.sober .lines p.opens.has-reply::before {
+    content: ''; position: absolute; inset-inline-start: 31px; top: 12px; width: 27px; height: 14px;
+    border-inline-start: 2px solid var(--hairline-strong); border-top: 2px solid var(--hairline-strong);
+    border-start-start-radius: 7px; pointer-events: none }
+  html.sober .lines .replyref {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 22px; min-height: 22px;
+    margin-block: 0 2px; margin-inline: -6px 0; padding: 0 6px; border-radius: 6px; background: transparent; box-shadow: none;
+    font: 400 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t3); text-align: start }
+  html.sober .lines .replyref:hover { background: var(--s3); color: var(--t1) }
+  html.sober .lines .replyref .replyref-ico { flex: none; display: inline-flex; align-items: center; color: var(--accent-soft) }
+  html.sober .lines .replyref .replyref-ico .ico { width: 12px; height: 12px }
+  html.sober .lines .replyref b { flex: none; font-weight: 600; color: var(--t2) }
+  html.sober .lines .replyref:hover b { color: var(--t1) }
+  html.sober .lines .replyref .replyref-thumb {
+    flex: none; width: 18px; height: 18px; border-radius: 4px; object-fit: cover;
+    border: 1px solid var(--hairline); background: var(--s3) }
+  html.sober .lines .replyref .replyref-text,
+  html.sober .lines .replyref > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .lines .replyref .at { padding: 0 4px; font-size: inherit; line-height: 1.3; vertical-align: baseline }
+  html.sober .lines .replyref.gone { cursor: default; font-style: italic; color: var(--t3) }
+  html.sober .lines .replyref.gone:hover { background: transparent; color: var(--t3) }
+  html.sober .lines p.reply-flash { animation: replyFlash 1.4s ease-out }
+  @keyframes replyFlash {
+    0%, 20% { background: color-mix(in oklab, var(--accent) 24%, transparent); box-shadow: inset 3px 0 0 var(--accent) }
+    100% { background: transparent; box-shadow: inset 3px 0 0 transparent } }
+  @media (prefers-reduced-motion: reduce) {
+    html.sober .lines p.reply-flash { animation: none; background: color-mix(in oklab, var(--accent) 18%, transparent) } }
+  html.sober .lines .who { display: flex; align-items: baseline; gap: 8px; margin-bottom: 1px }
+  html.sober .lines .who b { font-weight: 600; color: var(--t1) }
+  html.sober .lines time { margin: 0; font: 400 calc(12px * var(--font-scale, 1))/calc(22px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .lines p.follows time { position: absolute; inset-inline-start: 0; top: 1px; width: 52px; text-align: end; font-size: calc(12px * var(--font-scale, 1)); line-height: var(--chat-line-height, 22px); opacity: 0 }
+  html.sober .lines p.follows:hover time { opacity: 1 }
+  html.sober .lines .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  html.sober .lines a { color: var(--accent-soft); text-decoration-color: color-mix(in oklab, var(--accent-soft) 38%, transparent); text-underline-offset: 3px; text-decoration-thickness: 1px; transition: color .12s, text-decoration-color .12s, background-color .12s }
+  html.sober .lines a.msglink { overflow-wrap: break-word; word-break: normal; border-radius: 4px; padding: 0 2px; margin: 0 -2px }
+  html.sober .lines a.msglink:hover,
+  html.sober .lines a.msglink:focus-visible { text-decoration-color: currentColor; background: color-mix(in oklab, var(--accent) 14%, transparent) }
+  html.sober :is(.lines, .dmd-out) .pic { width: auto; max-width: min(100%, 520px); object-fit: contain; margin: 6px 0 4px; border-radius: var(--r-sm); background: var(--s2) }
+  html.sober :is(.lines, .dmd-out) .pic.pic-loading {
+    background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 50%, var(--s2) 75%);
+    background-size: 200% 100%; animation: linkShimmer 1.4s ease-in-out infinite }
+  html.sober :is(.lines, .dmd-out) .pic.pic-loading:not([width]) { min-width: 120px; min-height: 96px }
+  html.sober :is(.lines, .dmd-out) .pic.pic-ready { animation: picReveal .18s ease-out both }
+  html.sober :is(.lines, .dmd-out) .pic.pic-failed {
+    min-width: 140px; min-height: 96px; cursor: pointer;
+    border: 1px dashed var(--hairline-strong); background: var(--s2); color: var(--t3) }
+  @keyframes picReveal { from { opacity: .35 } to { opacity: 1 } }
+  /* a non-image file in the conversation: type badge, original name, size and immediate download button */
+  html.sober :is(.lines, .dmd-out) .filecard { display: flex; align-items: center; gap: 10px; max-width: min(100%, 340px); margin: 6px 0 4px; padding: 8px 10px; border-radius: var(--r); background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 1px 0 var(--sheet-rim-top); cursor: pointer; transition: background .14s }
+  html.sober :is(.lines, .dmd-out) .filecard:hover { background: var(--s3) }
+  html.sober .filebadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 36px; padding: 0 7px; border-radius: var(--r-sm); background: var(--s3); color: var(--t1); font: 600 calc(12px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .filebadge[data-kind=pdf] { background: var(--red); color: #ffffff }
+  html.sober .filebadge[data-kind=zip], html.sober .filebadge[data-kind=office] { background: var(--accent); color: var(--accent-ink) }
+  html.sober .filebadge[data-kind="3d"] { background: #0891b2; color: #ffffff }
+  html.sober .fileinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+  html.sober .filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 calc(14px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .filemeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober :is(.lines, .dmd-out) .filedown { flex: none }
+  html.sober .lines .filedown.saved { color: var(--green) }
+  /* a native Rooftop invite card (voice room, server, or friend profile) rendered in place of raw invite URLs */
+  html.sober .lines .invitecard {
+    display: flex; flex-direction: column; gap: 10px; width: min(100%, 380px); box-sizing: border-box;
+    margin: 4px 0 2px; padding: 12px 14px; border-radius: 12px;
+    background: var(--s2);
+    box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    transition: background-color .14s, box-shadow .14s }
+  html.sober .lines .invitecard.clickable { cursor: pointer }
+  html.sober .lines .invitecard.clickable:hover {
+    background: var(--s3);
+    box-shadow: inset 0 0 0 1px var(--btn-sec-border-hover) }
+  html.sober .lines .invitecard[data-state=ended] { opacity: .78 }
+  html.sober .invitecard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0 }
+  html.sober .invitecard-kicker {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+    font: 700 calc(10.5px * var(--font-scale, 1))/calc(14px * var(--font-scale, 1)) var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--t3) }
+  html.sober .invitecard-kicker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .invitecard-dot {
+    flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--green) }
+  html.sober .invitecard-dot.muted { background: var(--t3); opacity: .7 }
+  html.sober .invitecard-live {
+    flex: none; padding: 0 7px; height: calc(18px * var(--font-scale, 1)); border-radius: 999px;
+    background: var(--red); color: #ffffff; font: 700 calc(10.5px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); font-style: normal; letter-spacing: .03em }
+  html.sober .invitecard-row { display: flex; align-items: center; gap: 12px; min-width: 0 }
+  html.sober .invitecard-ico {
+    flex: none; width: 44px; height: 44px; border-radius: 12px; overflow: hidden;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--s3); color: var(--t2);
+    box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober .invitecard-ico .ico { width: 19px; height: 19px }
+  html.sober .invitecard-ico .face { width: 44px; height: 44px; border-radius: 12px; font-size: calc(16px * var(--font-scale, 1)); font-weight: 700 }
+  html.sober .invitecard[data-kind=friend] .invitecard-ico {
+    background: none; box-shadow: none; width: 44px; height: 44px; overflow: visible }
+  html.sober .invitecard[data-kind=friend] .invitecard-ico .face { width: 44px; height: 44px; border-radius: 50%; font-size: calc(15px * var(--font-scale, 1)) }
+  html.sober .invitecard[data-kind=friend] .invitecard-ico .presence .dot { box-shadow: 0 0 0 2px var(--s2) }
+  html.sober .invitecard[data-kind=friend] .invitecard-ico .presence .dot.off { background: var(--s2); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2px var(--s2) }
+  html.sober .invitecard-img { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; display: block }
+  html.sober .invitecard-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px }
+  html.sober .invitecard-title {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 700 calc(15px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); color: var(--t1) }
+  html.sober .invitecard-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0 }
+  html.sober .invitecard-stat {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+    font: 500 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t2); white-space: nowrap }
+  html.sober .invitecard-sub small {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t2) }
+  html.sober .invitecard-topic {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .invitecard-faces { flex: none; display: inline-flex; align-items: center }
+  html.sober .invitecard-faces .face {
+    width: 18px; height: 18px; font-size: calc(12px * var(--font-scale, 1)); border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--s2) }
+  html.sober .invitecard-faces .face + .face { margin-left: -5px }
+  html.sober .lines a.invitecard-go {
+    flex: none; text-decoration: none; height: 34px; padding: 0 15px; border-radius: 8px;
+    font: 600 calc(13px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+  html.sober .lines a.invitecard-go.b-main { color: var(--accent-ink) }
+  html.sober .lines a.invitecard-go.b-soft { color: var(--t1) }
+  html.sober .lines a.invitecard-go.here {
+    background: linear-gradient(180deg, var(--btn-live-top) 0%, var(--btn-live-bot) 100%);
+    color: var(--t1);
+    box-shadow: inset 0 0 0 1px var(--btn-live-border), inset 0 1px 0 var(--btn-live-rim) }
+  html.sober .invitecard-check { flex: none; display: inline-flex; align-items: center; color: var(--green) }
+  html.sober .invitecard-check .ico { width: 14px; height: 14px }
+  html.sober .invitecard-status {
+    flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px;
+    border-radius: 999px; background: var(--s3); color: var(--t3);
+    font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+  html.sober #talk.dm-bubbles #lines > p.dm-invite-only,
+  html.sober #talk.dm-bubbles #lines > p.dm-invite-only:hover {
+    padding: 0; border: 0; background: transparent; box-shadow: none; width: min(100%, 360px) }
+  html.sober #talk.dm-bubbles #lines > p.dm-invite-only.opens { padding-top: 0 }
+  html.sober #talk.dm-bubbles #lines > p.dm-invite-only .invitecard { margin: 2px 0 0; width: 100% }
+  html.sober #win.compact .lines .invitecard { padding: 10px 11px; gap: 8px }
+  html.sober #win.compact .invitecard-row { flex-wrap: wrap; gap: 9px }
+  html.sober #win.compact .invitecard-ico { width: 36px; height: 36px }
+  html.sober #win.compact .invitecard[data-kind=friend] .invitecard-ico,
+  html.sober #win.compact .invitecard[data-kind=friend] .invitecard-ico .face { width: 36px; height: 36px }
+  html.sober #win.compact .lines a.invitecard-go { width: 100%; justify-content: center }
+  html.sober #win.compact .invitecard-status { width: 100%; justify-content: center }
+  /* SOTA external link preview cards (.linkcard): real continuous border (zero child bleed), framed rounded media, click-to-play embeds */
+  html.sober .lines .linkcard {
+    position: relative; display: flex; flex-direction: column; width: 100%; max-width: min(100%, 400px);
+    box-sizing: border-box; min-width: 0; margin: 5px 0 4px; border-radius: var(--r); overflow: hidden;
+    border: 1px solid var(--hairline-strong);
+    background: radial-gradient(240px 100px at 0% 0%, color-mix(in oklab, var(--link-accent, var(--accent)) 12%, transparent), transparent 74%), var(--s2);
+    box-shadow: inset 0 1px 0 var(--sheet-rim-top);
+    cursor: pointer; transition: background-color .14s, border-color .14s, box-shadow .14s }
+  html.sober .lines .linkcard[data-brand=x],
+  html.sober .lines .linkcard[data-brand=github],
+  html.sober .lines .linkcard[data-brand=wikipedia],
+  html.sober .lines .linkcard[data-brand=notion] {
+    --link-accent: var(--t2);
+    background: radial-gradient(220px 84px at 0% 0%, color-mix(in oklab, var(--t1) 5%, transparent), transparent 72%), var(--s2) }
+  html.sober .lines .linkcard[data-live="1"] {
+    border-color: color-mix(in oklab, var(--red) 46%, var(--hairline-strong));
+    background: radial-gradient(240px 104px at 0% 0%, color-mix(in oklab, var(--red) 14%, transparent), transparent 74%), var(--s2) }
+  html.sober .lines .linkcard:hover {
+    background-color: var(--s3); border-color: var(--btn-sec-border-hover) }
+  html.sober .lines .linkcard[data-live="1"]:hover {
+    border-color: color-mix(in oklab, var(--red) 64%, var(--hairline-strong)) }
+  html.sober .lines .linkcard:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px }
+  html.sober .lines .linkcard[data-layout=image] {
+    width: fit-content; max-width: min(100%, 400px); border: 0; background: transparent; box-shadow: none; padding: 0 }
+  html.sober .lines .linkcard[data-layout=image]:hover { background: transparent; box-shadow: none }
+  html.sober .linkcard-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 8px 6px 11px; min-width: 0 }
+  html.sober .linkcard-site {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+    font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t2) }
+  html.sober .linkcard-sitename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .linkcard-mark {
+    flex: none; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--link-accent, var(--t2)) }
+  html.sober .linkcard-mark[data-brand=x],
+  html.sober .linkcard-mark[data-brand=github],
+  html.sober .linkcard-mark[data-brand=wikipedia],
+  html.sober .linkcard-mark[data-brand=notion] { color: var(--t1) }
+  html.sober .linkcard-svg { width: 14px; height: 14px; display: block }
+  html.sober .linkcard-mark .ico { width: 14px; height: 14px }
+  html.sober .linkcard-fav { width: 15px; height: 15px; border-radius: 3px; object-fit: contain; display: block }
+  html.sober .linkcard-live {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; height: calc(17px * var(--font-scale, 1)); padding: 0 6px;
+    border-radius: 999px; background: var(--red); color: #ffffff;
+    font: 700 calc(10px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body); font-style: normal; letter-spacing: .05em }
+  html.sober .linkcard-live-dot {
+    width: 5px; height: 5px; border-radius: 50%; background: #ffffff;
+    box-shadow: 0 0 6px #ffffff; animation: live-pulse 1.8s ease-in-out infinite }
+  html.sober .linkcard-tag {
+    flex: none; display: inline-flex; align-items: center; height: calc(17px * var(--font-scale, 1)); padding: 0 6px;
+    border-radius: 999px; background: var(--s3); color: var(--t2);
+    font: 600 calc(10px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--mono); letter-spacing: .04em }
+  html.sober .linkcard-acts { flex: none; display: inline-flex; align-items: center; gap: 2px }
+  html.sober .linkcard-act {
+    width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; border-radius: 6px;
+    color: var(--t3); opacity: .72; transition: opacity .12s, color .12s, background-color .12s }
+  html.sober .linkcard-act .ico { width: 13px; height: 13px }
+  html.sober .linkcard:hover .linkcard-act,
+  html.sober .linkcard:focus-within .linkcard-act,
+  html.sober .linkcard-act:hover { opacity: 1; color: var(--t1) }
+  html.sober .linkcard-act.copied { opacity: 1; color: var(--green) }
+  /* Video / Live frame (framed inside card padding so media never bleeds over borders) */
+  html.sober .linkcard-media {
+    position: relative; box-sizing: border-box; width: calc(100% - 20px); margin: 0 10px;
+    aspect-ratio: 16 / 9; max-height: 214px; border-radius: 9px;
+    border: 1px solid var(--hairline); background: #07070a; overflow: hidden }
+  html.sober .linkcard-media.short {
+    width: min(calc(100% - 20px), 190px); aspect-ratio: 9 / 16; max-height: 270px;
+    margin: 2px auto 4px; border-radius: 9px }
+  html.sober .linkcard-media.playing { cursor: default }
+  html.sober .linkcard-thumb {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: filter .18s ease }
+  html.sober .linkcard:hover .linkcard-thumb { filter: brightness(1.06) }
+  html.sober .linkcard[data-playing="1"] .linkcard-tag { display: none }
+  html.sober .linkcard-play,
+  html.sober .linkcard-media-cue {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 46px; height: 46px; border-radius: 50%; border: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgb(10 10 14 / .74); backdrop-filter: blur(8px); color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .24), 0 8px 24px rgb(0 0 0 / .46);
+    transition: transform .14s ease, background-color .14s ease }
+  html.sober .linkcard-play { cursor: pointer }
+  html.sober .linkcard-play .ico { width: 20px; height: 20px; margin-left: 2px }
+  html.sober .linkcard-media-cue { pointer-events: none; width: 40px; height: 40px; opacity: 0; transition: opacity .16s ease, transform .16s ease }
+  html.sober .linkcard-media-cue .ico { width: 17px; height: 17px }
+  html.sober .linkcard:hover .linkcard-media-cue { opacity: 1 }
+  html.sober .linkcard-play:hover,
+  html.sober .linkcard-media:hover .linkcard-play {
+    transform: translate(-50%, -50%) scale(1.08);
+    background: var(--link-accent, var(--accent)) }
+  html.sober .linkcard-frame { width: 100%; height: 100%; border: 0; display: block; background: #000000 }
+  html.sober .linkcard-frame.audio { height: 152px; border-radius: 0 0 var(--r) var(--r) }
+  html.sober .linkcard-embed-slot { width: 100%; border-top: 1px solid var(--hairline) }
+  /* Profile & Channel */
+  html.sober .linkcard-banner {
+    box-sizing: border-box; width: calc(100% - 20px); margin: 0 10px; height: 68px;
+    border-radius: 9px; border: 1px solid var(--hairline); overflow: hidden; background: var(--s3) }
+  html.sober .linkcard-banner img { width: 100%; height: 100%; object-fit: cover; display: block }
+  html.sober .linkcard-prof {
+    display: flex; align-items: flex-start; gap: 11px; padding: 2px 11px 11px; min-width: 0 }
+  html.sober .linkcard-prof.compact-prof { padding: 0 }
+  html.sober .linkcard-prof.has-banner { padding-top: 6px }
+  html.sober .linkcard-ava {
+    flex: none; width: 42px; height: 42px; border-radius: 50%; overflow: hidden;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--s3); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober .linkcard-prof.has-banner .linkcard-ava {
+    margin-top: -22px; margin-left: 8px; position: relative; z-index: 1;
+    box-shadow: 0 0 0 3px var(--s2), 0 4px 12px rgb(0 0 0 / .32) }
+  html.sober .linkcard:hover .linkcard-prof.has-banner .linkcard-ava {
+    box-shadow: 0 0 0 3px var(--s3), 0 4px 12px rgb(0 0 0 / .32) }
+  html.sober .linkcard-ava.live {
+    width: 36px; height: 36px;
+    box-shadow: 0 0 0 2px var(--red), 0 0 10px color-mix(in oklab, var(--red) 45%, transparent) }
+  html.sober .linkcard-ava.sm { width: 30px; height: 30px }
+  html.sober .linkcard-ava img { width: 100%; height: 100%; object-fit: cover; display: block }
+  html.sober .linkcard-ava .linkcard-mark { width: 20px; height: 20px }
+  html.sober .linkcard-ava .linkcard-svg { width: 18px; height: 18px }
+  /* Shared text body */
+  html.sober .linkcard-body { display: flex; flex-direction: column; gap: 3px; padding: 8px 11px 10px; min-width: 0 }
+  html.sober .linkcard-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+  html.sober .linkcard-title-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap }
+  html.sober .linkcard-title {
+    font: 600 calc(14px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body); color: var(--t1);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: break-word }
+  html.sober .linkcard-handle {
+    font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--mono); color: var(--t3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100% }
+  html.sober .linkcard-desc {
+    font: 400 calc(12.5px * var(--font-scale, 1))/calc(17.5px * var(--font-scale, 1)) var(--body); color: var(--t2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: break-word }
+  html.sober .linkcard-url {
+    font: 400 calc(11.5px * var(--font-scale, 1))/calc(15px * var(--font-scale, 1)) var(--mono); color: var(--t3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block }
+  /* Social post (X / Twitter) */
+  html.sober .linkcard-post { display: flex; flex-direction: column; gap: 7px; padding: 2px 11px 11px; min-width: 0 }
+  html.sober .linkcard-author { display: flex; align-items: center; gap: 8px; min-width: 0 }
+  html.sober .linkcard-author-meta { min-width: 0; display: flex; flex-direction: column; gap: 0 }
+  html.sober .linkcard-quote {
+    font: 400 calc(13.5px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body); color: var(--t1); white-space: pre-line;
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: break-word }
+  .linkcard-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .linkcard-gallery > :only-child, .linkcard-gallery > :first-child:nth-last-child(3) { grid-column: span 2; }
+  .linkcard-gallery .linkcard-post-img:not(:only-child) { width: 100%; height: 128px; object-fit: cover; }
+  .linkcard-citation { display: grid; padding: 8px; border-left: 2px solid currentColor; }
+  .linkcard-x-video { width: 100%; max-height: 360px; border-radius: var(--r-sm); }
+  html.sober .linkcard-post-img {
+    width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--r-sm);
+    display: block; cursor: zoom-in; background: var(--s3) }
+  html.sober .linkcard-stats { font: 500 calc(11.5px * var(--font-scale, 1))/calc(15px * var(--font-scale, 1)) var(--mono); color: var(--t3) }
+  /* Audio (Spotify / SoundCloud) */
+  html.sober .linkcard-audio-row { display: flex; align-items: center; gap: 11px; padding: 2px 11px 11px; min-width: 0 }
+  html.sober .linkcard-art {
+    position: relative; flex: none; width: 54px; height: 54px; border-radius: var(--r-sm);
+    overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--s3); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober .linkcard-art img { width: 100%; height: 100%; object-fit: cover; display: block }
+  html.sober .linkcard-art-play {
+    position: absolute; inset: 0; border: 0; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgb(10 10 14 / .52); color: #ffffff;
+    transition: background-color .14s }
+  html.sober .linkcard-art-play .ico { width: 18px; height: 18px; margin-left: 2px }
+  html.sober .linkcard-art-play:hover { background: color-mix(in oklab, var(--link-accent, var(--accent)) 84%, transparent) }
+  /* Hero banner & Compact web card */
+  html.sober .linkcard-hero {
+    box-sizing: border-box; width: calc(100% - 20px); margin: 0 10px; max-height: 176px;
+    border-radius: 9px; border: 1px solid var(--hairline); overflow: hidden; background: var(--s3) }
+  html.sober .linkcard-hero-img { width: 100%; height: 100%; max-height: 174px; object-fit: cover; display: block }
+  html.sober .linkcard-compact-row {
+    display: flex; align-items: flex-start; gap: 10px; padding: 2px 11px 11px; min-width: 0 }
+  html.sober .linkcard-sq {
+    flex: none; width: 56px; height: 56px; border-radius: var(--r-sm); object-fit: cover;
+    display: block; background: var(--s3); box-shadow: inset 0 0 0 1px var(--hairline) }
+  /* Direct image link */
+  html.sober .linkcard-direct { position: relative; display: inline-block; max-width: 100%; border-radius: var(--r-sm); overflow: hidden }
+  html.sober .linkcard-direct-img {
+    display: block; max-width: 100%; max-height: 280px; width: auto; height: auto;
+    border-radius: var(--r-sm); cursor: zoom-in; background: var(--s2) }
+  html.sober .linkcard-direct-bar {
+    position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 4px 2px 8px; border-radius: 999px;
+    background: rgb(10 10 14 / .76); backdrop-filter: blur(8px); color: #f7f7fa;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); opacity: 0; transition: opacity .14s }
+  html.sober .linkcard-direct:hover .linkcard-direct-bar,
+  html.sober .linkcard-direct:focus-within .linkcard-direct-bar { opacity: 1 }
+  html.sober .linkcard-direct-host { font: 500 calc(11px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--mono); color: #e4e4ec; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .linkcard-direct-bar .linkcard-act { color: #e4e4ec; opacity: 1 }
+  /* Subtle loading bar while /api/preview resolves */
+  html.sober .linkcard-shimmer {
+    display: block; width: 64%; height: 9px; margin-top: 4px; border-radius: 999px;
+    background: linear-gradient(90deg, var(--s3) 25%, var(--s4) 50%, var(--s3) 75%);
+    background-size: 200% 100%; animation: linkShimmer 1.4s ease-in-out infinite }
+  @keyframes linkShimmer { 0% { background-position: 100% 0 } 100% { background-position: -100% 0 } }
+  @media (prefers-reduced-motion: reduce) {
+    html.sober .linkcard-shimmer,
+    html.sober .linkcard-live-dot,
+    html.sober :is(.lines, .dmd-out) .pic.pic-loading,
+    html.sober :is(.lines, .dmd-out) .pic.pic-ready { animation: none } }
+  @media (hover: none) {
+    html.sober .linkcard-act,
+    html.sober .linkcard-direct-bar { opacity: 1 } }
+  /* Light Paper theme refinement */
+  html.sober[data-theme=light] .lines .linkcard {
+    border-color: var(--hairline-strong);
+    background: radial-gradient(240px 100px at 0% 0%, color-mix(in oklab, var(--link-accent, var(--accent)) 8%, transparent), transparent 74%), var(--s1);
+    box-shadow: 0 1px 3px rgb(24 24 27 / .06) }
+  html.sober[data-theme=light] .lines .linkcard:hover {
+    background-color: var(--s2); border-color: var(--btn-sec-border-hover);
+    box-shadow: 0 2px 8px rgb(24 24 27 / .08) }
+  html.sober[data-theme=light] .lines .linkcard[data-live="1"] {
+    border-color: color-mix(in oklab, var(--red) 44%, var(--hairline-strong));
+    box-shadow: 0 1px 3px rgb(24 24 27 / .06) }
+  html.sober[data-theme=light] .lines .linkcard[data-live="1"]:hover {
+    border-color: color-mix(in oklab, var(--red) 62%, var(--hairline-strong));
+    box-shadow: 0 2px 8px rgb(24 24 27 / .08) }
+  html.sober[data-theme=light] .linkcard-prof.has-banner .linkcard-ava { box-shadow: 0 0 0 3px var(--s1), 0 2px 8px rgb(24 24 27 / .14) }
+  html.sober[data-theme=light] .linkcard:hover .linkcard-prof.has-banner .linkcard-ava { box-shadow: 0 0 0 3px var(--s2), 0 2px 8px rgb(24 24 27 / .14) }
+  /* Narrow chat panes (compact column & extended in-room sidebar) */
+  html.sober :is(#win.compact, #win.extended.inroom) .lines .linkcard { max-width: 100% }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-head { padding: 6px 6px 5px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-media,
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-hero,
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-banner { width: calc(100% - 16px); margin: 0 8px; border-radius: 8px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-banner { height: 54px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-prof { gap: 9px; padding: 2px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-prof.has-banner .linkcard-ava { margin-top: -18px; margin-left: 6px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-ava { width: 36px; height: 36px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-ava.sm { width: 26px; height: 26px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-body { padding: 7px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-post { padding: 2px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-compact-row,
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-audio-row { padding: 2px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-media,
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-hero,
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-hero-img { max-height: 168px }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-title { font-size: calc(13.5px * var(--font-scale, 1)); line-height: calc(18px * var(--font-scale, 1)) }
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-sq,
+  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-art { width: 48px; height: 48px }
+  html.sober .lines .day { align-self: center; margin: 18px 0 2px; padding: 3px 12px; border-radius: 999px; background: var(--s2); font: 600 calc(12px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t2) }
+  /* @mention pills + warm amber self-mention highlight row */
+  html.sober .lines .at {
+    display: inline;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(101, 84, 250, 0.22);
+    color: #C7BFFF;
+    font-weight: 600;
+    transition: background .12s ease, color .12s ease;
+  }
+  html.sober .lines .at[data-mention-name] { cursor: pointer }
+  html.sober .lines .at[data-mention-name]:hover {
+    background: rgba(101, 84, 250, 0.42);
+    color: #FFFFFF;
+  }
+  html.sober .lines .at.you {
+    background: rgba(245, 158, 11, 0.24);
+    color: #FDE68A;
+    font-weight: 700;
+  }
+  html.sober .lines .at.you[data-mention-name]:hover {
+    background: rgba(245, 158, 11, 0.38);
+    color: #FFFBEB;
+  }
+  html.sober .lines p.mentions-me {
+    background: rgba(245, 158, 11, 0.06);
+    box-shadow: inset 2px 0 0 0 #F59E0B;
+    border-radius: 0 6px 6px 0;
+  }
+  html.sober .lines p.mentions-me:hover {
+    background: rgba(245, 158, 11, 0.1);
+  }
+  html.sober[data-theme=light] .lines .at {
+    background: rgba(91, 74, 232, 0.14);
+    color: #4A38D8;
+  }
+  html.sober[data-theme=light] .lines .at[data-mention-name]:hover {
+    background: rgba(91, 74, 232, 0.25);
+    color: #2E1FA6;
+  }
+  html.sober[data-theme=light] .lines .at.you {
+    background: rgba(217, 119, 6, 0.18);
+    color: #92400E;
+  }
+  html.sober[data-theme=light] .lines p.mentions-me {
+    background: rgba(245, 158, 11, 0.08);
+    box-shadow: inset 2px 0 0 0 #D97706;
+  }
+
+  /* @mention autocomplete popup */
+  html.sober .tagbox { min-width: 280px; max-width: min(380px, 100%); padding: 6px; gap: 2px }
+  html.sober .tagbox-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 8px 6px; border-bottom: 1px solid color-mix(in oklab, var(--t1) 8%, transparent); margin-bottom: 3px;
+  }
+  html.sober .tagbox-title {
+    font: 700 calc(10.5px * var(--font-scale, 1))/1 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--t3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.sober .tagbox-hint {
+    flex: none; font: 500 calc(10.5px * var(--font-scale, 1))/1 var(--body); color: var(--t3); opacity: .82;
+  }
+  html.sober .tagbox .tagbox-item {
+    height: auto; min-height: 36px; padding: 5px 8px; gap: 9px; border-radius: 9px;
+    justify-content: flex-start; text-align: left;
+  }
+  html.sober .tagbox .tagbox-item.on { background: color-mix(in oklab, var(--accent) 20%, var(--s3)) }
+  html.sober .tagbox .tagbox-ava-wrap { position: relative; flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center }
+  html.sober .tagbox .tagbox-ava-wrap > .face { width: 24px; height: 24px }
+  html.sober .tagbox .tagbox-dot {
+    position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--s4); border: 1.5px solid var(--s2);
+  }
+  html.sober .tagbox .tagbox-dot.live { background: var(--green) }
+  html.sober .tagbox .tagbox-at-ico {
+    flex: none; width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(245, 158, 11, 0.22); border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #FDE68A; font: 700 calc(13px * var(--font-scale, 1))/1 var(--body);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  html.sober .tagbox .tagbox-copy {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+  }
+  html.sober .tagbox .tagbox-copy b {
+    font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.sober .tagbox .tagbox-copy small {
+    font: 400 calc(11px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.sober .tagbox .tagbox-badge {
+    flex: none; padding: 2px 7px; border-radius: 999px; font: 600 calc(10.5px * var(--font-scale, 1))/1.3 var(--body);
+    background: var(--s3); color: var(--t2);
+  }
+  html.sober .tagbox .tagbox-badge.voice {
+    background: rgba(52, 229, 140, 0.16); color: #4ADE9B; border: 1px solid rgba(52, 229, 140, 0.34);
+  }
+  html.sober .tagbox .tagbox-badge.role {
+    background: rgba(101, 84, 250, 0.2); color: #C7BFFF; border: 1px solid rgba(101, 84, 250, 0.38);
+  }
+
+  /* Clickable in-app @mention / active-room chat toast card */
+  html.sober .msg-toast {
+    display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px;
+    width: min(350px, calc(100vw - 24px)); cursor: pointer;
+    border-color: color-mix(in oklab, var(--t1) 14%, transparent);
+  }
+  html.sober .msg-toast.is-mention {
+    border-color: rgba(245, 158, 11, 0.52);
+    box-shadow: inset 3px 0 0 0 #F59E0B, 0 14px 36px rgba(0, 0, 0, 0.54);
+  }
+  html.sober .msg-toast-ava {
+    position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%;
+    background-size: cover; background-position: center; background-color: var(--s3);
+  }
+  html.sober .msg-toast-at {
+    position: absolute; right: -3px; bottom: -3px; width: calc(17px * var(--font-scale, 1)); height: calc(17px * var(--font-scale, 1)); border-radius: 50%;
+    background: #F59E0B; color: #1A1208; font: 800 calc(11px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body); font-style: normal;
+    text-align: center; box-shadow: 0 0 0 2px var(--s1);
+  }
+  html.sober .msg-toast-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+  html.sober .msg-toast-head { display: flex; align-items: baseline; gap: 6px; min-width: 0 }
+  html.sober .msg-toast-head b { font: 650 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  html.sober .msg-toast-head small { font: 500 calc(11px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  html.sober .msg-toast-body { font: 400 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+}
+
+/* ---- Pilier 1 Texte Wave 1D: dynamic timestamps, #channel links, @silent, attachment spoiler/alt, forward ---- */
+.ts-pill {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+  font-size: 0.92em;
+  line-height: 1.35;
+  vertical-align: baseline;
+  cursor: default;
+}
+.ch-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  margin: 0 1px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.ch-pill:hover {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.att-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  vertical-align: top;
+}
+.att-wrap.att-spoiler > img.pic,
+.att-wrap.att-spoiler > .mediacard,
+.att-wrap.att-spoiler > .filecard {
+  filter: blur(22px) brightness(0.65);
+  pointer-events: none;
+  user-select: none;
+}
+.att-spoiler-veil {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(15, 17, 22, 0.86);
+  color: #fff;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  z-index: 2;
+}
+.att-spoiler-veil:hover {
+  background: rgba(15, 17, 22, 0.96);
+}
+.att-alt-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  background: rgba(15, 17, 22, 0.82);
+  color: #fff;
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  z-index: 3;
+}
+.att-alt-badge:hover {
+  background: rgba(15, 17, 22, 0.96);
+}
+.att-alt-pop {
+  max-width: 280px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  line-height: 1.4;
+}
+#tray .tile-tools { display: inline-flex; gap: 2px; flex: none }
+#tray .tile-tool.is-on { background: var(--accent); color: var(--accent-ink, #fff) }
+#tray .tile.is-spoiler .tile-thumb > img { filter: blur(10px) brightness(0.75) }
+#tray .tile-sp-tag {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(15, 17, 22, 0.85);
+  color: #fff;
+  font-size: calc(9.5px * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  z-index: 2;
+}
+/* Our files on their way: the picture as it will be, dimmed, with how far it is. Said under it when it waits. */
+.sending-file { position: relative; display: block; width: fit-content; max-width: 100% }
+.sending-view { position: relative; display: block; width: fit-content; max-width: 100% }
+:is(.lines, .dmd-out) .sending-view > .pic { margin: 6px 0 4px }
+.sending-file .pic, .sending-file .filecard, .sending-file .mediacard { opacity: .5; transition: opacity .2s }
+.sending-file .filedown { visibility: hidden }
+.sending-ring {
+  position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--on-media, #fff) calc(var(--p, 0) * 1%), rgba(255, 255, 255, .28) 0); /* design-ok: over a picture, whatever the theme */
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); /* design-ok: a mask, not a colour */
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); /* design-ok: a mask, not a colour */
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6)); /* design-ok: over a picture, whatever the theme */
+}
+/* On a card, words are where the ring would be: it goes to the side. */
+.sending-view:has(> .filecard) .sending-ring, .sending-view:has(> .mediacard) .sending-ring { inset: 0 14px 0 auto; width: 24px; height: 24px; background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--s4) 0); filter: none }
+.sending-wait { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; pointer-events: none; background: rgba(15, 17, 22, .72); color: #fff } /* design-ok: over a picture, whatever the theme */
+.sending-wait svg { width: 20px; height: 20px }
+.sending-view:has(> .filecard) .sending-wait, .sending-view:has(> .mediacard) .sending-wait { inset: 0 12px 0 auto; width: 28px; height: 28px; background: none; color: var(--t2) }
+.sending-view .sending-off { position: absolute; top: 12px; right: 6px; opacity: 0; transition: opacity .12s }
+.sending-view:has(> .filecard) .sending-off, .sending-view:has(> .mediacard) .sending-off { inset: 0 10px 0 auto; margin: auto 0 }
+.sending-view:has(> .filecard):hover :is(.sending-ring, .sending-wait), .sending-view:has(> .mediacard):hover :is(.sending-ring, .sending-wait) { opacity: 0 }
+.sending-view:hover .sending-off, .sending-off:focus-visible { opacity: 1 }
+@media (hover: none) { .sending-view .sending-off { opacity: 1 } }
+.sending-tap { position: absolute; inset: 0; display: grid; place-items: center; border: 0; padding: 0; background: none; cursor: pointer }
+.sending-tap i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--red); color: #fff } /* design-ok: white on the red of the theme, as every red button */
+.sending-tap svg { width: 20px; height: 20px }
+.sending-view:has(> .filecard) .sending-tap, .sending-view:has(> .mediacard) .sending-tap { justify-items: end; padding-inline-end: 12px }
+.sending-view:has(> .filecard) .sending-tap i, .sending-view:has(> .mediacard) .sending-tap i { width: 28px; height: 28px }
+.sending-view:has(> .filecard) .sending-tap svg, .sending-view:has(> .mediacard) .sending-tap svg { width: 16px; height: 16px }
+.sending-tap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px }
+.sending-why { display: block; max-width: 420px; margin: 2px 0 4px; font: calc(12px * var(--font-scale, 1))/1.4 var(--body); color: var(--t2) }
+.sending-why em { font-style: normal; color: var(--red) }
+html.sober :is(.lines, .dmd-out) :is(.sending-why, .sendstate) .b { height: auto; padding: 2px 4px; font-size: calc(12px * var(--font-scale, 1)); text-decoration: underline; text-underline-offset: 2px }
+.sending-view:has(> .filecard) { width: 340px }
+:is(.lines, .dmd-out) .has-files .sendstate em { font-style: normal; font-variant-numeric: tabular-nums }
+:is(.lines, .dmd-out) .has-files .sendstate.is-failed em { color: var(--red) }

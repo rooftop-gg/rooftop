@@ -1,0 +1,15 @@
+{
+  // Rooftop Edge Media Worker (media.rooftop.gg).
+  // Serves the private R2 bucket `rooftop-media` with constant-time HMAC-SHA256 expiring URLs,
+  // zero-origin-bandwidth forced downloads (?dl=1), HTTP Range/206, and Cloudflare Edge caching.
+  "name": "rooftop-media",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "main": "media.ts",
+  "routes": [
+    { "pattern": "media.rooftop.gg", "custom_domain": true }
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "rooftop-media" }
+  ]
+}

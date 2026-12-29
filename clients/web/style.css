@@ -1,0 +1,998 @@
+/* base: what a component lays out, under the old rules (so what they hide stays hidden); look: how it looks, over them */
+@layer base, legacy, look, shell;
+/* Rooftop base typography and legacy token layer; visual themes come from shared/design/tokens.json via app/shell/palettes.css. */
+@font-face { font-family: Anton; src: url(/assets/fonts/anton-latin-400-normal.woff2) format('woff2') }
+@font-face { font-family: Barlow; font-weight: 400; src: url(/assets/fonts/barlow-latin-400-normal.woff2) format('woff2') }
+@font-face { font-family: Barlow; font-weight: 400; src: url(/assets/fonts/barlow-latin-500-normal.woff2) format('woff2') }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 400; src: url(/assets/fonts/barlow-condensed-latin-500-normal.woff2) format('woff2') }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; src: url(/assets/fonts/barlow-condensed-latin-600-normal.woff2) format('woff2') }
+
+@property --corner { syntax: '<length>'; inherits: true; initial-value: 72px }
+
+@layer legacy {
+:root {
+  --bg: var(--s0);
+  --text: #ece7df;
+  --muted: #9a938b;
+  --crimson: #d4372e;
+  --ember: #ff6b3d;
+  --ease: cubic-bezier(.22, .9, .24, 1);
+  --display: Anton, Impact, sans-serif;
+  --label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --body: Barlow, 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+:root[lang="ja"], [lang="ja"] {
+  --body: Barlow, 'Yu Gothic UI', 'Hiragino Sans', 'Meiryo', 'Noto Sans JP', 'Noto Sans CJK JP', 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+:where([lang="ja"]:not(:root)) {
+  font-family: var(--body);
+}
+:root[lang="zh-CN"] {
+  --body: Barlow, 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+:root[lang="zh-TW"] {
+  --body: Barlow, 'Microsoft JhengHei UI', 'PingFang TC', 'Noto Sans TC', 'Noto Sans CJK TC', 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+:root[lang="ar"], [lang="ar"] {
+  --body: Barlow, 'Noto Sans Arabic', 'Segoe UI', 'Geeza Pro', 'Tahoma', 'Noto Sans Devanagari', system-ui, sans-serif;
+}
+:where([lang="ar"]:not(:root)) {
+  font-family: var(--body);
+}
+
+* { box-sizing: border-box; margin: 0 }
+html, body { height: 100%; max-width: 100%; background: var(--s0); overflow: hidden; overscroll-behavior: none }
+body { color: var(--text); font: 400 calc(14px * var(--font-scale, 1))/1.35 var(--body); user-select: none }
+button, input, select, textarea { font: inherit; color: inherit; background: none; border: 0; outline: 0 }
+button { cursor: pointer; white-space: nowrap }
+/* What scrolls says so: a slim, rounded dark bar everywhere, there as soon as there is more to read. */
+::-webkit-scrollbar { width: 6px; height: 6px }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--t3) 42%, transparent); border-radius: 999px; min-height: 28px }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--t2) 68%, transparent) }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0 }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--t3) 42%, transparent) transparent } }
+.ico { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none }
+
+/* the window */
+#win {
+  --corner: 96px; --inset: 32px;
+  /* The one horizontal rule: --gap between the controls of a row, twice that between groups. An icon alone sits in a real square. */
+  --gap: 6px;
+  position: fixed; inset: 0; overflow: hidden; background: var(--s0); isolation: isolate;
+  transition: --corner .54s var(--ease);
+}
+#win.compact { --corner: 64px; --inset: 22px }
+/* The version, bottom right on the iron, left of the horn, at every size: where a user looks without searching. */
+/* The status bar of the app, on the iron at the foot, between the horns, in every size: what the app is doing on the
+   left (a new version), its version on the right. */
+.status { position: absolute; z-index: 41; left: calc(var(--corner) + 10px); right: calc(var(--corner) + 10px); bottom: calc(var(--corner) * .07); height: 13px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; pointer-events: none }
+.status > * { pointer-events: auto }
+.version { flex: none; margin: 0 0 0 auto; pointer-events: none; white-space: nowrap; font: 600 calc(12px * var(--font-scale, 1))/1 var(--label); letter-spacing: .14em; text-transform: uppercase; color: var(--t1); text-shadow: 0 1px 1px #000, 0 0 4px #000, 0 0 8px rgba(0, 0, 0, .8) }
+
+/* the ground behind the sign-in */
+.scene { position: absolute; inset: 6px; overflow: hidden }
+
+
+
+/* the interface */
+.ui { position: absolute; inset: 0; z-index: 20 }
+/* The iron across the top is what a hand grabs to move the window, horns included, down to the foot of the bar.
+   The outer 4px stay the system's, for resizing; the bar's buttons, painted above, still press. */
+.bar { z-index: 3; position: absolute; left: calc(var(--inset) + 8px); right: calc(var(--inset) + 8px); top: calc(var(--inset) - 4px); height: 44px; display: flex; align-items: center; gap: var(--gap); padding: 0 8px; transition: left .54s var(--ease), right .54s var(--ease) }
+/* The others at the top, oneself at the bottom, on one line: one's face and name, how one sounds, the call, the
+   settings. It sits above the horns, so nothing of it is ever under the iron. */
+.oneself { flex: none; display: flex; align-items: center; gap: var(--gap); min-height: 34px }
+.me { flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 4px; font: 600 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .06em; text-shadow: 0 1px 3px #000 }
+.me span:not(.face) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.gear { flex: none; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: var(--t2); transition: color .16s }
+.gear .ico { width: 17px; height: 17px }
+.gear:hover, .gear.on { color: var(--t1) }
+.me .face { width: 30px; height: 30px; font-size: calc(15px * var(--font-scale, 1)) }
+.me:hover .face, .me.on .face { box-shadow: 0 0 0 1px var(--crimson), 0 0 12px color-mix(in oklab, var(--red) 50%, transparent) }
+.me .ico { width: 15px; height: 15px; color: var(--muted); transition: color .16s }
+.me:hover .ico, .me.on .ico { color: var(--t1) }
+.invite { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; font: 600 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .06em }
+
+/* every plate: a lit top edge and a cast shadow */
+.invite, .controls button, #attach, .server, .rooms, .talk, .settings, .friends {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 13%, transparent), inset 0 -1px 0 rgba(0, 0, 0, .7), 0 0 0 1px #050303, 0 6px 14px rgba(0, 0, 0, .55);
+}
+.invite:hover, .controls button:hover, #attach:hover { box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 28%, transparent), inset 0 -2px 0 var(--crimson), 0 0 0 1px #050303, 0 0 16px color-mix(in oklab, var(--red) 40%, transparent) }
+.invite, .controls button { transition: box-shadow .16s, transform .12s }
+.controls button:active { transform: translateY(1px) }
+
+.col { position: absolute; left: var(--inset); top: clamp(100px, calc(30vh - 110px), 148px); bottom: calc(var(--inset) + 2px); width: 296px; display: flex; flex-direction: column; gap: 8px; transition: top .54s var(--ease), left .54s var(--ease) }
+#win.extended .col { top: 80px; width: 302px }
+#win.compact:not(.inroom):not(.dm) .talk, #win.hall .talk { display: none !important }
+.server { flex: none; display: flex; align-items: center; gap: var(--gap); height: 44px; padding: 0 8px }
+#home { flex: none; display: grid; place-items: center; width: 30px; height: 30px; color: var(--muted) }
+#home:hover { color: var(--t1) }
+#home .ico { width: 18px; height: 18px }
+#home[hidden] { display: none }
+#servername { min-width: 0; margin-right: auto; display: flex; align-items: center; gap: 7px; font: 400 calc(20px * var(--font-scale, 1))/1 var(--display); letter-spacing: .03em; white-space: nowrap; overflow: hidden }
+#servername span { overflow: hidden; text-overflow: ellipsis }
+#servername .ico { width: 13px; height: 13px; color: var(--muted) }
+#servername small { flex: none; font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: .06em; color: var(--ember) }
+.invite { flex: none }
+.invite[hidden] { display: none }
+.invite { height: 26px; padding: 0 9px; font-size: calc(13px * var(--font-scale, 1)); background: none; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 16%, transparent) }
+
+.rooms { flex: 1; min-height: 110px; overflow-y: auto; padding: 6px 0 8px; background-color: var(--s0) }
+.room[data-empty] { color: var(--muted) }
+/* what a row can do, seen when the mouse is on it: the same menu as its right click */
+.more { flex: none; display: none; align-items: center; justify-content: center; width: 21px; height: 21px; color: var(--muted) }
+.more:hover { color: var(--t1) }
+.more .ico { width: 15px; height: 15px }
+.p:hover .more { display: flex; position: relative }
+#win.leads .room[data-room]:not([data-room=between]):hover .more { display: flex }
+.room[data-own]:hover .more { display: flex }
+/* written since it was last read: the name lit, a pip on its edge */
+.room { position: relative }
+.room[data-new] { color: var(--t1) }
+.room[data-new]::before { content: ''; position: absolute; left: 0; top: 50%; width: 4px; height: 8px; margin-top: -4px; border-radius: 0 4px 4px 0; background: var(--t1) }
+#people .roomnote, #door .newroom + .bad { margin: 4px 12px; font-size: calc(13px * var(--font-scale, 1)) }
+.room.drop { color: var(--t1); box-shadow: inset 0 0 0 1px var(--crimson) }
+.room { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px 3px; font: 600 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .1em; text-transform: uppercase; color: var(--t2); cursor: pointer }
+.room span { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.room small { margin-left: 6px; font: 400 calc(13px * var(--font-scale, 1)) var(--label); color: var(--muted); letter-spacing: 0 }
+.room.mine { color: var(--text) }
+.room.mine span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 2px 0; background: var(--crimson); transform: rotate(45deg); box-shadow: 0 0 8px var(--ember) }
+.room:hover { color: var(--t1) }
+
+.p { --v: 0; position: relative; display: flex; align-items: center; gap: 9px; height: 23px; padding: 0 12px 0 26px; font-size: calc(14px * var(--font-scale, 1)); color: var(--t1); overflow: hidden }
+.p::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(212, 55, 46, calc(var(--v) * .7)), rgba(255, 107, 61, calc(var(--v) * .18)) 55%, transparent 85%) }
+.p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* Centred on the row: the cut button that shows on hover is taller than LIVE, which once jumped up beside it. */
+.p .state { position: relative; margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--crimson) }
+.p .state .ico { width: 13px; height: 13px }
+.p.me-row { color: var(--text) }
+.p i { position: relative; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s4); box-shadow: inset 0 1px 1px #000 }
+.p.photo i { width: 17px; height: 17px; margin: 0 -4px; background-size: cover; background-position: center }
+.p span { position: relative }
+.p.talking { color: var(--t1) }
+/* the colour only: the shorthand reset a photo's size, so a face talking showed at full size, zoomed in */
+.p.talking i { background-color: var(--red); box-shadow: 0 0 calc(3px + var(--v) * 12px) calc(var(--v) * 3px) var(--ember) }
+/* a face talking keeps its face, ringed in the light a dot would take */
+.p.photo.talking i { box-shadow: 0 0 0 2px var(--red), 0 0 calc(3px + var(--v) * 12px) calc(var(--v) * 3px) var(--ember) }
+.p.ignite { animation: ignite 1s var(--ease) both }
+@keyframes ignite { 0% { height: 0; color: var(--t1); background: color-mix(in oklab, var(--red) 90%, transparent) } 30% { height: 23px; color: var(--t1); background: color-mix(in oklab, var(--red) 75%, transparent) } 100% { height: 23px; background: transparent } }
+.p.burn { animation: burn .8s ease-in both; pointer-events: none }
+@keyframes burn { 0% { clip-path: inset(0 0 0 0); color: var(--red-hi); background: color-mix(in oklab, var(--red) 35%, transparent) } 70% { clip-path: inset(0 100% 0 0); height: 23px } 100% { clip-path: inset(0 100% 0 0); height: 0 } }
+/* Always in the same place, whatever the size: the switch tops the column, the call buttons close it. A phone keeps the switch under the thumb. */
+.phone .me .what { display: none }
+/* someone wrote while another tab is open: a dot on the people's tab */
+
+.talk { flex: none; padding: 8px 10px 9px; background-color: var(--s0) }
+.talkhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px }
+#talklabel { display: flex; align-items: center; gap: 4px; min-width: 0; font: 600 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: .12em; color: var(--muted); white-space: nowrap; overflow: hidden }
+#talklabel:hover { color: var(--t1) }
+#talklabel .ico { width: 13px; height: 13px }
+.lines { height: clamp(40px, calc(18vh - 60px), 150px); overflow-y: auto; display: flex; flex-direction: column; font-size: calc(13px * var(--font-scale, 1)); line-height: calc(19px * var(--font-scale, 1)); user-select: text }
+.lines > :first-child { margin-top: auto }
+.lines p { overflow-wrap: anywhere }
+.lines .msgtext { display: block; white-space: pre-wrap; overflow-wrap: anywhere }
+/* The search of the place's texts, under its magnifier. */
+.inboxpop, .searchpop { position: fixed; z-index: 60; width: min(440px, calc(100vw - 16px)); max-height: min(70vh, 620px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--s2); border: 1px solid var(--s4); box-shadow: 0 14px 40px rgb(0 0 0 / 0.45); color: var(--text) }
+.inboxpop[hidden], .searchpop[hidden] { display: none }
+.inboxpop { max-width: calc(100vw - 24px); max-height: min(70vh, 500px) }
+.inboxpop-head, .inboxpop-tabs, .inboxpop-row, .inboxpop-bm, .inboxpop-row-top { display: flex; align-items: center; gap: 6px }
+.inboxpop-head { justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--s4); padding-bottom: 8px }
+.inboxpop-tabs { flex-wrap: wrap }
+.inboxpop-tab, .inboxpop-row { border: 0; border-radius: 8px; padding: 8px; color: var(--muted); background: transparent; cursor: pointer; font: 500 calc(13px * var(--font-scale, 1))/1.4 var(--body) }
+.inboxpop-tab.on, .inboxpop-tab:hover, .inboxpop-row:hover, .inboxpop-row:focus-visible { background: var(--s3); color: var(--text) }
+.inboxpop-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain }
+.inboxpop-row { width: 100%; justify-content: space-between; text-align: start; color: var(--text); min-width: 0 }
+.inboxpop-preview { flex-direction: column; align-items: stretch; gap: 3px }
+.inboxpop-row-top { justify-content: space-between }
+.inboxpop-row-top small, .inboxpop-row-snip, .inboxpop-empty { color: var(--muted) }
+.inboxpop-row-top > *, .inboxpop-row-snip, .inboxpop-row-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.inboxpop-tab-cnt, .inboxpop-row-badge { margin-inline-start: 5px; font-size: 0.9em; color: var(--accent-soft) }
+.inboxpop-empty { text-align: center; padding: 20px 10px; font-size: calc(13px * var(--font-scale, 1)) }
+/* The pinned messages of a room or a conversation, under the pin of its header (pins-panel.ts). */
+.pinspop { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 620px); display: flex; flex-direction: column; border-radius: 12px; background: var(--s2); border: 1px solid var(--s4); box-shadow: 0 14px 40px rgb(0 0 0 / 0.45); color: var(--text); overflow: hidden }
+.pinspop[hidden] { display: none }
+.pinspop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--s4); background: var(--s1) }
+.pinspop-title { display: inline-flex; align-items: center; gap: 8px; font: 600 calc(14px * var(--font-scale, 1)) var(--body) }
+.pinspop-title .ico { width: 15px; height: 15px; color: var(--accent-soft) }
+.pinspop-list { display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow-y: auto; min-height: 0 }
+.pinspop-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 18px; text-align: center; color: var(--muted); font: calc(13px * var(--font-scale, 1))/1.4 var(--body) }
+.pinspop-empty b { color: var(--text); font-weight: 600 }
+.pinspop-empty-ico .ico { width: 26px; height: 26px; color: var(--accent-soft) }
+.pinsrow { position: relative; display: flex; gap: 10px; padding: 10px; border-radius: 9px; background: var(--s1); border: 1px solid var(--s4) }
+.pinsrow > .face { flex: none; width: 32px; height: 32px; border-radius: 50% }
+.pinsrow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px }
+.pinsrow-head { display: flex; align-items: baseline; gap: 8px; font-size: calc(12px * var(--font-scale, 1)); color: var(--muted) }
+.pinsrow-head b { color: var(--text); font-weight: 600; font-size: calc(13.5px * var(--font-scale, 1)) }
+.pinsrow-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; font: calc(13.5px * var(--font-scale, 1))/1.4 var(--body) }
+.pinsrow-file { margin: 0; color: var(--muted); font-size: calc(12.5px * var(--font-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pinsrow-pics { display: flex; gap: 6px; margin-top: 3px }
+.pinsrow-pics img { max-width: 160px; max-height: 120px; border-radius: 7px; object-fit: cover; background: var(--s3) }
+.pinsrow-acts { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity 120ms }
+.pinsrow:hover .pinsrow-acts, .pinsrow:focus-within .pinsrow-acts { opacity: 1 }
+.pinsrow-go { height: 24px; min-height: 24px; padding: 0 10px; font-size: calc(12px * var(--font-scale, 1)) }
+.pinsrow-off { width: 24px; height: 24px; min-height: 24px }
+@media (hover: none) { .pinsrow-acts { opacity: 1 } .pinsrow-head { padding-right: 84px } }
+.searchfield { width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--s4); background: var(--s1); color: inherit; font: calc(14px * var(--font-scale, 1)) var(--body) }
+.searchscopes { display: flex; flex-wrap: wrap; gap: 5px }
+.searchscope-btn { height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--s4); background: var(--s1); color: var(--muted); font: 600 calc(11.5px * var(--font-scale, 1)) var(--body); cursor: pointer }
+.searchscope-btn:hover { color: var(--text) }
+.searchscope-btn.active { background: var(--s3); color: var(--text); border-color: color-mix(in oklab, var(--text) 22%, var(--s4)) }
+.searchchips { display: flex; flex-wrap: wrap; gap: 5px }
+.searchchips[hidden] { display: none }
+.searchchip { height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--s4); background: var(--s3); color: var(--muted); font: 600 calc(12px * var(--font-scale, 1)) var(--body); cursor: pointer }
+.searchchip:hover { color: var(--text) }
+.searchsuggest { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 9px; border: 1px solid var(--s4); background: var(--s1); max-height: 220px; overflow-y: auto }
+.searchsuggest[hidden] { display: none }
+.searchsuggest-head { padding: 3px 8px 4px; font-size: calc(11px * var(--font-scale, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em }
+.searchsuggest-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: calc(13px * var(--font-scale, 1))/1.3 var(--body); text-align: left; cursor: pointer }
+.searchsuggest-item:hover, .searchsuggest-item:focus-visible { background: var(--s3); outline: none }
+.searchsuggest-lbl { font-weight: 600; color: var(--text) }
+.searchsuggest-hint { font-size: calc(12px * var(--font-scale, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.searchbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 4px; border-bottom: 1px solid var(--s4) }
+.searchbar[hidden] { display: none }
+.searchbar-count { font-size: calc(12px * var(--font-scale, 1)); font-weight: 600; color: var(--muted) }
+.searchsort { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--s1); border: 1px solid var(--s4) }
+.searchsort-btn { height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 600 calc(11.5px * var(--font-scale, 1)) var(--body); cursor: pointer }
+.searchsort-btn:hover { color: var(--text) }
+.searchsort-btn.active { background: var(--s3); color: var(--text) }
+.searchlist { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0 }
+.searchrow { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: calc(14px * var(--font-scale, 1))/1.35 var(--body); cursor: pointer }
+.searchrow:hover, .searchrow:focus-visible { background: var(--s3); outline: none }
+.searchhead { display: flex; gap: 8px; align-items: baseline; font-size: calc(12px * var(--font-scale, 1)); color: var(--muted) }
+.searchhead b { color: var(--text); font-weight: 600 }
+.searchhead time { margin-left: auto }
+.searchtext { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+.searchtext mark, .searchfile-pill mark { background: color-mix(in oklab, var(--accent) 40%, transparent); color: inherit; border-radius: 3px; padding: 0 1px }
+.searchfiles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px }
+.searchfile-pill { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--s4); background: var(--s1); color: var(--muted); font-size: calc(11.5px * var(--font-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.searchnone { margin: 6px 8px; color: var(--muted); font-size: calc(13px * var(--font-scale, 1)) }
+.searchmore { align-self: center; margin-top: 4px }
+.switchpop { width: min(520px, calc(100vw - 16px)); max-height: 540px; padding: 12px; border-radius: 14px }
+.switchsec { padding: 8px 8px 3px; font-size: calc(11px * var(--font-scale, 1)); font-weight: 600; color: var(--t3, var(--muted)); text-transform: uppercase; letter-spacing: 0.04em }
+.switchsec:first-child { padding-top: 2px }
+.switchrow { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; cursor: pointer }
+.switchrow .ico { width: 15px; height: 15px; flex: none; color: var(--muted) }
+.switchrow .face, .switchrow .presence { flex: none }
+.switchrow .face { width: 30px; height: 30px }
+.switchico { width: 28px; height: 28px; border-radius: 8px; background: var(--s1); display: inline-flex; align-items: center; justify-content: center; flex: none }
+.switchico.live { background: color-mix(in oklab, var(--green) 16%, transparent) }
+.switchico.live .ico { color: var(--green) }
+.switchmeta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+.switchname { font-size: calc(13.5px * var(--font-scale, 1)); font-weight: 600; color: var(--t1, var(--text)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.switchsub { font-size: calc(11.5px * var(--font-scale, 1)); color: var(--t3, var(--muted)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.switchsub.live { color: var(--green); font-weight: 500 }
+.switchacts { display: flex; align-items: center; gap: 5px; flex: none }
+.switchjoin { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 7px; font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 600; background: color-mix(in oklab, var(--green) 16%, transparent); color: var(--green); border: 1px solid color-mix(in oklab, var(--green) 42%, transparent) }
+.switchjoin:hover { background: color-mix(in oklab, var(--green) 26%, transparent) }
+.switchjoin.solid { background: var(--green); color: #06160c; border-color: transparent; font-weight: 700 }
+.switchjoin.solid:hover { opacity: 0.9 }
+.switchjoin .ico { width: 12px; height: 12px; color: currentColor }
+.switchsecbtn { width: 26px; height: 26px; border-radius: 7px; background: var(--s1); border: 1px solid var(--hairline, transparent) }
+/* A line reached by keyboard (↑ ↓ in the thread). */
+.lines > p[data-message]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px }
+.lines:focus-visible { outline: none }
+/* Markdown signs (shared/format.ts) — unified across chat lines, threads, DM dock, and previews via.rooftop-rich. */
+:is(.lines .msgtext, .rooftop-rich) strong { font-weight: 700 }
+:is(.lines .msgtext, .rooftop-rich) u { text-decoration: underline; text-underline-offset: 2px }
+:is(.lines .msgtext, .rooftop-rich) .mdh { display: block; font-weight: 700; color: var(--t1); margin: 4px 0 2px }
+:is(.lines .msgtext, .rooftop-rich) .mdh1 { font-size: 1.38em; line-height: 1.28 }
+:is(.lines .msgtext, .rooftop-rich) .mdh2 { font-size: 1.18em; line-height: 1.32 }
+:is(.lines .msgtext, .rooftop-rich) .mdh3 { font-size: 1.04em; line-height: 1.36 }
+:is(.lines .msgtext, .rooftop-rich) .mdsubtext { display: block; font-size: 0.82em; line-height: 1.38; color: var(--t3); margin: 2px 0 }
+:is(.lines .msgtext, .rooftop-rich) .mdlist { display: flex; flex-direction: column; gap: 2px; margin: 3px 0 }
+:is(.lines .msgtext, .rooftop-rich) .mdli { display: flex; align-items: baseline; gap: 7px }
+:is(.lines .msgtext, .rooftop-rich) .mdli-mark { flex: none; color: var(--t3); font-weight: 600; min-width: 12px }
+:is(.lines .msgtext, .rooftop-rich) .mdli-body { flex: 1; min-width: 0 }
+:is(.lines .msgtext, .rooftop-rich) .mdcode { padding: 1px 4px; border-radius: 4px; background: var(--s3); font: 0.9em/1.3 var(--mono, ui-monospace, monospace) }
+:is(.lines .msgtext, .rooftop-rich) .mdpre { display: block; margin: 5px 0; padding: 0; border-radius: 8px; background: var(--s2); border: 1px solid var(--hairline, var(--s3)); overflow: hidden; font: 0.86em/1.5 var(--mono, ui-monospace, monospace) }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; background: color-mix(in oklab, var(--s3) 65%, transparent); border-bottom: 1px solid var(--hairline, var(--s3)); font: 600 calc(11px * var(--font-scale, 1))/1 var(--body, sans-serif); color: var(--t3) }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-lang { text-transform: uppercase; letter-spacing: .04em }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-copy { padding: 3px 8px; border-radius: 5px; background: var(--s2); border: 1px solid var(--hairline, var(--s3)); color: var(--t2); font: 600 calc(11px * var(--font-scale, 1))/1.1 var(--body, sans-serif); cursor: pointer; transition: background .12s, color .12s, border-color .12s }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-copy:hover { background: var(--s3); color: var(--t1) }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-copy.copied { color: var(--green); border-color: color-mix(in oklab, var(--green) 55%, transparent) }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-code { display: block; padding: 9px 11px; white-space: pre-wrap; overflow-x: auto }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-code .tok-keyword { color: #c792ea; font-weight: 600 }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-code .tok-string { color: #a5e075 }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-code .tok-comment { color: var(--t3); font-style: italic }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-code .tok-number { color: #f78c6c }
+:is(.lines .msgtext, .rooftop-rich) .mdpre-code .tok-type { color: #82aaff }
+:is(.lines .msgtext, .rooftop-rich) .mdquote { display: block; margin: 3px 0; padding: 2px 0 2px 10px; border-left: 3px solid var(--t3); color: var(--t2) }
+:is(.lines .msgtext, .rooftop-rich) .spoiler { border-radius: 4px; background: var(--t3); color: transparent; cursor: pointer; transition: background .15s, color .15s }
+:is(.lines .msgtext, .rooftop-rich) .spoiler * { visibility: hidden }
+:is(.lines .msgtext, .rooftop-rich) .spoiler.shown { background: var(--s3); color: inherit; cursor: auto }
+:is(.lines .msgtext, .rooftop-rich) .spoiler.shown * { visibility: visible }
+.lines p.new { animation: line .3s var(--ease) both }
+.lines b { font-weight: 400; color: var(--t1) }
+.lines time { margin-right: 6px; font: 400 calc(12px * var(--font-scale, 1)) var(--label); color: var(--t3) }
+.lines a { color: var(--ember); text-decoration: underline; cursor: pointer }
+:is(.lines, .dmd-out) .pic { display: block; max-width: 100%; max-height: var(--pic-max-h, 180px); height: auto; margin: 3px 0; cursor: zoom-in; background: color-mix(in oklab, var(--t1) 5%, transparent) }
+@keyframes line { from { opacity: 0; transform: translateY(8px) } }
+#say { position: relative; display: flex; gap: var(--gap); margin-top: 6px }
+/* « @ » typed: the names of the place, above the field */
+.tagbox { position: absolute; left: 0; right: 34px; bottom: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; max-height: 232px; overflow-y: auto; padding: 4px; background: var(--s1); box-shadow: 0 0 0 1px var(--s3), 0 8px 24px rgba(0, 0, 0, .7) }
+.tagbox[hidden] { display: none }
+.tagbox button { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; text-align: left; font-size: calc(13px * var(--font-scale, 1)); color: var(--t1) }
+.tagbox button.on, .tagbox button:hover { background: color-mix(in oklab, var(--red) 14%, transparent); color: var(--t1) }
+.tagbox i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--s4) }
+.tagbox i.live { background: var(--ember); box-shadow: 0 0 6px var(--ember) }
+/* a name tagged in the text */
+.lines .at { padding: 0 2px; border-radius: 3px; background: color-mix(in oklab, var(--red) 14%, transparent); color: var(--ember); font-weight: 400 }
+.lines .at.you { background: color-mix(in oklab, var(--red) 28%, transparent); color: var(--t1) }
+/* Our words not written yet: greyed while they go, « Not sent » with Retry when they did not. */
+.lines p.pending { opacity: .55 }
+.lines p.pending.has-files { opacity: 1 }
+.lines p.pending.failed { opacity: 1 }
+:is(.lines, .dmd-out) p.pending .sendstate { display: block; margin-top: 2px; font: calc(12px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+:is(.lines, .dmd-out) p.pending.failed .sendstate em { color: var(--red) }
+:is(.lines, .dmd-out) p.pending .sendstate .b { padding: 0 6px; min-height: 0; font-size: calc(12px * var(--font-scale, 1)) }
+/* Words over the limit: the count and a way to send them whole, above the field. */
+#saylong { position: absolute; right: 8px; bottom: calc(100% + 4px); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 8px; background: var(--s2); box-shadow: 0 0 0 1px var(--s3); font: 600 calc(12px * var(--font-scale, 1)) var(--body); color: var(--red) }
+#saylong[hidden] { display: none }
+/* Where you had stopped reading: a red line, « New » at its end. */
+.lines .newsince { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font: 700 calc(11px * var(--font-scale, 1)) var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--red) }
+.lines .newsince::before { content: ""; flex: 1; height: 1px; background: var(--red) }
+#saylong .b { color: var(--t1); font-size: calc(12px * var(--font-scale, 1)) }
+#saylong.shake { animation: saylong-shake .3s }
+@keyframes saylong-shake { 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
+/* lines that tag you in a room's text: how many, in red, beside its name */
+.room.tagged > span::after { content: attr(data-tags); margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--crimson); color: var(--t1); font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: 0 }
+#attach { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--t1); transition: box-shadow .16s }
+#sayinput { flex: 1; min-width: 0; height: 28px; padding: 4px 9px; line-height: 20px; resize: none; overflow-y: hidden; background: rgba(0, 0, 0, .55); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s3); user-select: text; transition: box-shadow .15s }
+#sayinput:focus { box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--crimson) }
+#sayinput::placeholder { color: var(--t3) }
+
+.controls { flex: none; display: flex; justify-content: center; gap: var(--gap) }
+.controls button { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; width: 34px; height: 34px; font: 600 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .05em; color: var(--t1) }
+.controls .ico { width: 17px; height: 17px }
+.controls button.off { color: var(--crimson) }
+.controls button.held { color: var(--t1); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 28%, transparent), inset 0 -2px 0 var(--ember), 0 0 0 1px #050303, 0 0 18px color-mix(in oklab, var(--red) 70%, transparent) }
+.controls button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.controls .leave { margin-left: var(--gap) }
+/* Leaving the call is red, as in every call app: the colour says it before the drawing. */
+.controls .leave { color: var(--t1); background: linear-gradient(var(--red), var(--red)); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 40%, transparent), 0 0 0 1px #050303 }
+.controls .leave:hover { color: var(--t1); background: linear-gradient(var(--red), var(--red)); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 50%, transparent), 0 0 0 1px #050303, 0 0 16px color-mix(in oklab, var(--red) 60%, transparent) }
+
+.head { flex: none; display: flex; align-items: center; gap: 16px; margin-bottom: 4px }
+.head h3 { flex: none; font: 400 calc(32px * var(--font-scale, 1))/1 var(--display); letter-spacing: .02em }
+.head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .04em; color: var(--t2) }
+/* a download: the button fills as it comes, and a press pauses it */
+.here[hidden] { display: none }
+.here { flex: none; display: flex; align-items: center; gap: 12px; padding: 2px 2px 0; font: 400 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .04em; color: var(--t3) }
+.here span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.here a { margin-left: auto; cursor: pointer; color: var(--t3) }
+.here a:hover { color: var(--t1) }
+.here a.sure { color: var(--ember) }
+
+.ui > *, .col > * { transition-property: opacity, transform, top, left, right; transition-duration: .5s; transition-timing-function: var(--ease) }
+
+@media (prefers-reduced-motion: reduce) {
+  .whatsnew, .whatsnew * { animation: none }
+}
+
+/* the door: the account, then a server to create or to join */
+#door:empty, #people:empty { display: none }
+#door { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px }
+#door h4 { font: 400 calc(20px * var(--font-scale, 1))/1.1 var(--display); letter-spacing: .03em }
+#door p, #friends p { color: var(--muted); font-size: calc(13px * var(--font-scale, 1)) }
+#door p.bad, #friends p.bad { color: var(--ember) }
+#door p.rulesline a { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer }
+#door input, .find, .settings select, .inline, #friends input { width: 100%; height: 32px; padding: 0 9px; background: rgba(0, 0, 0, .55); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s3); user-select: text; transition: box-shadow .15s }
+#door input:focus, .find:focus, .inline:focus, #friends input:focus { box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--crimson) }
+#door input::placeholder, .find::placeholder, .inline::placeholder, #friends input::placeholder { color: var(--t3) }
+.act { height: 36px; padding: 0 12px; font: 600 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .06em; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 20%, transparent); transition: box-shadow .15s }
+.act:hover { box-shadow: inset 0 0 0 1px var(--crimson), 0 0 14px color-mix(in oklab, var(--red) 45%, transparent) }
+.act.first { color: var(--t1); background: linear-gradient(var(--red), var(--red)); box-shadow: inset 0 1px 0 var(--red), inset 0 -2px 0 var(--red), 0 0 0 1px #050303 }
+.act.first:hover { filter: brightness(1.14) }
+.act:disabled { opacity: .5; pointer-events: none }
+.known { display: flex; flex-direction: column; gap: 4px; margin-top: 4px }
+.knownrow { position: relative; display: flex }
+.knownrow .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 32px 8px 8px; color: var(--t1); text-align: left; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 20%, transparent); transition: box-shadow .15s }
+.knownrow .go:hover { box-shadow: inset 0 0 0 1px var(--crimson), 0 0 14px color-mix(in oklab, var(--red) 45%, transparent) }
+.knownrow .go[data-here] .who, .knownrow .go[data-current] .who { color: var(--ember) }
+.knownrow .go[data-current] { box-shadow: inset 0 0 0 1px var(--crimson) }
+.knownrow .info { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; color: var(--muted) }
+.knownrow .info:hover { color: var(--t1) }
+.knownrow .info .ico { width: 16px; height: 16px }
+/* a server's picture or a person's photo, or the first letter on a plate */
+.face { flex: none; width: 42px; height: 42px; object-fit: cover; box-shadow: 0 0 0 1px #050303, inset 0 1px 0 color-mix(in oklab, var(--red) 25%, transparent) }
+.face.letter { display: flex; align-items: center; justify-content: center; font: 400 calc(20px * var(--font-scale, 1))/1 var(--display); color: var(--t1); background: linear-gradient(var(--red), var(--s2)) }
+.face.round { border-radius: 50% }
+.what { min-width: 0; display: flex; flex-direction: column; gap: 1px }
+.what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(15px * var(--font-scale, 1))/1.15 var(--body) }
+.what small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(13px * var(--font-scale, 1))/1.2 var(--label); letter-spacing: .02em; color: var(--muted) }
+.alone { display: flex; flex-direction: column; gap: 6px; margin: 8px 12px 4px; padding-top: 8px; border-top: 1px solid color-mix(in oklab, var(--t1) 10%, transparent) }
+.alone p { color: var(--muted); font-size: calc(13px * var(--font-scale, 1)) }
+.keyrow { display: flex; flex-direction: column; gap: 6px; margin: 4px 12px 8px }
+.keyrow p { color: var(--muted); font-size: calc(13px * var(--font-scale, 1)) }
+.inline { display: block; width: calc(100% - 24px); margin: 6px 12px 0; height: 28px }
+
+/* who has nothing to do yet has nothing to press */
+#win.nobody:not(.dm):not(.reading) #talk, #win:not(.invoice) #micgroup, #win:not(.invoice) #headgroup, #win:not(.invoice) #mic, #win:not(.invoice) #micmore, #win:not(.invoice) #head, #win:not(.invoice) #headmore, #win:not(.invoice) #share, #win:not(.invoice) #docksound, #win:not(.invoice) #docktools, #win:not(.invoice) #leave { display: none }
+
+/* a server's card and the notes take the column's place, with or without a server */
+#win.prefs .rooms, #win.compact.prefs .talk, #win.extended.prefs:not(.reading) .talk { display: none !important }
+/* the small window: the column is the open tab's, the call's buttons and the tabs stay at its foot */
+#win.compact:not([data-view=community]) .rooms, #win.compact:not([data-view=community]):not(.dm) .talk { display: none !important }
+/* the friends' view: the list takes the column where the servers were, in both sizes */
+#win[data-view=friends] .rooms { display: none !important }
+/* the big window: the column is the voice, the open tab fills the rest */
+#win.extended[data-view=settings] #settings { position: absolute; left: 332px; top: 0; bottom: 0; width: calc(100vw - 396px); z-index: 2 }
+/* the base of the app: Friends or Communities, one plate in two halves, at the top of the column */
+.switch { display: flex; flex: none }
+.switch button { flex: 1; background: none; box-shadow: none }
+/* a friend's conversation: the column in the small window, the text's panel in the big one, named by its tab */
+#win.compact.dm .rooms, #win.compact.dm .talkhead, #win.compact.dm #invite { display: none }
+#dmclose { display: none; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--muted) }
+#dmclose:hover { color: var(--t1) }
+#win.extended.dm #dmclose { display: flex }
+/* A wizz, in a conversation or a live voice room: it shakes their windows and this one. */
+#wizz { display: inline-flex }
+#wizz[hidden] { display: none }
+#win.wizz { animation: wizz .6s linear }
+@keyframes wizz { 10%, 50%, 90% { transform: translate(-6px, 2px) } 30%, 70% { transform: translate(6px, -2px) } 20%, 60% { transform: translate(-3px, -3px) } 40%, 80% { transform: translate(3px, 3px) } }
+@media (prefers-reduced-motion: reduce) { #win.wizz { animation: none } }
+#win.extended .talk.empty .talkhead, #win.extended .talk.empty #say { display: none }
+/* A room's text read from a server's screen: no writing there, one button to go in. */
+#win.extended .talk.empty .lines { justify-content: center; align-items: center; text-align: center }
+#win.extended .talk.empty .lines::before { padding: 0 24px; font-size: calc(15px * var(--font-scale, 1)); text-wrap: balance }
+.lines:empty::before { content: attr(data-empty); display: block; max-width: 280px; padding: 14px 4px; font-size: calc(12.5px * var(--font-scale, 1)); line-height: 1.45; color: var(--muted); opacity: .78 }
+/* someone's screen: where the text's panel goes, the column's height in the small window */
+.screenview { display: none }
+#win.watching .screenview { display: grid; grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); gap: 2px; background: var(--s0); box-shadow: 0 0 0 1px #050303 }
+/* two side by side, three or four in a square; a phone stacks them */
+#win.watching .screenview:is([data-count="2"], [data-count="3"], [data-count="4"]) { grid-template-columns: 1fr 1fr }
+#win.watching .screenview:not([data-count="0"], [data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) { grid-template-columns: repeat(3, 1fr) }
+#win.compact.watching .screenview[data-count="2"] { grid-template-columns: 1fr }
+.screenview .tile { position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--s0) }
+.screenview .tile span:not(:empty) { position: absolute; left: 8px; top: 6px; padding: 2px 7px; font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: .1em; color: var(--t1); background: rgba(0, 0, 0, .6) }
+#win.extended.watching .screenview { position: absolute; left: 332px; top: 0; bottom: 0; width: calc(100vw - 396px); z-index: 2 }
+#win.compact.watching .rooms, #win.compact.watching .talk { display: none }
+#win.compact.watching .screenview { flex: 1; min-height: 0 }
+.screenview video { width: 100%; height: 100%; object-fit: contain }
+/* A screen's sound, cut where it plays: shown under the pointer, and always once cut or on a touch screen. */
+.screenview .tile .hear { position: absolute; right: 8px; bottom: 8px; display: none; align-items: center; justify-content: center; width: 32px; height: 32px; color: var(--t1); background: rgba(0, 0, 0, .6) }
+.screenview .tile:hover .hear:not([hidden]), .screenview .tile .hear.cut:not([hidden]) { display: inline-flex }
+@media (hover: none) { .screenview .tile .hear:not([hidden]) { display: inline-flex } }
+.screenview .tile .hear.cut { color: var(--crimson) }
+.screenview .tile .hear .ico { width: 18px; height: 18px }
+.controls button.on { color: var(--ember) }
+.p .state .hush { display: none; align-items: center; justify-content: center; width: 21px; height: 21px; color: var(--muted) }
+.p:hover .state .hush, .p .state .hush.cut { display: inline-flex }
+.p .state .hush:hover { color: var(--t1) }
+.p .state .hush.cut { color: var(--crimson) }
+.p.cut span { opacity: .5 }
+.p .state .hush .ico { width: 15px; height: 15px }
+.p .state .watch { display: inline-flex; align-items: center; justify-content: center; width: 21px; height: 21px; color: var(--ember) }
+.p .state .watch:hover { color: var(--t1) }
+.p .state .watch .ico { width: 15px; height: 15px }
+.pick { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; gap: 12px; padding: 40px; background: color-mix(in oklab, var(--s0) 92%, transparent); overflow: auto }
+.pick[hidden] { display: none }
+/* Ctrl+K: one field and what it finds, at the top of the window, over everything */
+/* A file seen large (src/viewer.ts): over everything. The dark goes away with what is dragged out. */
+.viewer { position: fixed; inset: 0; z-index: 120; overflow: hidden; background: oklch(0 0 0 / calc(.9 * var(--shade, 1))); backdrop-filter: blur(6px); cursor: default; touch-action: none; outline: none; overscroll-behavior: contain }
+.viewer:not(.moving) { transition: background .2s var(--ease) }
+.viewerstage { position: absolute; inset: 0 }
+.viewerstage.eased { transition: transform .22s var(--ease) }
+.viewerslide { position: absolute; top: 0; width: 100%; height: 100%; overflow: hidden }
+.viewerpic { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none }
+.viewerpic.eased { transition: transform .18s var(--ease) }
+.viewer.zoomed .viewerpic { cursor: grab }
+.viewer.zoomed.moving, .viewer.zoomed.moving .viewerpic { cursor: grabbing }
+.viewervideo { position: absolute; inset: 72px 76px 24px; width: calc(100% - 152px); height: calc(100% - 96px); object-fit: contain; outline: none }
+.viewerpage, .viewertext { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); width: min(980px, calc(100% - 32px)); height: calc(100% - 96px); margin: 0; border: 0; border-radius: 12px; background: var(--s1); box-shadow: 0 0 0 1px var(--s3) }
+.viewertext { width: min(860px, calc(100% - 32px)); padding: 24px 28px; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; user-select: text; cursor: text; color: var(--t1); font: 400 calc(14px * var(--font-scale, 1))/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; tab-size: 2; outline: none }
+.viewertext:focus-visible { box-shadow: 0 0 0 2px var(--accent) }
+.viewerbar .viewermode { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; color: var(--t1); font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+.viewerbar .viewermode[hidden] { display: none }
+.viewerbar .viewermode svg { width: 15px; height: 15px; flex: none }
+.viewertext.viewermd { font: 400 calc(15px * var(--font-scale, 1))/1.65 var(--body); white-space: normal; padding: 28px 34px }
+.viewermd > :first-child { margin-top: 0 }
+.viewermd > :last-child { margin-bottom: 0 }
+.viewermd h1, .viewermd h2, .viewermd h3, .viewermd h4, .viewermd h5, .viewermd h6 { margin: 1.25em 0 .5em; font-weight: 700; line-height: 1.3; color: var(--t1) }
+.viewermd h1 { font-size: calc(24px * var(--font-scale, 1)); padding-bottom: 8px; border-bottom: 1px solid var(--hairline) }
+.viewermd h2 { font-size: calc(20px * var(--font-scale, 1)); padding-bottom: 6px; border-bottom: 1px solid var(--hairline) }
+.viewermd h3 { font-size: calc(16px * var(--font-scale, 1)) }
+.viewermd h4, .viewermd h5, .viewermd h6 { font-size: calc(15px * var(--font-scale, 1)); color: var(--t2) }
+.viewermd p { margin: 0 0 .85em }
+.viewermd strong { font-weight: 700; color: var(--t1) }
+.viewermd del { opacity: .72 }
+.viewermd a { color: var(--accent-soft, var(--accent)); text-decoration: underline; text-underline-offset: 2px }
+.viewermd a:hover { color: var(--t1) }
+.viewermd code { padding: 1px 6px; border-radius: 6px; background: var(--s2); border: 1px solid var(--hairline); font: 400 calc(13px * var(--font-scale, 1))/1.5 var(--mono); color: var(--t1) }
+.viewermd .vmd-code { margin: 0 0 1em; border-radius: 10px; border: 1px solid var(--hairline); background: var(--s0); overflow: hidden }
+.viewermd .vmd-code-lang { padding: 6px 12px; border-bottom: 1px solid var(--hairline); font: 600 calc(11px * var(--font-scale, 1))/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--t3) }
+.viewermd .vmd-code pre { margin: 0; padding: 12px 14px; overflow-x: auto }
+.viewermd .vmd-code pre code { padding: 0; border: 0; background: none; font-size: calc(13px * var(--font-scale, 1)); line-height: 1.55; white-space: pre }
+.viewermd blockquote { margin: 0 0 1em; padding: 8px 14px; border-inline-start: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--s2); color: var(--t2) }
+.viewermd blockquote p { margin: 0 0 4px }
+.viewermd blockquote p:last-child { margin-bottom: 0 }
+.viewermd ul, .viewermd ol { margin: 0 0 1em; padding-inline-start: 22px }
+.viewermd li { margin: 4px 0 }
+.viewermd li.vmd-task { list-style: none; margin-inline-start: -22px; display: flex; align-items: baseline; gap: 8px }
+.viewermd .vmd-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 6px; border: 1px solid var(--hairline-strong); background: var(--s0); font-size: calc(11px * var(--font-scale, 1)); font-weight: 700; color: var(--accent-ink) }
+.viewermd .vmd-check.on { border-color: var(--green); background: var(--green) }
+.viewermd .vmd-img { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 6px; background: var(--s2); border: 1px solid var(--hairline); font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t2) }
+.viewermd .vmd-table-wrap { margin: 0 0 1em; overflow-x: auto; border-radius: 10px; border: 1px solid var(--hairline) }
+.viewermd table { width: 100%; border-collapse: collapse; font-size: calc(13.5px * var(--font-scale, 1)) }
+.viewermd th, .viewermd td { padding: 8px 12px; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top }
+.viewermd th { background: var(--s2); font-weight: 600; color: var(--t1) }
+.viewermd tr:last-child td { border-bottom: 0 }
+.viewermd hr { margin: 1.25em 0; border: 0; border-top: 1px solid var(--hairline) }
+.viewerstate { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 88px 24px; text-align: center; color: #fff; font: 400 calc(15px * var(--font-scale, 1))/1.5 var(--body); pointer-events: none }
+.viewertop { position: absolute; top: calc(14px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))); left: calc(14px + max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px))); right: calc(14px + max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px))); display: flex; align-items: center; justify-content: space-between; gap: 10px; pointer-events: none }
+.viewerpill { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 4px; border-radius: 999px; background: oklch(0.19 0.008 285 / .88); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .16); color: #fff; pointer-events: auto }
+.viewerpill[hidden], .viewergo[hidden], .viewerbar .b[hidden] { display: none }
+.viewertitle { min-width: 0; gap: 8px; padding: 0 16px; user-select: text; cursor: default }
+.viewertitle b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 calc(13px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body) }
+.viewertitle small { flex: none; color: oklch(1 0 0 / .68); font: 400 calc(13px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); font-variant-numeric: tabular-nums }
+.viewerbar { flex: none; margin-left: auto }
+.viewertool { position: absolute; left: 50%; bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))); transform: translateX(-50%) }
+.viewergo { position: absolute; top: 50%; margin-top: -22px; display: grid; place-items: center }
+#viewerbefore { left: 16px }
+#viewerafter { right: 16px }
+.viewertop, .viewertool, .viewergo { transition: opacity .16s var(--ease), visibility .16s }
+.viewer.bare :is(.viewertop, .viewertool, .viewergo), .viewer.moving:not(.zoomed) :is(.viewertop, .viewertool, .viewergo) { opacity: 0; visibility: hidden }
+/* A finger zooms and turns by itself: the bars leave the picture all the room. */
+@media (hover: none) { .viewertool, .viewergo { display: none } }
+@media (max-width: 599px) {
+  .viewervideo { inset: 72px 0 24px; width: 100% }
+  .viewerpage, .viewertext { width: calc(100% - 20px) }
+  .viewertext { padding: 16px 18px; font-size: calc(13px * var(--font-scale, 1)) }
+  .viewertitle { padding: 0 12px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0 }
+  .viewertitle b { max-width: 100%; line-height: calc(16px * var(--font-scale, 1)) }
+  .viewertitle small { font-size: calc(12px * var(--font-scale, 1)); line-height: calc(15px * var(--font-scale, 1)) }
+}
+@media (prefers-reduced-motion: reduce) { .viewer, .viewer * { transition: none !important } }
+.lines .pic, :is(#menu .head, #settings .head, #talklabel) img.face, #win.dm .lines p > img.face { cursor: zoom-in }
+.pick h4 { font: 400 calc(20px * var(--font-scale, 1))/1.1 var(--display); letter-spacing: .03em }
+.pick .act { flex: none; align-self: flex-start; padding: 0 16px }
+/* What a new version is for, painted, the way a launcher says it: over everything but the bar, once after an update. */
+.whatsnew { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: calc(var(--inset) + 48px) calc(var(--inset) + 24px) calc(var(--inset) + 16px); background: color-mix(in oklab, var(--s0) 80%, transparent); animation: dim .3s var(--ease) both }
+.whatsnew[hidden] { display: none }
+.whatsnew .panel { width: min(100%, 980px, calc((100vh - 250px) * 16 / 9)); display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 12px; background: var(--s0); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 13%, transparent), 0 0 0 1px var(--s3), 0 24px 60px rgba(0, 0, 0, .85); animation: rise .45s var(--ease) both }
+.whatsnew .top { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; box-shadow: 0 1px 0 var(--s3) }
+.whatsnew h3 { flex: 1; min-width: 0; font: 400 calc(20px * var(--font-scale, 1))/1.1 var(--display); letter-spacing: .03em }
+.whatsnew h3 small { margin-left: 10px; font: 600 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: .12em; color: var(--muted) }
+#heroclose { flex: none; width: 28px; height: 28px; margin-right: -6px; display: flex; align-items: center; justify-content: center; color: var(--muted) }
+#heroclose:hover { color: var(--t1) }
+.whatsnew figure { position: relative; overflow: hidden; aspect-ratio: 16 / 9; box-shadow: 0 0 0 1px #050303, inset 0 0 0 1px rgba(255, 214, 180, .1) }
+.whatsnew figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; animation: settle 7s var(--ease) both }
+.whatsnew figure::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 3, 3, .78), rgba(5, 3, 3, .35) 42%, transparent 64%); pointer-events: none }
+.whatsnew .words { position: absolute; z-index: 1; left: 6%; top: 50%; translate: 0 -50%; width: min(44%, 400px); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; animation: detail .5s .2s var(--ease) both }
+.whatsnew .words b { font: 400 calc(clamp(28px, 3.2vw, 42px) * var(--font-scale, 1))/1.02 var(--display); letter-spacing: .02em; text-shadow: 0 2px 12px #000; text-wrap: balance }
+.whatsnew .words p { font-size: calc(15px * var(--font-scale, 1)); line-height: 1.4; color: var(--t1); text-shadow: 0 1px 6px #000, 0 0 2px #000; text-wrap: pretty }
+.whatsnew .words .act { margin-top: 6px; height: 38px; padding: 0 18px }
+.whatsnew .all { align-self: flex-start; font: 600 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .06em; color: var(--muted) }
+.whatsnew .all:hover { color: var(--t1) }
+#win.compact .whatsnew { padding: calc(var(--inset) + 46px) calc(var(--inset) + 4px) calc(var(--inset) + 8px) }
+#win.compact .whatsnew .panel { width: 100%; padding: 12px 12px 10px }
+#win.compact .whatsnew h3 { font-size: calc(20px * var(--font-scale, 1)) }
+#win.compact .whatsnew figure { aspect-ratio: auto; height: min(430px, calc(100vh - 230px)) }
+#win.compact .whatsnew figure img { object-position: 86% 50% }
+#win.compact .whatsnew figure::after { background: linear-gradient(transparent 28%, rgba(5, 3, 3, .55) 50%, rgba(5, 3, 3, .95) 78%) }
+#win.compact .whatsnew .words { left: 14px; right: 14px; top: auto; bottom: 14px; translate: none; width: auto; gap: 8px }
+#win.compact .whatsnew .words b { font-size: calc(20px * var(--font-scale, 1)) }
+#win.compact .whatsnew .words p { font-size: calc(13px * var(--font-scale, 1)) }
+@keyframes dim { from { opacity: 0 } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985) } }
+@keyframes settle { from { transform: scale(1.07) } }
+#win.compact.reading .talk { flex: 1; min-height: 0; display: flex; flex-direction: column }
+#win.compact.reading .lines { flex: 1; height: auto; min-height: 0 }
+/* the big window: what is said beside the column, a room's text or a friend's conversation, as wide as the window allows */
+#win.extended.reading .talk { position: absolute; left: 332px; top: 0; bottom: 0; width: calc(100vw - 396px); display: flex; flex-direction: column; padding: 16px 18px; z-index: 2 }
+.friends { display: none }
+#win[data-view=friends] .friends { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; background-color: var(--s0) }
+#win.compact.dm .friends { display: none }
+#friends .known { margin-top: 0 }
+#win.extended.reading .lines { flex: 1; height: auto; min-height: 0; font-size: calc(15px * var(--font-scale, 1)); line-height: calc(23px * var(--font-scale, 1)) }
+#win.extended.reading .lines .pic { --pic-max-h: 340px }
+
+/* a server's card, in the settings' place */
+.sheet > div { display: flex; flex-direction: column; gap: 8px }
+.sheet > div:empty { display: none }
+.settings .head, .menu .head { display: flex; align-items: center; gap: 10px }
+.settings .head .what { flex: 1 }
+.settings p.bad { color: var(--ember) }
+.settings .line { display: flex; gap: var(--gap) }
+.settings .line input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; font-size: calc(13px * var(--font-scale, 1)); background: rgba(0, 0, 0, .55); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s3); user-select: text; transition: box-shadow .15s }
+.settings .line input:focus { box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--crimson) }
+.settings .line input::placeholder { color: var(--t3) }
+.settings .line .act { flex: none; padding: 0 9px; font-size: calc(13px * var(--font-scale, 1)) }
+.act.danger { color: var(--ember) }
+.act.danger.sure { color: var(--t1) }
+
+/* settings and the menu of someone: plates over everything else */
+.settings[hidden], .menu[hidden] { display: none }
+.settings { flex: 1; min-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; background-color: var(--s0); }
+.settings > * { flex: none }
+.settings .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px }
+.settings .top h3 { font: 400 calc(20px * var(--font-scale, 1))/1.1 var(--display); letter-spacing: .03em }
+.settings .top button { flex: none; width: 28px; height: 28px; margin: -4px -6px -4px 0; display: flex; align-items: center; justify-content: center; color: var(--muted) }
+.settings .top button:hover { color: var(--t1) }
+.settings h4 { margin-top: 6px; font: 600 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: .12em; color: var(--muted) }
+.settings .act { height: 32px }
+/* the mic's bar: it moves with the voice */
+.meter { position: relative; flex: none; height: 12px; background: rgba(0, 0, 0, .55); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s3); overflow: hidden }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, var(--red), var(--crimson) 60%, var(--ember)) }
+#door h5, #friends h5 { margin-top: 6px; font: 600 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: .12em; color: var(--muted) }
+.settings p { color: var(--muted); font-size: calc(13px * var(--font-scale, 1)); line-height: 1.3; overflow-wrap: anywhere }
+.settings select { font-size: calc(13px * var(--font-scale, 1)) }
+.settings select option { background: var(--s0) }
+.choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gap) }
+.choice .act.on { color: var(--t1); box-shadow: inset 0 0 0 1px var(--crimson), 0 0 12px color-mix(in oklab, var(--red) 40%, transparent) }
+.act.waiting { color: var(--ember); box-shadow: inset 0 0 0 1px var(--ember) }
+/* the settings: one page in four sections, cards sunk into the iron, every control answering on the spot */
+#settings { padding: 0; gap: 0 }
+#settings .top { position: sticky; top: 0; z-index: 3; height: 58px; margin: 0; padding: 0 12px; background: linear-gradient(var(--s1), var(--s0)); box-shadow: 0 1px 0 var(--s3) }
+#settings .top .stitle { min-width: 0; display: flex; flex-direction: column; gap: 3px }
+#settings .top small { font: 400 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: .03em; color: var(--muted) }
+#settings .top button { margin: 0 -4px 0 0 }
+#settings .secnav { position: sticky; top: 58px; z-index: 3; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gap); padding: 8px 12px; background: var(--s0); box-shadow: 0 1px 0 var(--s3) }
+#settings .secnav button { height: 34px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .1em; text-transform: uppercase; color: var(--t2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 10%, transparent); transition: color .12s, box-shadow .12s, background .12s }
+#settings .secnav button span { display: none }
+#settings .secnav button:hover { color: var(--t1); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 25%, transparent) }
+#settings .secnav button.on { color: var(--t1); background: color-mix(in oklab, var(--red) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 10%, transparent), inset 0 -2px 0 var(--crimson) }
+#settings .secs { padding: 12px 12px 20px }
+#settings .sec[hidden] { display: none !important }
+#settings .sec + .sec { margin-top: 0 }
+#settings .sec > h3 { margin-bottom: 10px; font: 400 calc(20px * var(--font-scale, 1))/1 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--text) }
+#settings .sgrid { display: flex; flex-direction: column; gap: calc(var(--gap) * 2) }
+#settings .sbox { display: flex; flex-direction: column; padding: 12px 14px; background: rgba(0, 0, 0, .4); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .85), inset 0 0 0 1px var(--s2), 0 1px 0 color-mix(in oklab, var(--t1) 5%, transparent) }
+#settings .sbox h4 { margin: 0 0 4px }
+#settings .sbox > p { margin: 4px 0 }
+#settings p.bad { color: var(--ember); font-size: calc(13px * var(--font-scale, 1)) }
+/* a line: what it is on the left, what changes it on the right, a hairline between two */
+#settings .srow { width: 100%; min-height: 46px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap) 12px; padding: 7px 0; text-align: left }
+#settings .sbox > .srow + .srow, #settings .sbox > .srow + .switch { box-shadow: 0 -1px 0 color-mix(in oklab, var(--t1) 7%, transparent) }
+#settings .srow .what { flex: 1 1 130px }
+#settings .srow .what b { white-space: normal; font: 400 calc(15px * var(--font-scale, 1))/1.2 var(--body); color: var(--text) }
+#settings .srow .what small { white-space: normal; overflow-wrap: anywhere; font: 400 calc(13px * var(--font-scale, 1))/1.25 var(--label) }
+#settings .srow select { flex: 1 1 170px; max-width: 300px; height: 32px }
+#settings .srow > .act, #settings .acts .act, #settings .micfoot .act { flex: none; height: auto; min-height: 30px; padding: 5px 12px; font-size: calc(14px * var(--font-scale, 1)); line-height: 1.2 }
+#settings .acts { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: 10px }
+#settings .head { padding: 2px 0 }
+#settings .head .face { width: 52px; height: 52px; font-size: calc(20px * var(--font-scale, 1)) }
+#settings .head .what b { font: 400 calc(20px * var(--font-scale, 1))/1.1 var(--display); letter-spacing: .03em }
+/* on or off: a square knob in a pit, it slides and lights */
+#settings .switch { cursor: pointer }
+#settings .knob { flex: none; position: relative; width: 38px; height: 20px; background: rgba(0, 0, 0, .65); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s4); transition: background .12s, box-shadow .12s }
+#settings .knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; background: var(--s4); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 25%, transparent); transition: transform .12s var(--ease), background .12s }
+#settings .switch:hover .knob { box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--crimson) }
+#settings .switch[aria-checked=true] .knob { background: linear-gradient(var(--red), var(--red)); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 40%, transparent), 0 0 0 1px #050303, 0 0 12px color-mix(in oklab, var(--red) 50%, transparent) }
+#settings .switch[aria-checked=true] .knob::after { transform: translateX(18px); background: var(--t1) }
+#settings .switch:active .knob::after { filter: brightness(1.3) }
+/* one of a few, joined: the chosen one forged red */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; background: rgba(0, 0, 0, .6); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s3) }
+.seg button { min-width: 0; height: 30px; padding: 0 10px; font: 600 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .06em; color: var(--t2); transition: color .12s, background .12s }
+.seg button:hover { color: var(--t1); background: color-mix(in oklab, var(--t1) 6%, transparent) }
+.seg button.on { color: var(--t1); background: linear-gradient(var(--red), var(--red)); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 45%, transparent), 0 0 10px color-mix(in oklab, var(--red) 35%, transparent) }
+#settings .srow .seg { flex: 1 1 230px; max-width: 320px }
+/* your key, as a key */
+.keycap { flex: none; min-width: 64px; height: 32px; padding: 0 14px; font: 600 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .06em; color: var(--t1); background: linear-gradient(var(--s3), var(--s1)); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 20%, transparent), inset 0 -3px 0 #050303, 0 0 0 1px #050303; transition: box-shadow .12s }
+.keycap:hover { box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 20%, transparent), inset 0 -3px 0 #050303, 0 0 0 1px var(--crimson), 0 0 12px color-mix(in oklab, var(--red) 40%, transparent) }
+.keys-cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end }
+/* a shortcut heard: its keycap lights 400 ms, the time to see it without waiting on it */
+.keycap.lit { animation: keylit .4s ease-out }
+@keyframes keylit { from { color: var(--ember); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 20%, transparent), inset 0 -3px 0 #050303, 0 0 0 1px var(--ember), 0 0 16px color-mix(in oklab, var(--red) 60%, transparent) } }
+.keycap.waiting { color: var(--ember); animation: keywait 1s steps(2, jump-none) infinite }
+@keyframes keywait { 50% { box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 20%, transparent), inset 0 -3px 0 #050303, 0 0 0 1px var(--ember), 0 0 14px color-mix(in oklab, var(--red) 55%, transparent) } }
+/* the mic test: the bar is what the mic hears, the white mark where open mic opens, dragged on the bar itself */
+.mictest { position: relative; height: 24px; margin-top: 8px }
+.mictest .meter { position: absolute; left: 0; right: 0; top: 4px; height: 16px; background: color-mix(in oklab, var(--t1) 7%, transparent) }
+.meter i.open { background: linear-gradient(90deg, var(--red), var(--red)); box-shadow: 0 0 12px color-mix(in oklab, var(--red) 60%, transparent) }
+.mictest input[type=range] { position: absolute; left: 0; top: 0; width: calc(100% * 50 / 70); height: 24px; margin: 0; appearance: none; background: linear-gradient(90deg, transparent 4px, rgba(0, 0, 0, .6) 4px, rgba(0, 0, 0, .6) var(--fill, 0%), transparent var(--fill, 0%)) 0 4px / 100% 16px no-repeat; cursor: ew-resize }
+.mictest input[type=range]::-webkit-slider-runnable-track { height: 24px; background: transparent }
+.mictest input[type=range]::-webkit-slider-thumb { appearance: none; width: 6px; height: 24px; background: var(--t1); box-shadow: 0 0 0 1px #050303, 0 0 8px color-mix(in oklab, var(--t1) 45%, transparent) }
+.mictest input[type=range]::-moz-range-thumb { width: 6px; height: 24px; border: 0; border-radius: 0; background: var(--t1); box-shadow: 0 0 0 1px #050303 }
+.mictest input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--crimson), 0 0 12px color-mix(in oklab, var(--red) 70%, transparent) }
+.micfoot { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); margin-top: 8px }
+.micfoot .acts { margin-top: 0; flex-shrink: 0 }
+.micline { min-width: 0; font: 400 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .02em; color: var(--muted) }
+.micline.good { color: var(--red-hi) }
+/* the noise filters: three choices, each says what it does, a diamond for the one in use */
+#settings .option { width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; text-align: left; background: rgba(0, 0, 0, .3); box-shadow: inset 0 0 0 1px var(--s3); transition: box-shadow .12s, background .12s }
+#settings .option:hover { box-shadow: inset 0 0 0 1px var(--s4) }
+#settings .option[aria-checked=true] { background: color-mix(in oklab, var(--red) 9%, transparent); box-shadow: inset 0 0 0 1px var(--crimson), 0 0 14px color-mix(in oklab, var(--red) 25%, transparent) }
+#settings .option .what b { display: flex; align-items: center; gap: 8px; white-space: normal; font: 600 calc(15px * var(--font-scale, 1))/1.2 var(--label); letter-spacing: .05em; color: var(--text) }
+#settings .option .what small { white-space: normal; font: 400 calc(13px * var(--font-scale, 1))/1.25 var(--label) }
+#settings .option em { padding: 1px 6px; font: 600 calc(12px * var(--font-scale, 1))/1.3 var(--label); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--red-hi); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 40%, transparent) }
+#settings .dot { flex: none; width: 11px; height: 11px; margin: 5px 3px 0; transform: rotate(45deg); box-shadow: inset 0 0 0 1px var(--t3); transition: background .12s, box-shadow .12s }
+#settings .option[aria-checked=true] .dot { background: var(--ember); box-shadow: 0 0 0 1px #050303, 0 0 10px var(--ember) }
+/* a slider: the track fills up to a diamond, the value beside it */
+.slide { flex: 1 1 170px; max-width: 300px; display: flex; align-items: center; gap: 10px }
+.slide input[type=range] { flex: 1; min-width: 0; height: 20px; margin: 0; appearance: none; background: transparent; cursor: pointer }
+.slide input[type=range]::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, var(--crimson) var(--fill), rgba(0, 0, 0, .65) var(--fill)); box-shadow: inset 0 1px 2px #000, 0 0 0 1px var(--s3) }
+.slide input[type=range]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; margin-top: -3.5px; transform: rotate(45deg); background: var(--t1); box-shadow: 0 0 0 1px #050303, 0 0 8px color-mix(in oklab, var(--red) 55%, transparent); transition: box-shadow .12s }
+.slide input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--crimson), 0 0 14px color-mix(in oklab, var(--red) 80%, transparent) }
+.slide input[type=range]::-moz-range-progress { height: 6px; background: var(--crimson) }
+.slide input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 0; transform: rotate(45deg); background: var(--t1) }
+.slide output { flex: none; min-width: 46px; text-align: right; font: 600 calc(15px * var(--font-scale, 1)) var(--label); font-variant-numeric: tabular-nums; color: var(--text) }
+/* the big window: the sections listed on the left, the one in view marked, the cards side by side */
+#win.extended #settings:not([hidden]) { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-content: start }
+#win.extended #settings .top { grid-column: 1 / -1; padding: 0 18px }
+#win.extended #settings .secnav { align-self: start; grid-auto-flow: row; grid-auto-columns: auto; gap: 2px; padding: 16px 0 16px 12px; background: none; box-shadow: none }
+#win.extended #settings .secnav button { justify-content: flex-start; height: auto; min-height: 38px; padding: 7px 12px; line-height: 1.25; text-align: left; box-shadow: none }
+#win.extended #settings .secnav button span { display: inline }
+#win.extended #settings .secnav button:hover { background: color-mix(in oklab, var(--t1) 5%, transparent) }
+#win.extended #settings .secnav button.on { background: color-mix(in oklab, var(--red) 12%, transparent); box-shadow: inset 2px 0 0 var(--crimson) }
+#win.extended #settings .secs { max-width: 1040px; padding: 16px 18px 28px 14px }
+#win.extended #settings .secs { container-type: inline-size }
+#win.extended #settings .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); align-items: start }
+/* two columns: the noise beside the mic and what you hear, so no hole opens under the mic */
+@container (min-width: 772px) { #settings [data-sec=voice] .sgrid > :nth-child(2) { grid-column: 2; grid-row: 1 / span 2 } }
+/* Prominent sticky settings keyword search bar */
+#settings .settings-search-host {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+}
+#win.compact #settings > .settings-search-host {
+  padding: 2px 16px 10px;
+}
+#settings .settings-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  max-width: 760px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  background: var(--input-well, var(--well, rgba(0, 0, 0, .35)));
+  box-shadow: inset 0 0 0 1px var(--hairline-strong, var(--s3));
+  transition: box-shadow .14s ease, background .14s ease;
+}
+#settings .settings-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent, var(--crimson)), 0 0 0 3px color-mix(in oklab, var(--accent, var(--crimson)) 18%, transparent);
+}
+#settings .settings-search-ico {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--t3, var(--muted));
+  pointer-events: none;
+}
+#settings.is-searching .settings-search-ico { color: var(--accent-soft, var(--accent)) }
+#settings .settings-search-ico .ico { width: 15px; height: 15px }
+#settings .settings-search-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--t1, var(--text));
+  font: 400 calc(13.5px * var(--font-scale, 1))/1 var(--body);
+  user-select: text;
+}
+#settings .settings-search-in::placeholder { color: var(--t3, var(--muted)) }
+#settings .settings-search-in::-webkit-search-cancel-button,
+#settings .settings-search-in::-webkit-search-decoration { -webkit-appearance: none; appearance: none }
+#settings .settings-search-kbd {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--s2, rgba(255, 255, 255, .06));
+  border: 1px solid var(--hairline, var(--s3));
+  color: var(--t3, var(--muted));
+  font: 500 calc(11px * var(--font-scale, 1))/1 var(--body);
+  pointer-events: none;
+}
+#settings .settings-search-kbd[hidden] { display: none }
+#win.compact #settings .settings-search-kbd { display: none }
+#settings .settings-search-count {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent, var(--crimson)) 22%, transparent);
+  color: var(--accent-soft, var(--accent));
+  font: 600 calc(11px * var(--font-scale, 1))/1.2 var(--body);
+  white-space: nowrap;
+}
+#settings .settings-search-count.zero {
+  background: var(--s2, rgba(255, 255, 255, .06));
+  color: var(--t3, var(--muted));
+}
+#settings .settings-search-count[hidden] { display: none }
+#settings .settings-search button.settings-search-clear,
+html.sober #settings .settings-search button.settings-search-clear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in oklab, var(--t1) 12%, transparent);
+  color: var(--t2, var(--muted));
+  box-shadow: none;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease;
+}
+#settings .settings-search button.settings-search-clear[hidden],
+html.sober #settings .settings-search button.settings-search-clear[hidden] { display: none }
+#settings .settings-search button.settings-search-clear:hover,
+html.sober #settings .settings-search button.settings-search-clear:hover {
+  background: color-mix(in oklab, var(--t1) 20%, transparent);
+  color: var(--t1);
+  box-shadow: none;
+}
+#settings .settings-search button.settings-search-clear .ico { width: 12px; height: 12px; display: block }
+#settings .search-hidden { display: none !important }
+#settings .secnav button.search-dim { opacity: .35 }
+#settings .secnav button.search-dim:hover { opacity: .75 }
+#settings .settings-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--t3, var(--muted));
+}
+#settings .settings-search-empty[hidden] { display: none }
+#settings .settings-search-empty-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--well, rgba(0, 0, 0, .25));
+  color: var(--t3, var(--muted));
+}
+#settings .settings-search-empty-ico .ico { width: 18px; height: 18px }
+#settings .settings-search-empty p {
+  margin: 0;
+  font: 500 calc(14.5px * var(--font-scale, 1))/1.35 var(--body);
+  color: var(--t2, var(--muted));
+}
+.notes .release { display: flex; flex-direction: column; gap: 6px; padding-top: 10px }
+.notes .release h4 { font: 600 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .04em; color: var(--t1) }
+.notes .release h4 small { margin-left: 8px; font: 400 calc(12px * var(--font-scale, 1)) var(--body, inherit); letter-spacing: 0; color: var(--t3) }
+.notes .release h5 { margin-top: 4px; font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: .14em; color: var(--ember) }
+.notes .release ul { margin: 0; padding-left: 15px; display: flex; flex-direction: column; gap: 4px; font-size: calc(13px * var(--font-scale, 1)); line-height: 1.38; color: var(--t1) }
+.menu { position: absolute; z-index: 45; min-width: 190px; max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; padding: 5px; background: var(--s0); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 13%, transparent), 0 0 0 1px var(--s3), 0 10px 26px rgba(0, 0, 0, .8) }
+.menu.over-viewer { position: fixed; z-index: 140 }
+.menu button { padding: 6px 9px; text-align: left; font: 400 calc(15px * var(--font-scale, 1)) var(--label); letter-spacing: .03em; color: var(--t1) }
+.menu button:hover { color: var(--t1); background: color-mix(in oklab, var(--red) 35%, transparent) }
+.menu button.danger { color: var(--ember) }
+.menu button.sure, .act.sure { color: var(--t1); background: var(--crimson) }
+.menu button.here { color: var(--t1) }
+.menu button.here::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 2px 0; background: var(--crimson); transform: rotate(45deg) }
+.menu label { display: flex; align-items: center; gap: 8px; padding: 6px 9px; font: 400 calc(14px * var(--font-scale, 1)) var(--label); color: var(--muted) }
+.menu input[type=range] { flex: 1; min-width: 0; accent-color: var(--crimson) }
+/* someone's card: who they are, what they did on the boards, then how you hear them */
+/* a report: why, then the answer of whoever runs Rooftop, in the menu where it was asked */
+.menu .menuhead { max-width: 250px; padding: 6px 9px 5px; font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: .12em; text-transform: uppercase; color: var(--muted) }
+.menu .menuhead.thanks { font: 400 calc(14px * var(--font-scale, 1))/1.4 var(--label); letter-spacing: .02em; text-transform: none; color: var(--text) }
+.menu.person { width: 268px; padding: 10px 7px 7px }
+.menu.person .head { padding: 0 5px 8px }
+.menu.person .what b { font: 400 calc(20px * var(--font-scale, 1))/1.1 var(--display); letter-spacing: .03em }
+
+/* the addons: search and rows, under the head */
+.find { flex: none }
+.note { flex: none; font: 400 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .03em; color: var(--ember) }
+.note:empty { display: none }
+
+/* the way in: until someone is signed in, the form, the language at the foot */
+#win.login .me, #win.login .server, #win.login .controls, #win.login .friends, #win.login .talk, #win.login .settings, #win.login #people { display: none !important }
+#win.login .bar { justify-content: flex-end }
+#win.login .rooms { flex: none; min-height: 0; overflow: visible; padding: 0; background: none; box-shadow: none }
+#win.login #door { padding: 0; gap: 11px; text-align: center }
+#win.login #door .brand { height: 30px; margin: 0 auto 4px }
+#win.login #door h4 { font-size: calc(30px * var(--font-scale, 1)) }
+#win.login #door p { font-size: calc(14.5px * var(--font-scale, 1)); text-wrap: balance; overflow-wrap: anywhere }
+#win.login #door form { gap: 11px !important }
+#win.login #door input:not([type=checkbox]):not(.door-otp-input), #win.login #door .act { height: 40px }
+#win.login #door input:not([type=checkbox]):not(.door-otp-input) { text-align: center; font-size: calc(15px * var(--font-scale, 1)) }
+#win.login #door input[inputmode=numeric]:not(.door-otp-input) { font-size: calc(19px * var(--font-scale, 1)); letter-spacing: .3em }
+#win.login #door input[inputmode=numeric]:not(.door-otp-input)::placeholder { font-size: calc(15px * var(--font-scale, 1)); letter-spacing: normal }
+#door .door-email-wrap { position: relative; display: flex; align-items: center; width: 100%; min-width: 0 }
+#door .door-email-wrap input { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: 34px }
+#door .door-email-clear { position: absolute; right: 6px; top: 50%; translate: 0 -50%; width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--t3); font-size: calc(16px * var(--font-scale, 1)); line-height: 1; transition: color .15s, background .15s }
+#door .door-email-clear:hover { color: var(--t1); background: var(--s3) }
+#door .door-email-clear[hidden] { display: none }
+#door .door-typo { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px; border-radius: 8px; background: color-mix(in oklab, var(--accent) 12%, var(--s1)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 34%, transparent); font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t2) }
+#door .door-typo[hidden] { display: none }
+#door .door-typo-btn { color: var(--accent-soft); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; font-size: calc(12.5px * var(--font-scale, 1)); cursor: pointer }
+#door .door-typo-btn:hover { color: var(--t1) }
+#door .door-recent { display: flex; flex-direction: column; gap: 6px; margin-bottom: 2px; text-align: left; width: 100%; min-width: 0 }
+#door .door-recent-label { font-size: calc(11.5px * var(--font-scale, 1)); font-weight: 600; color: var(--t3); letter-spacing: .04em; text-align: center }
+#door .door-recent-list { display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 0 }
+#door .door-recent-row { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0 }
+#door .door-recent-chip { flex: 1; min-width: 0; height: 34px; padding: 0 11px; border-radius: 8px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--t2); font-size: calc(13px * var(--font-scale, 1)); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .15s, box-shadow .15s, color .15s }
+#door .door-recent-chip:hover { background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--t1) }
+#door .door-recent-chip.on { background: color-mix(in oklab, var(--accent) 16%, var(--s1)); box-shadow: inset 0 0 0 1px var(--accent-soft); color: var(--t1) }
+#door .door-recent-forget { flex: none; width: 32px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--t3); background: var(--s1); box-shadow: inset 0 0 0 1px var(--hairline); font-size: calc(15px * var(--font-scale, 1)); transition: color .15s, background .15s, box-shadow .15s }
+#door .door-recent-forget:hover { color: var(--t1); background: color-mix(in oklab, var(--red) 20%, var(--s1)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 55%, transparent) }
+#door .door-remember { display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: center; cursor: pointer; padding: 2px 4px; font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t2); user-select: none }
+#door .door-remember:hover { color: var(--t1) }
+#door .door-remember-cb { appearance: none; -webkit-appearance: none; position: relative; width: 17px; height: 17px; min-width: 17px; min-height: 17px; padding: 0; margin: 0; flex: none; border-radius: 5px; background: var(--s2); border: 1.5px solid var(--hairline-strong); box-shadow: none; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s }
+#door .door-remember-cb:hover { border-color: var(--accent-soft) }
+#door .door-remember-cb:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 32%, transparent) }
+#door .door-remember-cb:checked { background: var(--accent); border-color: var(--accent) }
+#door .door-remember-cb:checked::after { content: ''; position: absolute; left: 4.5px; top: 1.5px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) }
+#door .door-given { box-sizing: border-box; display: flex; align-items: center; gap: 9px; width: 100%; height: 38px; padding: 0 13px; border-radius: 10px; background: var(--s2); color: var(--t2); font-size: calc(14px * var(--font-scale, 1)) }
+#door .door-given .ico { flex: none; width: 16px; height: 16px; color: var(--green) }
+#door .door-given span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start }
+#door .door-given button { flex: none; height: 100%; font-size: inherit; font-weight: 600; color: var(--accent-soft); cursor: pointer }
+#door .door-given button:hover { color: var(--t1) }
+#door .door-otp-form { display: flex; flex-direction: column; gap: 11px; width: 100%; min-width: 0 }
+#door .door-otp-wrap { position: relative; width: 100%; min-width: 0 }
+#door .door-otp-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; width: 100% }
+#door .door-otp-slot { height: 46px; border-radius: 10px; background: var(--input-well, var(--s2)); box-shadow: inset 0 0 0 1px var(--hairline-strong); display: flex; align-items: center; justify-content: center; font: 700 calc(20px * var(--font-scale, 1))/1 var(--body); font-variant-numeric: tabular-nums; color: var(--t1); transition: box-shadow .14s, background .14s }
+#door .door-otp-slot.filled { background: var(--s2); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 28%, transparent) }
+#door .door-otp-slot.active { box-shadow: inset 0 0 0 1.5px var(--accent-soft), 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent) }
+#door .door-otp-wrap.is-invalid .door-otp-slot { box-shadow: inset 0 0 0 1.5px var(--red) }
+#door .door-otp-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; background: transparent; color: transparent; caret-color: transparent; font-size: max(16px, calc(16px * var(--font-scale, 1))); cursor: text; z-index: 1 }
+#door .door-webmail { align-self: center; display: inline-flex; align-items: center; gap: 7px; height: 22px; font-size: calc(13px * var(--font-scale, 1)); font-weight: 600; color: var(--accent-soft); transition: color .15s }
+#door .door-webmail:hover { color: var(--t1) }
+#door .door-webmail .ico { width: 13px; height: 13px }
+#win.login #door p.door-again { font-size: calc(13px * var(--font-scale, 1)); color: var(--t3) }
+#door .door-resend { font: inherit; font-weight: 600; color: var(--accent-soft); cursor: pointer; transition: color .15s }
+#door .door-resend:hover:not(:disabled) { color: var(--t1) }
+#door .door-resend:disabled { opacity: .55; cursor: default }
+.loginlang { display: none }
+#win.login .loginlang { position: absolute; left: 0; right: 0; bottom: calc(var(--inset) + 8px); display: flex; justify-content: center; gap: 18px }
+.loginlang button { font: 600 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: .08em; color: var(--t3); transition: color .15s }
+.loginlang button:hover, .loginlang button.on { color: var(--t1) }
+
+/* not in a server: no plate pretending to be one, and the way to one, centred */
+#win.noplate .server { display: none }
+.rooms:has(#door.welcome) { display: flex; flex-direction: column }
+#door.welcome { margin-block: auto; text-align: center; gap: 10px }
+#door.welcome h5, #door.welcome .known, #door.welcome .addfriend { text-align: left }
+#door.welcome h4 { font-size: calc(30px * var(--font-scale, 1)) }
+#door.welcome .act.first { height: 42px }
+#door.welcome input { text-align: center }
+/* A browser's tab or a phone: the column follows the width, the notch is left alone. */
+.fluid .bar { top: calc(var(--inset) - 4px + env(safe-area-inset-top, 0px)) }
+.fluid #win.compact:not(.login) .col { left: 50%; translate: -50% 0; width: min(calc(100vw - 2 * var(--inset)), 460px); top: calc(clamp(100px, calc(30vh - 110px), 148px) + var(--safe-top, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)))); bottom: calc(var(--inset) + 14px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) }
+
+/* A phone: the thumb holds the mic, and a focused field does not zoom the page. */
+.phone input, .phone select, .phone textarea { font-size: max(16px, calc(16px * var(--font-scale, 1))) !important }
+.phone .controls button { width: 48px; height: 48px }
+.phone .controls #micgroup { flex: 1; min-width: 0 }
+.phone .controls #mic { flex: 1; width: auto; min-width: 0 }
+.phone #attach { width: 40px; height: 40px }
+.phone #sayinput { height: 40px; min-height: 40px; padding: 10px 14px }
+.phone #mic { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none }
+
+/* The list while connected: the call goes on underneath, the controls stay. */
+#win.listing:not(.reading) #talk { display: none }
+/* the friends' list */
+#door h5.with, #friends h5.with { display: flex; align-items: center; justify-content: space-between }
+#door h5 + .known, #friends h5 + .known { margin-top: 0 }
+#door .plus, #friends .plus { font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: .08em; color: var(--ember); padding: 2px 0 2px 8px }
+#door .plus:hover, #friends .plus:hover { color: var(--t1) }
+#door .notifyask, #friends .notifyask { margin: 0 0 8px }
+#door .notifyask p, #friends .notifyask p { margin: 0 0 var(--gap) }
+#door .addfriend, #friends .addfriend { display: flex; gap: var(--gap) }
+#door .addfriend input, #friends .addfriend input { flex: 1; min-width: 0 }
+#door .addfriend .act, #friends .addfriend .act { flex: none; width: auto; padding: 0 12px; height: 32px }
+#door a.quiet { color: var(--muted); font-size: calc(13px * var(--font-scale, 1)); text-align: center; text-decoration: underline; text-underline-offset: 2px }
+#door a.quiet:hover { color: var(--t1) }
+.knownrow.friend .more { display: flex; position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 26px; height: 26px }
+.knownrow .jointhem { position: absolute; right: 32px; top: 50%; translate: 0 -50%; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; color: var(--ember) }
+.knownrow .jointhem:hover { color: var(--t1) }
+.knownrow .jointhem .ico { width: 16px; height: 16px }
+.knownrow[data-join] .go { padding-right: 62px }
+.knownrow .go .count { flex: none; margin-left: auto; min-width: 19px; height: 19px; padding: 0 5px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--crimson); color: var(--t1); font: 600 calc(13px * var(--font-scale, 1)) var(--label); letter-spacing: 0 }
+.knownrow .go .dot { flex: none; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 6px var(--ember) }
+.knownrow.ask, .knownrow.asked { flex-direction: column; gap: 8px; padding: 8px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--t1) 8%, transparent) }
+.knownrow .askwho { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.knownrow .askacts { display: flex; gap: var(--gap) }
+.knownrow .askacts .act { flex: 1 }
+}

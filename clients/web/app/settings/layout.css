@@ -1,0 +1,183 @@
+/* The settings as a page (its column, its sections, its fade), and the scrollbars, counts and switches it shares with the app. */
+
+@layer look {
+  /* what scrolls: a quiet thumb, no track */
+  html.sober ::-webkit-scrollbar-track, html.sober ::-webkit-scrollbar-corner { background: transparent }
+  html.sober ::-webkit-scrollbar-thumb { background: var(--s4) padding-box; border-radius: 999px }
+  html.sober ::-webkit-scrollbar-thumb:hover { background: var(--t3) padding-box }
+
+  /* a count waiting for you: red, and a press reaches a bit around it */
+  html.sober .b-badge { position: relative; min-width: 18px; height: calc(18px * var(--font-scale, 1)); padding: 0 5px; border-radius: 999px; background: var(--red); color: oklch(1 0 0); font: 600 calc(12px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); box-shadow: none }
+  html.sober .b-badge::after { content: ''; position: absolute; inset: -5px }
+
+  /* layout the old look gave its buttons, kept: these sit in a row and size to it */
+  /* a switch is one track, the chosen half raised and lit inside it: Friends | Communities, a key or free voice, the language */
+  html.sober .seg { display: flex }
+  /* flat: a track and the chosen one on it, no bevel, no shadow; the chosen one stands out 3:1, by light (WCAG 1.4.11) */
+  html.sober :is(.seg, .loginlang) { gap: 2px; padding: 3px; border-radius: var(--r); background: var(--well); box-shadow: none }
+  html.sober :is(.seg, .loginlang) .b-tab { flex: 1; background: none; color: var(--t2); box-shadow: none }
+  html.sober :is(.seg, .loginlang) .b-tab:hover { background: none; color: var(--t1) }
+  html.sober :is(.seg, .loginlang) .b-tab:is(.on, [aria-checked=true]) { background: var(--chosen); color: var(--t1); font-weight: 600; box-shadow: var(--lift) }
+  html.sober #win.login .loginlang .b-tab { flex: 0 0 auto; height: 26px; min-height: 26px; padding: 0 10px; font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober #win.login .loginlang .b-tab:is(.on, [aria-checked=true]) { background: var(--chosen); box-shadow: none }
+  html.sober #win.login .loginlang {
+    left: 50%;
+    right: auto;
+    bottom: calc(34px + env(safe-area-inset-bottom, 0px));
+    translate: -50% 0;
+    width: auto;
+    padding: 0;
+    z-index: 2;
+    border-radius: 10px;
+    background: var(--s1);
+    box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  }
+  html.sober #win.login .loginlang-box {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 176px;
+    max-width: min(240px, calc(100vw - 40px));
+    height: 32px;
+  }
+  html.sober #win.login .loginlang-ico {
+    position: absolute;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--t3);
+  }
+  html.sober #win.login .loginlang-ico.left { inset-inline-start: 10px }
+  html.sober #win.login .loginlang-ico.right { inset-inline-end: 10px }
+  html.sober #win.login .loginlang-ico .ico { width: 13px; height: 13px }
+  html.sober #win.login .loginlang .b-tab { border-radius: 999px }
+  /* the language, one list: as many languages as come, one line on a phone */
+  html.sober #win.login .loginlang-pick {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    height: 32px;
+    padding: 0 30px 0 30px;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--t1);
+    font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body);
+    cursor: pointer;
+  }
+  html.sober #win.login .loginlang-pick:hover { background: var(--s2) }
+  html.sober #win.login .loginlang-pick:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px }
+  html.sober #win.login .loginlang-pick option { background: var(--s1); color: var(--t1) }
+  html.sober #win.extended #settings .secnav button span:not([hidden]):not(.sec-label-short) { display: inline }
+  html.sober #settings .secnav button span[hidden] { display: none !important }
+  html.sober .me { width: auto; height: 36px; min-height: 36px; flex: 0 1 auto; margin-inline-end: auto; justify-content: flex-start; gap: 8px; padding-block: 0; padding-inline: 6px 8px; border-radius: var(--r-sm); font: 600 calc(14px * var(--font-scale, 1))/1.1 var(--body); color: var(--t1) }
+  html.sober .me .face { width: 26px; height: 26px; font-size: calc(14px * var(--font-scale, 1)) }
+  html.sober #servername:not(.b-icon) { flex: 1; justify-content: flex-start; padding: 0 6px; font: 600 calc(15px * var(--font-scale, 1))/1 var(--body); color: var(--t1) }
+  html.sober #servername.b-icon { flex: none; margin-inline-end: 0; width: 28px; height: 28px; padding: 0; justify-content: center }
+  html.sober .controls .leave { margin-inline-start: var(--gap) }
+  /* the handset lies flat, so it reads small: drawn a size up, as an eye weighs it (optical size) */
+  html.sober .b-danger.b-icon .ico { width: 22px; height: 22px }
+  html.sober .b-danger.b-icon.b-sm .ico { width: 19px; height: 19px }
+
+  /* ---- the settings take the whole window, the way the app is drawn: the list in the column's place, the page beside it.
+     Nothing else shows behind them; closing them brings back the room and its conversation. */
+  html.sober #win[data-view=settings] .col > :not(#settings) { display: none !important }
+  html.sober #win.extended[data-view=settings] #settings {
+    left: 0; top: 0; bottom: 0; width: 100vw; z-index: 4; padding: 0; border-radius: 0; overflow: hidden;
+    display: grid; grid-template-columns: 276px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0; align-content: stretch;
+    background: var(--s0) }
+  html.sober #win.extended #settings .top { position: static; grid-column: 1; grid-row: 1; height: auto; padding: 16px 14px 12px; border-radius: 0; background: none; box-shadow: none }
+  html.sober #win.extended #settings .secnav { position: static; grid-column: 1; grid-row: 2; align-self: stretch; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px 14px 16px; border-radius: 0; background: none }
+  html.sober #win.extended #settings .smain {
+    grid-column: 2; grid-row: 1 / -1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column; overflow: hidden;
+    border-start-start-radius: var(--r); background: var(--s1) }
+  html.sober #win.extended #settings .settings-search-host {
+    flex: none; padding: 12px 36px; border-bottom: 1px solid var(--hairline);
+    background: color-mix(in oklab, var(--s0) 65%, var(--s1)) }
+  html.sober #win.extended #settings .secs { flex: 1; min-height: 0; max-width: none; overflow-x: hidden; overflow-x: clip; overflow-y: auto; padding: 28px 36px 96px; border-radius: 0; background: var(--s1) }
+  html.sober #win.extended #settings .secs > :first-child { padding-top: 0 }
+  /* centered single-column reading canvas matching desktop native width (760px) */
+  html.sober #win.extended #settings .secs > * { max-width: 760px; width: 100%; margin-inline: auto }
+  html.sober #win.extended #settings .sgrid { display: flex; flex-direction: column; align-items: stretch; gap: 20px }
+  /* in the small window and on a phone they take the column: the switch and the server's name go away with the rest */
+  html.sober #win.compact[data-view=settings] .server { display: none !important }
+  html.sober.fluid #win.compact[data-view=settings] .col { width: min(100vw, 460px) }
+  html.sober #win.compact[data-view=settings] #settings { overflow: hidden; min-height: 0; padding: 0; gap: 0; background: var(--s0) }
+  /* a section of the list: lit under the mouse, the one in view lit for good, its name in bold */
+  html.sober #settings .secnav button { height: auto; min-height: 42px; padding: 8px 10px; gap: 11px; border-radius: 10px; border: 1px solid transparent; font: 500 calc(13.5px * var(--font-scale, 1))/1.25 var(--body); text-align: start; color: var(--t2); background: none; box-shadow: none }
+  html.sober #win.extended #settings .secnav button { justify-content: flex-start }
+  html.sober #settings .secnav button:hover { background: var(--s2); color: var(--t1) }
+  html.sober #settings .secnav button.on { background: var(--s3); border-color: var(--hairline-strong); color: var(--t1); font-weight: 600; box-shadow: none }
+  /* the title and a section's name 20, a box's label 13 in its own case and grey, a line 15, what explains it 13 */
+  html.sober #settings .top { flex-direction: column; align-items: stretch; gap: 14px; background: none; box-shadow: none }
+  html.sober #settings .top .stitle { padding: 0 10px }
+  /* « ← Back » at the top of the column, where the app's switch stands, drawn as a line of the list under it */
+  html.sober #settings .top .back { width: auto; height: 36px; min-height: 36px; margin: 0; padding: 0 10px; gap: 10px; justify-content: flex-start; color: var(--t2) }
+  html.sober #settings .top .back:hover { background: var(--s2); color: var(--t1) }
+  /* compact window & phone: fixed inline header + segmented icon track on s0, scrollable cards sheet on s1 below */
+  html.sober #win.compact #settings .top { position: static; flex-direction: row; align-items: center; justify-content: flex-start; height: auto; gap: 8px; padding: 12px 16px 10px; border-radius: 0; background: none; box-shadow: none }
+  html.sober #win.compact #settings .top .back { flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; gap: 0; justify-content: center; border-radius: var(--r-sm) }
+  html.sober #win.compact #settings .top .back span { display: none }
+  html.sober #win.compact #settings .top .stitle { padding: 0; gap: 2px }
+  html.sober #win.compact #settings .secnav { position: static; display: flex; margin: 0 16px 12px; padding: 3px; gap: 2px; border-radius: var(--r); background: var(--well); box-shadow: none; overflow-x: auto; scrollbar-width: none }
+  html.sober #win.compact #settings .secnav button { flex: 1 0 auto; height: auto; min-height: 32px; padding: 5px 8px; gap: 0; font: 400 calc(12px * var(--font-scale, 1))/1.2 var(--body); white-space: nowrap }
+  html.sober #win.compact #settings .secnav button .ico { display: none }
+  html.sober #win.compact #settings .secnav button span { display: inline }
+  html.sober #win.compact #settings .secnav button .sec-label-full { display: none }
+  html.sober #win.compact #settings .secnav button .sec-label-short { display: inline }
+  html.sober #win.compact #settings .secnav button:hover { background: none; color: var(--t1) }
+  html.sober #win.compact #settings .secnav button.on { background: var(--chosen); color: var(--t1); font-weight: 600; box-shadow: var(--lift) }
+  html.sober #win.compact #settings .secs { flex: 1; min-height: 0; min-width: 0; max-width: 100%; overflow-y: auto; overflow-x: hidden; overflow-x: clip; overscroll-behavior-x: none; touch-action: pan-y pinch-zoom; padding: 16px 16px 80px; border-top: 1px solid color-mix(in oklab, var(--t1) 7%, transparent); background: var(--s1) }
+  html.sober #win.compact #settings .sec { scroll-margin-top: 16px; min-width: 0; max-width: 100%; box-sizing: border-box }
+  html.sober #win.compact #settings .sgrid { min-width: 0; max-width: 100%; box-sizing: border-box }
+  html.sober #win.compact #settings .sec.sec-sep { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--hairline) }
+  html.sober #win.compact #settings .sbox { max-width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden; overflow-x: clip }
+  html.sober #win.compact #settings .srow { flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; box-sizing: border-box }
+  html.sober #win.compact #settings .srow .what { min-width: 0; flex: 1 1 160px }
+  html.sober #win.compact #settings .sbox > .b-row.switch { width: 100%; margin: 0; box-sizing: border-box }
+  html.sober #win.compact #settings .srow .seg { width: 100%; max-width: 100%; min-width: 0; flex: 1 1 100%; flex-wrap: wrap; box-sizing: border-box }
+  html.sober #win.compact #settings .srow .seg .b-tab { flex: 1 1 auto; min-width: 0; max-width: 100%; height: auto; min-height: 30px; padding: 5px 8px; white-space: normal; line-height: 1.25; text-align: center; overflow-wrap: anywhere }
+  html.sober #win.compact #settings .srow select,
+  html.sober #win.compact #settings .srow input { max-width: 100%; min-width: 0; box-sizing: border-box }
+  /* Desktop settings overlay fades cleanly; mobile bottom-tab switches stay 0ms crisp with no flash. */
+  html.sober #settings:not([hidden]) { animation: sober-fade .15s ease-out }
+  html.sober #win.compact #settings:not([hidden]),
+  html.sober #win.compact.back-in .col > :not(.settings) { animation: none }
+  html.sober #win.back-in .col > :not(.settings) { animation: sober-fade .15s ease-out }
+  @keyframes sober-fade { from { opacity: 0 } }
+  @media (prefers-reduced-motion: reduce) { html.sober #settings:not([hidden]), html.sober #win.back-in .col > * { animation: none } }
+  html.sober #settings .top h3 { font: 600 calc(20px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober #settings .top small { font: 400 calc(13px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3) }
+  html.sober #settings .sec[hidden] { display: none !important }
+  html.sober #settings .sec > h3 { margin: 0 0 16px; font: 600 calc(20px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober #settings h4 { margin: 0; font: 600 calc(14px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  html.sober #settings .sbox { padding: 18px 20px; border-radius: 16px; background: var(--s2); border: 1px solid var(--hairline); box-shadow: none }
+  html.sober #settings .sbox-head,
+  html.sober #settings .sbox-head-row {
+    display: flex; align-items: center; gap: 10px;
+    padding-bottom: 13px; margin-bottom: 12px; border-bottom: 1px solid var(--hairline) }
+  html.sober #settings .sbox-head-row { justify-content: space-between }
+  html.sober #settings .sbox-ico {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--s3); border: 1px solid var(--hairline); color: var(--t2) }
+  html.sober #settings .sbox-ico .ico { width: 14px; height: 14px }
+  html.sober #settings .srow { padding: 12px 0; gap: 16px }
+  html.sober #settings .srow .what { display: flex; flex-direction: column; gap: 3px }
+  html.sober #settings .sbox > .srow + .srow, html.sober #settings .sbox > .srow + .switch, html.sober #settings .sbox > .switch + .srow, html.sober #settings .sbox > .micfoot + .srow { box-shadow: 0 -1px 0 var(--s3) }
+  html.sober #settings .srow .what b { font: 500 calc(14px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  html.sober #settings .srow .what b.srow-lbl-ico { display: inline-flex; align-items: center; gap: 7px }
+  html.sober #settings .srow .what b.srow-lbl-ico .ico { width: 15px; height: 15px; color: var(--t2); flex: none }
+  html.sober #settings :is(.srow, .option) .what small, html.sober .settings p, html.sober .micline { font: 400 calc(13px * var(--font-scale, 1))/1.4 var(--body); letter-spacing: 0; color: var(--t2) }
+  html.sober .micline.good { color: var(--t1) }
+  html.sober #settings .head .what small { font: 400 calc(13px * var(--font-scale, 1))/1.4 var(--body); letter-spacing: 0; color: var(--t2) }
+  /* on a card, what acts and what is typed into stand a tone above it */
+  html.sober #settings .sbox .b-soft:not(.prof-swatch):not(.prof-preset):not(.theme-swatch), html.sober #settings .sbox :is(select, .line input) { background: var(--s3) }
+  html.sober #settings .sbox .b-soft:not(.prof-swatch):not(.prof-preset):not(.theme-swatch):hover { background: var(--s4) }
+  /* a line that is a switch lights edge to edge, its words in line with the others */
+  html.sober #settings .sbox > .b-row.switch { width: calc(100% + 20px); margin: 0 -10px; padding: 12px 10px }
+  html.sober #win.compact #settings .sbox { padding: 14px 16px }
+  html.sober #win.compact #settings .sgrid { gap: 16px }
+  html.sober #win.compact #settings .secnav button .sec-nav-count { display: none }
+}

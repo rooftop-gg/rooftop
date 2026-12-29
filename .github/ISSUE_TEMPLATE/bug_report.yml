@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a bug in Rooftop Desktop, Web, iOS, Android, or Self-Hosted Server
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows (Desktop)
+        - macOS (Desktop)
+        - Linux (Desktop)
+        - Web (Browser)
+        - iOS
+        - Android
+        - Self-hosted server (Docker / source)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rooftop version
+      description: Shown in the bottom-right corner (e.g. Rooftop 3673) or Docker image tag / commit SHA
+      placeholder: "Rooftop 3673"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Rooftop on ...
+        2. Join voice room / click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (scrub personal emails/tokens first)
+      description: Optional console output, docker logs, or screenshot. Never paste invite links with `#i=` / `#admin=` keys or session cookies.

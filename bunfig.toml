@@ -1,0 +1,2 @@
+[test]
+preload = ["./server/tests/test-preload.ts"]

@@ -1,0 +1,393 @@
+import SwiftUI
+import UIKit
+
+public struct RooftopRootView: View {
+    @StateObject private var app: AppModel
+    @StateObject private var tabAvatarLoader = TabBarUserAvatarLoader()
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceTransparency) private var plain
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var wizzOffset: CGSize = .zero
+
+    @MainActor
+    public init(app: AppModel? = nil) {
+        RooftopFont.dressSystemBars()
+        self._app = StateObject(wrappedValue: app ?? AppModel())
+    }
+
+    private var activePalette: RooftopPalette {
+        RooftopPalette.palette(for: app.themeChoice.resolve(systemColorScheme: systemColorScheme))
+    }
+
+    /// « Reduce Transparency » asks for plain grounds.
+    private var shownAmbiance: RooftopAmbiance { plain ? .off : app.ambiance }
+
+    public var body: some View {
+        Group {
+            if app.isBootstrapping {
+                launchSplash
+            } else if !app.account.signedIn || (!app.accountUnheard && (app.account.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                SignInView()
+            } else {
+                mainShell
+            }
+        }
+        .environmentObject(app)
+        .environment(\.font, .ui(.body))
+        .environment(\.rooftopPalette, activePalette)
+        .environment(\.rooftopAmbiance, shownAmbiance)
+        .environment(\.layoutDirection, app.lang.isRTL ? .rightToLeft : .leftToRight)
+        .preferredColorScheme(app.themeChoice == .system ? nil : (activePalette.isLight ? .light : .dark))
+        .tint(activePalette.accent)
+        .overlay(alignment: .top) {
+            VStack(spacing: 8) {
+                if let ring = app.incomingRing {
+                    incomingCallBanner(ring)
+                }
+                if let toast = app.toastMessage {
+                    HStack(spacing: 14) {
+                        Text(toast)
+                            .font(.ui(.subheadline, .medium))
+                            .padding(.vertical, 10)
+                        if app.toastRetry != nil {
+                            Button { app.retryFromToast() } label: {
+                                Text(app.l10n.t("Réessayer", "Retry"))
+                                    .font(.ui(.subheadline, .bold))
+                                    .underline()
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .background(Color.black.opacity(0.84), in: Capsule())
+                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 16)
+            .animation(.spring(response: 0.3), value: app.toastMessage)
+            .animation(.spring(response: 0.3), value: app.incomingRing)
+        }
+        .sheet(isPresented: $app.showVoiceStage, onDismiss: { app.voiceStageClosed() }) {
+            VoiceStageView()
+                .environmentObject(app)
+                .environment(\.rooftopPalette, activePalette)
+                .environment(\.rooftopAmbiance, shownAmbiance)
+        }
+        .sheet(isPresented: $app.showWhatsNew, onDismiss: { app.checkPendingShareIntake() }) {
+            WhatsNewSheet()
+                .environmentObject(app)
+                .environment(\.rooftopPalette, activePalette)
+        }
+        .sheet(isPresented: $app.showFeedback, onDismiss: { app.checkPendingShareIntake() }) {
+            FeedbackSheet()
+                .environmentObject(app)
+                .environment(\.rooftopPalette, activePalette)
+        }
+        .sheet(item: $app.pendingShare, onDismiss: { app.checkPendingShareIntake() }) { payload in
+            SendToSheet(payload: payload)
+                .environmentObject(app)
+                .environment(\.rooftopPalette, activePalette)
+        }
+        #if DEBUG
+        .sheet(item: Binding(get: { app.showVoiceStage ? nil : app.debugCard }, set: { if $0 == nil { app.debugCard = nil } })) {
+            PersonCard(target: $0)
+                .environmentObject(app)
+                .environment(\.rooftopPalette, activePalette)
+        }
+        #endif
+        .task {
+            PhoneTurn.standUpAfterVideo()
+            await app.bootstrap()
+        }
+        .task(id: shownAmbiance) { await AmbiancePictures.shared.show(shownAmbiance) }
+        .onChange(of: scenePhase) { phase in
+            app.handleScenePhase(phase)
+        }
+        .onOpenURL { url in
+            app.handleIncomingURL(url)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: RooftopEvents.openURL)) { note in
+            if let url = note.object as? URL {
+                app.handleIncomingURL(url)
+            }
+        }
+        .alert(
+            app.pendingFriendLinkConfirm?.incomingAskID != nil
+                ? app.l10n.t("Accepter cette demande d'ami ?", "Accept this friend request?")
+                : app.l10n.t("Ajouter cet ami sur Rooftop ?", "Add this friend on Rooftop?"),
+            isPresented: Binding(
+                get: { app.pendingFriendLinkConfirm != nil },
+                set: { if !$0 { app.cancelPendingFriendLink() } }
+            ),
+            presenting: app.pendingFriendLinkConfirm
+        ) { prompt in
+            Button(prompt.incomingAskID != nil ? app.l10n.t("Accepter", "Accept") : app.l10n.t("Ajouter", "Add")) {
+                app.confirmPendingFriendLink()
+            }
+            Button(app.l10n.t("Plus tard", "Later"), role: .cancel) {
+                app.cancelPendingFriendLink()
+            }
+        } message: { prompt in
+            Text("@\(prompt.pseudo)")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: RooftopEvents.deviceDidShake)) { _ in
+            guard app.account.signedIn, !app.showFeedback else { return }
+            app.openFeedbackWithSnapshot(reuseExisting: false)
+        }
+        .onChange(of: app.wizzPulseCount) { _ in
+            // Authentic 10-step 600 ms diagonal MSN Wizz shake matching Desktop/Web.
+            let steps: [CGSize] = [
+                CGSize(width: -8, height: 3),
+                CGSize(width: 8, height: -3),
+                CGSize(width: -7, height: 4),
+                CGSize(width: 7, height: -4),
+                CGSize(width: -4, height: -4),
+                CGSize(width: 4, height: 4),
+                CGSize(width: -5, height: 3),
+                CGSize(width: 5, height: -3),
+                CGSize(width: -3, height: 1),
+                .zero,
+            ]
+            for (idx, step) in steps.enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.058) {
+                    withAnimation(.linear(duration: 0.055)) {
+                        wizzOffset = step
+                    }
+                }
+            }
+        }
+        .offset(x: wizzOffset.width, y: wizzOffset.height)
+    }
+
+    private var launchSplash: some View {
+        ZStack {
+            Color(hex: 0x0B0B10).ignoresSafeArea()
+            VStack(spacing: 18) {
+                RooftopLogoMark(size: 80)
+                ProgressView()
+                    .tint(activePalette.accent)
+            }
+        }
+    }
+
+    // Keep the icon stable while the call dock is visible. UIKit still highlights the tab.
+    private var highlightProfileAvatar: Bool {
+        app.selectedTab == .profile && app.voice.session == nil
+    }
+
+    private var profileTabAvatarKey: String {
+        let name = app.account.name ?? "Rooftop"
+        let avatar = app.myAvatar ?? ""
+        let color = app.myColor
+        let selected = highlightProfileAvatar ? "1" : "0"
+        return "\(name)|\(avatar)|\(color)|\(app.myStatus.rawValue)|\(selected)|\(activePalette.id.rawValue)|\(Int(displayScale.rounded()))"
+    }
+
+    private func syncProfileTabAvatar() {
+        tabAvatarLoader.update(
+            name: app.account.name ?? "Rooftop",
+            avatarID: app.myAvatar,
+            colorHex: app.myColor,
+            status: app.myStatus,
+            selected: highlightProfileAvatar,
+            palette: activePalette,
+            scale: displayScale
+        )
+    }
+
+    private var mainShell: some View {
+        ZStack(alignment: .bottom) {
+            GeometryReader { area in
+                tabs
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 24)
+                            .onEnded { drag in
+                                guard app.activeChat == nil,
+                                      let tab = app.selectedTab.swiped(
+                                        startY: drag.startLocation.y, height: area.size.height,
+                                        dx: drag.translation.width, dy: drag.translation.height
+                                      ) else { return }
+                                app.selectedTab = tab
+                            }
+                    )
+            }
+
+            if let voiceSession = app.voice.session, app.activeChat == nil {
+                compactVoicePill(voiceSession)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 58)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            // Over the server alone: the rest of the app is not held by the rules of one server.
+            ServerRulesWindow()
+        }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $app.selectedTab) {
+            HomeView()
+                .tabItem {
+                    Label(app.l10n.tabHome, systemImage: "house.fill")
+                }
+                .tag(AppTab.home)
+
+            ServersView()
+                .tabItem {
+                    Label(app.l10n.tabServers, systemImage: "globe")
+                }
+                .badge(app.totalUnreadChannels)
+                .tag(AppTab.servers)
+
+            MessagesView()
+                .tabItem {
+                    Label(app.l10n.tabMessages, systemImage: "bubble.left.and.bubble.right.fill")
+                }
+                .badge(app.totalUnreadDMs)
+                .tag(AppTab.messages)
+
+            ProfileView()
+                .tabItem {
+                    Image(uiImage: tabAvatarLoader.tabBarImage)
+                        .renderingMode(.original)
+                    Text(app.l10n.tabProfile)
+                }
+                .badge(app.inventory.unopenedCount)
+                .tag(AppTab.profile)
+        }
+        .onAppear { syncProfileTabAvatar() }
+        .onChange(of: profileTabAvatarKey) { _ in syncProfileTabAvatar() }
+    }
+
+    private func compactVoicePill(_ session: ActiveVoiceSession) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                app.showVoiceStage = true
+            } label: {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(session.connected ? activePalette.success : activePalette.warning)
+                        .frame(width: 9, height: 9)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(session.label)
+                                .font(.ui(.subheadline, .semibold))
+                                .foregroundColor(activePalette.textPrimary)
+                                .lineLimit(1)
+                            if session.e2eeStatus == .active {
+                                Image(systemName: "lock.shield.fill")
+                                    .font(.icon(.caption2))
+                                    .foregroundColor(activePalette.success)
+                            }
+                        }
+                        HStack(spacing: 4) {
+                            Text(session.connected ? session.serverName : app.l10n.voiceConnecting)
+                                .lineLimit(1)
+                            Text("·")
+                            VoiceTimerText(session: session)
+                        }
+                        .font(.ui(.caption2))
+                        .foregroundColor(activePalette.textMuted)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Task { await app.voice.toggleMute() }
+            } label: {
+                Image(systemName: session.muted ? "mic.slash.fill" : "mic.fill")
+                    .font(.icon(size: 14, weight: .semibold))
+                    .foregroundColor(session.muted ? .white : activePalette.textPrimary)
+                    .frame(width: 32, height: 32)
+                    .background(session.muted ? activePalette.danger : activePalette.surfaceHighlight, in: Circle())
+            }
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Task { await app.voice.toggleDeafen() }
+            } label: {
+                Image(systemName: session.deafened ? "headphones.slash" : "headphones")
+                    .font(.icon(size: 13, weight: .semibold))
+                    .foregroundColor(session.deafened ? .white : activePalette.textPrimary)
+                    .frame(width: 32, height: 32)
+                    .background(session.deafened ? activePalette.danger : activePalette.surfaceHighlight, in: Circle())
+            }
+
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Task { await app.voice.leave() }
+            } label: {
+                Image(systemName: "phone.down.fill")
+                    .font(.icon(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(activePalette.danger, in: Circle())
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(activePalette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(activePalette.success.opacity(0.35), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.28), radius: 12, y: 4)
+    }
+
+    private func incomingCallBanner(_ ring: IncomingRing) -> some View {
+        HStack(spacing: 12) {
+            RooftopAvatarView(name: ring.callerName, isHome: true, size: 40, status: "online")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ring.callerName)
+                    .font(.ui(.headline))
+                    .foregroundColor(activePalette.textPrimary)
+                Text(app.l10n.t("Appel entrant…", "Incoming call…"))
+                    .font(.ui(.caption))
+                    .foregroundColor(activePalette.textSecondary)
+            }
+            Spacer()
+            Button {
+                app.declineIncomingRing()
+            } label: {
+                Image(systemName: "phone.down.fill")
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+                    .background(activePalette.danger, in: Circle())
+            }
+            Button {
+                app.acceptIncomingRing()
+            } label: {
+                Image(systemName: "phone.fill")
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+                    .background(activePalette.success, in: Circle())
+            }
+        }
+        .padding(12)
+        .background(activePalette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(activePalette.accent.opacity(0.4), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+    }
+}
+
+extension AppTab {
+    // Limit horizontal tab navigation to the bottom bar so lists, carousels and replies keep their gestures.
+    func swiped(startY: CGFloat, height: CGFloat, dx: CGFloat, dy: CGFloat) -> AppTab? {
+        guard height > 0, startY >= height - 49, startY <= height,
+              abs(dx) >= 48, abs(dx) > 2 * abs(dy) else { return nil }
+        let tabs: [AppTab] = [.home, .servers, .messages, .profile]
+        guard let index = tabs.firstIndex(of: self) else { return nil }
+        let next = index + (dx < 0 ? 1 : -1)
+        return tabs.indices.contains(next) ? tabs[next] : nil
+    }
+}

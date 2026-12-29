@@ -1,0 +1,276 @@
+/* The home: the friends across the top, the big card, the rooms' cards and covers, the recent ones. */
+@layer shell {
+  html.sober #win.home-open :is(.col, #contactbook) { display: none !important }
+  html.sober #win.extended.has-rail:not(.login):not(.prefs) #homeview { inset-inline-start: var(--rail-edge) }
+  html.sober #homeview[hidden] { display: none !important }
+  html.sober #homeview {
+    position: absolute; inset-inline: 0;
+    top: calc(var(--shell-top) + var(--vb-h) + var(--safe-top, env(safe-area-inset-top, 0px)));
+    bottom: var(--sb-bottom); z-index: 14;
+    display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto;
+    overscroll-behavior: contain; overscroll-behavior-x: none; max-width: 100%;
+    background: var(--s0) }
+  html.sober #homeview .hv-feed {
+    position: relative; flex: 0 0 auto; width: 100%; max-width: 960px; min-width: 0; margin: 0 auto; padding: 22px 28px;
+    display: flex; flex-direction: column; gap: 22px; box-sizing: border-box; overflow-x: hidden }
+  html.sober #homeview .hv-feed > * { flex-shrink: 0; min-width: 0; max-width: 100% }
+  /* The friends, and the app to download at their right: what follows is where the desktop app has it. On a phone, one under the other. */
+  html.sober #homeview .hv-top { display: flex; align-items: flex-start; gap: 16px }
+  html.sober #homeview .hv-top > .hv-rail { flex: 1; min-width: 0 }
+  html.sober #homeview .hv-download { flex: none; min-height: 44px; padding: 0 16px; text-decoration: none }
+  html.sober #win.compact #homeview .hv-top { flex-direction: column; align-items: stretch; gap: 22px }
+  html.sober #win.compact #homeview .hv-top > .hv-rail { flex: none }
+  html.sober #win.compact #homeview .hv-download { align-self: flex-start }
+
+  /* Inline quick-launch bar */
+  html.sober #homeview .hv-launch {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 14px;
+    background: var(--s1); border: 1px solid var(--hairline-strong) }
+  html.sober #homeview .hv-launch input {
+    flex: 1 1 180px; min-width: 0; height: 34px; padding: 0 10px; border-radius: 8px;
+    background: var(--input-well, var(--s0)); border: 1px solid var(--hairline); color: var(--t1); font: 500 calc(13px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #homeview .hv-launch-vis {
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px;
+    background: var(--s0); border: 1px solid var(--hairline) }
+  html.sober #homeview .hv-launch-vis .b {
+    height: 28px; padding: 0 10px; border-radius: 7px; font-size: calc(12px * var(--font-scale, 1)); gap: 5px }
+  html.sober #homeview .hv-launch-vis .b.on {
+    background: var(--accent-soft); color: var(--t1) }
+  html.sober #homeview .hv-private-badge,
+  html.sober .hv-priv-badge {
+    display: inline-flex; align-items: center; align-self: flex-start; width: fit-content; gap: 4px; padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    border: 1px solid color-mix(in oklab, var(--accent-soft) 36%, transparent);
+    color: var(--t1); font: 600 calc(11px * var(--font-scale, 1))/1.2 var(--body); white-space: nowrap }
+  html.sober #homeview .hv-private-badge .ico,
+  html.sober .hv-priv-badge .ico { width: 11px; height: 11px }
+
+  /* Zone 1: Segmented Presence Rail (Voice Capsules vs Online Avatars) */
+  html.sober #homeview .hv-rail {
+    flex: none; display: flex; align-items: stretch; gap: 12px;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch;
+    margin: -2px; padding: 2px; scrollbar-width: none }
+  html.sober #homeview .hv-rail::-webkit-scrollbar { display: none }
+  html.sober #homeview .hv-rail-group {
+    flex: none; display: flex; flex-direction: column; gap: 7px }
+  html.sober #homeview .hv-rail-head {
+    display: inline-flex; align-items: center; gap: 5px; height: 14px;
+    font: 600 calc(10.5px * var(--font-scale, 1))/1 var(--body); text-transform: uppercase;
+    color: var(--t3); white-space: nowrap }
+  html.sober #homeview .hv-rail-head.live { color: var(--green) }
+  html.sober #homeview .hv-rail-ico { display: inline-flex; align-items: center }
+  html.sober #homeview .hv-rail-ico .ico { width: 12px; height: 12px; flex: none }
+  html.sober #homeview .hv-rail-items {
+    flex: 1; display: flex; align-items: center; gap: 12px }
+  html.sober #homeview .hv-rail-voice .hv-rail-items { gap: 10px; align-items: flex-start }
+  html.sober #homeview .hv-rail-sep {
+    flex: none; width: 1px; align-self: stretch; margin: 22px 2px 4px;
+    background: var(--hairline-strong) }
+
+  /* Online friends: plain circular avatars (neutral border, status dot, name below) */
+  html.sober #homeview .hv-story {
+    flex: none; width: 64px; padding: 0; background: none; box-shadow: none;
+    display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer }
+  html.sober #homeview .hv-story-ava { position: relative; display: inline-flex; align-items: center; justify-content: center }
+  html.sober #homeview .hv-story-ring {
+    width: 46px; height: 46px; border-radius: 50%; box-sizing: border-box;
+    border: 1px solid var(--hairline-strong); background: var(--s1); display: inline-flex; align-items: center; justify-content: center;
+    transition: transform .14s, border-color .14s }
+  html.sober #homeview .hv-story:hover .hv-story-ring { transform: scale(1.04); border-color: var(--t3) }
+  html.sober #homeview .hv-story-ring .face { width: 100%; height: 100%; border-radius: 50% }
+  html.sober #homeview .hv-presence-dot {
+    position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--green); border: 2px solid var(--s0); box-sizing: border-box }
+  html.sober #homeview .hv-presence-dot.tone-away { background: var(--amber, #F59E0B) }
+  html.sober #homeview .hv-presence-dot.tone-busy { background: var(--red) }
+  html.sober #homeview .hv-presence-dot.tone-invisible { background: var(--s0); box-shadow: inset 0 0 0 2px var(--t3) }
+  html.sober #homeview .hv-presence-dot.tone-offline { background: var(--t3) }
+  html.sober #homeview .hv-story-name {
+    max-width: 62px; font: 500 calc(11.5px * var(--font-scale, 1))/1.618 var(--body); color: var(--t2);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center }
+  html.sober #homeview .hv-story:hover .hv-story-name { color: var(--t1) }
+
+  /* Subtle offline friends group in Presence Rail (compact grayscale avatars -> DM) */
+  html.sober #homeview .hv-rail-offline .hv-rail-head { opacity: .75 }
+  html.sober #homeview .hv-rail-offline .hv-rail-items { gap: 10px }
+  html.sober #homeview .hv-story.offline { width: 56px; opacity: .72; transition: opacity .14s }
+  html.sober #homeview .hv-story.offline:hover { opacity: 1 }
+  html.sober #homeview .hv-story.offline .hv-story-ring {
+    width: 42px; height: 42px; border-color: var(--hairline) }
+  html.sober #homeview .hv-story.offline .hv-story-ring .face {
+    filter: grayscale(.88) saturate(.35); transition: filter .14s }
+  html.sober #homeview .hv-story.offline:hover .hv-story-ring .face {
+    filter: grayscale(.2) saturate(.85) }
+  html.sober #homeview .hv-story.offline .hv-story-name {
+    max-width: 56px; font-weight: 500; font-size: calc(11px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober #homeview .hv-story.offline:hover .hv-story-name { color: var(--t2) }
+
+  /* In-voice friends: distinct horizontal green-tinted capsule cards */
+  html.sober #homeview .hv-voice-pill {
+    flex: none; width: auto; min-width: 0; padding: 6px 10px; border-radius: 14px;
+    display: inline-flex; flex-direction: row; align-items: center; gap: 10px;
+    text-align: left; cursor: pointer;
+    background: color-mix(in oklab, var(--green) 11%, var(--s1));
+    border: 1px solid color-mix(in oklab, var(--green) 36%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--green) 12%, transparent);
+    transition: background .14s, border-color .14s, transform .14s }
+  html.sober #homeview .hv-voice-pill:hover {
+    background: color-mix(in oklab, var(--green) 17%, var(--s1));
+    border-color: color-mix(in oklab, var(--green) 58%, transparent);
+    transform: translateY(-1px) }
+  html.sober #homeview .hv-voice-ava { position: relative; flex: none; display: inline-flex; padding: 2px; border: 2px solid var(--green); border-radius: 50% }
+  html.sober #homeview .hv-voice-ava .face { width: 38px; height: 38px }
+  html.sober #homeview .hv-voice-ava .hv-voice-on {
+    position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--green); border: 2px solid var(--s0); color: var(--s0) }
+  html.sober #homeview .hv-voice-on .ico { width: 9px; height: 9px }
+  html.sober #homeview .hv-voice-pill .hv-presence-dot { border-color: color-mix(in oklab, var(--green) 11%, var(--s1)) }
+  html.sober #homeview .hv-voice-meta {
+    display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 145px }
+  html.sober #homeview .hv-voice-name {
+    font: 600 calc(12.5px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); color: var(--t1);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober #homeview .hv-voice-room {
+    display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+    color: var(--green); font: 500 calc(11px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body) }
+  html.sober #homeview .hv-voice-room-ico { display: inline-flex; align-items: center; flex: none }
+  html.sober #homeview .hv-voice-room-ico .ico { width: 11px; height: 11px }
+  html.sober #homeview .hv-voice-room-txt {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px }
+  html.sober #homeview .hv-story-invite .hv-story-name { color: var(--t3) }
+  html.sober #homeview .hv-story-invite .hv-story-ring .ico { width: 17px; height: 17px; color: var(--t2) }
+  html.sober #homeview .hv-story-invite.copied .hv-story-name { color: var(--green) }
+  html.sober #homeview .hv-badge {
+    position: absolute; right: -2px; top: -2px; min-width: 18px; height: calc(18px * var(--font-scale, 1)); padding: 0 4px; border-radius: 999px;
+    background: var(--red); color: #fff; font: 700 calc(10.5px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); font-style: normal; text-align: center; border: 2px solid var(--s0) }
+
+  /* Zone 2: Cinematic Hero Live Card / Quick-Launch Studio */
+  html.sober #homeview .hv-hero {
+    padding: 24px; border-radius: 20px; display: flex; flex-direction: column; gap: 16px; cursor: pointer;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--green) 14%, var(--s1)) 0%, var(--s1) 72%);
+    border: 1px solid color-mix(in oklab, var(--green) 38%, transparent); transition: border-color .14s }
+  html.sober #homeview .hv-hero:hover { border-color: color-mix(in oklab, var(--green) 62%, transparent) }
+  html.sober #homeview .hv-hero.hv-hero-launch { cursor: default; gap: 12px }
+  html.sober #homeview .hv-hero-launch .hv-hero-titles { gap: 12px }
+  html.sober #homeview .hv-hero-launch .hv-hero-titles p { white-space: normal; overflow: visible }
+  html.sober #homeview .hv-hero-id { display: flex; align-items: center; gap: 16px; min-width: 0 }
+  html.sober #homeview .hv-hero-titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 }
+  html.sober #homeview .hv-hero-titles h2 { margin: 0; font: 700 calc(24px * var(--font-scale, 1))/calc(39px * var(--font-scale, 1)) var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober #homeview .hv-hero-titles p { margin: 0; font: 400 calc(13.5px * var(--font-scale, 1))/calc(22px * var(--font-scale, 1)) var(--body); color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober #homeview .hv-hero-titles p.hv-muted { color: var(--t3) }
+  /* Rounded-square room covers (56px Hero, 44px Discover) */
+  html.sober #homeview .hv-room-cover {
+    width: 44px; height: 44px; border-radius: 11px; flex: none; overflow: hidden;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--s2); border: 1px solid var(--hairline-strong); font: 700 calc(14.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #homeview .hv-room-cover.lg { width: 56px; height: 56px; border-radius: 14px; font-size: calc(18px * var(--font-scale, 1)) }
+    html.sober #homeview .hv-room-cover img { width: 100%; height: 100%; object-fit: cover; display: block }
+  html.sober #homeview .hv-room-mono.tone-0 { background: linear-gradient(135deg, rgb(108 91 255 / .30), rgb(108 91 255 / .10)); color: #A89EFF; border-color: rgb(108 91 255 / .38) }
+  html.sober #homeview .hv-room-mono.tone-1 { background: linear-gradient(135deg, rgb(22 163 74 / .30), rgb(22 163 74 / .10)); color: #4CE393; border-color: rgb(22 163 74 / .38) }
+  html.sober #homeview .hv-room-mono.tone-2 { background: linear-gradient(135deg, rgb(14 165 233 / .30), rgb(14 165 233 / .10)); color: #67C8FF; border-color: rgb(14 165 233 / .38) }
+  html.sober #homeview .hv-room-mono.tone-3 { background: linear-gradient(135deg, rgb(217 119 6 / .30), rgb(217 119 6 / .10)); color: #F7B84B; border-color: rgb(217 119 6 / .38) }
+  html.sober #homeview .hv-room-mono.tone-4 { background: linear-gradient(135deg, rgb(225 29 72 / .30), rgb(225 29 72 / .10)); color: #FF7B96; border-color: rgb(225 29 72 / .38) }
+  html.sober #homeview .hv-room-mono.tone-5 { background: linear-gradient(135deg, rgb(147 51 234 / .30), rgb(147 51 234 / .10)); color: #CA8EFF; border-color: rgb(147 51 234 / .38) }
+  html.sober #homeview .hv-room-cover.live { border-color: color-mix(in oklab, var(--green) 40%, transparent) }
+  html.sober #homeview .hv-hero.stream {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--red) 14%, var(--s1)) 0%, var(--s1) 72%);
+    border-color: color-mix(in oklab, var(--red) 42%, transparent) }
+  html.sober #homeview .hv-hero.hv-hero-launch {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--s1)) 0%, var(--s1) 75%);
+    border-color: color-mix(in oklab, var(--accent) 34%, transparent) }
+  html.sober #homeview .hv-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+  html.sober #homeview .hv-hero-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+    background: color-mix(in oklab, var(--green) 18%, transparent); color: var(--green);
+    border: 1px solid color-mix(in oklab, var(--green) 45%, transparent); font: 700 calc(10.5px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body) }
+  html.sober #homeview .hv-hero-badge.stream {
+    background: color-mix(in oklab, var(--red) 20%, transparent); color: var(--red-hi, var(--red));
+    border-color: color-mix(in oklab, var(--red) 48%, transparent) }
+  html.sober #homeview .hv-hero-badge.stream .hv-dot { background: var(--red-hi, var(--red)) }
+  html.sober #homeview .hv-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none }
+  html.sober #homeview .hv-hero-chip {
+    padding: 3px 9px; border-radius: 999px; background: color-mix(in oklab, var(--s0) 65%, transparent);
+    border: 1px solid var(--hairline); color: var(--t2); font: 600 calc(11.5px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body) }
+  html.sober #homeview .hv-hero-chip.hv-friends-chip {
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    border-color: color-mix(in oklab, var(--accent) 42%, transparent); color: var(--accent-soft) }
+  html.sober #homeview .hv-hero-bot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px }
+  html.sober #homeview .hv-hero-who { display: flex; align-items: center; gap: 12px; min-width: 0 }
+  html.sober #homeview .hv-hero-faces { display: inline-flex; align-items: center }
+  html.sober #homeview .hv-hero-fc {
+    width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--s1); overflow: hidden;
+    display: inline-flex; align-items: center; justify-content: center; background: var(--s3); flex: none }
+  html.sober #homeview .hv-hero-fc + .hv-hero-fc { margin-left: -10px }
+  html.sober #homeview .hv-hero-fc .face { width: 100%; height: 100% }
+  html.sober #homeview .hv-more { background: var(--s3); color: var(--t2); font: 700 calc(12px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #homeview .hv-hero-names { font: 500 calc(13px * var(--font-scale, 1))/1.3 var(--body); color: var(--t2) }
+  html.sober #homeview .hv-hero-join {
+    height: 38px; padding: 0 18px; gap: 7px; border-radius: 10px;
+    background: var(--green); color: #06160C; font: 700 calc(13.5px * var(--font-scale, 1))/1 var(--body); box-shadow: none }
+  html.sober #homeview .hv-hero-join .ico { width: 15px; height: 15px; flex: none }
+  html.sober #homeview .hv-hero-join:hover { filter: brightness(1.06) }
+
+  html.sober #homeview .hv-hero.hv-hero-launch.has-avail {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--green) 12%, var(--s1)) 0%, var(--s1) 75%);
+    border-color: color-mix(in oklab, var(--green) 36%, transparent) }
+  html.sober #homeview .hv-starters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px }
+  html.sober #homeview .hv-starter { height: 34px; padding: 0 13px; gap: 6px; border-radius: 999px; font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #homeview .hv-starter .ico { width: 13px; height: 13px; flex: none }
+  html.sober #homeview .hv-starter-friend {
+    padding-left: 5px; background: color-mix(in oklab, var(--green) 16%, transparent); color: var(--t1);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--green) 42%, transparent) }
+  html.sober #homeview .hv-starter-friend:hover { background: color-mix(in oklab, var(--green) 24%, transparent) }
+  html.sober #homeview .hv-starter-ava { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: inline-flex; flex: none }
+  html.sober #homeview .hv-starter-ava .face { width: 100%; height: 100%; font-size: calc(10px * var(--font-scale, 1)) }
+  html.sober #homeview .hv-starter-ico { display: inline-flex; align-items: center; color: var(--green); flex: none }
+  html.sober #homeview .hv-starter-ico .ico { width: 12px; height: 12px }
+
+  html.sober #homeview .hv-avail-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; border-radius: 14px; background: var(--s1);
+    border: 1px solid color-mix(in oklab, var(--accent) 32%, transparent) }
+  html.sober #homeview .hv-avail-left { display: flex; align-items: center; gap: 10px; min-width: 0 }
+  html.sober #homeview .hv-avail-fc {
+    width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 2px solid var(--s1);
+    display: inline-flex; flex: none }
+  html.sober #homeview .hv-avail-fc + .hv-avail-fc { margin-left: -8px }
+  html.sober #homeview .hv-avail-fc .face { width: 100%; height: 100%; font-size: calc(11px * var(--font-scale, 1)) }
+  html.sober #homeview .hv-avail-txt { font: 500 calc(13px * var(--font-scale, 1))/1.35 var(--body); color: var(--t2) }
+  html.sober #homeview .hv-avail-btn { flex: none; height: 32px; padding: 0 12px; gap: 6px; border-radius: 9px; font-weight: 600 }
+  html.sober #homeview .hv-avail-btn .ico { width: 13px; height: 13px; flex: none }
+
+  html.sober #homeview .hv-sec { display: flex; flex-direction: column; gap: 12px }
+  html.sober #homeview .hv-sechead { display: flex; align-items: center; gap: 8px }
+  html.sober #homeview .hv-sectitle { font: 600 calc(12.5px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober #homeview .hv-seccount { padding: 2px 7px; border-radius: 999px; background: var(--s2); color: var(--t2); font: 600 calc(11px * var(--font-scale, 1))/1.2 var(--body); font-style: normal }
+  html.sober #homeview .hv-seccount.is-new {
+    background: color-mix(in oklab, #6554FA 22%, transparent);
+    border: 1px solid color-mix(in oklab, #9E92FF 40%, transparent);
+    color: #C9C2FF }
+
+  html.sober #homeview .hv-mention-badge {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px;
+    font: 700 calc(11px * var(--font-scale, 1))/1 var(--body); color: #ffffff; background: var(--red);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--red) 55%, transparent), 0 4px 12px color-mix(in oklab, var(--red) 35%, transparent) }
+  html.sober #homeview .hv-room-fav {
+    flex: none; width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--t3);
+    opacity: .65; transition: opacity .12s, background .12s, color .12s }
+  html.sober #homeview .hv-hero:hover .hv-room-fav,
+  html.sober #homeview .hv-room-fav:focus-visible { opacity: 1 }
+  html.sober #homeview .hv-room-fav:hover { background: var(--s2); color: var(--t1) }
+  html.sober #homeview .hv-room-fav.on {
+    opacity: 1; color: var(--amber, #F5B942);
+    background: color-mix(in oklab, var(--amber, #F5B942) 16%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--amber, #F5B942) 40%, transparent) }
+  html.sober #homeview .hv-room-fav.on:hover { background: color-mix(in oklab, var(--amber, #F5B942) 24%, transparent) }
+  html.sober #homeview .hv-room-fav .ico { width: 14px; height: 14px }
+  html.sober #homeview .hv-hero .hv-room-fav { width: 30px; height: 30px }
+  html.sober #homeview .hv-hero .hv-room-fav .ico { width: 15px; height: 15px }
+  html.sober #homeview .hv-room-more {
+    flex: none; width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--t3) }
+  html.sober #homeview .hv-room-more:hover { background: var(--s2); color: var(--t1) }
+  html.sober #homeview .hv-room-more .ico { width: 15px; height: 15px }
+  html.sober #homeview .hv-mini-faces { display: inline-flex; align-items: center }
+}

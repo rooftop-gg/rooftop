@@ -1,0 +1,13 @@
+{
+	admin off
+}
+
+{$ROOFTOP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy rooftop:4300 {
+		header_up -CF-Connecting-IP
+		header_up -CF-IPCountry
+		header_up -X-Country-Code
+		header_up X-Forwarded-For {remote_host}
+	}
+}

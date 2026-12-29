@@ -1,0 +1,519 @@
+/* Menus: floating on a computer, a sheet from the bottom on a phone; and the notices. */
+
+@layer look {
+  /* ========================================================================
+ ADAPTIVE MENUS (Desktop Floating Popover + Mobile Action Sheet)
+ ======================================================================== */
+
+  html.sober #menu[popover] {
+    margin: 0; inset: auto; padding: 0; color: var(--t1);
+    background: var(--s2); overflow: visible;
+  }
+  html.sober #menu[hidden] { display: none !important }
+  html.sober #menu[popover]::backdrop { background: transparent; pointer-events: none }
+  html.sober .menu.over-viewer { position: fixed; z-index: 140 }
+
+  html.sober .menu {
+    position: fixed; z-index: 60;
+    min-width: 228px; max-width: min(320px, calc(100vw - 20px));
+    max-height: min(76vh, 560px);
+    padding: 0; overflow: visible;
+    display: flex; flex-direction: column;
+    background: var(--s2);
+    border-radius: var(--r);
+    border: 1px solid var(--dialog-border);
+    box-shadow:
+      inset 0 0 0 1px var(--rim-ring),
+      inset 0 1px 0 0 var(--rim-top),
+      0 4px 12px -2px var(--dialog-drop-near),
+      0 22px 48px -12px var(--dialog-drop);
+    transform-origin: top left;
+  }
+  html.sober .menu.menu-in { animation: sota-menu-in 140ms var(--ease) both }
+  @keyframes sota-menu-in {
+    from { opacity: 0; transform: translateY(-4px) scale(.97) }
+    to   { opacity: 1; transform: none }
+  }
+
+  html.sober .menu-body {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 6px; overflow-y: auto; overscroll-behavior: contain;
+    max-height: min(76vh, 560px);
+    border-radius: calc(var(--r) - 1px);
+  }
+  html.sober .menu-flyout {
+    position: absolute; z-index: 2;
+    min-width: 212px; max-width: min(300px, calc(100vw - 20px));
+    max-height: min(76vh, 560px);
+    padding: 0; overflow: hidden;
+    display: flex; flex-direction: column;
+    background: var(--s2);
+    border-radius: var(--r);
+    border: 1px solid var(--dialog-border);
+    box-shadow:
+      inset 0 0 0 1px var(--rim-ring),
+      inset 0 1px 0 0 var(--rim-top),
+      0 4px 12px -2px var(--dialog-drop-near),
+      0 22px 48px -12px var(--dialog-drop);
+  }
+  html.sober .menu-flyout.flyout-in { animation: sota-flyout-in-right 110ms var(--ease) both }
+  html.sober .menu-flyout.flyout-in[data-side=left] { animation-name: sota-flyout-in-left }
+  @keyframes sota-flyout-in-right {
+    from { opacity: 0; transform: translateX(-4px) }
+    to   { opacity: 1; transform: none }
+  }
+  @keyframes sota-flyout-in-left {
+    from { opacity: 0; transform: translateX(4px) }
+    to   { opacity: 1; transform: none }
+  }
+  html.sober .menu.person { min-width: 268px; max-width: min(332px, calc(100vw - 20px)) }
+  html.sober .menu.pickpeople { min-width: 276px; max-width: min(340px, calc(100vw - 20px)) }
+
+  /* Menu header (avatar/icon + title + subtitle) */
+  html.sober .menu .menu-head,
+  html.sober .menu .head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px 9px; margin: 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  html.sober .menu :is(.head, .menu-head) + .menu-sep { display: none }
+  html.sober .menu .head .face { width: 38px; height: 38px; border-radius: 50%; flex: none; object-fit: cover; cursor: zoom-in }
+  html.sober .menu-head-meta { display: flex; flex-direction: column; min-width: 0; gap: 2px }
+  html.sober .menu-head-top { display: flex; align-items: center; gap: 6px; min-width: 0 }
+  html.sober .menu-head-top b,
+  html.sober .menu .head .what b {
+    font: 600 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.sober .menu-head-meta small,
+  html.sober .menu .head .what small {
+    font: 400 calc(12px * var(--font-scale, 1))/1.25 var(--body); color: var(--t3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* Submenu navigation header */
+  html.sober .menu-subhead {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 4px 8px; margin-bottom: 2px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  html.sober .menu-back {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 28px; padding: 0 8px 0 6px; border-radius: var(--r-sm);
+    font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); color: var(--t2);
+  }
+  html.sober .menu-back .ico { width: 14px; height: 14px }
+  html.sober .menu-subtitle {
+    flex: 1; min-width: 0; font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* Section label & hairline divider */
+  html.sober .menu-sec {
+    padding: 8px 10px 3px;
+    font: 700 calc(11px * var(--font-scale, 1))/1.1 var(--body); letter-spacing: .07em; text-transform: uppercase;
+    color: var(--t3); user-select: none;
+  }
+  html.sober .menu-sec:first-child { padding-top: 4px }
+  html.sober .menu-sep { height: 1px; margin: 4px 6px; background: var(--hairline); flex: none }
+  html.sober .menu-note {
+    margin: 0; padding: 6px 10px; max-width: 300px;
+    font: 400 calc(12.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t3);
+  }
+  html.sober .menu-note.menuhead { font-variant-numeric: tabular-nums; color: var(--t2); border-bottom: 1px solid var(--hairline); margin-bottom: 2px }
+  html.sober .menu-note.thanks { color: var(--green); font-weight: 600 }
+
+  /* Clickable Member / Friend Profile Card */
+  html.sober .pcard-backdrop {
+    position: fixed; inset: 0; z-index: 95;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgb(0 0 0 / .56); backdrop-filter: blur(4px);
+  }
+  html.sober .pcard {
+    width: min(410px, calc(100vw - 24px)); max-height: min(600px, calc(100vh - 32px));
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 18px; background: var(--s1);
+    border: 1px solid var(--hairline-strong, var(--hairline));
+    box-shadow: 0 24px 64px rgb(0 0 0 / .55);
+  }
+  html.sober .pcard-banner {
+    position: relative; flex: none; height: 86px; width: 100%;
+  }
+  html.sober .pcard-close {
+    position: absolute; top: 10px; right: 10px;
+    background: rgb(0 0 0 / .36); color: #fff; border-radius: 999px;
+  }
+  html.sober .pcard-close:hover { background: rgb(0 0 0 / .56); color: #fff }
+  html.sober .pcard-top {
+    position: relative; flex: none; padding: 0 18px; margin-top: -38px;
+    display: flex; align-items: flex-end; justify-content: space-between;
+  }
+  html.sober .pcard-av {
+    position: relative; width: 76px; height: 76px; border-radius: 50%;
+    padding: 3px; background: var(--s1);
+  }
+  html.sober .pcard-av .face {
+    width: 70px; height: 70px; border-radius: 50%; display: block; object-fit: cover;
+    font-size: calc(24px * var(--font-scale, 1));
+  }
+  html.sober .pcard-av .face.pcard-av-zoom { cursor: zoom-in }
+  html.sober .pcard-dot {
+    position: absolute; right: 3px; bottom: 3px; width: 15px; height: 15px;
+    border-radius: 50%; border: 3px solid var(--s1); background: #5b5b6b;
+  }
+  html.sober .pcard-dot.online { background: var(--green) }
+  html.sober .pcard-dot.away { background: var(--amber, #F59E0B) }
+  html.sober .pcard-dot.busy { background: var(--red) }
+  html.sober .pcard-dot.invisible { background: var(--s1); box-shadow: inset 0 0 0 2px var(--t3) }
+  html.sober .pcard-dot.bot { background: #22D3EE; border-radius: 4px }
+  html.sober .pcard-body {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 10px 18px 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  html.sober .pcard-ident { display: flex; flex-direction: column; gap: 2px }
+  html.sober .pcard-name {
+    margin: 0; font: 700 calc(18px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+    overflow-wrap: anywhere;
+  }
+  html.sober .pcard-handle { font: 500 calc(12.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .pcard-state { font: 500 calc(12px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3); margin-top: 2px }
+  html.sober .pcard-state.blocked { color: var(--red-hi, var(--red)); font-weight: 600 }
+  html.sober .pcard-state.live { color: var(--green); font-weight: 600 }
+  html.sober .pcard-state.bot { color: #67E8F9; font-weight: 600 }
+  html.sober .pcard-mood {
+    margin: 6px 0 0; padding: 6px 10px; border-radius: 9px; background: var(--s2);
+    border: 1px solid var(--hairline); font: 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body);
+    color: var(--t2); overflow-wrap: anywhere;
+  }
+  html.sober .pcard-badges { display: flex; flex-wrap: wrap; gap: 6px }
+  html.sober .pcard-badges > * { margin-top: 0 }
+  html.sober .pcard-sec { display: flex; flex-direction: column; gap: 6px }
+  html.sober .pcard-sec-lbl { font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .pcard-bio {
+    margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--s2);
+    border: 1px solid var(--hairline); font: 400 calc(13px * var(--font-scale, 1))/1.45 var(--body);
+    color: var(--t1); white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  html.sober .pcard-roles { display: flex; flex-wrap: wrap; gap: 6px }
+  html.sober .pcard-role {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+    background: var(--s2); border: 1px solid var(--hairline);
+    font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+  }
+  html.sober .pcard-role-dot { width: 8px; height: 8px; border-radius: 50%; flex: none }
+  html.sober .pcard-mutuals { display: flex; flex-direction: column; gap: 10px }
+  html.sober .pcard-mutuals:empty { display: none }
+  html.sober .pcard-mut-list { display: flex; flex-wrap: wrap; gap: 6px }
+  html.sober .pcard-mut-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 9px;
+    background: var(--s2); border: 1px solid var(--hairline); color: var(--t1);
+    font: 500 calc(12px * var(--font-scale, 1))/1.2 var(--body); cursor: pointer;
+    transition: background-color .12s;
+  }
+  html.sober .pcard-mut-chip:hover { background: var(--s3) }
+  html.sober .pcard-mut-chip .face { width: 18px; height: 18px; font-size: calc(9px * var(--font-scale, 1)) }
+  html.sober .pcard-mut-ico { display: inline-flex; color: var(--accent-soft) }
+  html.sober .pcard-mut-ico .ico { width: 13px; height: 13px }
+  html.sober .pcard-actions { display: flex; align-items: center; gap: 8px }
+  html.sober .pcard-act { flex: 1; min-width: 0; min-height: 36px; justify-content: center; gap: 6px }
+  html.sober .pcard-more { flex: none; width: 44px; min-height: 36px }
+  /* What is rarer, under a line: leaving, reporting, blocking. */
+  html.sober .pcard-last {
+    display: flex; flex-wrap: wrap; justify-content: space-around; gap: 4px;
+    padding-top: 8px; border-top: 1px solid var(--hairline);
+  }
+  html.sober .pcard-quiet {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
+    background: none; color: var(--t2); cursor: pointer; font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body);
+  }
+  html.sober .pcard-quiet .ico { width: 15px; height: 15px }
+  html.sober .pcard-quiet:hover { background: var(--s2); color: var(--t1) }
+  html.sober .pcard-quiet.danger { color: var(--red-hi, var(--red)) }
+  html.sober .pcard-sound { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--s2) }
+  html.sober .pcard-sound-top { display: flex; align-items: center; justify-content: space-between }
+  html.sober .pcard-sound-val {
+    padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--t1); cursor: pointer;
+    font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); font-variant-numeric: tabular-nums;
+  }
+  html.sober .pcard-sound-val:hover:not(:disabled) { background: var(--s3) }
+  html.sober .pcard-sound-val:disabled { cursor: default }
+  html.sober .pcard-sound-line { display: flex; align-items: center; gap: 12px }
+  html.sober .pcard-sound-ico { display: inline-flex }
+  html.sober .pcard-sound-ico .ico { width: 18px; height: 18px }
+  html.sober .pcard-sound-track { position: relative; flex: 1; display: flex; align-items: center; height: 24px }
+  /* 100 %, in the middle: where the volume is found again. */
+  html.sober .pcard-sound-mark { position: absolute; left: calc(50% - 1px); top: 5px; width: 2px; height: 14px; background: var(--t3); pointer-events: none }
+  html.sober .pcard-range { position: relative; margin: 0 }
+  html.sober .pcard-sound.muted .pcard-range { opacity: .45 }
+  html.sober .pcard-ask { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 12px; background: var(--s2); border: 1px solid var(--red) }
+  html.sober .pcard-ask h4 { margin: 0; font: 700 calc(15px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow-wrap: anywhere }
+  html.sober .pcard-ask p { margin: 0; font: 400 calc(13px * var(--font-scale, 1))/1.45 var(--body); color: var(--t2) }
+  html.sober .pcard-ask .pcard-actions { margin-top: 8px }
+  html.sober .menu-verified-wrap { display: flex; flex-wrap: wrap; gap: 5px }
+
+  /* Action rows (icons, badges, shortcuts, checkmarks, danger confirm) */
+  html.sober .menu .menu-item {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    min-height: 34px; height: auto; padding: 7px 10px;
+    border-radius: var(--r-sm); text-align: left;
+    font: 500 calc(13.5px * var(--font-scale, 1))/1.25 var(--body); letter-spacing: var(--track-ui); color: var(--t1);
+    background: transparent; transition: background 95ms ease, color 95ms ease;
+  }
+  html.sober .menu .menu-item:hover:not(:disabled),
+  html.sober .menu .menu-item:focus-visible:not(:disabled),
+  html.sober .menu .menu-item.sub-open:not(:disabled) {
+    background: var(--s3); color: var(--t1); outline: none;
+  }
+  html.sober .menu .menu-item.sub-open .mi-chev { color: var(--t1) }
+  html.sober .menu .menu-item.sub-open .mi-badge { background: var(--s4); color: var(--t1) }
+  html.sober .menu .menu-item:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent) }
+  html.sober .menu .menu-item.checked {
+    background: color-mix(in oklab, var(--accent) 13%, transparent);
+    color: var(--t1);
+  }
+  html.sober .menu .menu-item.danger { color: var(--red-hi) }
+  html.sober .menu .menu-item.danger:hover:not(:disabled),
+  html.sober .menu .menu-item.danger.sub-open:not(:disabled) { background: color-mix(in oklab, var(--red) 16%, transparent) }
+  html.sober .menu .menu-item.danger.sure { background: var(--red); color: #ffffff; font-weight: 600 }
+  html.sober .menu .menu-item.danger.sure .mi-ico { color: #ffffff }
+
+  html.sober .mi-ico {
+    flex: none; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--t2); opacity: .92;
+  }
+  html.sober .mi-ico .ico { width: 15px; height: 15px }
+  html.sober .menu-item.danger .mi-ico { color: var(--red-hi) }
+  html.sober .menu-item.checked .mi-ico { color: var(--accent-soft) }
+  html.sober .mi-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+  html.sober .mi-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .mi-hint { font: 400 calc(11.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3); white-space: normal }
+  html.sober .mi-badge {
+    flex: none; padding: 2px 6px; border-radius: 999px;
+    font: 700 calc(10.5px * var(--font-scale, 1))/1.2 var(--body); letter-spacing: .04em;
+    background: var(--s3); color: var(--t2);
+  }
+  html.sober .mi-kbd {
+    flex: none; padding: 2px 5px; border-radius: 5px;
+    font: 500 calc(11px * var(--font-scale, 1))/1 var(--mono); color: var(--t3);
+    background: var(--s1); border: 1px solid var(--hairline);
+  }
+  html.sober .mi-check { flex: none; display: inline-flex; color: var(--accent-soft) }
+  html.sober .mi-check .ico { width: 15px; height: 15px }
+  /* Room switcher dropdown: live voice presence mini-avatars, count badge, and favorite star */
+  html.sober .menu .room-switch-live {
+    flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 0 }
+  html.sober .menu .room-switch-ava {
+    width: 18px; height: 18px; border-radius: 50%; object-fit: cover; flex: none;
+    border: 1.5px solid var(--s2); background: var(--s3);
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 600 calc(9.5px * var(--font-scale, 1))/1 var(--body); color: var(--t1) }
+  html.sober .menu .room-switch-ava + .room-switch-ava { margin-left: -5px }
+  html.sober .menu .menu-item:hover .room-switch-ava { border-color: var(--s3) }
+  html.sober .menu .room-switch-count {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: 6px;
+    padding: 1px 6px; border-radius: 999px;
+    background: color-mix(in oklab, var(--green) 14%, transparent);
+    color: var(--green); font: 600 calc(11px * var(--font-scale, 1))/1.3 var(--body); font-variant-numeric: tabular-nums }
+  html.sober .menu .room-switch-count:first-child { margin-left: 0 }
+  html.sober .menu .room-switch-count::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none;
+    background: var(--green); box-shadow: 0 0 6px color-mix(in oklab, var(--green) 65%, transparent) }
+  html.sober .menu .room-switch-star {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--amber, #F5B942); margin-right: 2px }
+  html.sober .menu .room-switch-star .ico { width: 13px; height: 13px }
+  html.sober .mi-chev { flex: none; display: inline-flex; color: var(--t3) }
+  html.sober .mi-chev .ico { width: 14px; height: 14px }
+
+  /* Slider inside menu */
+  html.sober .menu-slider {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 7px 10px 9px; border-radius: var(--r-sm);
+    background: color-mix(in oklab, var(--s1) 55%, transparent);
+    margin: 2px 0;
+  }
+  html.sober .menu-slider-top { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober .menu-slider-lbl { display: inline-flex; align-items: center; gap: 8px; font: 500 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
+  html.sober .menu-slider-val { font: 600 calc(12px * var(--font-scale, 1))/1 var(--mono); color: var(--t1); font-variant-numeric: tabular-nums }
+  html.sober .menu-range {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) var(--fill, 50%), var(--s4) var(--fill, 50%), var(--s4) 100%);
+    cursor: pointer; outline: none;
+  }
+  html.sober .menu-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: #ffffff; border: 2px solid var(--accent);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+  }
+
+  /* Inline form inside menu/sheet (Rename room, Edit topic, Rename member/group/sound) */
+  html.sober .menu-form { display: flex; flex-direction: column; gap: 10px; padding: 6px 6px 4px }
+  html.sober .menu-form-lbl { display: flex; flex-direction: column; gap: 5px; font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
+  html.sober .menu-form-in {
+    width: 100%; height: 36px; padding: 0 10px; border-radius: var(--r-sm);
+    background: var(--input-well); color: var(--t1); border: 1px solid var(--hairline-strong);
+    font: 500 calc(14px * var(--font-scale, 1))/1 var(--body); outline: none;
+  }
+  html.sober .menu-form-in:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 26%, transparent) }
+  html.sober .menu-form-go { width: 100%; height: 36px }
+
+  /* Quick reaction strip inside message menu/sheet */
+  html.sober .menu-emojis {
+    flex: none; /* a row that scrolls sideways would otherwise be squeezed by the menu body's column */
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 4px 4px 6px; overflow-x: auto; scrollbar-width: none;
+  }
+  html.sober .menu-emojis::-webkit-scrollbar { display: none }
+  html.sober .menu-emoji {
+    flex: none; width: 36px; height: 36px; border-radius: 10px;
+    font-size: 19px /* sized with its box */; line-height: 1; background: var(--s3);
+    transition: transform 100ms ease, background 100ms ease;
+  }
+  html.sober .menu-emoji:hover { transform: scale(1.12); background: var(--s4) }
+  html.sober .menu-emoji-more .ico { width: 17px; height: 17px; color: var(--t2) }
+  html.sober .menu.pickpeople .menu-body > .b-main { width: 100%; margin-top: 6px }
+
+  /* ---- MOBILE BOTTOM ACTION SHEET (.menu.sheet) ---- */
+  html.sober .menu.sheet {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    left: 0 !important; right: 0 !important; top: auto !important; bottom: 0;
+    width: 100% !important; min-width: 100% !important; max-width: 100% !important;
+    max-height: min(84dvh, 660px);
+    overflow: hidden;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    background: var(--s1);
+    box-shadow:
+      inset 0 1px 0 0 var(--rim-top),
+      0 -12px 44px rgba(0, 0, 0, .55);
+    transform-origin: bottom center;
+    will-change: transform;
+  }
+  /* Stronger than #menu[popover] { padding: 0 }: Close stays above the phone's navigation bar. */
+  html.sober #menu.sheet, html.sober #menu.sheet[popover] { padding-bottom: max(12px, var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) }
+  html.sober .menu.sheet.menu-in { animation: sota-sheet-in 210ms cubic-bezier(.22, 1, .36, 1) both }
+  @keyframes sota-sheet-in {
+    from { opacity: .6; transform: translate3d(0, 100%, 0) }
+    to   { opacity: 1; transform: translate3d(0, 0, 0) }
+  }
+  html.sober #menu.sheet[popover]::backdrop {
+    background: oklch(0 0 0 / .58);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    pointer-events: auto;
+  }
+  html.sober[data-theme=light] #menu.sheet[popover]::backdrop {
+    background: rgb(17 17 20 / .36);
+  }
+  html.sober .sheet-grab {
+    flex: none; display: flex; align-items: center; justify-content: center;
+    padding: 10px 0 6px; cursor: grab; touch-action: none;
+  }
+  html.sober .sheet-grab i {
+    display: block; width: 40px; height: 4.5px; border-radius: 999px;
+    background: var(--hairline-strong);
+  }
+  html.sober .menu.sheet .menu-body { padding: 4px 12px 8px; gap: 3px }
+  html.sober .menu.sheet .menu-item {
+    min-height: 48px; padding: 10px 14px; border-radius: 12px;
+    font: 500 calc(15.5px * var(--font-scale, 1))/1.25 var(--body); gap: 12px;
+  }
+  html.sober .menu.sheet .mi-ico { width: 20px; height: 20px }
+  html.sober .menu.sheet .mi-ico .ico { width: 18px; height: 18px }
+  html.sober .menu.sheet .menu-emoji { width: 46px; height: 46px; font-size: calc(22px * var(--font-scale, 1)); border-radius: 12px }
+  html.sober .menu.sheet .menu-range { height: 10px }
+  html.sober .menu.sheet .menu-range::-webkit-slider-thumb { width: 24px; height: 24px }
+  html.sober .menu.sheet .menu-form-in { height: 44px; font-size: calc(16px * var(--font-scale, 1)) }
+  html.sober .menu.sheet .menu-form-go { height: 44px; font-size: calc(15px * var(--font-scale, 1)) }
+  html.sober .menu.sheet .pickrow { min-height: 46px; padding: 6px 10px }
+  html.sober .sheet-foot { flex: none; padding: 6px 12px 2px; border-top: 1px solid var(--hairline) }
+  html.sober .sheet-cancel { width: 100%; height: 46px; border-radius: 12px; font: 600 calc(15px * var(--font-scale, 1))/1 var(--body) }
+
+  /* ---- Touch-Friendly Always-Visible Triggers & Hall Fixes ---- */
+  html.sober .soundtile-wrap { position: relative; display: flex; min-width: 0 }
+  html.sober .soundtile-wrap > .soundtile { flex: 1; padding-right: 30px }
+  html.sober .soundtile-wrap.has-more > .soundtile { padding-right: 54px }
+  html.sober .soundtile-fav,
+  html.sober .soundtile-more {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 24px; height: 24px; opacity: 0; transition: opacity 110ms ease, color 110ms ease;
+  }
+  html.sober .soundtile-fav { right: 4px; color: var(--t3) }
+  html.sober .soundtile-wrap.has-more .soundtile-fav { right: 28px }
+  html.sober .soundtile-fav.on { opacity: 1; color: var(--amber, #f5a623) }
+  html.sober .soundtile-more { right: 4px }
+  html.sober .soundtile-wrap:hover .soundtile-fav,
+  html.sober .soundtile-wrap:focus-within .soundtile-fav,
+  html.sober .soundtile-wrap:hover .soundtile-more,
+  html.sober .soundtile-wrap:focus-within .soundtile-more { opacity: 1 }
+  html.sober.phone .soundtile-fav,
+  html.sober.phone .soundtile-more { opacity: 1 }
+  @media (hover: none) {
+    html.sober .soundtile-fav,
+    html.sober .soundtile-more { opacity: 1 }
+  }
+  html.sober .soundbox-fav-heading { color: var(--amber, #f5a623) }
+  html.sober .soundbox-entrance {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle, var(--s3));
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  html.sober .soundbox-entrance-label {
+    font: 600 calc(11.5px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t2); white-space: nowrap;
+  }
+  html.sober .soundbox-entrance-controls {
+    display: flex; align-items: center; gap: 6px; flex: 1; min-width: 150px; justify-content: flex-end;
+  }
+  html.sober .soundbox-entrance-select {
+    flex: 1; max-width: 210px; height: 28px; padding: 0 8px; border-radius: 7px;
+    background: var(--s2); color: var(--t1); border: 1px solid var(--border, var(--s3));
+    font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); min-width: 0;
+  }
+  html.sober .soundbox-entrance-preview { flex: none; width: 28px; height: 28px }
+
+  html.phone .more,
+  html.phone .soundtile-fav,
+  html.phone .soundtile-more,
+  html.phone .fchip-acts { display: inline-flex !important; opacity: .88 !important }
+  @media (hover: none) {
+    html.sober .room > .more,
+    html.sober .p > .more,
+    html.sober .knownrow .more,
+    html.sober .soundtile-fav,
+    html.sober .soundtile-more,
+    html.sober .fchip-acts { display: inline-flex !important; opacity: .88 !important }
+  }
+  html.phone .status { padding-bottom: env(safe-area-inset-bottom) }
+
+  /* Notice toast: inherits the unified .toast-card surface, 14px radius, 32px icon badge & rim */
+  html.sober .notice-toast {
+    cursor: default;
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    background: var(--s1); border: 1px solid var(--dialog-border);
+    border-radius: 14px;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--green) 34%, var(--rim-ring)),
+      inset 0 1px 0 0 var(--rim-top),
+      0 2px 6px -1px var(--dialog-drop-near),
+      0 16px 36px -10px var(--dialog-drop);
+  }
+  html.sober .notice-toast.warn {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--amber) 40%, var(--rim-ring)),
+      inset 0 1px 0 0 var(--rim-top),
+      0 2px 6px -1px var(--dialog-drop-near),
+      0 16px 36px -10px var(--dialog-drop);
+  }
+  html.sober .notice-toast-ico {
+    width: 32px; height: 32px; border-radius: 10px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: color-mix(in oklab, var(--green) 16%, var(--s2)); color: var(--green);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--green) 36%, transparent);
+  }
+  html.sober .notice-toast.warn .notice-toast-ico {
+    background: color-mix(in oklab, var(--amber) 16%, var(--s2)); color: var(--amber);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--amber) 38%, transparent);
+  }
+  html.sober .notice-toast-ico .ico { width: 15px; height: 15px }
+  html.sober .notice-toast-text { flex: 1; min-width: 0; font: 600 calc(13px * var(--font-scale, 1))/1.35 var(--body); color: var(--t1) }
+}

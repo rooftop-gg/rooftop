@@ -1,0 +1,4 @@
+module RooftopCryptoFFI {
+    header "rooftop_crypto.h"
+    export *
+}

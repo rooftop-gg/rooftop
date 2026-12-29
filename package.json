@@ -1,0 +1,63 @@
+{
+  "name": "rooftop",
+  "version": "3907.0.0",
+  "description": "Just you, your friends, and voice. Open-source, native voice, chat, and 1440p 60 fps screen sharing.",
+  "homepage": "https://rooftop.gg",
+  "license": "Apache-2.0 AND AGPL-3.0-only",
+  "author": "Solar Beam SAS <hello@solarbeam.studio>",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node node_modules/@typescript/native/bin/tsc --noEmit -p . && node node_modules/@typescript/native/bin/tsc --noEmit -p server && node node_modules/@typescript/native/bin/tsc --noEmit -p worker && node node_modules/@typescript/native/bin/tsc --noEmit -p tools",
+    "check:licenses": "node tools/check-dep-licenses.mjs",
+    "dist:native:linux": "bash clients/desktop/tools/dist-linux.sh",
+    "dist:native:win": "bash clients/desktop/tools/dist-win.sh",
+    "dist:native:mac": "bash clients/desktop/tools/dist-mac.sh",
+    "test:server": "bun tools/media.ts --ensure && bun test --parallel=4 server",
+    "test:unit": "bun test --parallel=4 shared clients/web",
+    "test:parity": "bun test shared/parity.test.ts server/tests/notes.test.ts shared/graphic-assets.test.ts",
+    "test:guardrails": "node tools/build-web.mjs web && bun tools/build-server.ts && node tests/e2e-guardrails.mjs",
+    "verify": "bun tools/verify.ts",
+    "verify:full": "bun tools/verify.ts --full",
+    "hooks": "git config core.hooksPath .githooks",
+    "build:server": "bun tools/build-server.ts",
+    "dev:server": "ROOFTOP_DATA=./data PORT=4301 bun --watch server/main.ts",
+    "build:web": "node tools/build-web.mjs web",
+    "test:web": "node tools/build-web.mjs web && node tests/web.mjs",
+    "test:desktop": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tests/desktop-e2e.mjs",
+    "test:iso": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tests/iso.mjs",
+    "test:phones": "node tests/phones.mjs",
+    "design": "node tools/design-tokens.mjs",
+    "test:stream": "node tools/build-web.mjs web && bun tools/build-server.ts && node tests/stream.mjs",
+    "test:home": "node tools/build-web.mjs web && node tests/home.mjs",
+    "test:ambiances": "node tools/build-web.mjs web && bun tools/build-server.ts && node tests/ambiances.mjs",
+    "test:feedback": "node tests/feedback-dialog.mjs",
+    "test:rules": "node tests/server-rules.mjs",
+    "test:clamav": "bun test ./tests/upload-clamav.test.ts",
+    "icons:phone": "node tools/icons-phone.mjs",
+    "screens": "bun tools/screens/serve.ts",
+    "check:readme-shots": "node tools/check-readme-shots.mjs",
+    "demo:readme-shots": "node tools/readme-demo-server.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
+    "@types/bun": "^1.4.2",
+    "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "@workadventure/noise-suppression": "0.2.0",
+    "livekit-client": "2.26.3",
+    "nodemailer": "^10.0.16",
+    "playwright": "1.62.1",
+    "sharp": "0.35.5",
+    "typescript": "^6.0.0",
+    "vite": "^8.3.8",
+    "wrangler": "4.156.0"
+  },
+  "overrides": {
+    "uuid@^7.0.0": "^11.1.1"
+  }
+}

@@ -1,0 +1,157 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+import groovy.json.JsonSlurper
+
+// The app's version is the desktop app's integer number (package.json N.0.0, commits on main).
+// Play's versionCode stays strictly monotonic at N + 1000.
+def rooftopNumber = new JsonSlurper().parse(file('../../../package.json')).version.tokenize('.')[0].toInteger()
+// The Play upload key, placed beside this folder during release builds and removed after; never in git.
+def uploadKey = rootProject.file('upload.properties')
+def upload = new Properties()
+if (uploadKey.exists()) uploadKey.withInputStream { upload.load(it) }
+
+android {
+    namespace = "gg.rooftop.Rooftop"
+    compileSdk = rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId "gg.rooftop.Rooftop"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode rooftopNumber + 1000
+        versionName "$rooftopNumber"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField "String", "ROOFTOP_VERSION", "\"$rooftopNumber\""
+        buildConfigField "String", "ROOFTOP_SITE_URL", "\"${project.findProperty('rooftopSiteUrl') ?: 'https://rooftop.gg'}\""
+        buildConfigField "String", "ROOFTOP_FRONT_URL", "\"${project.findProperty('rooftopFrontUrl') ?: 'https://new.rooftop.gg'}\""
+        // Ship only ABIs that carry `librooftop_crypto.so` (`clients/android/tools/build-crypto-jni.sh`)
+        // so Play never serves 32-bit splits lacking E2EE native crypto.
+        ndk {
+            abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+        freeCompilerArgs += [
+            '-Xwarning-level=UNUSED_VARIABLE:error',
+            '-Xwarning-level=ASSIGNED_VALUE_IS_NEVER_READ:error',
+            '-Xwarning-level=VARIABLE_NEVER_READ:error',
+        ]
+    }
+
+    signingConfigs {
+        if (uploadKey.exists()) {
+            release {
+                storeFile rootProject.file(upload['storeFile'])
+                storePassword upload['storePassword']
+                keyAlias upload['keyAlias']
+                keyPassword upload['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // An app of its own: a test never replaces the Rooftop someone uses, nor its session.
+            applicationIdSuffix '.essai'
+            minifyEnabled false
+        }
+        release {
+            if (uploadKey.exists()) signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    packaging {
+        resources {
+            // Preserve Apache-2.0 and LGPL-2.1 license notices embedded in dependency JARs.
+            pickFirsts += ['META-INF/AL2.0', 'META-INF/LGPL2.1']
+        }
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    // Proprietary Google Play Core In-App Updates SDK (Google Play distribution; disclosed in NOTICE).
+    implementation 'com.google.android.play:app-update:2.1.0'
+
+    // Core Android + Activity Compose + Splash
+    implementation "androidx.core:core-ktx:$androidxCoreVersion"
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.activity:activity-compose:$androidxActivityVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.9.0"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.9.0"
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0"
+
+    // Jetpack Compose (100% native UI, zero WebView)
+    implementation platform("androidx.compose:compose-bom:$composeBomVersion")
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.animation:animation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation "androidx.navigation:navigation-compose:$navigationComposeVersion"
+
+    // Coroutines & JSON Serialization
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion"
+
+    // Networking (OkHttp HTTP/2 + WebSockets)
+    implementation "com.squareup.okhttp3:okhttp:$okhttpVersion"
+
+    // Native Image + Animated GIF loading
+    implementation "io.coil-kt:coil-compose:$coilVersion"
+    implementation "io.coil-kt:coil-gif:$coilVersion"
+
+    // Native Video + Background Radio playback (Media3 ExoPlayer)
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    // Heavy videos made lighter before they leave
+    implementation "androidx.media3:media3-transformer:$media3Version"
+    implementation "androidx.media3:media3-effect:$media3Version"
+
+    // Native LiveKit WebRTC SDK (Voice, Camera, Screen Share Viewing, Hardware Video Decode)
+    implementation "io.livekit:livekit-android:$livekitVersion"
+
+    // Encrypted Push Notifications (FCM)
+    implementation platform("com.google.firebase:firebase-bom:$firebaseBomVersion")
+    implementation 'com.google.firebase:firebase-messaging'
+
+    // Unit & UI tests
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutinesVersion"
+    testImplementation 'org.json:json:20240303'
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch (Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

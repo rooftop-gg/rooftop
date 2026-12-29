@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-29T13:41:34.208Z",
+  "shots": {
+    "windows": {
+      "file": "docs/shots/desktop-windows.webp",
+      "kind": "desktop",
+      "os": "Windows 11",
+      "version": 3907,
+      "scene": "Floating window over Windows 11 desktop: live E2EE voice room with screen sharing",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "20a7bba3e53faab4bbbd0cb1177eed1c6dc30db219fcf000613df65d8ba4152a",
+      "uiHash": "3397ad962ee79745e6b6a5e93e6a8270f76d5622893a07c284be079410265932",
+      "capturedAt": "2026-12-29T13:41:34.208Z"
+    },
+    "macos": {
+      "file": "docs/shots/desktop-macos.webp",
+      "kind": "desktop",
+      "os": "macOS 27.2",
+      "version": 3907,
+      "scene": "Floating Rooftop.app over macOS desktop: live E2EE voice room with screen sharing",
+      "width": 1919,
+      "height": 1248,
+      "sha256": "bc36f7f4eef9c56035a9fcb8a81e5a06bb7086db0386ed10eabd3dffef4cbd5d",
+      "uiHash": "3397ad962ee79745e6b6a5e93e6a8270f76d5622893a07c284be079410265932",
+      "capturedAt": "2026-12-29T13:41:34.208Z"
+    },
+    "ubuntu": {
+      "file": "docs/shots/desktop-ubuntu.webp",
+      "kind": "desktop",
+      "os": "Ubuntu 26.04 LTS",
+      "version": 3907,
+      "scene": "Floating window over Ubuntu 26.04 desktop: live E2EE voice room with screen sharing",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "c9249fdbe07fdfe9da679037789a78e06238369565a9c265d04d694d99da8f59",
+      "uiHash": "3397ad962ee79745e6b6a5e93e6a8270f76d5622893a07c284be079410265932",
+      "capturedAt": "2026-12-29T13:41:34.208Z"
+    },
+    "web": {
+      "file": "docs/shots/desktop-web.webp",
+      "kind": "desktop",
+      "os": "Web (Chromium)",
+      "version": 3907,
+      "scene": "Browser client: live E2EE voice room with screen sharing",
+      "width": 1920,
+      "height": 1280,
+      "sha256": "68e2dc0a7c75d648e5e032706a750da89206739caa276c565eb25b69c4e7fcc4",
+      "uiHash": "47fa522cf37d48a99d3c6a1f3c1ec58a76eb347fe3630d1e0af566c5b8e4a524",
+      "capturedAt": "2026-12-29T13:41:34.208Z"
+    },
+    "ios": {
+      "file": "docs/shots/mobile-ios.webp",
+      "kind": "mobile",
+      "os": "iOS 27.2 (iPhone)",
+      "version": 3907,
+      "scene": "Native SwiftUI iPhone app: live post-quantum E2EE voice call with screen sharing",
+      "width": 776,
+      "height": 1688,
+      "sha256": "a8eac5fd2deb41c1e2655adf4e38058e51eeaa04b88b4f2fcacc1ef595768567",
+      "uiHash": "3b751e0d261d8f110f11d70bbd89fb0e6ca4d3a971639fead0cc98f9907b4ba8",
+      "capturedAt": "2026-12-29T13:41:34.208Z"
+    },
+    "android": {
+      "file": "docs/shots/mobile-android.webp",
+      "kind": "mobile",
+      "os": "Android 16 (Pixel)",
+      "version": 3907,
+      "scene": "Native Kotlin Compose Android app: live post-quantum E2EE voice call with screen sharing",
+      "width": 780,
+      "height": 1733,
+      "sha256": "a1b1041f0b3fa26c84ca3dd3cf07eee563d23085ef65bf2b0c208e6a6040ae2c",
+      "uiHash": "025cb395f9b2a2c8967123de14cd7ebfc76ceb88d781c4b9e35ed439416711d4",
+      "capturedAt": "2026-12-29T13:41:34.208Z"
+    }
+  }
+}

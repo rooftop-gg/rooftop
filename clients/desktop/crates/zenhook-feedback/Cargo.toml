@@ -1,0 +1,79 @@
+[package]
+name = "zenhook-feedback"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "In-app feedback for Windows, macOS and Linux apps: the logic, without the window."
+publish = false
+
+[features]
+default = ["http", "microphone", "capture"]
+# The transport this crate brings. Without it, give yours to `Feedback::with`.
+http = ["dep:ureq"]
+# The microphone this crate opens. Without it, feed your own sound with `Feedback::dictate_from`.
+# On Linux it links libasound.
+microphone = ["dep:cpal", "dep:objc2"]
+# A picture of the app's own window from its native handle. Without it, use `Picture::from_rgba`.
+capture = [
+  "dep:raw-window-handle",
+  "dep:objc2",
+  "dep:objc2-core-foundation",
+  "dep:objc2-core-graphics",
+  "dep:x11rb",
+  "dep:wayland-client",
+  "dep:wayland-protocols",
+  "dep:rustix",
+]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = { version = "0.18", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_Xps",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"], optional = true }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGWindow"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["event", "fs"], optional = true }
+wayland-client = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "staging"], optional = true }
+x11rb = { version = "0.13", features = ["composite", "res"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11rb = { version = "0.13", features = ["composite"] }
+
+[[test]]
+name = "x11"
+required-features = ["capture"]
+
+[[test]]
+name = "mic"
+required-features = ["microphone"]
+
+[[example]]
+name = "round_trip"
+required-features = ["http"]
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace]

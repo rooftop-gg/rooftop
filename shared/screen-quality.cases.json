@@ -1,0 +1,232 @@
+{
+  "about": "Cases both test suites check (shared/screen-quality.test.ts and clients/desktop/crates/rooftop-core/src/screen_quality.rs).",
+  "layers": [
+    {
+      "size": 1080,
+      "fps": 60,
+      "encoder": true,
+      "source": 1080,
+      "want": [
+        "360p30",
+        "720p60",
+        "1080p60"
+      ]
+    },
+    {
+      "size": 1080,
+      "fps": 60,
+      "encoder": true,
+      "source": 720,
+      "want": [
+        "360p30",
+        "720p60"
+      ]
+    },
+    {
+      "size": 1080,
+      "fps": 30,
+      "encoder": true,
+      "source": 2160,
+      "want": [
+        "360p30",
+        "720p30",
+        "1080p30"
+      ]
+    },
+    {
+      "size": 720,
+      "fps": 60,
+      "encoder": true,
+      "source": 1440,
+      "want": [
+        "360p30",
+        "720p60"
+      ]
+    },
+    {
+      "size": 480,
+      "fps": 30,
+      "encoder": true,
+      "source": 1080,
+      "want": [
+        "240p30",
+        "480p30"
+      ]
+    },
+    {
+      "size": 1440,
+      "fps": 60,
+      "encoder": true,
+      "source": 1600,
+      "want": [
+        "360p30",
+        "720p60",
+        "1440p60"
+      ]
+    },
+    {
+      "size": 1080,
+      "fps": 60,
+      "encoder": true,
+      "source": 900,
+      "want": [
+        "360p30",
+        "720p60",
+        "900p60"
+      ]
+    },
+    {
+      "size": 1080,
+      "fps": 60,
+      "encoder": true,
+      "source": 600,
+      "want": [
+        "360p30",
+        "600p60"
+      ]
+    },
+    {
+      "size": 1080,
+      "fps": 60,
+      "encoder": false,
+      "source": 1080,
+      "want": [
+        "1080p30"
+      ]
+    },
+    {
+      "size": 1440,
+      "fps": 60,
+      "encoder": true,
+      "source": 1080,
+      "want": [
+        "360p30",
+        "720p60",
+        "1080p60"
+      ]
+    }
+  ],
+  "offered": [
+    {
+      "source": 1080,
+      "want": [
+        480,
+        720,
+        1080
+      ]
+    },
+    {
+      "source": 1440,
+      "want": [
+        480,
+        720,
+        1080,
+        1440
+      ]
+    },
+    {
+      "source": 0,
+      "want": [
+        480,
+        720,
+        1080
+      ]
+    }
+  ],
+  "recommend": [
+    {
+      "uploadKbps": 50000,
+      "encoder": true,
+      "source": 2160,
+      "want": "1440p60"
+    },
+    {
+      "uploadKbps": 16000,
+      "encoder": true,
+      "source": 1080,
+      "want": "1080p60"
+    },
+    {
+      "uploadKbps": 12000,
+      "encoder": true,
+      "source": 1080,
+      "want": "1080p30"
+    },
+    {
+      "uploadKbps": 8000,
+      "encoder": true,
+      "source": 1080,
+      "want": "720p60"
+    },
+    {
+      "uploadKbps": 5000,
+      "encoder": true,
+      "source": 1080,
+      "want": "720p30"
+    },
+    {
+      "uploadKbps": 3000,
+      "encoder": true,
+      "source": 1080,
+      "want": "480p60"
+    },
+    {
+      "uploadKbps": 500,
+      "encoder": true,
+      "source": 1080,
+      "want": "480p30"
+    },
+    {
+      "uploadKbps": 50000,
+      "encoder": false,
+      "source": 1080,
+      "want": "1080p30"
+    },
+    {
+      "uploadKbps": 0,
+      "encoder": true,
+      "source": 1080,
+      "want": "1080p60"
+    },
+    {
+      "uploadKbps": 0,
+      "encoder": false,
+      "source": 1080,
+      "want": "1080p30"
+    }
+  ],
+  "tighter": [
+    {
+      "size": 1080,
+      "fps": 60,
+      "uploadKbps": 5000,
+      "encoder": true,
+      "source": 1080,
+      "want": "720p30"
+    },
+    {
+      "size": 720,
+      "fps": 30,
+      "uploadKbps": 5000,
+      "encoder": true,
+      "source": 1080,
+      "want": null
+    },
+    {
+      "size": 1080,
+      "fps": 60,
+      "uploadKbps": 0,
+      "encoder": true,
+      "source": 1080,
+      "want": null
+    },
+    {
+      "size": 480,
+      "fps": 30,
+      "uploadKbps": 300,
+      "encoder": true,
+      "source": 1080,
+      "want": null
+    }
+  ]
+}

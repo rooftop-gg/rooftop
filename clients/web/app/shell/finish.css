@@ -1,0 +1,260 @@
+/* The finish of everything: the keycaps of the buttons, the wells of the fields, the sheets, the halo of who talks. */
+
+@layer look {
+  /* ==========================================================================
+     TACTILE MACHINED FINISH (5-Tier Keycaps · 1px Top Specular Rim · Calm Flat Interior)
+     Preserves Rooftop's Obsidian + Electric Violet + Warm Paper Light palette and Barlow font.
+     ========================================================================== */
+  html.sober body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility }
+
+  /* Optical tracking for Barlow headings & crisp monospace telemetry pills */
+  html.sober :is(#settings .top h3, #settings .sec > h3, #notes .top h3, #notes .release h4) { letter-spacing: var(--track-heading) }
+  html.sober :is(#talklabel, .fchip-txt b) { letter-spacing: var(--track-title) }
+
+  /* Floating surfaces ONLY carry the concentric 1px top specular rim + dual elevation shadow */
+  html.sober :is(.menu, .tagbox, .board, .ringcard, #notes .notes-card) {
+    border: 1px solid var(--dialog-border);
+    box-shadow:
+      inset 0 0 0 1px var(--rim-ring),
+      inset 0 1px 0 0 var(--rim-top),
+      0 2px 6px -1px var(--dialog-drop-near),
+      0 18px 40px -12px var(--dialog-drop) }
+  html.sober .toast-card {
+    border: 1px solid var(--dialog-border);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--green) 32%, var(--rim-ring)),
+      inset 0 1px 0 0 var(--rim-top),
+      0 2px 6px -1px var(--dialog-drop-near),
+      0 16px 36px -10px var(--dialog-drop) }
+  html.sober[data-theme=light] .toast-card { background: var(--s1) }
+
+  /* Tier 1–4 Tactile Machined Buttons (single-stroke inset edges, zero double-border) */
+  html.sober .b {
+    letter-spacing: var(--track-ui);
+    transition: background 110ms ease, color 110ms ease, box-shadow 110ms ease, transform 80ms ease }
+  html.sober .b:not(.b-row):not(:disabled):active { transform: translateY(0.5px) }
+
+  /* Tier 1: Primary Accent Machined Keycap */
+  html.sober .b-main {
+    background: linear-gradient(180deg, var(--btn-pri-top) 0%, var(--btn-pri-bot) 100%);
+    color: var(--accent-ink);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-pri-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 70%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-pri-drop) 75%, transparent) }
+  html.sober .b-main:hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--btn-pri-hover-top) 0%, var(--btn-pri-hover-bot) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-pri-border),
+      inset 0 1px 0 var(--btn-pri-rim),
+      0 1px 3px var(--btn-pri-drop) }
+  html.sober .b-main:active:not(:disabled) {
+    background: var(--main-press);
+    box-shadow: inset 0 0 0 1px var(--btn-pri-border) }
+
+  /* Tier 2: Secondary Machined Keycap */
+  html.sober .b-soft:not(.b-row):not(.invited):not(.switchshare):not(.prof-swatch):not(.prof-preset):not(.theme-swatch) {
+    background: linear-gradient(180deg, var(--btn-sec-top) 0%, var(--btn-sec-bot) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 55%, transparent),
+      0 1px 1px color-mix(in srgb, var(--btn-sec-drop) 65%, transparent) }
+  html.sober .b-soft:not(.b-row):not(.invited):not(.switchshare):not(.prof-swatch):not(.prof-preset):not(.theme-swatch):hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--btn-sec-hover-top) 0%, var(--btn-sec-hover-bot) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border-hover),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 75%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 80%, transparent) }
+  html.sober .b-soft:not(.b-row):not(.invited):not(.switchshare):not(.prof-swatch):not(.prof-preset):not(.theme-swatch):active:not(:disabled) {
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border),
+      inset 0 1px 2px var(--btn-sec-press) }
+  html.sober .b-soft.on:not(.b-row):not(.prof-swatch):not(.prof-preset):not(.theme-swatch) {
+    background: color-mix(in oklab, var(--accent) 18%, var(--s2));
+    color: var(--t1);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--accent) 44%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 45%, transparent) }
+
+  /* Tier 3: Semantic Danger & Live Machined Keycaps */
+  html.sober .b-danger {
+    background: linear-gradient(180deg, var(--btn-dan-top) 0%, var(--btn-dan-bot) 100%);
+    color: #fff;
+    box-shadow:
+      inset 0 0 0 1px var(--btn-dan-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-dan-rim) 70%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-pri-drop) 70%, transparent) }
+  html.sober .b-danger:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--btn-dan-top) 88%, white) 0%, var(--btn-dan-top) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-dan-border),
+      inset 0 1px 0 var(--btn-dan-rim),
+      0 1px 3px var(--btn-pri-drop) }
+  html.sober .b-danger:active:not(:disabled) {
+    background: var(--btn-dan-bot);
+    box-shadow: inset 0 0 0 1px var(--btn-dan-border) }
+
+  html.sober .lines a.invitecard-go.here {
+    background: linear-gradient(180deg, var(--btn-live-top) 0%, var(--btn-live-bot) 100%);
+    color: var(--t1);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-live-border),
+      inset 0 1px 0 var(--btn-live-rim),
+      0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 65%, transparent) }
+  html.sober .lines a.invitecard-go.here:hover {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--green) 26%, var(--s1)) 0%, var(--btn-live-top) 100%);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--green) 58%, transparent),
+      inset 0 1px 0 var(--btn-live-rim),
+      0 2px 6px color-mix(in srgb, var(--btn-sec-drop) 70%, transparent) }
+
+  html.sober #share.b-soft.on {
+    position: relative;
+    background: linear-gradient(180deg, var(--btn-dan-top) 0%, var(--btn-dan-bot) 100%);
+    color: #ffffff;
+    box-shadow:
+      inset 0 0 0 1px var(--btn-dan-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-dan-rim) 70%, transparent),
+      0 1px 4px color-mix(in oklab, var(--red) 40%, transparent) }
+  html.sober #share.b-soft.on:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--btn-dan-top) 88%, white) 0%, var(--btn-dan-top) 100%) }
+  html.sober #share.b-soft.on::after {
+    content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%;
+    background: #ffffff; box-shadow: 0 0 6px #ffffff;
+    animation: live-pulse 1.8s ease-in-out infinite }
+  html.sober .toast-card.live-toast { border-color: color-mix(in oklab, var(--red) 38%, transparent) }
+  html.sober .toast-card.live-toast .toast-meta small { color: var(--t2) }
+  html.sober .live-toast-ava {
+    width: 34px; height: 34px; border-radius: 50%; flex: none;
+    background-size: cover; background-position: center; background-color: var(--s3);
+    box-shadow: 0 0 0 2px var(--red) }
+  html.sober .live-toast-head { display: inline-flex; align-items: center; gap: 6px; min-width: 0 }
+  html.sober .live-toast-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .live-pill-mini {
+    flex: none; display: inline-flex; align-items: center; height: calc(16px * var(--font-scale, 1)); padding: 0 5px; border-radius: 999px;
+    background: var(--red); color: #ffffff; font: 700 calc(9.5px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); font-style: normal; letter-spacing: .05em }
+
+  html.sober #shareswitch:not([hidden]) {
+    color: var(--accent-soft);
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 22%, var(--s2)) 0%, color-mix(in oklab, var(--accent) 13%, var(--s2)) 100%);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--accent) 44%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 45%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 60%, transparent) }
+  html.sober #shareswitch:not([hidden]):hover {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 30%, var(--s2)) 0%, color-mix(in oklab, var(--accent) 18%, var(--s2)) 100%);
+    color: var(--t1) }
+
+  /* Tier 4: Quiet Ghost-to-Keycap (calm at rest, machined micro-keycap on hover; list rows, reply quotes and reaction pills keep their own style) */
+  html.sober .b-quiet:not(.b-row):not(.quality):not(.hear):not(.full):not(.stop):not(.sb-pill):not(.sb-mid):not(.sb-news):not(.version):not(.react):not(.soundtile):not(.replyref) {
+    background: transparent; box-shadow: none }
+  html.sober .b-quiet:not(.b-row):not(.quality):not(.hear):not(.full):not(.stop):not(.sb-pill):not(.sb-mid):not(.sb-news):not(.version):not(.react):not(.soundtile):not(.replyref):hover:not(:disabled) {
+    color: var(--t1);
+    background: linear-gradient(180deg, var(--btn-sec-top) 0%, var(--btn-sec-bot) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 65%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 70%, transparent) }
+  html.sober .b-quiet:not(.b-row):not(.quality):not(.hear):not(.full):not(.stop):not(.sb-pill):not(.sb-mid):not(.sb-news):not(.version):not(.react):not(.soundtile):not(.replyref):active:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--btn-sec-border), inset 0 1px 2px var(--btn-sec-press) }
+  /* Tier 5: Recessed Track + Single-Stroke Proud Thumb */
+  html.sober :is(.seg, .loginlang, #win.compact #settings .secnav) {
+    background: var(--track-well);
+    box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 45%, transparent) }
+  html.sober :is(.seg, .loginlang) .b-tab:is(.on, [aria-checked=true]),
+  html.sober #win.compact #settings .secnav button.on {
+    background-color: var(--chosen);
+    background-image: linear-gradient(180deg, var(--btn-sec-top) 0%, var(--btn-sec-bot) 100%);
+    color: var(--t1);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 55%, transparent),
+      0 1px 1px color-mix(in srgb, var(--btn-sec-drop) 65%, transparent) }
+  html.sober[data-theme=light] :is(.seg, .loginlang) .b-tab:is(.on, [aria-checked=true]),
+  html.sober[data-theme=light] #win.compact #settings .secnav button.on {
+    background: #FFFFFF }
+
+  /* Borderless-Until-Focus Recessed Input Wells (preserves friendfind 34px icon padding) */
+  html.sober :is(#door input:not(.friendfind-in):not([type=checkbox]):not(.door-otp-input), .newroom input, .find, .inline, #friends input:not(.friendfind-in), .settings .line input, .boardfind) {
+    background: var(--input-well);
+    box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober :is(#door input:not(.friendfind-in):not([type=checkbox]):not(.door-otp-input), .newroom input, .find, .inline, #friends input:not(.friendfind-in), .settings .line input, .boardfind):hover {
+    box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober :is(#door input:not(.friendfind-in):not([type=checkbox]):not(.door-otp-input), .newroom input, .find, .inline, #friends input:not(.friendfind-in), .settings .line input, .boardfind):focus {
+    box-shadow: inset 0 0 0 1px var(--accent-soft), 0 0 0 2px color-mix(in oklab, var(--accent) 18%, transparent) }
+  html.sober :is(#door, #friends, #people) .friendfind .friendfind-in,
+  html.sober .friendfind .friendfind-in {
+    background: var(--input-well);
+    padding: 0 34px 0 34px;
+    box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober :is(#door, #friends, #people) .friendfind .friendfind-in:hover,
+  html.sober .friendfind .friendfind-in:hover {
+    box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober :is(#door, #friends, #people) .friendfind .friendfind-in:focus,
+  html.sober .friendfind .friendfind-in:focus {
+    box-shadow: inset 0 0 0 1px var(--accent-soft), 0 0 0 2px color-mix(in oklab, var(--accent) 18%, transparent) }
+  html.sober #say {
+    background: var(--input-well);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    transition: box-shadow 120ms ease }
+  html.sober #say:hover {
+    box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober #say:focus-within {
+    box-shadow: inset 0 0 0 1px var(--accent-soft), 0 0 0 2px color-mix(in oklab, var(--accent) 16%, transparent) }
+
+  /* 2-Material Calm Solid Sheets: single crisp hairline + subtle top edge */
+  html.sober .fchip,
+  html.sober .hall-squad-empty,
+  html.sober #settings .sbox,
+  html.sober #notes .release {
+    box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--sheet-rim-top) }
+  html.sober .fchip:hover {
+    box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 1px 0 var(--sheet-rim-top) }
+  html.sober #win.extended.inroom .roomstage {
+    box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--sheet-rim-top) }
+  /* Clean gently-elevated room and settings cards on warm paper */
+  html.sober[data-theme=light] .fchip,
+  html.sober[data-theme=light] .hall-squad-empty,
+  html.sober[data-theme=light] #settings .sbox,
+  html.sober[data-theme=light] #notes .release {
+    box-shadow: inset 0 0 0 1px var(--hairline), 0 1px 2px rgb(24 24 27 / 0.05) }
+  html.sober[data-theme=light] .fchip:hover {
+    box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 2px 6px rgb(24 24 27 / 0.07) }
+  html.sober[data-theme=light] .hall-chan,
+  html.sober[data-theme=light] .hall-quickbar {
+    box-shadow: 0 1px 2px rgb(24 24 27 / 0.05) }
+  html.sober[data-theme=light] .hall-chan:hover {
+    box-shadow: 0 2px 6px rgb(24 24 27 / 0.07) }
+
+  /* Pulse-style crisp separated double-ring talking halo */
+  html.sober .stage-seat.talking .stage-ava {
+    transform: none;
+    box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--green) }
+  html.sober .p.talking i, html.sober .p.photo.talking i {
+    box-shadow: 0 0 0 1.5px var(--s0), 0 0 0 3px var(--green) }
+  html.sober .callstrip .seat.talking .face {
+    box-shadow: 0 0 0 2px var(--s2), 0 0 0 4px var(--green) }
+  html.sober #win.extended.inroom.watching .stage-seat.talking .stage-ava,
+  html.sober #win.extended.watching .stage-seat.talking .stage-ava {
+    box-shadow: 0 0 0 1.5px var(--s2), 0 0 0 3px var(--green) }
+
+  /* Crisp pill switch in Settings (matching showcase-shell .set-switch) */
+  html.sober #settings .knob {
+    background: var(--track-well);
+    box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober #settings .knob::after {
+    background: var(--t2);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.30) }
+  html.sober #settings .switch[aria-checked=true] .knob {
+    background: linear-gradient(180deg, var(--btn-pri-top) 0%, var(--btn-pri-bot) 100%);
+    box-shadow: inset 0 0 0 1px var(--btn-pri-border), inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 55%, transparent) }
+  html.sober #settings .switch[aria-checked=true] .knob::after { background: var(--accent-ink) }
+
+  /* Crisp dock tray & version plaque */
+  html.sober #win.extended.invoice:is(.hall, .inroom, [data-view=friends]):not(.login):not(.prefs) .oneself .controls {
+    background: var(--track-well);
+    box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 45%, transparent) }
+  html.sober .version.sb-ver {
+    background: linear-gradient(180deg, var(--btn-sec-top) 0%, var(--btn-sec-bot) 100%);
+    box-shadow: inset 0 0 0 1px var(--btn-sec-border), inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 45%, transparent) }
+}

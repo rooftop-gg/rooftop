@@ -1,0 +1,6 @@
+"NSMicrophoneUsageDescription" = "Your microphone is used to talk in voice rooms.";
+"NSCameraUsageDescription" = "Your camera is used when you turn on video in a room or call.";
+"NSPhotoLibraryUsageDescription" = "Your photo library is used to pick images and videos to share in chat or set your avatar.";
+"NSPhotoLibraryAddUsageDescription" = "Your photo library is used to save images and videos shared on Rooftop.";
+"NSLocalNetworkUsageDescription" = "Reaching a server on your own network, and the people in a call who are on it.";
+"NSScreenCaptureUsageDescription" = "Your screen is shown to the people in your call, only when you choose to share it.";

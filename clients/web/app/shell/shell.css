@@ -1,0 +1,256 @@
+/* The shell on a wide window: the 52px top bar, the search, the live call's strip, and where what is under them starts. */
+@layer shell {
+  html.sober,
+  html.sober #win {
+    --vb-h: 0px; --sb-bottom: 28px;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)) }
+  /* integrated L-frame emerald voice strip: 36px flush on desktop, 38-40px on mobile */
+  html.sober #win.has-vbanner { --vb-h: 40px }
+  html.sober #win.extended.has-vbanner { --vb-h: 36px }
+
+  html.sober #topnewroom[hidden],
+  html.sober #voicebanner[hidden] { display: none !important }
+
+  /* ---- Immutable 52px Topbar (0px jitter across all screens) ---- */
+  html.sober .bar-right {
+    grid-column: 3; justify-self: end; flex: none;
+    display: inline-flex; align-items: center; gap: 8px }
+  html.sober #topnewroom {
+    flex: none; height: 32px; padding: 0 11px; gap: 5px; border-radius: 9px;
+    font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+  html.sober #topnewroom .ico { width: 13px; height: 13px; flex: none }
+
+  /* Quiet left brand mark on desktop web (1:1 parity with native top-brand-anchor) */
+  html.sober .bar-brand {
+    display: inline-flex; align-items: center; gap: 7px; padding-left: 2px;
+    font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); color: var(--t3);
+    letter-spacing: .01em; user-select: none; pointer-events: none }
+  html.sober .bar-brand[hidden], html.sober #win.compact .bar-brand { display: none !important }
+  /* The button that folds the column (rooms or friends), always at the same place in the bar */
+  html.sober #colfold { width: 28px; height: 28px; padding: 0; border-radius: 8px; color: var(--t2) }
+  html.sober #colfold[hidden] { display: none !important }
+  html.sober #colfold .ico { width: 17px; height: 17px }
+  html.sober .bar-brand-mark { width: 15px; height: 15px; flex: none; background: var(--t2); mask: url(/assets/rooftop-r-glyph.svg) center / contain no-repeat }
+
+  /* Persistent Centered Universal Command Bar (scales gracefully on wide/ultrawide monitors) */
+  html.sober #topsearch[hidden] { display: none !important }
+  html.sober #win:not(.login) .bar > .bar-left { grid-column: 1 }
+  html.sober #win:not(.login) .bar > #topsearch { grid-column: 2 }
+  html.sober #topsearch {
+    flex: none; width: clamp(210px, 30vw, 480px); height: 28px; padding-block: 0; padding-inline: 11px 6px; gap: 8px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: flex-start;
+    background: var(--s1); color: var(--t3); box-shadow: inset 0 0 0 1px var(--hairline);
+    font: 400 calc(12.5px * var(--font-scale, 1))/1 var(--body); white-space: nowrap; text-align: start }
+  html.sober #topsearch:hover { color: var(--t2); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober #topsearch .ico { width: 14px; height: 14px; flex: none }
+  html.sober #topsearch .ts-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  html.sober #topsearch kbd {
+    flex: none; padding: 3px 6px; border-radius: 5px; background: color-mix(in oklab, var(--t1) 6%, transparent);
+    font: 500 calc(11px * var(--font-scale, 1))/1 var(--body); color: var(--t3) }
+
+  /* ---- Emerald Voice Strip (integrated at the top of the L-frame on desktop, full-width on mobile) ---- */
+  @keyframes liveDockIn {
+    from { opacity: 0; transform: translateY(-4px) }
+    to { opacity: 1; transform: translateY(0) }
+  }
+  @keyframes eqBarBounce {
+    0%, 100% { height: 3.5px }
+    50% { height: 12px }
+  }
+  html.sober #voicebanner {
+    position: fixed; left: 0; right: 0; top: calc(var(--shell-top) + var(--safe-top));
+    height: 36px; padding: 0 12px; z-index: 25; border-radius: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer;
+    background: linear-gradient(90deg,
+      color-mix(in oklab, var(--green) 19%, var(--s1)) 0%,
+      color-mix(in oklab, var(--green) 11%, var(--s1)) 55%,
+      color-mix(in oklab, var(--green) 15%, var(--s1)) 100%);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid color-mix(in oklab, var(--green) 34%, var(--hairline));
+    border-bottom: 1px solid color-mix(in oklab, var(--green) 26%, var(--hairline));
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--green) 20%, transparent);
+    box-sizing: border-box;
+    animation: liveDockIn 180ms cubic-bezier(.22, 1, .36, 1) both;
+    transition: background 140ms var(--ease), border-color 140ms var(--ease) }
+  /* Desktop / wide tablet with left server rail: dock flush into the L-frame's rounded top-left corner without cutting the rail */
+  html.sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]) #spacerail {
+    top: calc(var(--rail-top-bar) + var(--safe-top)) }
+  html.sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]) #voicebanner {
+    top: calc(var(--rail-top-bar) + var(--safe-top)); height: 37px;
+    left: max(var(--rail-width), var(--safe-left)); right: var(--safe-right); border-radius: 10px 0 0 0;
+    border-left: 1px solid color-mix(in oklab, var(--green) 34%, var(--hairline)) }
+  html[dir="rtl"].sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]) #voicebanner {
+    left: var(--safe-left); right: max(var(--rail-width), var(--safe-right)); border-radius: 0 10px 0 0;
+    border-left: 0; border-right: 1px solid color-mix(in oklab, var(--green) 34%, var(--hairline)) }
+  html.sober[data-theme=light] #voicebanner {
+    background: linear-gradient(90deg,
+      color-mix(in oklab, var(--green) 15%, var(--s1)) 0%,
+      color-mix(in oklab, var(--green) 9%, var(--s1)) 60%,
+      color-mix(in oklab, var(--green) 12%, var(--s1)) 100%);
+    border-color: color-mix(in oklab, var(--green) 32%, var(--hairline)) }
+  html.sober #voicebanner:hover {
+    background: linear-gradient(90deg,
+      color-mix(in oklab, var(--green) 25%, var(--s2)) 0%,
+      color-mix(in oklab, var(--green) 15%, var(--s2)) 55%,
+      color-mix(in oklab, var(--green) 19%, var(--s2)) 100%);
+    border-color: color-mix(in oklab, var(--green) 48%, var(--hairline-strong)) }
+  html.sober #voicebanner .vb-rail {
+    flex: none; width: 3px; height: 16px; border-radius: 999px; background: var(--green) }
+  html.sober #voicebanner .vb-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1 }
+  html.sober #voicebanner .vb-eq {
+    display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; flex: none }
+  html.sober #voicebanner .vb-eq i {
+    display: block; width: 2.5px; height: 4px; border-radius: 999px; background: var(--green);
+    animation: eqBarBounce 1050ms ease-in-out infinite }
+  html.sober #voicebanner .vb-eq i:nth-child(2) { animation-delay: -350ms; animation-duration: 920ms }
+  html.sober #voicebanner .vb-eq i:nth-child(3) { animation-delay: -700ms; animation-duration: 1180ms }
+  html.sober #voicebanner .vb-eq.idle i {
+    animation: none; height: 3px; opacity: .45; background: var(--t3) }
+  html.sober #voicebanner .vb-kind {
+    flex: none; font: 700 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--green); white-space: nowrap }
+  html.sober #voicebanner .vb-sep {
+    flex: none; font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: color-mix(in oklab, var(--green) 55%, var(--t3)) }
+  html.sober #voicebanner .vb-text {
+    font: 600 calc(12.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+  html.sober #voicebanner .vb-server {
+    flex: 0 1 auto; font: 500 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+  html.sober #voicebanner .vb-server[hidden] { display: none }
+  html.sober #voicebanner .vb-timer {
+    flex: none; font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body);
+    color: var(--green); font-variant-numeric: tabular-nums; margin-left: 2px }
+  html.sober #voicebanner .vb-timer[hidden], html.sober #voicebanner .vb-timer:empty { display: none }
+  html.sober #voicebanner .vb-count {
+    flex: none; padding: 2px 7px; border-radius: 999px;
+    background: color-mix(in oklab, var(--green) 16%, transparent);
+    border: 1px solid color-mix(in oklab, var(--green) 32%, transparent);
+    color: var(--green); font: 600 calc(11px * var(--font-scale, 1))/1.15 var(--body) }
+  html.sober #voicebanner .vb-acts { display: flex; align-items: center; gap: 5px; flex: none }
+  html.sober #voicebanner .vb-btn[hidden] { display: none !important }
+  html.sober #voicebanner .vb-ping {
+    height: 24px; padding: 0 7px; gap: 4px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    background: color-mix(in oklab, var(--green) 14%, var(--s2));
+    color: var(--green); border: 1px solid color-mix(in oklab, var(--green) 32%, transparent);
+    font: 700 calc(11px * var(--font-scale, 1))/1 var(--mono, var(--body)); font-variant-numeric: tabular-nums; box-shadow: none }
+  html.sober #voicebanner .vb-ping .ico { width: 12px; height: 12px; flex: none }
+  html.sober #voicebanner .vb-ping.warn {
+    background: color-mix(in oklab, var(--amber) 14%, var(--s2));
+    color: var(--amber); border-color: color-mix(in oklab, var(--amber) 34%, transparent) }
+  html.sober #voicebanner .vb-ping.bad {
+    background: color-mix(in oklab, var(--red) 16%, var(--s2));
+    color: var(--red-hi, var(--red)); border-color: color-mix(in oklab, var(--red) 36%, transparent) }
+  html.sober #voicebanner .vb-ping[hidden] { display: none }
+  html.sober .roomping {
+    height: 20px; padding: 0 6px; gap: 3px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    background: color-mix(in oklab, var(--green) 14%, var(--s2));
+    color: var(--green); border: 1px solid color-mix(in oklab, var(--green) 32%, transparent);
+    font: 700 calc(10.5px * var(--font-scale, 1))/1 var(--mono, var(--body)); font-variant-numeric: tabular-nums; box-shadow: none }
+  html.sober .roomping .ico { width: 11px; height: 11px; flex: none }
+  html.sober .roomping.warn {
+    background: color-mix(in oklab, var(--amber) 14%, var(--s2));
+    color: var(--amber); border-color: color-mix(in oklab, var(--amber) 34%, transparent) }
+  html.sober .roomping.connecting .ico { animation: rping-pulse 1.1s ease-in-out infinite }
+  @keyframes rping-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+  @media (prefers-reduced-motion: reduce) { html.sober .roomping.connecting .ico { animation: none } }
+  html.sober .roomping.bad {
+    background: color-mix(in oklab, var(--red) 16%, var(--s2));
+    color: var(--red-hi, var(--red)); border-color: color-mix(in oklab, var(--red) 36%, transparent) }
+  html.sober .roomping[hidden] { display: none }
+  html.sober #voicebanner .vb-btn {
+    width: 26px; height: 26px; border-radius: 7px; padding: 0;
+    background: color-mix(in oklab, var(--s2) 82%, transparent); color: var(--t1);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    transition: background 120ms var(--ease), color 120ms var(--ease), transform 100ms var(--ease) }
+  html.sober #voicebanner .vb-btn .ico { width: 13px; height: 13px }
+  html.sober #voicebanner .vb-btn:hover { background: var(--s3) }
+  html.sober #voicebanner .vb-btn:active { transform: scale(.95) }
+  html.sober #voicebanner .vb-btn.off,
+  html.sober #voicebanner .vb-btn.danger {
+    background: color-mix(in oklab, var(--red) 18%, transparent); color: var(--red-hi, var(--red));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 42%, transparent) }
+  html.sober #voicebanner .vb-return {
+    height: 24px; padding: 0 10px; gap: 5px; border-radius: 7px;
+    background: var(--green); color: #06160C; font: 700 calc(11.5px * var(--font-scale, 1))/1 var(--body); box-shadow: none;
+    transition: filter 120ms var(--ease), transform 100ms var(--ease) }
+  html.sober #voicebanner .vb-return .ico { width: 12.5px; height: 12.5px; transition: transform 140ms var(--ease) }
+  html.sober #voicebanner .vb-return:hover { filter: brightness(1.06) }
+  html.sober #voicebanner .vb-return:hover .ico { transform: translateX(2px) }
+  @media (prefers-reduced-motion: reduce) {
+    html.sober #voicebanner, html.sober #voicebanner .vb-eq i { animation: none !important }
+  }
+
+  /* Waiting for a server, or asked something before coming in: alone in the middle, the rail and one's profile stay */
+  html.sober #win.extended.at-door .col {
+    inset-inline-start: var(--rail-edge); top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom); width: calc(100vw - var(--rail-edge)); translate: none; padding: 0; gap: 0;
+    display: grid; place-items: center; transition: none }
+  html.sober #win.extended.at-door .col > :not(.rooms) { display: none !important }
+  html.sober #win.extended.at-door .rooms { flex: none; width: min(340px, 100%); overflow: visible; text-align: center }
+
+  /* Remove redundant topbar divider on floating-card screens & when voice banner sits directly below */
+  html.sober #win.extended.inroom:not(.has-vbanner) .bar,
+  html.sober #win.extended.prefs:not(.has-vbanner) .bar,
+  html.sober #win.extended[data-view=friends]:not(.has-vbanner) .bar,
+  html.sober #win.has-vbanner .bar { border-bottom-color: transparent }
+  /* Offset all below-bar views cleanly by --safe-top + --vb-h & --sb-bottom inside the L-frame (desktop and wide tablets) */
+  html.sober #win.extended.has-sidebar #contactbook { top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom) }
+  html.sober #win.extended.has-rail.has-members:not(.login):not(.prefs) #memberspanel { top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom) }
+  html.sober #win.extended.has-rail.inroom .talk { top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom) }
+  html.sober #win.extended[data-view=friends]:not(.login):not(.prefs) .col {
+    top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom); padding: 0 }
+  html.sober #win.extended:is(.prefs, [data-view=settings]) .col {
+    left: 0; top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom); width: 100vw; padding: 0; translate: none }
+  html.sober #win.extended:is(.prefs, [data-view=settings]) #settings { top: 0; bottom: 0; left: 0; width: 100% }
+  /* Full-stage overlay (#lootpanel) replaces the underlying stage on desktop so translucent Ambiances never bleed Home or Rooms through. */
+  html.sober #win.extended:not(.prefs):not([data-view=settings]) #lootpanel:not([hidden]) ~ :is(.col, #homeview, #memberspanel, #membersbackdrop) { display: none !important }
+  /* Desktop Settings owns the viewport: hide Home/Loot so they never bleed behind translucent Ambiances. */
+  html.sober #win.extended:is(.prefs, [data-view=settings]) :is(#homeview, #lootpanel) { display: none !important }
+  /* The voice buttons show under the stage of the room one is in; in Messages, over a text or away from that room, the column's dock has them */
+  html.sober #win.extended[data-view=friends]:not(.col-folded.in-this-call, .call-stage):not(.login):not(.prefs) .oneself,
+  html.sober #win.extended.inroom.has-sidebar:is(.chanread, .voice-away):not(.login):not(.prefs) .oneself { display: none !important }
+  /* The column folded, a friend's call has them in a bar under the conversation */
+  html.sober #win.extended.col-folded.in-this-call:not(.login):not(.prefs, .call-stage) .col { bottom: calc(var(--sb-bottom) + var(--dock-h)) }
+  /* Desktop Room: full height down to --sb-bottom, sleek centered floating voice dock (zero duplicate #me or #gear!) */
+  html.sober #win.extended.inroom .talk {
+    top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h)); bottom: var(--sb-bottom) }
+  html.sober #win.extended.inroom:not(.login):not(.prefs) .oneself {
+    position: fixed; inset-inline-start: 24px; inset-inline-end: calc(clamp(340px, 34vw, 460px) + 42px); bottom: calc(var(--sb-bottom) + 16px);
+    height: auto; padding: 0; background: transparent; border-top: 0; pointer-events: none;
+    display: flex !important; justify-content: center; align-items: center; z-index: 22 }
+  html.sober #win.extended.inroom.chat-closed:not(.login):not(.prefs) .oneself { inset-inline-end: 0 }
+  html.sober #win.extended.inroom.has-sidebar:not(.login):not(.prefs) .oneself { inset-inline-start: var(--sb-w) }
+  /* The cards at the bottom right stand above it: they covered the red button in a narrow window */
+  html.sober #win.extended.inroom.invoice:not(.chanread):not(.voice-away) .toaststack { bottom: calc(var(--sb-bottom) + 78px) }
+  html.sober #win.extended.inroom .oneself :is(#me, #gear) { display: none !important }
+  html.sober #win.extended.inroom.watching:not(.chanread) .screenview {
+    top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h) + 78px);
+    bottom: calc(130px + var(--sb-bottom)) }
+  /* Messages sidebar sort segmented switch & presence group micro-headers */
+  html.sober #contactbook .cb-sort-seg {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px;
+    border-radius: 8px; background: var(--s0); border: 1px solid var(--hairline) }
+  html.sober #contactbook .cb-sort-btn {
+    height: 24px; border-radius: 6px; padding: 0 8px; background: transparent; box-shadow: none;
+    color: var(--t3); font: 500 calc(11.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober #contactbook .cb-sort-btn:hover { background: var(--s2); color: var(--t2) }
+  html.sober #contactbook .cb-sort-btn.on { background: var(--s3); color: var(--t1); font-weight: 600 }
+  html.sober #contactbook .cb-group-hd {
+    padding: 6px 4px 2px; font: 600 calc(10.5px * var(--font-scale, 1))/1.618 var(--body); color: var(--t3) }
+  html.sober #contactbook .cb-group-hd.live { color: var(--green) }
+  /* Profile rail utility footer (Feedback / Quoi de neuf / Friend link) */
+  html.sober #settings .secnav-utils {
+    margin-top: auto; padding-top: 12px; border-top: 1px solid var(--hairline);
+    display: flex; flex-direction: column; gap: 4px }
+  html.sober #settings .secnav-util {
+    height: 32px; padding: 0 10px; gap: 8px; border-radius: 8px; justify-content: flex-start;
+    font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t2); background: transparent; box-shadow: none }
+  html.sober #settings .secnav-util:hover { background: var(--s2); color: var(--t1) }
+  html.sober #settings .secnav-util .ico { width: 13px; height: 13px; flex: none }
+  html.sober #settings .secnav-util .ver {
+    margin-inline-start: auto; padding: 2px 6px; border-radius: 5px; background: var(--s2); font: 600 calc(10.5px * var(--font-scale, 1))/1 var(--body); color: var(--t3) }
+}

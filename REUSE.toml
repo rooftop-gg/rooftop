@@ -1,0 +1,240 @@
+version = 1
+SPDX-PackageName = "Rooftop"
+SPDX-PackageSupplier = "Solar Beam SAS <hello@solarbeam.studio>"
+SPDX-PackageDownloadLocation = "https://github.com/rooftop-gg/rooftop"
+
+[[annotations]]
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["server/**", "worker/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = "clients/desktop/crates/zenhook-feedback/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "clients/android/app/src/main/java/dev/zenhook/feedback/**",
+  "clients/ios/App/RooftopApp/Sources/ZenhookFeedback/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "clients/android/gradle/wrapper/gradle-wrapper.jar",
+  "clients/android/gradlew",
+  "clients/android/gradlew.bat",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Gradle Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "clients/desktop/patches/gpui-ce-*.patch",
+  "clients/desktop/patches/gpui_ce_*.patch",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Zed Industries, Inc., gpui-ce contributors, and 2026 Solar Beam SAS"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "clients/desktop/crates/rooftop-audio/src/audio/voice/pause_gate.rs"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2026 WorkAdvetu.re",
+  "2026 Solar Beam SAS",
+]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = [
+  "clients/desktop/patches/gpui_ce_elements/**",
+  "clients/desktop/patches/gpui_ce_linux/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Zed Industries, Inc. and gpui-ce contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "clients/desktop/patches/gpui_ce_linux/src/linux/x11/clipboard.rs"
+precedence = "override"
+SPDX-FileCopyrightText = "2022 The Arboard contributors; 2022-2025 Zed Industries, Inc."
+SPDX-License-Identifier = "Apache-2.0 OR MIT"
+
+[[annotations]]
+path = [
+  "clients/desktop/patches/livekit/**",
+  "clients/desktop/patches/livekit-net/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "LiveKit, Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "clients/desktop/patches/nokhwa-bindings-windows/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "l1npengtul and nokhwa contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "clients/desktop/patches/webrtc-sys/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "LiveKit, Inc. and upstream authors (see clients/desktop/patches/webrtc-sys/NOTICE.md)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "clients/desktop/patches/webrtc-sys/src/nvidia/NvCodec/include/cuviddec.h",
+  "clients/desktop/patches/webrtc-sys/src/nvidia/NvCodec/include/nvcuvid.h",
+  "clients/desktop/patches/webrtc-sys/src/nvidia/NvCodec/include/nvEncodeAPI.h",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2010-2022 NVIDIA Corporation"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "clients/desktop/patches/webrtc-sys/src/nvidia/NvCodec/NvCodec/**",
+  "clients/desktop/patches/webrtc-sys/src/nvidia/NvCodec/include/Utils/NvCodecUtils.h",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "clients/desktop/patches/webrtc-sys/src/vaapi/vaapi_display_win32.cpp"
+precedence = "override"
+SPDX-FileCopyrightText = "Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "clients/desktop/patches/webrtc-sys/src/lazy_load_deps_for/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2017-2025 Yury Gribov"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "clients/desktop/patches/webrtc-sys/src/lazy_load_deps_for/generate_implibs.sh"
+precedence = "override"
+SPDX-FileCopyrightText = "2023 LiveKit, Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "clients/desktop/patches/zed-xim/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2020 Riey"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["server/LICENSE", "worker/LICENSE"]
+precedence = "override"
+SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc."
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = "clients/desktop/patches/gpui_ce_linux/LICENSE-APACHE"
+precedence = "override"
+SPDX-FileCopyrightText = "2004 The Apache Software Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "clients/desktop/assets/fonts/anton-*.ttf",
+  "clients/web/public/assets/fonts/anton-*.woff2",
+  "clients/android/app/src/main/res/font/anton_*.ttf",
+  "clients/android/app/src/main/assets/licenses/anton.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = [
+  "clients/desktop/assets/fonts/barlow-*.ttf",
+  "clients/web/public/assets/fonts/barlow-*.woff2",
+  "clients/android/app/src/main/res/font/barlow_*.ttf",
+  "clients/android/app/src/main/assets/licenses/barlow.txt",
+  "clients/ios/App/RooftopApp/Sources/RooftopWidgetShared/Resources/Fonts/Barlow-*.ttf",
+  "server/place/fonts/barlow-*.woff2",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Barlow Project Authors (https://github.com/jpt/barlow)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = "clients/desktop/assets/fonts/noto-sans-devanagari-regular.ttf"
+precedence = "override"
+SPDX-FileCopyrightText = "2022 The Noto Project Authors (https://github.com/notofonts/devanagari)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = [
+  "clients/android/app/src/main/res/font/noto_serif_display.ttf",
+  "clients/android/app/src/main/assets/licenses/noto_serif_display.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2016 Google Inc. and The Noto Project Authors"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = [
+  "clients/android/app/src/main/res/font/fantasque_sans_mono.ttf",
+  "clients/android/app/src/main/assets/licenses/fantasque_sans_mono.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2013-2017 Jany Belluz"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = [
+  "clients/desktop/assets/fonts/OFL-1.1.txt",
+  "clients/ios/App/RooftopApp/Sources/RooftopWidgetShared/Resources/Fonts/OFL-1.1.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2007 SIL International"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = "LICENSES/LGPL-2.1-or-later.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1991, 1999 Free Software Foundation, Inc."
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+[[annotations]]
+path = [
+  "clients/android/app/src/main/assets/licenses/Apache-2.0.txt",
+  "clients/ios/App/RooftopApp/Sources/RooftopApp/Resources/Apache-2.0.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2004 The Apache Software Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "clients/android/app/src/main/assets/licenses/MIT.txt",
+  "clients/ios/App/RooftopApp/Sources/RooftopApp/Resources/MIT.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "clients/desktop/assets/fonts/rooftop-emoji.ttf",
+  "clients/web/public/assets/emojis/cat-8.webp",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Solar Beam SAS (region flags derived from Public Domain google/region-flags)"
+SPDX-License-Identifier = "Apache-2.0"

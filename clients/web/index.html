@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" class="sober">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' blob: mediastream: https: http:; frame-src blob: https:; connect-src 'self' blob: https: http: wss: ws:; worker-src 'self' blob:; font-src 'self'">
+<title>Rooftop</title>
+<meta name="description" content="Voice, chat, and up to 1440p 60 fps screen sharing with your friends.">
+<meta property="og:site_name" content="Rooftop">
+<meta property="og:title" content="Rooftop · Voice, chat, and 1440p60 screen sharing">
+<meta property="og:description" content="Voice, chat, and up to 1440p 60 fps screen sharing with your friends.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rooftop.gg/app/">
+<meta property="og:image" content="https://rooftop.gg/app/og.jpg?look=2">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rooftop · Voice, chat, and 1440p60 screen sharing">
+<meta name="twitter:description" content="Voice, chat, and up to 1440p 60 fps screen sharing with your friends.">
+<meta name="twitter:image" content="https://rooftop.gg/app/og.jpg?look=2">
+<script src="theme-init.js" vite-ignore></script>
+<link rel="stylesheet" href="./style.css">
+<!-- the look, one file per subject: in this order, as a later rule wins over an earlier one -->
+<link rel="stylesheet" href="./app/shell/palettes.css">
+<link rel="stylesheet" href="./app/shell/window.css">
+<link rel="stylesheet" href="./app/avatar.css">
+<link rel="stylesheet" href="./app/shell/buttons.css">
+<link rel="stylesheet" href="./app/chat/lines.css">
+<link rel="stylesheet" href="./app/chat/composer.css">
+<link rel="stylesheet" href="./app/settings/layout.css">
+<link rel="stylesheet" href="./app/voice/screens.css">
+<link rel="stylesheet" href="./app/friends/friends.css">
+<link rel="stylesheet" href="./app/shell/layouts.css">
+<link rel="stylesheet" href="./app/voice/radio.css">
+<link rel="stylesheet" href="./app/shell/companion.css">
+<link rel="stylesheet" href="./app/voice/calls.css">
+<link rel="stylesheet" href="./app/shell/finish.css">
+<link rel="stylesheet" href="./app/settings/profile.css">
+<link rel="stylesheet" href="./app/shell/menus.css">
+<link rel="stylesheet" href="./app/shell/small-window.css">
+<link rel="stylesheet" href="./app/voice/cams.css">
+<link rel="stylesheet" href="./app/voice/clips.css">
+<link rel="stylesheet" href="./app/settings/devices.css">
+<link rel="stylesheet" href="./app/spaces/rooms.css">
+<link rel="stylesheet" href="./app/spaces/events.css">
+<link rel="stylesheet" href="./app/spaces/roles.css">
+<link rel="stylesheet" href="./feedback.css">
+<link rel="stylesheet" href="./app/spaces/column.css">
+<link rel="stylesheet" href="./app/settings/server-window.css">
+<link rel="stylesheet" href="./rate.css">
+<link rel="stylesheet" href="./app/chat/dms.css">
+<link rel="stylesheet" href="./app/spaces/mute.css">
+<link rel="stylesheet" href="./app/spaces/stream-hover.css">
+<link rel="stylesheet" href="./app/shell/shell.css">
+<link rel="stylesheet" href="./app/voice/call-stage.css">
+<link rel="stylesheet" href="./app/shell/home.css">
+<link rel="stylesheet" href="./discover.css">
+<link rel="stylesheet" href="./loot.css">
+<link rel="stylesheet" href="./app/shell/feed.css">
+<link rel="stylesheet" href="./app/shell/phone.css">
+<link rel="stylesheet" href="./app/chat/dm-dock.css">
+<link rel="stylesheet" href="./app/shell/ambiances.css">
+</head>
+<body>
+  <div id="win" class="extended login">
+    <!-- the ground behind the sign-in -->
+    <div class="scene"></div>
+    <div id="ambiancebg" aria-hidden="true"></div>
+
+    <div class="ui">
+      <header class="bar">
+        <div class="bar-left"><button type="button" class="b b-quiet b-icon" id="colfold" hidden></button></div><button type="button" class="b topsearch" id="topsearch" hidden></button><div class="bar-right"></div>
+      </header>
+      <section class="discoverpanel" id="discoverpanel" hidden></section>
+      <section class="lootpanel" id="lootpanel" hidden></section>
+      <nav class="spacerail" id="spacerail" hidden></nav>
+      <aside class="contactbook" id="contactbook" hidden></aside>
+      <div class="homedock" id="homedock" hidden></div>
+      <div class="members-backdrop" id="membersbackdrop" hidden></div>
+      <aside class="memberspanel" id="memberspanel" hidden></aside>
+
+      <aside class="col">
+        <div class="server">
+          <button class="b b-quiet b-icon b-sm" id="home" hidden></button>
+          <span class="roomsmeta" id="roomsmeta" hidden></span>
+          <button class="b b-quiet" id="servername"></button>
+          <button class="b b-soft b-sm" id="newroom" hidden></button>
+          <button class="invite b b-soft b-sm" id="invite"></button>
+        </div>
+        <div class="rooms">
+          <div id="door"></div>
+          <div id="people"></div>
+        </div>
+        <div class="settings" id="settings" hidden></div>
+        <section class="talk" id="talk">
+          <div class="talkhead"><button class="b b-quiet b-sm" id="roomback" hidden></button><button class="b b-quiet b-sm" id="talklabel"></button><div class="roomsub" id="roomsub"><span class="roomcount" id="roomcount" hidden></span><span class="roomtimer" id="roomtimer" hidden></span><button type="button" class="b roomping" id="roomping" hidden></button><div class="talktopic" id="talktopic" hidden></div></div><button class="b b-main b-sm" id="roomjoinvoice" hidden></button><button class="b b-soft b-sm" id="roomwatch" hidden></button><button class="b b-soft b-sm" id="roominvite" data-feature="room.invite_link" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="roomtranslate" data-feature="chat.translate" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="roomfav" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="roompins" data-feature="chat.pins_panel" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="roomsettings" data-feature="room.private_settings" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="roomsearch" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="membersbtn" hidden></button><button class="b b-sm" id="dmjoin" hidden></button><button class="b b-soft b-sm" id="dminvite" hidden></button><button type="button" class="b b-soft b-sm" id="call" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="dmsearchbtn" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="dmpinsbtn" data-feature="chat.pins_panel" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="b b-quiet b-icon b-sm" id="dminfobtn" data-feature="dm.info_panel" hidden></button><button class="b b-quiet b-icon b-sm" id="dmclose"></button></div>
+          <div class="roomvoicebar" id="roomvoicebar" hidden></div>
+          <div class="invitebanner" id="invitebanner" hidden></div>
+          <div class="rechud" id="rechud" hidden></div>
+          <div class="callstrip" id="callstrip" hidden></div>
+          <div class="roomstage" id="roomstage" hidden></div>
+          <div class="lines" id="lines" role="log"></div>
+          <div class="emptyroom" id="emptyroom" hidden><span class="er-ico"></span><h2></h2><p></p></div>
+          <div class="dmnone" id="dmnone" hidden></div>
+          <div class="tray" id="tray" hidden></div>
+          <div class="typingbar" id="typingbar" aria-live="polite"></div>
+          <div class="replybar" id="replybar" hidden></div>
+          <div class="readonlybar" id="readonlybar" hidden></div>
+          <form id="say"><div class="tagbox" id="tagbox" role="listbox" hidden></div><div class="voicerec-bar" id="voicerecbar" hidden></div><button type="button" class="b b-quiet b-icon" id="composerplus" aria-expanded="false" hidden></button><div id="sayfield"><span class="composer-frame composer-frame-open" id="sayframeopen" aria-hidden="true" hidden></span><div class="say-input-wrap"><div class="draft-style-layer" id="saystylelayer" aria-hidden="true" hidden></div><textarea id="sayinput" rows="1" enterkeyhint="send" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" dir="auto" aria-autocomplete="list" aria-controls="tagbox"></textarea></div><span class="composer-frame composer-frame-close" id="sayframeclose" aria-hidden="true" hidden></span></div><div id="saylong" hidden><span id="saycount"></span><button type="button" class="b b-quiet" id="saytxt"></button></div><button type="button" class="b b-quiet b-icon" id="stylebutton" data-feature="chat.text_style"></button><button type="button" class="b b-quiet b-icon" id="translatebutton" hidden></button><button type="button" class="b b-quiet b-icon" id="gifbutton"></button><button type="button" class="b b-quiet b-icon" id="emojibutton"></button><button type="button" class="b b-quiet b-icon" id="soundbutton" hidden></button><button type="button" class="b b-quiet b-icon" id="wizz" hidden></button><button type="button" class="b b-quiet b-icon" id="voicenotebtn"></button><button type="button" class="b b-quiet b-icon" id="attach"></button><button type="submit" class="b b-main b-icon" id="sendbutton" disabled></button></form>
+          <div class="composer-drawer" id="composerdrawer" hidden></div>
+          <div class="dminfo-backdrop" id="dminfobackdrop" hidden></div>
+          <aside class="dminfo" id="dminfo" hidden></aside>
+        </section>
+        <section class="friends" id="friends"></section>
+        <section class="screenview" id="screenview"></section>
+        <div class="oneself" id="oneself">
+          <button class="me b b-row" id="me" type="button"></button>
+          <div class="controls">
+            <span class="dock-split" id="micgroup" data-feature="dock.mic"><button type="button" class="b b-soft b-icon" id="mic"></button><button type="button" class="b b-soft dock-chev" id="micmore"></button></span>
+            <span class="dock-split" id="headgroup" data-feature="dock.headphone"><button type="button" class="b b-soft b-icon" id="head"></button><button type="button" class="b b-soft dock-chev" id="headmore"></button></span>
+            <button type="button" class="b b-soft b-icon" id="cam" data-feature="dock.camera" hidden></button>
+            <button type="button" class="b b-soft b-icon" id="share" data-feature="dock.screen_share"></button>
+            <button type="button" class="b b-soft b-icon" id="shareswitch" hidden></button>
+            <button type="button" class="b b-soft b-icon" id="docksound" data-feature="dock.soundbox" hidden></button>
+            <button type="button" class="b b-soft b-icon" id="dockwizz" data-feature="dock.wizz" hidden></button>
+            <button type="button" class="b b-soft b-icon" id="docktools" data-feature="dock.tools" hidden></button>
+            <button type="button" id="leave" class="leave b b-danger b-icon" data-feature="dock.leave"></button>
+          </div>
+          <button class="gear b b-quiet b-icon" id="gear" type="button"></button>
+        </div>
+      </aside>
+
+      <div class="loginlang" id="loginlang"></div>
+      <div class="whatsnew" id="whatsnew" hidden></div>
+    </div>
+
+    <footer class="status" id="status"><div class="sb-left"><button type="button" class="sb-pill" id="sbcheck"></button><span class="sb-sep" id="sbmidsep" hidden>·</span><button type="button" class="sb-mid" id="sbmid" hidden></button></div><div class="sb-right"><button type="button" class="sb-news" id="sbfeedback" data-feature="statusbar.feedback"></button><span class="sb-div"></span><button type="button" class="sb-news" id="sbnews" data-feature="statusbar.whats_new"></button><span class="sb-div" id="sbdiv"></span><button type="button" class="version sb-ver" id="corner" data-feature="statusbar.version" aria-label="Version"></button></div></footer>
+    <div class="menu" id="menu" hidden></div>
+    <div class="board" id="board" hidden><nav class="boardtabs"><button type="button" class="b b-tab b-sm" data-board="gif"></button><button type="button" class="b b-tab b-sm" data-board="emoji"></button><button type="button" class="b b-tab b-sm" data-board="sound"></button></nav><input class="boardfind boardfind-gif" id="gifind" autocomplete="off" spellcheck="false" maxlength="80"><div class="boardfind-wrap boardfind-emoji"><input class="boardfind" id="emojifind" autocomplete="off" spellcheck="false" maxlength="80"><button type="button" class="b b-quiet boardfind-clear" id="emojifindclear" hidden aria-label="Clear">×</button></div><div class="boardbody" id="boardbody"></div><nav class="emojicats" id="emojicats" aria-label="Emoji categories"></nav></div>
+    <div class="pick" id="pick" hidden></div>
+    <div class="ringcard" id="ringcard" hidden></div>
+    <div class="rebootbar" id="rebootbar" hidden role="status" aria-live="assertive"></div>
+    <div class="radiobar" id="radiobar" hidden></div>
+    <div class="toaststack" id="toaststack" aria-live="polite"></div>
+    <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewername" hidden><div class="viewerstage" id="viewerstage"></div><div class="viewertop"><div class="viewerpill viewertitle"><b id="viewername"></b><small id="viewersays"></small></div><div class="viewerpill viewerbar"><button type="button" class="b b-quiet viewermode" id="viewermode" hidden></button><button type="button" class="b b-quiet b-icon" id="viewercopy"></button><button type="button" class="b b-quiet b-icon" id="viewersave"></button><button type="button" class="b b-quiet b-icon" id="viewershare"></button><button type="button" class="b b-quiet b-icon" id="vieweropen"></button><button type="button" class="b b-quiet b-icon" id="viewerclose"></button></div></div><button type="button" class="b b-quiet b-icon viewergo" id="viewerbefore"></button><button type="button" class="b b-quiet b-icon viewergo" id="viewerafter"></button><div class="viewerpill viewertool" id="viewertool"></div></div>
+    <div class="recmodal" id="recmodal" data-feature="room.recorder" hidden></div>
+    <div class="sotamodal" id="sotamodal" hidden></div>
+    <div class="roommodal" id="roommodal" hidden></div>
+    <div class="eventsmodal" id="eventsmodal" hidden></div>
+    <div class="settings notes" id="notes" role="dialog" aria-modal="true" hidden></div>
+    <dialog class="fb-dialog" id="fbmodal"></dialog>
+    <input id="picture" type="file" accept="image/*" class="sr-file-input" tabindex="-1" aria-hidden="true">
+    <input id="attachment" type="file" class="sr-file-input" tabindex="-1" aria-hidden="true">
+    <input id="soundfile" type="file" accept="audio/*,.mp3,.wav,.ogg,.oga,.opus,.m4a,.aac,.flac,.weba,.webm,.mp4,.mkv,.aif,.aiff" class="sr-file-input" tabindex="-1" aria-hidden="true">
+    <input id="ambiancefile" type="file" accept="image/png,image/jpeg,image/webp" class="sr-file-input" tabindex="-1" aria-hidden="true">
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

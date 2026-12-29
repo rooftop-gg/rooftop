@@ -1,0 +1,99 @@
+[workspace]
+members = ["crates/*"]
+# The shared feedback module, kept as it comes: changed in its own repository, then copied whole.
+exclude = ["crates/zenhook-feedback"]
+resolver = "3"
+
+[workspace.lints.rust]
+dead_code = "deny"
+unused_imports = "deny"
+unused_variables = "deny"
+unused_mut = "deny"
+
+[package]
+name = "rooftop-native"
+version = "3907.0.0"
+edition = "2024"
+description = "Rooftop native Rust desktop client (GPUI + LiveKit WebRTC + DeepFilterNet3/RNNoise + full 1:1 Rooftop features)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+rooftop-core = { path = "crates/rooftop-core" }
+rooftop-crypto = { path = "crates/rooftop-crypto" }
+rooftop-net = { path = "crates/rooftop-net" }
+rooftop-audio = { path = "crates/rooftop-audio" }
+rooftop-rtc = { path = "crates/rooftop-rtc" }
+rooftop-embed = { path = "crates/rooftop-embed" }
+rooftop-platform = { path = "crates/rooftop-platform" }
+zenhook-feedback = { path = "crates/zenhook-feedback", default-features = false }
+gpui = { package = "gpui-ce", version = "0.3.0" }
+gpui_platform = { package = "gpui_ce_platform", version = "0.3.0" }
+gpui_ce_elements = "0.3.0"
+livekit = { version = "0.12.2", features = ["rustls-tls-webpki-roots", "rustls-tls-native-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util", "process", "signal"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "rustls-tls-native-roots", "system-proxy", "cookies"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+parking_lot = "0.12"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+log = "0.4"
+anyhow = "1"
+dirs = "6"
+url = "2"
+# Cut a server's rule as the web does (Intl.Segmenter): between two characters as one sees them (already in the tree).
+unicode-segmentation = "1"
+open = "5"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.61", features = ["Win32_System_Threading"] }
+windows-sys = { version = "0.60", features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+# The chat bench signs a key log like the server's, to open a real encrypted conversation (already in the tree).
+base64 = "0.22"
+openmls_basic_credential = "0.6.0"
+openmls_traits = "0.6.0"
+rooftop-rtc = { path = "crates/rooftop-rtc", features = ["test-support"] }
+# Tests read the screen-reader tree (`TestApp`, `Window::a11y_tree`): same gpui, test features only.
+gpui = { package = "gpui-ce", version = "0.3.0", features = ["test-support"] }
+# The chat bench shapes text with the real text system and the bundled fonts (already in the tree through gpui).
+gpui_ce_parley = "0.3.0"
+
+[build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Keep DeepFilterNet3's hot STFT/GRU/GEMM loops at -O3 so real-time 10 ms voice denoising
+# stays fast and auto-vectorized in both release builds and debug `cargo test` runs.
+[profile.release.package.dfn3_rs]
+opt-level = 3
+
+[profile.dev.package.dfn3_rs]
+opt-level = 3
+
+[patch.crates-io]
+gpui_ce_elements = { path = "patches/gpui_ce_elements" }
+gpui_ce_linux = { path = "patches/gpui_ce_linux" }
+livekit = { path = "patches/livekit" }
+livekit-net = { path = "patches/livekit-net" }
+nokhwa-bindings-windows = { path = "patches/nokhwa-bindings-windows" }
+webrtc-sys = { path = "patches/webrtc-sys" }
+zed-xim = { path = "patches/zed-xim" }

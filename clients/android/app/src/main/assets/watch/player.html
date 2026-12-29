@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rooftop · Watch Together</title>
+<style>
+  html, body, #stage, iframe { width: 100%; height: 100%; margin: 0; border: 0; display: block; background: #000; overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+// The official players, and nothing decided here: what to do comes from the app (core/watch/WatchSync.kt) through the
+// one port it opens, and what the player says goes back the same way.
+'use strict';
+const stage = document.getElementById('stage');
+let port = null;
+let turn = 0;
+let frame = null;
+let player = null;
+let clock = 0;
+
+const say = (what, more) => { if (port) port.postMessage(JSON.stringify({ what, turn, ...more })); };
+const ask = (func, args = []) => { if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); };
+
+function clear() {
+  clearInterval(clock);
+  clock = 0;
+  if (player) { try { player.pause(); } catch (_) {} }
+  player = null;
+  frame = null;
+  stage.replaceChildren();
+}
+
+function open(src, allow) {
+  const next = document.createElement('iframe');
+  next.src = src;
+  next.allow = allow;
+  next.referrerPolicy = 'strict-origin-when-cross-origin';
+  stage.replaceChildren(next);
+  return next;
+}
+
+function openYouTube(v) {
+  // No fullscreen button of its own: the app has one, which keeps the call's buttons at hand.
+  const asked = new URLSearchParams({ enablejsapi: '1', rel: '0', modestbranding: '1', playsinline: '1', fs: '0', origin: location.origin });
+  if (v.playing) asked.set('autoplay', '1');
+  if (v.muted) asked.set('mute', '1');
+  if (v.startSec > 0) asked.set('start', String(v.startSec));
+  const host = v.mainHost ? 'www.youtube.com' : 'www.youtube-nocookie.com';
+  const mine = turn;
+  frame = open(`https://${host}/embed/${encodeURIComponent(v.videoId)}?${asked}`, 'autoplay; encrypted-media');
+  frame.addEventListener('load', () => {
+    if (mine !== turn) return;
+    frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+    setTimeout(() => { if (mine === turn) say('ready'); }, 350);
+  });
+}
+
+window.addEventListener('message', (event) => {
+  if (!frame || event.source !== frame.contentWindow || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(event.origin)) return;
+  let said;
+  try { said = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch (_) { return; }
+  if (!said) return;
+  if (said.event === 'onError') { say('error', { code: Number(said.info) || 0, detail: '' }); return; }
+  const info = said.info;
+  if (!info || typeof info !== 'object') return;
+  const refused = info.videoData && info.videoData.errorCode;
+  if (typeof refused === 'string' && refused) { say('error', { code: 0, detail: refused }); return; }
+  const news = {};
+  if (Number.isFinite(info.volume)) news.volume = Math.round(info.volume);
+  if (typeof info.muted === 'boolean') news.muted = info.muted;
+  if (Number.isFinite(info.currentTime)) news.sec = info.currentTime;
+  if (Number.isFinite(info.playerState)) news.state = info.playerState;
+  if (Object.keys(news).length) say('info', news);
+});
+
+const twitchTime = (sec) => `${Math.floor(sec / 3600)}h${Math.floor((sec % 3600) / 60)}m${Math.floor(sec % 60)}s`;
+
+function openTwitchBare(v) {
+  const asked = new URLSearchParams({ parent: location.hostname, autoplay: String(v.playing) });
+  let host = 'player.twitch.tv/';
+  if (v.kind === 'clip') { host = 'clips.twitch.tv/embed'; asked.set('clip', v.videoId); } else {
+    asked.set('muted', String(v.muted));
+    asked.set(v.kind === 'vod' ? 'video' : 'channel', v.videoId);
+    if (v.kind === 'vod' && v.startSec > 1) asked.set('time', twitchTime(v.startSec));
+  }
+  open(`https://${host}?${asked}`, 'autoplay; encrypted-media');
+}
+
+let twitchScript = null;
+const twitchPlayer = () => twitchScript || (twitchScript = new Promise((done) => {
+  const script = document.createElement('script');
+  script.src = 'https://player.twitch.tv/js/embed/v1.js';
+  const over = () => { const made = window.Twitch && window.Twitch.Player; if (!made) twitchScript = null; done(made || null); };
+  script.onload = over;
+  script.onerror = over;
+  setTimeout(over, 6000);
+  document.head.append(script);
+}));
+
+async function openTwitch(v) {
+  const mine = turn;
+  const Player = await twitchPlayer();
+  if (mine !== turn) return;
+  if (!Player) { say('no-player'); return; }
+  try {
+    const vod = v.kind === 'vod';
+    const slot = document.createElement('div');
+    slot.id = `twitch-${mine}`;
+    slot.style.cssText = 'width:100%;height:100%';
+    stage.replaceChildren(slot);
+    const made = new Player(slot.id, {
+      width: '100%', height: '100%', parent: [location.hostname], playsinline: true, allowfullscreen: false, autoplay: v.playing, muted: v.muted,
+      ...(vod ? { video: v.videoId, ...(v.startSec > 1 ? { time: twitchTime(v.startSec) } : {}) } : { channel: v.videoId }),
+    });
+    player = made;
+    const on = (event, act) => made.addEventListener(event, () => { if (mine === turn) act(); });
+    const now = () => { const sec = Number(made.getCurrentTime()); return Number.isFinite(sec) && sec >= 0 ? { sec } : {}; };
+    on(Player.READY, () => {
+      say('ready');
+      if (vod && !clock) clock = setInterval(() => { const at = now(); if ('sec' in at) say('info', at); }, 1000);
+    });
+    on(Player.PLAY, () => say('info', { ...(vod ? now() : {}), state: 1 }));
+    on(Player.PAUSE, () => say('info', { ...(vod ? now() : {}), state: 2 }));
+    if (vod) on(Player.ENDED, () => say('info', { state: 0 }));
+  } catch (_) {
+    say('no-player');
+  }
+}
+
+const orders = {
+  load(v) {
+    clear();
+    turn = v.turn;
+    if (v.provider !== 'twitch') openYouTube(v);
+    else if (v.bare) openTwitchBare(v);
+    else openTwitch(v);
+  },
+  unload() { clear(); turn = 0; },
+  play() { if (player) player.play(); else ask('playVideo'); },
+  pause() { if (player) player.pause(); else ask('pauseVideo'); },
+  seek({ sec }) { if (player) player.seek(sec); else ask('seekTo', [sec, true]); },
+  sound({ volume, muted }) {
+    if (player) { player.setVolume(volume / 100); player.setMuted(muted); return; }
+    ask('setVolume', [volume]);
+    ask(muted ? 'mute' : 'unMute');
+  },
+};
+
+// The app speaks first, before any player is there: no page inside this one can take its place.
+window.addEventListener('message', (event) => {
+  if (port || frame || player || event.source || !event.ports[0]) return;
+  port = event.ports[0];
+  port.onmessage = ({ data }) => {
+    const order = JSON.parse(data);
+    try { orders[order.do](order); } catch (_) {}
+  };
+});
+</script>
+</body>
+</html>

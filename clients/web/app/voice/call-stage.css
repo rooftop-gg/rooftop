@@ -1,0 +1,79 @@
+/* The dock under a voice stage, and a friend's call on a wide window: its stage beside the messages. The desktop app's places. */
+
+@layer shell {
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]):not(.login):not(.prefs) .oneself .controls {
+    pointer-events: auto; gap: 5px; padding: 6px 7px; border-radius: 12px;
+    background: color-mix(in oklab, var(--s2) 95%, transparent);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 12px 32px -12px rgb(0 0 0 / .65) } /* design-ok: the dock's shadow */
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls > .b { width: 34px; min-width: 34px; height: 34px; margin: 0; border-radius: 8px }
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls > .leave { width: 36px }
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls > #dockwizz:not(:disabled) { color: var(--amber) }
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls > .b > .ico,
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls .dock-split > :first-child > .ico { width: 15px; height: 15px }
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls .dock-split { height: 36px; padding: 1px; border-radius: 8px }
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls .dock-split > :first-child { width: 32px; min-width: 32px; height: 34px }
+  html.sober #win.extended:is(.inroom, .call-stage[data-view=friends]) .oneself .controls .dock-split > .dock-chev { width: 19px; min-width: 19px; height: 34px }
+
+  /* The strip's words and names that only the stage says, or only the strip */
+  html.sober .callstrip-seats { display: contents }
+  html.sober #win:not(.call-stage) .callstrip :is(.callstrip-voices, .callstrip-ping, .seat:not(.has-cam) > .stage-name) { display: none }
+  html.sober #win.call-stage .callstrip-count { display: none }
+
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login):not(.prefs) #talk {
+    --call-chat-w: clamp(340px, 34%, 460px);
+    display: grid !important; grid-template-columns: minmax(376px, 1fr) var(--call-chat-w);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto auto auto; gap: 0; align-content: stretch }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login):not(.prefs) #talk.dm-info-open:not(.dm-info-overlay) {
+    grid-template-columns: minmax(376px, 1fr) var(--call-chat-w) 308px }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > .talkhead { grid-column: 1 / -1; grid-row: 1 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > :is(.lines, .emptyroom, .tray, .typingbar, .replybar, .readonlybar, #say) { grid-column: 2 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > :is(.lines, .emptyroom) { grid-row: 2; height: auto; min-height: 0 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > .tray { grid-row: 3 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > .typingbar { grid-row: 4 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > .replybar { grid-row: 5 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > .readonlybar { grid-row: 6 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > #say { grid-row: 7 }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk.dm-info-open:not(.dm-info-overlay) > #dminfo:not([hidden]) { grid-column: 3; grid-row: 2 / -1 }
+
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #dmjoin { display: none }
+
+  /* Who talks, in the middle; how many and since when, above; the dock below */
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > .callstrip {
+    grid-column: 1; grid-row: 2 / -1; position: relative; min-height: 0; margin: 0; padding: 12px 12px 64px; border-radius: 0; background: none;
+    border-right: 1px solid var(--hairline); display: flex; flex-flow: column nowrap; align-items: center; gap: 12px; overflow: hidden auto }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .callstrip-meta {
+    flex: none; display: inline-flex; align-items: center; margin: 0; padding: 5px 12px; border-radius: 999px; white-space: pre;
+    background: var(--s0); border: 1px solid var(--hairline); font: 400 calc(12.5px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .callstrip-meta::before {
+    content: ''; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--green) }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip-seats {
+    flex: 1 0 auto; width: 100%; padding: 40px 0 12px; display: flex; flex-wrap: wrap; place-content: center; gap: 16px }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .seat:not(.has-cam) {
+    width: 148px; height: 148px; padding: 0 8px; justify-content: center; gap: 8px; border-radius: 16px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .seat.talking:not(.has-cam) {
+    background: color-mix(in oklab, var(--green) 9%, var(--s1)); box-shadow: inset 0 0 0 1px var(--green), 0 0 22px color-mix(in oklab, var(--green) 27%, transparent) }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .seat:not(.has-cam) .face { width: 74px; height: 74px; font-size: calc(24px * var(--font-scale, 1)) }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .seat:not(.has-cam) .stage-name { font: 700 calc(12px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body) }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .call-cam-grid {
+    flex: 1 0 auto; width: 100%; max-width: 1100px; max-height: none; padding: 12px 0; display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); place-content: center; overflow: visible }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .call-cam-grid > .seat {
+    width: 100%; max-width: none; height: auto; max-height: none; aspect-ratio: 16 / 10 }
+  html.sober #win.extended.call-stage[data-view=friends] .callstrip .seat .off { top: 20px; right: 34px }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login):not(.prefs) .oneself {
+    position: fixed; inset-inline-start: var(--sb-w); inset-inline-end: clamp(340px, calc(34vw - var(--sb-w) * .34), 460px); bottom: calc(var(--sb-bottom) + 16px);
+    height: auto; padding: 0; background: transparent; border-top: 0; pointer-events: none; display: flex; justify-content: center; align-items: center; z-index: 22 }
+  html.sober #win.extended.call-stage[data-view=friends] .oneself :is(#me, #gear) { display: none !important }
+
+  /* Where one writes, in this narrower column: the field over its buttons */
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > #say {
+    width: auto; margin: 4px 10px 10px 11px; padding: 6px 9px 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 4px }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #sayfield { flex: 1 0 100% }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > .b-icon { width: 30px; height: 30px; margin: 0 }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #attach { order: 1 }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #voicenotebtn { order: 2 }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > :is(#stylebutton, #translatebutton) { order: 3 }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > :is(#gifbutton, #emojibutton, #soundbutton, #wizz, #sendbutton) { order: 4 }
+  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #gifbutton { margin-inline-start: auto }
+}

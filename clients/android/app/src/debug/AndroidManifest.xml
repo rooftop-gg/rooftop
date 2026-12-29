@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Debug-only cleartext allowance for local `adb reverse` E2E test servers; never present in release builds. -->
+    <application
+        android:label="Rooftop essai"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic,android:label">
+        <!-- A call tested on a real phone runs without anyone unlocking it. -->
+        <activity android:name="gg.rooftop.Rooftop.MainActivity" android:showWhenLocked="true" android:turnScreenOn="true" />
+    </application>
+</manifest>

@@ -1,0 +1,408 @@
+/* Cameras in a room and in calls, the voice buttons and the dock. */
+
+@layer look {
+  /* ========================================================================
+ WEBCAM TILES (Live Room Stage, Call Grid, Pinned Spotlight, Settings)
+ ======================================================================== */
+
+  html.sober .cam-mini {
+    display: inline-flex; align-items: center; color: var(--accent-soft); opacity: .9;
+  }
+  html.sober .cam-mini .ico { width: 13px; height: 13px }
+  html.sober .stage-badge.cam {
+    position: absolute; left: -3px; bottom: -3px;
+    width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--s1);
+  }
+  html.sober .stage-badge.cam .ico { width: 12px; height: 12px }
+
+  /* Upgraded live camera tile inside #roomstage (matches #win specificity cleanly) */
+  html.sober .roomstage.has-cams .stage-row,
+  html.sober #win.extended.inroom .roomstage.has-cams .stage-row {
+    display: grid; width: 100%; max-width: min(100%, 1520px);
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 16px; align-items: stretch; justify-content: center;
+  }
+  html.sober #win.extended.inroom .roomstage.has-cams .stage-row:not(:has(.stage-seat:nth-child(2))) {
+    max-width: min(100%, 860px); grid-template-columns: minmax(0, 1fr);
+  }
+  html.sober #win.extended.inroom .roomstage.has-cams .stage-row:has(.stage-seat:nth-child(2)):not(:has(.stage-seat:nth-child(3))) {
+    max-width: min(100%, 1440px); grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html.sober #win.extended.inroom .stage-seat.has-cam,
+  html.sober #win.extended.inroom.chat-closed .stage-seat.has-cam,
+  html.sober .stage-seat.has-cam {
+    position: relative; width: 100%; min-width: 0; max-width: 100%;
+    height: auto; min-height: 0; aspect-ratio: 16 / 10;
+    padding: 0; gap: 0; overflow: hidden; border-radius: 16px;
+    background: #0d0d11;
+    border: 1.5px solid var(--hairline-strong);
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .65);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  html.sober #win.extended.inroom .roomstage.has-cams .stage-seat:not(.has-cam),
+  html.sober #win.extended.inroom.chat-closed .roomstage.has-cams .stage-seat:not(.has-cam) {
+    width: 100%; min-width: 0; height: auto; aspect-ratio: 16 / 10;
+    justify-content: center; border-radius: 16px; padding: 16px;
+  }
+  html.sober #win.compact.inroom .roomstage.has-cams .stage-row {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; width: 100%; max-width: 100%; padding: 0 2px;
+  }
+  html.sober #win.compact.inroom .roomstage.has-cams .stage-row:not(:has(.stage-seat:nth-child(2))) {
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    max-width: 280px; margin: 0 auto;
+  }
+  html.sober #win.compact.inroom .stage-seat.has-cam {
+    width: 100%; min-width: 0; max-width: 100%;
+    height: auto; min-height: 0; aspect-ratio: 4 / 3;
+    padding: 0; gap: 0; border-radius: 14px;
+  }
+  html.sober #win.compact.inroom .roomstage.has-cams .stage-seat:not(.has-cam) {
+    width: 100%; min-width: 0; max-width: 100%;
+    height: auto; min-height: 0; aspect-ratio: 4 / 3;
+    justify-content: center; border-radius: 14px; padding: 10px 6px;
+  }
+  html.sober #win.compact.inroom .stage-seat.has-cam .stage-cam-acts {
+    top: 6px; right: 6px; gap: 4px;
+  }
+  html.sober #win.compact.inroom .stage-seat.has-cam .stage-cam-acts button {
+    width: 26px; height: 26px;
+  }
+  html.sober .stage-seat.has-cam.talking,
+  html.sober #win.extended.inroom .stage-seat.has-cam.talking,
+  html.sober #win.compact.inroom .stage-seat.has-cam.talking {
+    border-color: var(--green);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--green) 38%, transparent), 0 12px 30px -10px rgba(0, 0, 0, .65);
+  }
+  html.sober .stage-cam,
+  html.sober .call-cam {
+    position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a0d;
+  }
+  html.sober .stage-cam.in-screen {
+    background-size: cover; background-position: center; filter: brightness(.55);
+  }
+  html.sober .stage-cam video,
+  html.sober .call-cam video,
+  html.sober .cam-tile video {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  html.sober .stage-cam.mirrored video,
+  html.sober .call-cam.mirrored video,
+  html.sober .cam-tile video.mirrored,
+  html.sober .cam-preview-video.mirrored { transform: scaleX(-1) }
+
+  html.sober .stage-cam-acts {
+    position: absolute; top: 8px; right: 8px; z-index: 3;
+    display: flex; gap: 5px;
+    opacity: 0; transition: opacity 130ms ease;
+  }
+  html.sober .stage-seat.has-cam:hover .stage-cam-acts,
+  html.sober .stage-seat.has-cam:focus-within .stage-cam-acts,
+  html.sober .callstrip .seat.has-cam:hover .stage-cam-acts,
+  html.phone .stage-cam-acts { opacity: 1 }
+  @media (hover: none) { html.sober .stage-cam-acts { opacity: 1 } }
+  html.sober .stage-cam-acts button {
+    background: rgb(10 10 14 / .72); color: #ffffff;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgb(255 255 255 / .16);
+  }
+  html.sober .stage-cam-acts button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+
+  html.sober .stage-cam-foot {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2;
+    display: flex; align-items: center; gap: 6px;
+    pointer-events: none;
+  }
+  html.sober .stage-cam-foot .stage-name {
+    padding: 3px 9px; border-radius: 8px;
+    background: rgb(10 10 14 / .74); color: #f7f7fa;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    font: 600 calc(12.5px * var(--font-scale, 1))/1.2 var(--body);
+    max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.sober .stage-cam-foot .stage-badge { position: static; pointer-events: auto }
+  html.sober .stage-cam-off {
+    display: inline-flex; align-items: center; gap: 3px; padding: 4px; border-radius: 7px;
+    background: rgb(10 10 14 / .76); color: var(--red-hi);
+  }
+  html.sober .stage-cam-off .ico { width: 13px; height: 13px }
+
+  /* Compact ribbon when watching screen share + cams: keep the expand/minimize toggle reachable so 2+ cams can be enlarged side by side */
+  html.sober #win.extended.inroom.watching .roomstage.has-cams .stage-row {
+    display: flex; flex-wrap: nowrap; max-width: none; gap: 8px;
+  }
+  html.sober #win.extended.inroom.watching .stage-seat.has-cam {
+    width: 108px; min-width: 108px; height: 48px; aspect-ratio: auto;
+    flex: none; border-radius: 10px;
+  }
+  html.sober #win.extended.inroom.watching .stage-seat.has-cam .stage-cam-acts {
+    top: 4px; right: 4px; gap: 2px; opacity: 1;
+  }
+  html.sober #win.extended.inroom.watching .stage-seat.has-cam .stage-cam-acts button:not(.cam-pin-btn) { display: none }
+  html.sober #win.extended.inroom.watching .stage-seat.has-cam .stage-cam-acts .cam-pin-btn {
+    width: 22px; height: 22px;
+  }
+  html.sober #win.extended.inroom.watching .stage-seat.has-cam .stage-cam-acts .cam-pin-btn .ico {
+    width: 12px; height: 12px;
+  }
+
+  /* Split voice controls (Mic + Chevron, Headset + Chevron): unified single-stroke outer shell, non-overlapping halves, clean inset divider */
+  html.sober .oneself .controls .dock-split {
+    position: relative;
+    align-items: center; gap: 0; flex: none;
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    box-shadow: 0 1px 1px color-mix(in srgb, var(--btn-sec-drop) 65%, transparent);
+    transition: box-shadow 110ms ease;
+  }
+  html.sober .oneself .controls .dock-split::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 2;
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 55%, transparent);
+    transition: box-shadow 110ms ease;
+  }
+  html.sober .oneself .controls .dock-split:has(> button:hover:not(:disabled)) {
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 80%, transparent);
+  }
+  html.sober .oneself .controls .dock-split:has(> button:hover:not(:disabled))::after {
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border-hover),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 75%, transparent);
+  }
+  html.sober .oneself .controls .dock-split:has(> .dock-chev.on)::after {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--accent) 52%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 45%, transparent);
+  }
+  html.sober .oneself .controls .dock-split:has(> button.held)::after {
+    box-shadow:
+      inset 0 0 0 1px var(--btn-pri-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 65%, transparent);
+  }
+  html.sober #win:not(.invoice) .oneself .controls .dock-split { display: none }
+  html.sober #win .oneself .controls .dock-split > button.b-soft {
+    position: relative;
+    box-shadow: none;
+  }
+  html.sober #win .oneself .controls .dock-split > button.b-soft:hover:not(:disabled) {
+    box-shadow: none;
+  }
+  html.sober #win .oneself .controls .dock-split > button.b-soft:active:not(:disabled) {
+    transform: none;
+    box-shadow: inset 0 1px 2px var(--btn-sec-press);
+  }
+  html.sober #win .oneself .controls .dock-split > button.b-soft.on {
+    box-shadow: none;
+  }
+  html.sober #win .oneself .controls .dock-split > button.b-soft.held {
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: none;
+  }
+  html.sober .oneself .controls .dock-split > button:is(:hover, :focus-visible, .on, .held) { z-index: 1 }
+  html.sober .oneself .controls .dock-split > :first-child {
+    border-top-right-radius: 0; border-bottom-right-radius: 0;
+  }
+  html.sober .oneself .controls .dock-split > .dock-chev {
+    width: 18px; min-width: 18px; height: 36px; padding: 0; flex: none;
+    margin-left: 0;
+    border-top-left-radius: 0; border-bottom-left-radius: 0;
+    color: var(--t2);
+  }
+  html.sober .oneself .controls .dock-split > .dock-chev::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 1px;
+    bottom: 1px;
+    width: 1px;
+    background: var(--btn-sec-border);
+    pointer-events: none;
+    transition: background-color 110ms ease;
+  }
+  html.sober .oneself .controls .dock-split:has(> button:hover:not(:disabled)) > .dock-chev::before {
+    background: var(--btn-sec-border-hover);
+  }
+  html.sober .oneself .controls .dock-split > .dock-chev .ico { width: 12px; height: 12px }
+  html.sober .oneself .controls .dock-split > .dock-chev:is(:hover, :focus-visible) { color: var(--t1) }
+  html.sober #win .oneself .controls #micmore.on,
+  html.sober #win .oneself .controls #headmore.on {
+    background: color-mix(in oklab, var(--accent) 24%, var(--s2));
+    color: var(--accent-soft);
+    box-shadow: none;
+  }
+  html.sober #win .oneself .controls #micmore.on::before,
+  html.sober #win .oneself .controls #headmore.on::before {
+    background: color-mix(in oklab, var(--accent) 52%, transparent);
+  }
+
+  /* Compact / Mobile dock fit for 6 primary voice controls + chevrons */
+  html.sober .oneself .controls button {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.sober .oneself .controls button > * { pointer-events: none }
+  html.sober #mic.connecting { opacity: .82 }
+  html.sober #win.compact.invoice .oneself { gap: 4px }
+  html.sober #win.compact.invoice .oneself .me { padding: 0 2px; margin-right: 0; flex: none }
+  html.sober #win.compact.invoice .oneself .me .what { display: none }
+  html.sober #win.compact.invoice .oneself .controls { flex: 1; justify-content: center; gap: 4px; min-width: 0 }
+  html.sober #win.compact.invoice .oneself .controls #micgroup { flex: 0 1 auto; min-width: 0 }
+  html.sober #win.compact.invoice .oneself .controls button { width: 32px; height: 32px; flex: none }
+  html.sober #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 16px; min-width: 16px; height: 32px; padding: 0 }
+  html.sober #win.compact.invoice .oneself .controls #mic:has(span) { flex: 0 1 auto; width: auto; min-width: 32px; max-width: 124px; padding: 0 9px; gap: 5px; overflow: hidden }
+  html.sober #win.compact.invoice .oneself .controls .leave { margin-left: 2px; width: 32px }
+  html.sober.phone #win.compact.invoice .oneself .controls { gap: 5px }
+  html.sober.phone #win.compact.invoice .oneself .controls #micgroup { flex: 0 1 auto; min-width: 0 }
+  html.sober.phone #win.compact.invoice .oneself .controls button { width: 44px; min-width: 44px; height: 44px }
+  html.sober.phone #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 24px; min-width: 24px; height: 44px }
+  html.sober.phone #win.compact.invoice .oneself .controls #mic:has(span) { flex: 0 1 auto; width: auto; min-width: 76px; max-width: 118px; height: 44px; padding: 0 10px; gap: 5px; overflow: hidden }
+  html.sober.phone #win.compact.invoice .oneself .controls .leave { width: 44px; min-width: 44px; height: 44px }
+  @media (pointer: coarse) {
+    html.sober #win.compact.invoice .oneself .controls { gap: 5px }
+    html.sober #win.compact.invoice .oneself .controls button { width: 44px; min-width: 44px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 24px; min-width: 24px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls #mic:has(span) { width: auto; min-width: 76px; max-width: 118px; height: 44px; padding: 0 10px; gap: 5px }
+    html.sober #win.compact.invoice .oneself .controls .leave { width: 44px; min-width: 44px; height: 44px }
+  }
+  @media (max-width: 430px) {
+    html.sober #win.compact.invoice .oneself .controls #mic:not(.ptt) span { display: none }
+    html.sober #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 32px; min-width: 32px; padding: 0 }
+    html.sober.phone #win.compact.invoice .oneself .controls { gap: 5px }
+    html.sober.phone #win.compact.invoice .oneself .controls button { width: 40px; min-width: 40px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 22px; min-width: 22px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 40px; min-width: 40px; height: 44px; padding: 0 }
+    html.sober.phone #win.compact.invoice .oneself .controls .leave { width: 40px; min-width: 40px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls #mic.ptt,
+    html.sober.phone #win.compact.invoice .oneself .controls #mic.ptt {
+      width: auto; min-width: 78px; max-width: 112px; height: 44px; padding: 0 9px; gap: 4px }
+    html.sober #win.compact.invoice .oneself .controls #mic.ptt span,
+    html.sober.phone #win.compact.invoice .oneself .controls #mic.ptt span {
+      display: inline; font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) { gap: 4px }
+    html.sober.phone #win.compact.invoice .oneself .controls:has(#mic.ptt) button:not(#mic):not(.dock-chev) { width: 36px; min-width: 36px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls:has(#mic.ptt) .dock-split > .dock-chev { width: 18px; min-width: 18px; height: 44px }
+  }
+  @media (max-width: 430px) and (pointer: coarse) {
+    html.sober #win.compact.invoice .oneself .controls { gap: 5px }
+    html.sober #win.compact.invoice .oneself .controls button { width: 40px; min-width: 40px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 22px; min-width: 22px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 40px; min-width: 40px; height: 44px; padding: 0 }
+    html.sober #win.compact.invoice .oneself .controls .leave { width: 40px; min-width: 40px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) { gap: 4px }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) button:not(#mic):not(.dock-chev) { width: 36px; min-width: 36px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) .dock-split > .dock-chev { width: 18px; min-width: 18px; height: 44px }
+  }
+  @media (max-width: 360px) {
+    html.sober #win.compact.invoice .oneself { gap: 3px }
+    html.sober #win.compact.invoice .oneself .controls { gap: 4px }
+    html.sober #win.compact.invoice .oneself .controls button { width: 30px; min-width: 30px; height: 30px }
+    html.sober #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 14px; min-width: 14px; height: 30px }
+    html.sober #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 30px; min-width: 30px; padding: 0 }
+    html.sober.phone #win.compact.invoice .oneself .controls button { width: 36px; min-width: 36px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 20px; min-width: 20px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 36px; min-width: 36px; height: 44px; padding: 0 }
+    html.sober #win.compact.invoice .oneself .controls #mic.ptt,
+    html.sober.phone #win.compact.invoice .oneself .controls #mic.ptt {
+      width: auto; min-width: 72px; max-width: 98px; height: 44px; padding: 0 8px; gap: 4px }
+    html.sober.phone #win.compact.invoice .oneself .controls:has(#mic.ptt) { gap: 3px }
+    html.sober.phone #win.compact.invoice .oneself .controls:has(#mic.ptt) button:not(#mic):not(.dock-chev) { width: 34px; min-width: 34px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls:has(#mic.ptt) .dock-split > .dock-chev { width: 18px; min-width: 18px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls .leave { margin-left: 1px; width: 30px; min-width: 30px }
+    html.sober.phone #win.compact.invoice .oneself .controls .leave { margin-left: 1px; width: 36px; min-width: 36px; height: 44px }
+    html.sober #win.compact.invoice .oneself .gear { width: 32px; height: 32px }
+  }
+  @media (max-width: 360px) and (pointer: coarse) {
+    html.sober #win.compact.invoice .oneself .controls button { width: 36px; min-width: 36px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 20px; min-width: 20px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 36px; min-width: 36px; height: 44px; padding: 0 }
+    html.sober #win.compact.invoice .oneself .controls .leave { width: 36px; min-width: 36px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) { gap: 3px }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) button:not(#mic):not(.dock-chev) { width: 34px; min-width: 34px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls:has(#mic.ptt) .dock-split > .dock-chev { width: 18px; min-width: 18px; height: 44px }
+  }
+  @media (max-width: 330px) {
+    html.sober #win.compact.invoice .oneself .controls { gap: 3px }
+    html.sober.phone #win.compact.invoice .oneself .controls button { width: 34px; min-width: 34px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 18px; min-width: 18px; height: 44px }
+    html.sober.phone #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 34px; min-width: 34px; height: 44px; padding: 0 }
+    html.sober.phone #win.compact.invoice .oneself .controls .leave { width: 34px; min-width: 34px; height: 44px }
+  }
+  @media (max-width: 330px) and (pointer: coarse) {
+    html.sober #win.compact.invoice .oneself .controls button { width: 34px; min-width: 34px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls .dock-split > .dock-chev { width: 18px; min-width: 18px; height: 44px }
+    html.sober #win.compact.invoice .oneself .controls #mic:not(.ptt):has(span) { width: 34px; min-width: 34px; height: 44px; padding: 0 }
+    html.sober #win.compact.invoice .oneself .controls .leave { width: 34px; min-width: 34px; height: 44px }
+  }
+
+  /* Interactive Call Strip + DM/Group Video Call Grid */
+  html.sober .callstrip .seat[data-call-seat] { cursor: pointer }
+  html.sober .callstrip .seat .cam-dot {
+    position: absolute; left: -3px; top: 20px; display: inline-flex; padding: 2px;
+    border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  }
+  html.sober .callstrip .seat .cam-dot .ico { width: 11px; height: 11px }
+  html.sober .callstrip.has-cams {
+    flex-direction: column; align-items: stretch; gap: 8px; padding: 10px;
+  }
+  html.sober .callstrip-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober .call-cam-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(156px, 1fr)); gap: 8px;
+  }
+  html.sober .callstrip .seat.has-cam {
+    position: relative; aspect-ratio: 16 / 10; min-height: 118px; width: 100%;
+    border-radius: 12px; overflow: hidden; background: #0a0a0d;
+    border: 1.5px solid var(--hairline-strong);
+  }
+  html.sober .callstrip .seat.has-cam.talking { border-color: var(--green) }
+  html.sober .cam-pill { background: var(--accent) !important; color: var(--accent-ink) !important }
+
+  /* Settings Camera Test Preview */
+  html.sober .cam-preview-wrap {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 8px;
+  }
+  html.sober .cam-preview-video {
+    width: 100%; max-width: 340px; aspect-ratio: 16 / 9;
+    border-radius: 12px; object-fit: cover; background: #0a0a0d;
+    border: 1px solid var(--hairline-strong);
+  }
+
+  /* Dock Camera & Unified Tools Button */
+  html.sober .oneself .controls #cam.on,
+  html.sober .oneself .controls #docksound.on,
+  html.sober .oneself .controls #docktools.on {
+    background: color-mix(in oklab, var(--accent) 24%, var(--s2));
+    color: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 52%, transparent);
+  }
+  html.sober .oneself .controls #docktools { position: relative }
+  html.sober .oneself .controls #docktools.has-dot::after {
+    content: ''; position: absolute; top: 5px; right: 5px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 1.5px var(--s1);
+    pointer-events: none;
+  }
+  html.sober .oneself .controls #docktools.recording {
+    background: color-mix(in oklab, var(--red) 24%, var(--s2));
+    color: var(--red-hi);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 60%, transparent);
+    animation: rec-pulse 1.5s ease-in-out infinite;
+  }
+  html.sober .oneself .controls #docktools.recording::after {
+    background: var(--red);
+    box-shadow: 0 0 0 1.5px var(--s1);
+  }
+  @keyframes rec-pulse {
+    0%, 100% { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 55%, transparent), 0 0 0 0 color-mix(in oklab, var(--red) 35%, transparent) }
+    50% { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--red) 85%, transparent), 0 0 0 5px color-mix(in oklab, var(--red) 0%, transparent) }
+  }
+}

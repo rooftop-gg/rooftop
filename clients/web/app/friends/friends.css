@@ -1,0 +1,248 @@
+/* Friends: at the head of a conversation, listed as MSN did, their status; a stream's card on the stage, a line rewritten in place, a group's faces. */
+
+@layer look {
+  /* a friend at the head of the conversation: their face, their name, where they are */
+  html.sober #talklabel.person { height: auto; gap: 10px; padding: 4px 8px 4px 4px; letter-spacing: 0; text-transform: none; color: var(--t1) }
+  html.sober #talklabel.person .face { width: 40px; height: 40px; flex: none }
+  html.sober #talklabel.person .what { display: flex; flex-direction: column; align-items: flex-start; min-width: 0 }
+  html.sober #talklabel.person .what b { font: 600 calc(15px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body) }
+  html.sober #talklabel.person .what small { font: 400 calc(13px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  /* friends as MSN listed them: Online (n), then Offline (n), the names there quieter */
+  html.sober #friends h5.with { margin: 0 0 0 2px; padding: 0; font: 600 calc(14px * var(--font-scale, 1))/1.2 var(--body); letter-spacing: var(--track-title); color: var(--t1) }
+  html.sober #friends .known .group { margin: 12px 2px 4px; font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober #friends .known .group:first-child { margin-top: 4px }
+  html.sober #friends .knownrow .go { border-radius: 10px }
+  html.sober #friends .knownrow.off .face { opacity: .45 }
+  html.sober #friends .knownrow.off .go b { color: var(--t3) }
+  html.sober #friends .knownrow.off .go:is(:hover, [data-current]) .face { opacity: 1 }
+  html.sober #friends .knownrow.off .go:is(:hover, [data-current]) b { color: var(--t1) }
+  /* a friend's status is grey words; online, away, busy and offline are a dot on the face */
+  html.sober .knownrow .go[data-here] .who, html.sober .knownrow .go[data-current] .who { color: var(--t3) }
+  html.sober .presence { position: relative; display: inline-flex; flex: none }
+  html.sober .presence .dot { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2.5px var(--s0) }
+  html.sober .presence .dot.afk { background: var(--amber) }
+  html.sober .presence .dot.busy { background: var(--red) }
+  html.sober .presence .dot.busy::after { content: ''; position: absolute; left: 50%; top: 50%; width: 55%; height: 2px; border-radius: 1px; background: #ffffff; translate: -50% -50% }
+  html.sober .presence .dot.off { background: var(--s0); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2.5px var(--s0) }
+  html.sober #win.extended #friends .presence .dot { box-shadow: 0 0 0 2.5px var(--s1) }
+  html.sober #win.extended #friends .presence .dot.off { background: var(--s1); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2.5px var(--s1) }
+  html.sober #talklabel.person .presence .dot { right: 0; bottom: 0; width: 11px; height: 11px; box-shadow: 0 0 0 2.5px var(--s1) }
+  html.sober #talklabel.person .presence .dot.off { background: var(--s1); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2.5px var(--s1) }
+  html.sober #win.compact.dm #talklabel.person .presence .dot { box-shadow: 0 0 0 2.5px var(--s0) }
+  html.sober #win.compact.dm #talklabel.person .presence .dot.off { background: var(--s0); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2.5px var(--s0) }
+  html.sober #talklabel.person .ico { width: 14px; height: 14px; color: var(--t3); flex: none }
+  html.sober #talklabel.person:hover .ico { color: var(--t1) }
+  html.sober #win #friends .go:hover .presence .dot,
+  html.sober .go:hover .presence .dot { box-shadow: 0 0 0 2.5px var(--s3) }
+  html.sober #win #friends .go:hover .presence .dot.off,
+  html.sober .go:hover .presence .dot.off { background: var(--s3); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2.5px var(--s3) }
+  html.sober #win #friends .go[data-current] .presence .dot,
+  html.sober .go[data-current] .presence .dot { box-shadow: 0 0 0 2.5px var(--s4) }
+  html.sober #win #friends .go[data-current] .presence .dot.off,
+  html.sober .go[data-current] .presence .dot.off { background: var(--s4); box-shadow: inset 0 0 0 2px var(--t3), 0 0 0 2.5px var(--s4) }
+  html.sober .knownrow.friend .more { width: 28px; height: 28px; right: 6px }
+  html.sober .knownrow .callthem { position: absolute; right: 36px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; color: var(--t2) }
+  html.sober .knownrow .jointhem { position: absolute; right: 38px; top: 50%; translate: 0 -50%; width: auto; min-width: 0; height: 24px; padding: 0 8px; border-radius: 7px; display: inline-flex; align-items: center; gap: 4px; font-size: calc(11px * var(--font-scale, 1)); font-weight: 600; white-space: nowrap; background: color-mix(in oklab, var(--green) 16%, transparent); color: var(--green); border: 1px solid color-mix(in oklab, var(--green) 42%, transparent) }
+  html.sober .knownrow .jointhem .ico { width: 11px; height: 11px; color: var(--green) }
+  html.sober .knownrow .jointhem:hover { background: color-mix(in oklab, var(--green) 28%, transparent); color: var(--green) }
+  html.sober .knownrow .callthem:hover { color: var(--t1) }
+  html.sober .knownrow[data-join] .go { padding-right: 118px }
+  html.sober .p .voice.both { width: auto; gap: 2px; padding: 0 3px; border-radius: 10px }
+  html.sober .lines .wizzline { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 2px 20px; margin: 10px 0; color: var(--t3); font: 400 calc(13px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); text-align: center }
+  html.sober .lines .wizzline:hover { background: transparent }
+  html.sober .lines .wizzline::before, html.sober .lines .wizzline::after { content: ''; flex: 1; height: 1px; background: var(--s3) }
+  html.sober .lines .wizz-body { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center }
+  html.sober .lines .wizz-ico { display: inline-flex; align-items: center; flex: none }
+  html.sober .lines .wizz-ico .ico { width: 13px; height: 13px }
+  html.sober .lines .wizzline.call-missed { color: var(--red, #e5534b) }
+  html.sober .lines .wizzline.call-missed .wizz-ico { color: var(--red, #e5534b) }
+  html.sober .lines .call-back-btn { margin-left: 6px; padding: 2px 8px; font-size: calc(11.5px * var(--font-scale, 1)); line-height: calc(16px * var(--font-scale, 1)); border-radius: 6px }
+  html.sober #readonlybar.dm-req-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px }
+  html.sober #readonlybar.dm-req-bar .dm-req-bar-msg { font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t2) }
+  html.sober #readonlybar.dm-req-bar .dm-req-bar-acts { display: inline-flex; align-items: center; gap: 6px }
+  html.sober .lines .sysline { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; box-sizing: border-box; padding: 2px 12px; margin: 4px 0; color: var(--t3); font: 400 calc(12px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body) }
+  html.sober .lines .sysline:hover { background: transparent }
+  html.sober .lines .sysline-body { display: inline-flex; align-items: center; gap: 7px; min-width: 0 }
+  html.sober .lines .sysline-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .lines .sysline-ico { display: inline-flex; align-items: center; flex: none; color: var(--t3) }
+  html.sober .lines .sysline-ico .ico { width: 12px; height: 12px }
+  html.sober .lines .sysline-join .sysline-ico { color: var(--green) }
+  html.sober .lines .sysline-kick .sysline-ico { color: var(--amber, #f59e0b) }
+  html.sober .lines .sysline-ban .sysline-ico { color: var(--red) }
+  html.sober .lines .sysline-move .sysline-ico { color: var(--accent-soft) }
+  /* « X pinned a message. See all pinned messages. »: its two links lead to the line and to the panel. */
+  html.sober .lines .sysline-pin .sysline-ico { color: var(--accent-soft) }
+  html.sober .lines .sysline-pin .sysline-text { white-space: normal }
+  html.sober .lines .sysline-pin .sysline-who { font-weight: 600; color: var(--t1) }
+  html.sober .lines .sysline-link { padding: 0; border: 0; background: none; color: var(--t1); font: inherit; font-weight: 600; cursor: pointer }
+  html.sober .lines .sysline-go { font-weight: 400; color: var(--t2) }
+  html.sober .lines .sysline-link:hover, html.sober .lines .sysline-link:focus-visible { text-decoration: underline; outline: none }
+  html.sober .lines .sysline-at { flex: none; font-size: calc(10.5px * var(--font-scale, 1)); color: var(--t3) }
+  /* 16:9 stream preview cards in voice stage */
+  html.sober .stage-live-grid {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px;
+    width: 100%; margin: 0 auto 18px }
+  html.sober .stage-live-card {
+    position: relative; overflow: hidden; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: min(440px, 100%); aspect-ratio: 16 / 9; padding: 14px; border-radius: 16px;
+    border: 1px solid color-mix(in oklab, var(--red) 42%, var(--hairline));
+    background: var(--s1); color: var(--t1); text-align: left;
+    box-shadow: 0 12px 32px oklch(0 0 0 / .35);
+    transition: transform .15s var(--ease), border-color .15s, box-shadow .15s }
+  html.sober .stage-live-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--red) 75%, #fff);
+    box-shadow: 0 16px 40px oklch(0 0 0 / .48) }
+  html.sober .stage-live-bg {
+    position: absolute; inset: -18px; background: center/cover no-repeat;
+    filter: blur(26px) saturate(1.25) brightness(.42); opacity: .75; pointer-events: none }
+  html.sober .stage-live-top {
+    position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2;
+    display: flex; align-items: center; gap: 8px; min-width: 0 }
+  html.sober .stage-live-pill {
+    display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px;
+    background: var(--red); color: #fff; font: 700 calc(10.5px * var(--font-scale, 1))/1 var(--body); letter-spacing: .05em; flex: none }
+  html.sober .stage-live-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; flex: none; animation: live-pulse 1.4s ease-in-out infinite }
+  html.sober .stage-live-cta {
+    position: relative; z-index: 2; pointer-events: none;
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 40px; padding: 0 20px; border-radius: 999px;
+    font: 600 calc(14px * var(--font-scale, 1))/1 var(--body); box-shadow: 0 8px 24px oklch(0 0 0 / .4) }
+  html.sober .stage-live-cta .ico { width: 16px; height: 16px; fill: currentColor }
+  html.sober .stage-live-card { flex-direction: column; gap: 9px }
+  html.sober .stage-live-face {
+    position: relative; z-index: 2; width: 56px; height: 56px; border-radius: 50%; background: var(--s3) center/cover no-repeat;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--red) 55%, transparent) }
+  html.sober .stage-live-name { position: relative; z-index: 2; font: 700 calc(15px * var(--font-scale, 1))/1 var(--body); color: var(--t1) }
+  html.sober .stage-live-count { position: relative; z-index: 2; font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t2) }
+  html.sober .stage-live-card .stage-live-cta { height: 34px; padding: 0 16px; font-size: calc(13.5px * var(--font-scale, 1)) }
+  html.sober #win.watching .stage-live-grid { display: none }
+  html.sober .callstrip-watch { flex: none }
+  html.sober .lines .jumbo { display: block; font-size: calc(44px * var(--font-scale, 1)); line-height: calc(54px * var(--font-scale, 1)) }
+  html.sober .lines .gif { display: block; max-width: 100%; max-height: 260px; width: auto; height: auto; object-fit: contain; margin: 6px 0 4px; border-radius: var(--r-sm); background: var(--s2) }
+  html.sober .lines .reacts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 4px; width: 100%; max-width: 100%; box-sizing: border-box }
+  html.sober .lines .react {
+    min-height: calc(28px * var(--font-scale, 1)); height: auto; padding: 3px 9px; gap: 6px; border-radius: 999px; /* design-ok: scales pill with --font-scale */
+    background: linear-gradient(180deg, var(--btn-sec-top) 0%, var(--btn-sec-bot) 100%);
+    color: var(--t2); font: 600 calc(13px * var(--font-scale, 1))/1.15 var(--body); font-variant-numeric: tabular-nums;
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 55%, transparent),
+      0 1px 1px color-mix(in srgb, var(--btn-sec-drop) 55%, transparent) }
+  html.sober .lines .react span { font-size: calc(15px * var(--font-scale, 1)); line-height: 1.15 }
+  html.sober .lines .react:hover {
+    background: linear-gradient(180deg, var(--btn-sec-hover-top) 0%, var(--btn-sec-hover-bot) 100%);
+    color: var(--t1);
+    box-shadow:
+      inset 0 0 0 1px var(--btn-sec-border-hover),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-sec-rim) 75%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 75%, transparent) }
+  html.sober .lines .react.mine {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 26%, var(--s2)) 0%, color-mix(in oklab, var(--accent) 16%, var(--s2)) 100%);
+    color: var(--t1);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--accent) 68%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 45%, transparent),
+      0 1px 2px color-mix(in srgb, var(--btn-sec-drop) 65%, transparent) }
+  html.sober .lines .react.mine:hover {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 34%, var(--s2)) 0%, color-mix(in oklab, var(--accent) 22%, var(--s2)) 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--accent),
+      inset 0 1px 0 color-mix(in srgb, var(--btn-pri-rim) 65%, transparent),
+      0 1px 3px color-mix(in srgb, var(--btn-sec-drop) 75%, transparent) }
+  html.sober .lines .react.add { min-width: calc(28px * var(--font-scale, 1)); width: auto; padding: 3px 6px; opacity: 0 } /* design-ok: scales add pill with --font-scale */
+  html.sober .lines .react.add .ico { width: 15px; height: 15px }
+  html.sober .lines p:hover .react.add, html.sober .lines .react.add:focus-visible { opacity: 1 }
+  html.sober #lines { position: relative; padding-top: 30px }
+  html.sober .linebar { position: absolute; right: 12px; z-index: 3; display: flex; gap: 2px; padding: 2px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-sm); background: var(--s1); box-shadow: 0 0 0 1px var(--s3), 0 4px 12px oklch(0 0 0 / .35); transform: translateY(-78%) }
+  html.sober .linebar[hidden], html.phone .linebar { display: none !important }
+  html.sober .lines p.swipe-replying { will-change: transform; transition: none }
+  html.sober .lines p.swipe-reply-ready { background: color-mix(in oklab, var(--accent) 12%, transparent); border-radius: var(--r-sm) }
+  html.sober .linebar .b { width: 32px; height: 32px; font-size: calc(18px * var(--font-scale, 1)) }
+  html.sober .linebar .b.copied { color: var(--green); background: color-mix(in oklab, var(--green) 16%, transparent) }
+  html.sober .linebar .b .ico { width: 20px; height: 20px }
+  html.sober .linebar .b[hidden] { display: none }
+  /* one's own line rewritten where it stands: the field in place of its words, the keys under it */
+  html.sober .lines .editbox { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 4px }
+  html.sober .lines .editfield { display: block; width: 100%; min-height: 40px; max-height: 50vh; padding: 9px 12px; border: 0; border-radius: var(--r-sm); background: var(--s1); box-shadow: inset 0 0 0 1px var(--s3); color: var(--t1); font: inherit; resize: none; overflow-y: auto; outline: none }
+  html.sober .lines .editfield:focus { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent) }
+  html.sober .lines .edithint { font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .lines .edited { font: 400 calc(11px * var(--font-scale, 1))/calc(22px * var(--font-scale, 1)) var(--body); color: var(--t3); cursor: default; user-select: none }
+  html.sober .board { position: fixed; z-index: 65; display: flex; flex-direction: column; gap: 8px; width: 424px; height: 440px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 8px; border-radius: var(--r); background: var(--s1); box-shadow: 0 0 0 1px var(--s3), 0 16px 40px oklch(0 0 0 / .5) }
+  html.sober .board[hidden] { display: none }
+  html.sober .board.reacting { width: 352px; height: 360px }
+  html.sober .board.sheet,
+  html.sober .board.sheet.reacting {
+    left: 0; right: 0; top: auto; bottom: var(--kb-inset, 0px);
+    width: 100%; max-width: 100%;
+    height: var(--kb-height, min(46dvh, 320px));
+    max-height: min(56dvh, calc(100dvh - var(--kb-inset, 0px) - 56px));
+    border-radius: 18px 18px 0 0;
+    padding: 10px 10px calc(10px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))));
+    box-sizing: border-box }
+  html.sober .boardtabs { display: flex; gap: 4px }
+  html.sober .board.reacting .boardtabs, html.sober .board:not(.gif) .boardfind-gif, html.sober .board:not(.emoji) .boardfind-emoji, html.sober .board:not(.emoji) .emojicats { display: none }
+  html.sober .boardfind-wrap { position: relative; display: flex; align-items: center; flex: none }
+  html.sober .boardfind-wrap .boardfind { width: 100%; padding-right: 32px; box-sizing: border-box }
+  html.sober .boardfind-clear { position: absolute; right: 4px; width: 26px; height: 26px; padding: 0; border-radius: 6px; font-size: 16px /* sized with its box */; line-height: 1; color: var(--t3) }
+  html.sober .boardfind-clear:hover { color: var(--t1) }
+  html.sober .boardfind { flex: none; height: 36px; padding: 0 10px; border-radius: var(--r-sm); background: var(--s2); color: var(--t1); box-shadow: none }
+  html.sober .boardfind:focus { box-shadow: 0 0 0 2px var(--t2) }
+  html.sober .boardfind::placeholder { color: var(--t3) }
+  html.sober .boardbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+  html.sober .boardbody h3 { margin: 6px 4px 2px; font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .emojigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px }
+  html.sober .emojigrid .b { height: 38px; padding: 0; font-size: calc(22px * var(--font-scale, 1)); border-radius: var(--r-sm) }
+  html.sober .emojigrid .b.emoji-top-hit { background: var(--s3); box-shadow: inset 0 0 0 1.5px var(--accent, var(--t2)) }
+  html.sober .emojicats { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding-top: 6px; border-top: 1px solid var(--border) }
+  html.sober .emojicats .b { flex: 1; min-width: 0; height: 30px; padding: 0; border-radius: var(--r-sm); font-size: calc(15px * var(--font-scale, 1)); opacity: .7; transition: background-color .12s, opacity .12s }
+  html.sober .emojicats .b:hover { background: var(--s2); opacity: 1 }
+  html.sober .emojicats .b.on { background: var(--chosen, var(--s3)); opacity: 1 }
+  html.sober .gifgrid { display: flex; align-items: flex-start; gap: 6px }
+  html.sober .gifgrid > div { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0 }
+  html.sober .gifpick { display: block; width: 100%; height: auto; padding: 0; overflow: hidden; border-radius: var(--r-sm); background: var(--s2) }
+  html.sober .gifpick img { display: block; width: 100%; height: auto; object-fit: contain }
+  html.sober .gifpick:hover { background: var(--s2); box-shadow: 0 0 0 2px var(--t2) }
+  html.sober .boardnote { padding: 32px 8px; text-align: center; font: 400 calc(13px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  /* a group: two faces side by side, the second over the first, as a stack of people reads */
+  html.sober .menu h6.group { padding: 6px 10px 4px; font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  html.sober .menu > p { max-width: 260px; padding: 6px 10px; font: 400 calc(13px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+  /* the head of a conversation: calling, and bringing friends in */
+  html.sober .talkhead { justify-content: flex-start; gap: 8px }
+  html.sober #talklabel { flex: none; max-width: 50% }
+  html.sober .talkhead .roomsub { flex: 1 1 auto; min-width: 0 }
+  html.sober .talkhead #talklabel:has(+ .roomsub[hidden]) { margin-right: auto }
+  html.sober .talktopic { flex: 1; min-width: 0; display: flex; align-items: center }
+  html.sober .talktopic[hidden] { display: none }
+  html.sober .talktopic .topicbtn {
+    max-width: 100%; height: 26px; padding: 0 9px; border: 0; border-radius: var(--r-sm);
+    display: inline-flex; align-items: center; gap: 6px;
+    background: color-mix(in oklab, var(--s2) 72%, transparent); color: var(--t2);
+    font: 400 calc(13px * var(--font-scale, 1))/1 var(--body); cursor: pointer; transition: background-color .12s, color .12s, opacity .12s }
+  html.sober .talktopic .topicbtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .talktopic .topicbtn .eico { flex: none; display: inline-flex; color: var(--t3); opacity: 0; transition: opacity .12s }
+  html.sober .talktopic .topicbtn .eico .ico { width: 12px; height: 12px }
+  html.sober .talktopic .topicbtn:hover { background: var(--s3); color: var(--t1) }
+  html.sober .talktopic .topicbtn:hover .eico { opacity: 1 }
+  html.sober .talktopic .topicbtn.empty { background: none; color: var(--t3); padding: 0 6px }
+  html.sober .talktopic .topicbtn.empty:hover { background: var(--s2); color: var(--t1) }
+  html.sober .talktopic .topictext {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 400 calc(13px * var(--font-scale, 1))/1 var(--body); color: var(--t3); padding: 0 4px }
+  html.sober .talktopic .topicedit {
+    width: 100%; max-width: 440px; height: 28px; padding: 0 9px; border: 0; border-radius: var(--r-sm);
+    background: var(--s2); color: var(--t1); font: 400 calc(13px * var(--font-scale, 1))/1 var(--body); box-shadow: 0 0 0 2px var(--t2); outline: none }
+
+  /* Directory in the space beside the conversation list. */
+  html.sober .dmnone .dn-tabs, html.sober .dmnone .dn-list { width: min(720px, 94%) }
+  html.sober .dmnone .dn-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px }
+  html.sober .dn-tabs button[aria-pressed=true] { background: var(--s2); color: var(--t1) }
+  html.sober .dmnone .dn-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 4px 4px 20px; text-align: start }
+  html.sober .dn-list .knownrow { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 }
+  html.sober .dn-list .knownrow .go { padding-inline-end: 84px }
+  html.sober .dn-list .knownrow[data-join] .go { padding-inline-end: 140px }
+  html.sober .dn-list .askacts { flex-wrap: wrap; justify-content: end }
+  html.sober .dmnone .dn-tabs ~ .dn-actions { width: min(720px, 94%); justify-content: flex-start; margin: 4px 0 auto }
+  html.sober .dn-list p { margin: 32px auto; text-align: center }
+}

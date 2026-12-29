@@ -1,0 +1,604 @@
+/** Live translation of drafts and messages. */
+import { extractInvites, gifIn, type Message } from '../../../../shared/protocol'
+import { onlyEmoji } from '../../runtime/emoji'
+import { icon } from '../../icons'
+import { textButton } from '../../buttons'
+import {
+  type TranslateLang, normalizeTranslateLang, translateLangInfo, TRANSLATE_MAX_CHARS,
+  defaultTranslateTarget, shouldSkipAutoTranslate, TRANSLATE_BACKFILL_LIMIT,
+  filterTranslateLangs, pushRecentTranslateLang,
+} from '../../../../shared/translate'
+import { lang } from '../../words'
+import { $, addresses, kept, make, net, rooftop } from '../core'
+import '../shell'
+import { type DraftPlace, sendDraft } from './draft-stay'
+import {
+  closeMenu, conversation, frontTranslateAvailable, home, inviteScope, isEncryptedChannel, menu, paint, paintLines, searchState,
+  showNoticeToast, sizeSayInput, syncSendButton, tr,
+} from '../index'
+
+/** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
+export const translateState = {} as {
+  feedbackVoiceRestore: { muted: boolean; deafened: boolean } | null
+  translateUiRev: number
+  translateAutoPausedUntil: number
+}
+
+// ---- Live Chat Translation (Open-core OpenAI-compatible server endpoint) ----
+const TRANSLATE_ENABLED_KEY = 'rooftop.translateEnabled'
+export const TRANSLATE_TARGET_KEY = 'rooftop.translateTarget'
+const TRANSLATE_ROOMS_KEY = 'rooftop.translateRooms'
+const DRAFT_TRANSLATE_LANGS_KEY = 'rooftop.draftTranslateLangs'
+const RECENT_TRANSLATE_LANGS_KEY = 'rooftop.recentTranslateLangs'
+const TRANSLATED_MSGS_STORAGE_KEY = 'rooftop.translatedMsgs'
+const TRANSLATED_MSGS_CAP = 2000
+const TRANSLATED_MSGS_PERSIST_CAP = 500
+
+interface TranslatedMsgEntry {
+  sourceText: string
+  text: string
+  targetLang: TranslateLang
+  showOriginal: boolean
+  sameLanguage?: boolean
+  e2ee?: boolean
+}
+
+translateState.translateUiRev = 0
+translateState.translateAutoPausedUntil = 0
+export const translateFailedAuto = new Set<string>()
+
+export const translatedMsgs = new Map<string, TranslatedMsgEntry>(
+  (() => {
+    try {
+      const parsed = JSON.parse(kept.get(TRANSLATED_MSGS_STORAGE_KEY) || '[]')
+      if (!Array.isArray(parsed)) return []
+      const out: Array<[string, TranslatedMsgEntry]> = []
+      for (const item of parsed) {
+        if (!Array.isArray(item) || item.length !== 2) continue
+        const [k, v] = item as [unknown, Partial<TranslatedMsgEntry> | null]
+        const normLang = typeof v?.targetLang === 'string' ? normalizeTranslateLang(v.targetLang) : null
+        if (typeof k !== 'string' || !k || !normLang || typeof v?.sourceText !== 'string' || typeof v?.text !== 'string') continue
+        out.push([k, {
+          sourceText: v.sourceText,
+          text: v.text,
+          targetLang: normLang,
+          showOriginal: Boolean(v.showOriginal),
+          ...(v.sameLanguage ? { sameLanguage: true } : {}),
+        }])
+        if (out.length >= TRANSLATED_MSGS_PERSIST_CAP) break
+      }
+      return out
+    } catch { return [] }
+  })(),
+)
+
+export function saveTranslatedMsgsCache(): void {
+  const persistable: Array<[string, Omit<TranslatedMsgEntry, 'e2ee'>]> = []
+  for (const [k, v] of translatedMsgs) {
+    if (v.e2ee) continue
+    persistable.push([k, {
+      sourceText: v.sourceText,
+      text: v.text,
+      targetLang: v.targetLang,
+      showOriginal: v.showOriginal,
+      ...(v.sameLanguage ? { sameLanguage: true } : {}),
+    }])
+  }
+  const tail = persistable.slice(-TRANSLATED_MSGS_PERSIST_CAP)
+  kept.set(TRANSLATED_MSGS_STORAGE_KEY, JSON.stringify(tail))
+}
+
+let recentTranslateLangs: TranslateLang[] = (() => {
+  try {
+    const parsed = JSON.parse(kept.get(RECENT_TRANSLATE_LANGS_KEY) || '[]')
+    if (!Array.isArray(parsed)) return []
+    const out: TranslateLang[] = []
+    for (const item of parsed) {
+      const norm = typeof item === 'string' ? normalizeTranslateLang(item) : null
+      if (norm && !out.includes(norm)) out.push(norm)
+      if (out.length >= 4) break
+    }
+    return out
+  } catch { return [] }
+})()
+
+export function recordRecentTranslateLang(code: string): void {
+  const next = pushRecentTranslateLang(recentTranslateLangs, code)
+  recentTranslateLangs = next
+  kept.set(RECENT_TRANSLATE_LANGS_KEY, JSON.stringify(next))
+}
+const translatingKeys = new Set<string>()
+const translatedRooms = new Set<string>(
+  (() => {
+    try {
+      const parsed = JSON.parse(kept.get(TRANSLATE_ROOMS_KEY) || '[]')
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 200) : []
+    } catch { return [] }
+  })(),
+)
+let translateQuotaToastAt = 0
+let draftTranslateSeq = 0
+let translationSession = 0
+
+export function resetTranslationSession(): void {
+  translationSession++
+  draftTranslateSeq++
+  translatedMsgs.clear()
+  translatingKeys.clear()
+  translateFailedAuto.clear()
+  recentTranslateLangs = []
+  translateState.translateAutoPausedUntil = 0
+  translateState.translateUiRev++
+}
+let draftTranslating = false
+export const draftTranslateLangs = new Map<string, TranslateLang>(
+  (() => {
+    try {
+      const parsed = JSON.parse(kept.get(DRAFT_TRANSLATE_LANGS_KEY) || '{}') as Record<string, unknown>
+      if (!parsed || typeof parsed !== 'object') return []
+      const out: Array<[string, TranslateLang]> = []
+      for (const [k, v] of Object.entries(parsed)) {
+        const norm = typeof v === 'string' ? normalizeTranslateLang(v) : null
+        if (k && norm) out.push([k, norm])
+        if (out.length >= 100) break
+      }
+      return out
+    } catch { return [] }
+  })(),
+)
+
+export function activeDraftTranslateScope(): string {
+  const other = conversation()
+  if (other) return translateScopeKey(other, null)
+  return searchState.shownChannel ? translateScopeKey(null, searchState.shownChannel) : ''
+}
+
+/** What is known now of the conversation being written in: only a live connection says whether it is encrypted. */
+function draftPlaceNow(): Omit<DraftPlace, 'open'> {
+  const other = conversation()
+  if (other) return { told: home.live, encrypted: home.isDmE2eeEnabled(other) }
+  const id = searchState.shownChannel
+  return {
+    told: net.status === 'online' && net.channels.some((one) => one.id === id),
+    encrypted: isEncryptedChannel(id),
+  }
+}
+
+function sayEncryptedStays(): void {
+  showNoticeToast(tr(
+    'Traduction serveur désactivée sur les messages chiffrés de bout en bout.',
+    'Server translation is disabled on end-to-end encrypted messages.',
+  ))
+}
+
+function setDraftTranslateLang(scope: string, next: TranslateLang | null): void {
+  if (!scope) return
+  if (next) {
+    if (draftTranslateLangs.get(scope) === next) return
+    while (draftTranslateLangs.size >= 100) {
+      const oldest = draftTranslateLangs.keys().next().value
+      if (!oldest) break
+      draftTranslateLangs.delete(oldest)
+    }
+    draftTranslateLangs.set(scope, next)
+    recordRecentTranslateLang(next)
+  } else {
+    if (!draftTranslateLangs.delete(scope)) return
+  }
+  kept.set(DRAFT_TRANSLATE_LANGS_KEY, JSON.stringify(Object.fromEntries(draftTranslateLangs)))
+  syncDraftTranslateButton()
+}
+
+export function syncDraftTranslateButton(): void {
+  const btn = document.querySelector<HTMLButtonElement>('#translatebutton')
+  if (!btn) return
+  const show = translateAvailable()
+  btn.hidden = !show
+  if (!show) return
+  const scope = activeDraftTranslateScope()
+  const code = scope ? (draftTranslateLangs.get(scope) ?? null) : null
+  const info = code ? translateLangInfo(code) : null
+  const tip = info
+    ? tr(`Traduire en ${info.native} (clic droit : changer)`, `Translate to ${info.native} (right-click: change)`)
+    : tr('Traduire ma réponse…', 'Translate my reply…')
+  btn.classList.toggle('has-lang', Boolean(code))
+  btn.classList.toggle('busy', draftTranslating)
+  btn.title = tip
+  btn.setAttribute('aria-label', tip)
+  const key = `${code ?? ''}:${draftTranslating ? '1' : '0'}`
+  if (btn.dataset.trKey !== key) {
+    btn.dataset.trKey = key
+    btn.innerHTML = code ? `${icon('globe')}<span class="tr-code">${code.toUpperCase()}</span>` : icon('globe')
+  }
+}
+
+export async function requestTranslateDraft(targetOverride?: TranslateLang): Promise<void> {
+  if (!translateAvailable()) return
+  const scope = activeDraftTranslateScope()
+  if (!scope) return
+  const targetLang = targetOverride ?? draftTranslateLangs.get(scope)
+  if (!targetLang) return
+  const input = $<HTMLTextAreaElement>('#sayinput')
+  const raw = input.value
+  const trimmed = raw.trim()
+  if (!trimmed) return
+  if (draftPlaceNow().encrypted) { sayEncryptedStays(); return }
+  if (trimmed.length > TRANSLATE_MAX_CHARS) {
+    showNoticeToast(tr('Message trop long pour la traduction (1 000 caractères max).', 'Message too long to translate (1,000 chars max).'), 'warn')
+    return
+  }
+  const base = (addresses.front || net.base || '').replace(/\/$/, '')
+  if (!base) return
+  draftTranslateSeq += 1
+  const seq = draftTranslateSeq
+  const server = net.base
+  draftTranslating = true
+  syncDraftTranslateButton()
+  try {
+    const sent = await sendDraft(
+      () => ({
+        open: seq === draftTranslateSeq && activeDraftTranslateScope() === scope && (Boolean(conversation()) || net.base === server),
+        ...draftPlaceNow(),
+      }),
+      async () => {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+        try {
+          const pass = await rooftop.account.pass(new URL(base).hostname)
+          if (pass) headers.Authorization = `Bearer ${pass}`
+        } catch { /* standalone self-hosted server without account service */ }
+        return headers
+      },
+      (headers) => fetch(`${base}/api/translate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ text: raw, targetLang }),
+        signal: AbortSignal.timeout(15000),
+      }),
+    )
+    if (sent.stay) {
+      if (sent.stay === 'encrypted') sayEncryptedStays()
+      else if (sent.stay === 'unknown') showNoticeToast(tr('Traduction indisponible pour le moment.', 'Translation is unavailable right now.'), 'warn')
+      return
+    }
+    const res = sent.answer
+    const data = (await res.json().catch(() => ({}))) as { text?: string; sameLanguage?: boolean; error?: string; reason?: string; retryAfter?: number }
+    if (seq !== draftTranslateSeq || !translateAvailable()) return
+    if (!res.ok || !data.text) {
+      if (res.status === 429) {
+        showNoticeToast(
+          data.error === 'quota_global'
+            ? tr("Traduction temporairement indisponible aujourd'hui.", 'Translation is temporarily unavailable today.')
+            : data.reason === 'burst'
+              ? tr('Trop de traductions en peu de temps, réessaie dans quelques secondes.', 'Too many translations at once, try again in a few seconds.')
+              : tr('Limite quotidienne de traduction atteinte.', 'Daily translation limit reached.'),
+          'warn',
+        )
+      } else {
+        showNoticeToast(tr('Traduction indisponible pour le moment.', 'Translation is unavailable right now.'), 'warn')
+      }
+      return
+    }
+    if (activeDraftTranslateScope() !== scope || input.value !== raw) return
+    if (data.sameLanguage) {
+      showNoticeToast(tr('Déjà dans cette langue.', 'Already in that language.'))
+      return
+    }
+    input.value = data.text
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    sizeSayInput()
+    syncSendButton()
+    input.focus()
+  } catch {
+    if (seq !== draftTranslateSeq || !translateAvailable()) return
+    showNoticeToast(tr('Traduction indisponible pour le moment.', 'Translation is unavailable right now.'), 'warn')
+  } finally {
+    if (seq === draftTranslateSeq) {
+      draftTranslating = false
+      syncDraftTranslateButton()
+    }
+  }
+}
+
+export function openDraftTranslateMenu(btn: HTMLElement): void {
+  const scope = activeDraftTranslateScope()
+  if (!scope) return
+  if (draftPlaceNow().encrypted) { sayEncryptedStays(); return }
+  const current = draftTranslateLangs.get(scope) ?? null
+  menu.openFrom(btn, (box) => {
+    const wrap = make('div', 'trlang-pop')
+    wrap.addEventListener('click', (e) => e.stopPropagation())
+    const head = make('div', 'trlang-head')
+    head.append(make('b', '', tr('Traduire la réponse en', 'Translate reply to')))
+    if (current) {
+      const clr = textButton('b b-quiet b-sm', tr('Effacer', 'Clear'), () => {
+        setDraftTranslateLang(scope, null)
+        closeMenu()
+      })
+      head.append(clr)
+    }
+    const search = make('input', 'trlang-search') as HTMLInputElement
+    search.type = 'search'
+    search.placeholder = tr('Rechercher une langue…', 'Search a language…')
+    search.autocomplete = 'off'
+    search.spellcheck = false
+
+    const body = make('div', 'trlang-body')
+    const pickLang = (code: TranslateLang) => {
+      setDraftTranslateLang(scope, code)
+      closeMenu()
+      void requestTranslateDraft(code)
+    }
+
+    const paintList = () => {
+      body.replaceChildren()
+      const q = search.value.trim()
+      if (!q && recentTranslateLangs.length > 0) {
+        body.append(make('small', 'stylepop-lbl', tr('Récents', 'Recent')))
+        const recRow = make('div', 'trlang-recent')
+        for (const code of recentTranslateLangs) {
+          const info = translateLangInfo(code)
+          if (!info) continue
+          const chip = textButton(`b b-soft b-sm trlang-chip${current === code ? ' on' : ''}`, info.native, () => pickLang(code))
+          recRow.append(chip)
+        }
+        body.append(recRow)
+      }
+      const list = filterTranslateLangs(q)
+      if (list.length === 0) {
+        body.append(make('div', 'trlang-empty', tr('Aucune langue trouvée', 'No language found')))
+        return
+      }
+      if (!q && recentTranslateLangs.length > 0) {
+        body.append(make('small', 'stylepop-lbl', tr('Toutes les langues', 'All languages')))
+      }
+      const grid = make('div', 'trlang-grid')
+      for (const entry of list) {
+        const b = make('button', `b b-soft b-sm trlang-item${current === entry.code ? ' on' : ''}`) as HTMLButtonElement
+        b.type = 'button'
+        b.append(make('span', 'trlang-native', entry.native))
+        if (entry.english.toLowerCase() !== entry.native.toLowerCase()) {
+          b.append(make('span', 'trlang-code', entry.code.toUpperCase()))
+        }
+        b.addEventListener('click', () => pickLang(entry.code))
+        grid.append(b)
+      }
+      body.append(grid)
+    }
+
+    search.addEventListener('input', paintList)
+    search.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        const first = filterTranslateLangs(search.value.trim())[0]
+        if (first) {
+          ev.preventDefault()
+          pickLang(first.code)
+        }
+      }
+    })
+    paintList()
+    wrap.append(head, search, body)
+    box.append(wrap)
+    queueMicrotask(() => search.focus())
+  }, { tag: 'draft-translate', preferAbove: true, classes: ['trlang-menu'], ariaLabel: tr('Traduire la réponse en', 'Translate reply to') })
+}
+
+export function translateServerSupported(): boolean {
+  return Boolean(frontTranslateAvailable || net.info?.translate)
+}
+
+export function translateEnabledByUser(): boolean {
+  return kept.get(TRANSLATE_ENABLED_KEY) !== '0'
+}
+
+export function translateAvailable(): boolean {
+  return translateServerSupported() && translateEnabledByUser()
+}
+
+export function setTranslateEnabled(on: boolean): void {
+  kept.set(TRANSLATE_ENABLED_KEY, on ? '' : '0')
+  if (!on) {
+    translatingKeys.clear()
+    draftTranslateSeq += 1
+    draftTranslating = false
+  }
+  translateState.translateUiRev += 1
+  paint()
+  paintLines()
+}
+
+export function translateTargetLang(): TranslateLang {
+  return defaultTranslateTarget(kept.get(TRANSLATE_TARGET_KEY), typeof navigator !== 'undefined' ? navigator.language : '', lang)
+}
+
+export function translateScopeKey(friend: string | null, channelId: string | null): string {
+  if (friend) return `dm:${friend}`
+  if (channelId) return `room:${channelId}`
+  return ''
+}
+
+export function isRoomTranslateOn(scope: string): boolean {
+  return !!scope && translatedRooms.has(scope)
+}
+
+function saveTranslatedRooms(): void {
+  const arr = [...translatedRooms].slice(-200)
+  kept.set(TRANSLATE_ROOMS_KEY, JSON.stringify(arr))
+}
+
+function msgTranslateKey(scope: string, messageId: number, targetLang: TranslateLang): string {
+  return `${scope}:${messageId}:${targetLang}`
+}
+
+export function getMsgTranslationState(scope: string, messageId: number, rawText?: string): { key: string; entry?: TranslatedMsgEntry; loading: boolean } | null {
+  if (!translateAvailable() || !scope || messageId <= 0) return null
+  const targetLang = translateTargetLang()
+  const key = msgTranslateKey(scope, messageId, targetLang)
+  const rawEntry = translatedMsgs.get(key)
+  const clean = rawText !== undefined ? extractInvites(rawText, inviteScope()).text.trim() : undefined
+  const entry = rawEntry && (clean === undefined || rawEntry.sourceText === clean) ? rawEntry : undefined
+  const loading = translatingKeys.has(key)
+  if (!entry && !loading) return null
+  return { key, entry, loading }
+}
+
+export function findMessageTextForTranslate(id: number): { scope: string; text: string; e2ee?: boolean } | null {
+  const other = conversation()
+  if (other) {
+    const note = home.talk(other).notes.find((n) => n.id === id)
+    if (!note) return null
+    return { scope: translateScopeKey(other, null), text: note.text, e2ee: Boolean(note.e2ee) }
+  }
+  if (!searchState.shownChannel) return null
+  const msg = net.log(searchState.shownChannel).messages.find((m) => m.id === id)
+  if (!msg) return null
+  return { scope: translateScopeKey(null, searchState.shownChannel), text: msg.text, e2ee: Boolean(msg.e2ee) }
+}
+
+export async function requestTranslateMessage(scope: string, messageId: number, rawText: string, manual = false, isE2ee = false): Promise<void> {
+  if (!translateAvailable() || !scope || messageId <= 0) return
+  if (isE2ee) {
+    if (manual) sayEncryptedStays()
+    return
+  }
+  if (!manual && Date.now() < translateState.translateAutoPausedUntil) return
+  const clean = extractInvites(rawText, inviteScope()).text.trim()
+  if (!clean || gifIn(rawText) || onlyEmoji(rawText) || (!manual && shouldSkipAutoTranslate(clean))) return
+  const targetLang = translateTargetLang()
+  const key = msgTranslateKey(scope, messageId, targetLang)
+  const failKey = `${key}|${clean}`
+  if (!manual && translateFailedAuto.has(failKey)) return
+  const existing = translatedMsgs.get(key)
+    if (existing && existing.sourceText === clean) {
+      if (manual) {
+        if (existing.sameLanguage) {
+          showNoticeToast(tr('Déjà dans ta langue.', 'Already in your language.'))
+        } else {
+          existing.showOriginal = !existing.showOriginal
+          saveTranslatedMsgsCache()
+          translateState.translateUiRev += 1
+          paintLines()
+        }
+      }
+      return
+    }
+  if (translatingKeys.has(key)) return
+  const base = (addresses.front || net.base || '').replace(/\/$/, '')
+  if (!base) return
+  const session = translationSession
+  translatingKeys.add(key)
+  translateState.translateUiRev += 1
+  paintLines()
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    try {
+      const pass = await rooftop.account.pass(new URL(base).hostname)
+      if (pass) headers.Authorization = `Bearer ${pass}`
+    } catch { /* standalone self-hosted server without account service */ }
+    if (session !== translationSession) return
+    const res = await fetch(`${base}/api/translate`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: clean.slice(0, 1000), targetLang }),
+    })
+    const data = (await res.json().catch(() => ({}))) as { text?: string; sameLanguage?: boolean; error?: string; reason?: string; retryAfter?: number }
+    if (session !== translationSession || !translateAvailable()) return
+    if (!res.ok || !data.text) {
+      if (res.status === 429) {
+        const waitMs = data.reason === 'burst'
+          ? Math.max(10_000, Math.min(60_000, Math.round((data.retryAfter ?? 15) * 1000)))
+          : 60_000
+        translateState.translateAutoPausedUntil = Date.now() + waitMs
+      } else if (!manual) {
+        if (translateFailedAuto.size >= 256) translateFailedAuto.clear()
+        translateFailedAuto.add(failKey)
+      }
+      if (res.status === 429 && (manual || Date.now() - translateQuotaToastAt > 30_000)) {
+        translateQuotaToastAt = Date.now()
+        showNoticeToast(
+          data.error === 'quota_global'
+            ? tr("Traduction temporairement indisponible aujourd'hui.", 'Translation is temporarily unavailable today.')
+            : data.reason === 'burst'
+              ? tr('Trop de traductions en peu de temps, réessaie dans quelques secondes.', 'Too many translations at once, try again in a few seconds.')
+              : tr('Limite quotidienne de traduction atteinte.', 'Daily translation limit reached.'),
+          'warn',
+        )
+      } else if (manual && res.status !== 429) {
+        showNoticeToast(tr('Traduction indisponible pour le moment.', 'Translation is unavailable right now.'), 'warn')
+      }
+      return
+    }
+    translateFailedAuto.delete(failKey)
+    if (translatedMsgs.size >= TRANSLATED_MSGS_CAP) {
+      const oldest = translatedMsgs.keys().next().value
+      if (oldest) translatedMsgs.delete(oldest)
+    }
+    const sameLanguage = Boolean(data.sameLanguage)
+    if (sameLanguage && manual) {
+      showNoticeToast(tr('Déjà dans ta langue.', 'Already in your language.'))
+    }
+    translatedMsgs.set(key, {
+      sourceText: clean,
+      text: data.text,
+      targetLang,
+      showOriginal: false,
+      sameLanguage,
+      ...(isE2ee ? { e2ee: true } : {}),
+    })
+    if (!isE2ee) saveTranslatedMsgsCache()
+  } catch {
+    if (session !== translationSession) return
+    if (!manual) {
+      if (translateFailedAuto.size >= 256) translateFailedAuto.clear()
+      translateFailedAuto.add(failKey)
+    }
+    if (manual) showNoticeToast(tr('Traduction indisponible pour le moment.', 'Translation is unavailable right now.'), 'warn')
+  } finally {
+    if (session === translationSession) {
+      translatingKeys.delete(key)
+      translateState.translateUiRev += 1
+      paintLines()
+    }
+  }
+}
+
+export function autoTranslateVisible(scope: string, list: readonly Message[], myId: string): void {
+  if (!translateAvailable() || !scope || !isRoomTranslateOn(scope)) return
+  const targetLang = translateTargetLang()
+  const candidates: Message[] = []
+  for (let i = list.length - 1; i >= 0 && candidates.length < TRANSLATE_BACKFILL_LIMIT; i -= 1) {
+    const m = list[i]!
+    if (m.id <= 0 || m.wizz || m.sound || m.event || m.author === myId) continue
+    const clean = extractInvites(m.text, inviteScope()).text.trim()
+    if (!clean || gifIn(m.text) || onlyEmoji(m.text) || shouldSkipAutoTranslate(clean)) continue
+    const key = msgTranslateKey(scope, m.id, targetLang)
+    const cached = translatedMsgs.get(key)
+    if ((cached && cached.sourceText === clean) || translatingKeys.has(key)) continue
+    candidates.push(m)
+  }
+  for (const m of candidates) void requestTranslateMessage(scope, m.id, m.text, false)
+}
+
+export function toggleRoomTranslate(scope: string): void {
+  if (!scope || !translateAvailable()) return
+  const targetLang = translateTargetLang()
+  const prefix = `${scope}:`
+  if (translatedRooms.has(scope)) {
+    translatedRooms.delete(scope)
+    saveTranslatedRooms()
+    for (const [k, v] of translatedMsgs) {
+      if (k.startsWith(prefix) && v.targetLang === targetLang) v.showOriginal = true
+    }
+  } else {
+    translatedRooms.add(scope)
+    saveTranslatedRooms()
+    for (const [k, v] of translatedMsgs) {
+      if (k.startsWith(prefix) && v.targetLang === targetLang) v.showOriginal = false
+    }
+  }
+  saveTranslatedMsgsCache()
+  translateState.translateUiRev += 1
+  paint()
+  paintLines()
+}
+
+translateState.feedbackVoiceRestore = null

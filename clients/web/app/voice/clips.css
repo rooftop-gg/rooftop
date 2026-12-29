@@ -1,0 +1,265 @@
+/* Recording a meeting, clips and their library, videos and sounds in the conversation, the lightbox; and the streamer mode banner. */
+
+@layer look {
+  /* ========================================================================
+     RECORDING LINE, « FAIRE UN CLIP », LIBRARY & INLINE CHAT MEDIA PLAYERS
+     ======================================================================== */
+
+  html.sober .rechud {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 6px 12px; margin: 2px 0 4px;
+  }
+  html.sober .rechud[hidden] { display: none }
+  html.sober #win.extended.inroom #rechud {
+    grid-column: 1; grid-row: 2; align-self: start; justify-self: center;
+    z-index: 8; margin: 14px 16px 0; padding: 0; pointer-events: none;
+  }
+  html.sober #win.extended.inroom #rechud .rechud-pill {
+    pointer-events: auto; flex-wrap: nowrap; white-space: nowrap;
+    background: color-mix(in oklab, var(--red) 16%, color-mix(in oklab, var(--s0) 86%, transparent));
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 10px 26px -10px rgba(0, 0, 0, .55);
+  }
+  html.sober[data-theme=light] #win.extended.inroom #rechud .rechud-pill {
+    background: color-mix(in oklab, var(--red) 10%, color-mix(in oklab, var(--s1) 92%, transparent));
+    box-shadow: 0 8px 22px -8px rgba(17, 17, 20, .18);
+  }
+  html.sober #win.extended.inroom.watching #rechud {
+    position: fixed; top: 120px; left: 36px; margin: 0; z-index: 12;
+  }
+  html.sober #win.compact .rechud { padding: 4px 2px 6px; margin: 0 }
+  html.sober #win.compact .rechud-pill { width: 100%; justify-content: space-between; padding: 5px 8px 5px 10px; gap: 6px }
+  html.sober .rechud-pill {
+    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 5px 8px 5px 11px; border-radius: 12px;
+    background: color-mix(in oklab, var(--red) 14%, var(--s2));
+    border: 1px solid color-mix(in oklab, var(--red) 42%, transparent);
+    font: 600 calc(12.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+  }
+  html.sober .rechud-pill.paused {
+    background: color-mix(in oklab, var(--amber) 14%, var(--s2));
+    border-color: color-mix(in oklab, var(--amber) 42%, transparent);
+  }
+  html.sober .rechud-pill.peer {
+    background: color-mix(in oklab, var(--red) 10%, var(--s2));
+    padding: 6px 11px;
+  }
+  html.sober .rechud-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: var(--red); animation: rec-dot-blink 1.2s ease-in-out infinite;
+  }
+  html.sober .rechud-pill.paused .rechud-dot { background: var(--amber); animation: none }
+  @keyframes rec-dot-blink { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+  html.sober .rechud-lbl { font: 700 calc(11px * var(--font-scale, 1))/1 var(--body); letter-spacing: .08em; color: var(--red-hi) }
+  html.sober .rechud-pill.paused .rechud-lbl { color: var(--amber) }
+  html.sober .rechud-time { font: 600 calc(13px * var(--font-scale, 1))/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--t1) }
+  html.sober .rechud-size { font: 500 calc(11.5px * var(--font-scale, 1))/1 var(--mono); color: var(--t3) }
+  html.sober .rechud-btn { display: inline-flex; align-items: center; gap: 4px }
+  html.sober .rechud-stop { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; font-size: calc(12px * var(--font-scale, 1)) }
+  html.sober .rechud-stop .ico { width: 11px; height: 11px }
+
+  /* « Faire un clip » and the library (#recmodal) */
+  html.sober .recmodal {
+    position: fixed; inset: 0; z-index: 82;
+    display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    background: oklch(0 0 0 / .64);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  html.sober[data-theme=light] .recmodal { background: rgb(17 17 20 / .38) }
+  html.sober .recmodal[hidden] { display: none }
+  html.sober .rec-card {
+    width: min(640px, 100%); max-height: min(88dvh, 760px);
+    display: flex; flex-direction: column; gap: 14px;
+    padding: 16px; border-radius: 18px;
+    background: var(--s1); border: 1px solid var(--dialog-border);
+    box-shadow: inset 0 0 0 1px var(--rim-ring), inset 0 1px 0 0 var(--rim-top), 0 24px 60px -12px var(--dialog-drop);
+    overflow-y: auto;
+  }
+  /* Too tall for the screen, the card scrolls cleanly instead of clipping the video stage. */
+  html.sober .rec-card > * { flex-shrink: 0 }
+  html.sober .rec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+  html.sober .rec-head h3 { margin: 0; font: 700 calc(17px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); letter-spacing: var(--track-title) }
+  html.sober .rec-player {
+    width: 100%; border-radius: 14px; overflow: hidden; background: #07070a;
+    border: 1px solid var(--hairline);
+  }
+  html.sober .rec-player video { width: 100%; max-height: min(360px, 38dvh); display: block; background: #000 } /* design-ok: black letterbox behind video */
+  html.sober .rec-meta { display: flex; flex-direction: column; gap: 10px }
+  html.sober .rec-title-wrap { display: flex; flex-direction: column; gap: 4px }
+  html.sober .rec-title-wrap span { font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .rec-title-in {
+    height: 38px; padding: 0 12px; border-radius: 10px;
+    background: var(--input-well); color: var(--t1); border: 1px solid var(--hairline-strong);
+    font: 500 calc(14.5px * var(--font-scale, 1))/1 var(--body); outline: none;
+  }
+  html.sober .rec-title-in:focus { border-color: var(--accent) }
+  html.sober .rec-warn { margin: 0; font: 500 calc(12.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--amber) }
+
+  /* Video clip trim strip inside #recmodal */
+  html.sober .rec-cut-slot:empty { display: none }
+  html.sober .clipcut { display: flex; flex-direction: column; gap: 10px }
+  html.sober .clipcut-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+  html.sober .clipcut-len { display: inline-flex; align-items: center; gap: 6px; font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober .clipcut-sep { color: var(--t3) }
+  html.sober .clipcut-size { font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--mono); color: var(--t2); font-variant-numeric: tabular-nums }
+  html.sober .clipcut-size.over { color: var(--red-hi) }
+  html.sober .clipcut-hint { font: 400 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .clipcut-strip {
+    position: relative; display: flex; height: 52px; cursor: pointer;
+    border-radius: 10px; background: var(--s2); overflow: hidden; user-select: none;
+  }
+  html.sober .clipcut-strip canvas { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; opacity: .92 }
+  html.sober .clipcut-kept {
+    position: absolute; inset-block: 0; pointer-events: none; border-radius: 6px;
+    box-shadow: inset 0 0 0 3px var(--accent), 0 0 0 999px oklch(0 0 0 / .62); /* design-ok: dims out-of-range video thumbnails identically across themes */
+  }
+  html.sober .clipcut-bound {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+    appearance: none; -webkit-appearance: none; background: none; pointer-events: none; outline: none;
+  }
+  html.sober .clipcut-bound::-webkit-slider-thumb {
+    appearance: none; -webkit-appearance: none; pointer-events: auto; cursor: ew-resize;
+    width: 14px; height: 52px; border-radius: 4px;
+    background: var(--accent-ink); border: 2px solid var(--accent);
+  }
+  html.sober .clipcut-bound::-moz-range-thumb {
+    pointer-events: auto; cursor: ew-resize;
+    width: 14px; height: 52px; border-radius: 4px;
+    background: var(--accent-ink); border: 2px solid var(--accent);
+  }
+  html.sober .clipcut-said {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font: 600 calc(12px * var(--font-scale, 1))/1.2 var(--mono); color: var(--t2); font-variant-numeric: tabular-nums;
+  }
+  html.sober .clipcut-again { display: inline-flex; align-items: center; gap: 6px }
+  html.sober .clipcut-about { margin: 0; font: 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--t2) }
+
+  html.sober .rec-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+  html.sober .rec-send,
+  html.sober .rec-down { flex: 1; min-width: 140px; height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px }
+  html.sober .rec-lib-list { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto }
+  html.sober .rec-empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 36px 16px; color: var(--t3); text-align: center;
+  }
+  html.sober .rec-empty .ico { width: 28px; height: 28px; opacity: .7 }
+  html.sober .rec-empty p { margin: 0; font: 500 calc(13.5px * var(--font-scale, 1))/1.4 var(--body) }
+  html.sober .rec-card.rec-lib { width: min(560px, 100%) }
+  html.sober .rec-lib-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px;
+    border-radius: 12px; background: var(--s2);
+  }
+  html.sober .rec-lib-art {
+    flex: none; width: 72px; height: 42px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; cursor: pointer;
+    display: grid; place-items: center; background: var(--s3); color: var(--t2);
+  }
+  html.sober .rec-lib-art .ico { width: 20px; height: 20px }
+  html.sober .rec-lib-art video { width: 100%; height: 100%; object-fit: cover; pointer-events: none }
+  html.sober .rec-lib-info { flex: 1; display: flex; flex-direction: column; min-width: 120px; gap: 2px }
+  html.sober .rec-lib-name {
+    width: 100%; box-sizing: border-box; padding: 2px 4px; border: 1px solid transparent; border-radius: 6px; background: none;
+    font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); text-overflow: ellipsis; outline: none;
+  }
+  html.sober .rec-lib-name:hover { border-color: var(--hairline-strong) }
+  html.sober .rec-lib-name:focus { border-color: var(--accent); background: var(--input-well) }
+  html.sober .rec-lib-info small { padding-inline: 5px; font: 400 calc(12px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3) }
+  html.sober .rec-lib-acts { display: flex; align-items: center; gap: 8px; flex: none }
+  html.sober .rec-lib-del:not(.sure) { color: var(--red-hi) }
+  html.sober .rec-lib-audio { flex: 1 0 100%; height: 38px }
+  html.sober .rec-lib-where { margin: 0; font: 400 calc(13px * var(--font-scale, 1))/1.35 var(--body); color: var(--t2) }
+
+  /* Inline Playable Chat Video & Audio Clip Cards (.mediacard) */
+  html.sober .mediacard {
+    display: flex; flex-direction: column; margin-top: 6px;
+    max-width: min(460px, 100%); border-radius: 14px; overflow: hidden;
+    background: var(--s2); border: 1px solid var(--hairline-strong);
+    box-shadow: 0 6px 20px -10px rgba(0, 0, 0, .45);
+  }
+  html.sober .mediacard-head {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  html.sober .mediacard.audio .mediacard-head { cursor: pointer }
+  html.sober .mediacard.audio .mediacard-head:hover { background: var(--s3) }
+  html.sober .mediacard-badge {
+    flex: none; padding: 2px 7px; border-radius: 999px;
+    font: 700 calc(10.5px * var(--font-scale, 1))/1.1 var(--body); letter-spacing: .06em;
+    background: color-mix(in oklab, var(--accent) 20%, var(--s3)); color: var(--accent-soft);
+  }
+  html.sober .mediacard-badge.aud {
+    background: color-mix(in oklab, var(--green) 18%, var(--s3)); color: var(--green);
+  }
+  html.sober .mediacard-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+  html.sober .mediacard-name {
+    font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.sober .mediacard-meta small { font: 400 calc(11.5px * var(--font-scale, 1))/1.1 var(--mono); color: var(--t3) }
+  html.sober .mediacard-acts { display: inline-flex; align-items: center; gap: 4px; flex: none }
+  html.sober .mediacard.video {
+    max-width: min(550px, 100%);
+  }
+  html.sober .mediacard-video {
+    width: 100%; max-height: 360px; display: block; background: #07070a; object-fit: contain;
+  }
+  html.sober .mediacard-audio {
+    width: calc(100% - 16px); height: 38px; margin: 8px; display: block;
+  }
+  html.sober .mediacard-error {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px; color: var(--t2); font: 400 calc(13px * var(--font-scale, 1))/1.35 var(--body); background: var(--s1);
+  }
+}
+
+/* Streamer Mode purple top banner */
+.streamer-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(6px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) max(14px, env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)) 6px max(14px, env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  background: linear-gradient(90deg, #5b21b6, #6d28d9);
+  border-bottom: 1px solid rgba(196, 181, 253, 0.35);
+  color: #f5f3ff;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(91, 33, 182, 0.35);
+}
+.streamer-banner[hidden] {
+  display: none !important;
+}
+.streamer-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.streamer-banner-text svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.streamer-banner-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 6px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.streamer-banner-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+#win.streamer-mode .ui {
+  padding-top: calc(34px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
+}

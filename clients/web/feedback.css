@@ -1,0 +1,137 @@
+@layer look {
+  /* Voice-first non-modal feedback dialog */
+  html.sober .fb-dialog {
+    position: fixed; right: 16px; bottom: 44px; left: auto; top: auto; margin: 0; padding: 0;
+    z-index: 90; width: min(460px, calc(100vw - 24px));
+    border: none; background: transparent; color: var(--t1); overflow: visible }
+  html.sober .fb-dialog:not([open]) { display: none }
+  html.sober .fb-card {
+    position: relative;
+    display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 14px;
+    max-height: calc(100dvh - 60px); overflow-y: auto;
+    border-radius: 16px; background: color-mix(in oklab, var(--s2) 94%, transparent);
+    backdrop-filter: blur(20px) saturate(1.3); -webkit-backdrop-filter: blur(20px) saturate(1.3);
+    border: 1px solid var(--hairline);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / .07), 0 22px 60px oklch(0 0 0 / .52) }
+  html.sober .fb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  html.sober .fb-head-left { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+  html.sober .fb-tag { font: 700 calc(10px * var(--font-scale, 1))/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-soft) }
+  html.sober .fb-head h3 { margin: 0; font: 600 calc(15px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }
+  html.sober .fb-head-right { display: flex; align-items: center; gap: 6px; flex: none }
+  html.sober .fb-lede { margin: 0; font: 400 calc(12.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--t2) }
+  html.sober .fb-mic-pill {
+    display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid var(--hairline); background: var(--s1);
+    color: var(--t2); font: 600 calc(11.5px * var(--font-scale, 1))/1 var(--body); cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease }
+  html.sober .fb-mic-pill:hover { border-color: var(--accent-soft); color: var(--t1) }
+  html.sober .fb-mic-pill.is-on {
+    border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+    background: color-mix(in oklab, var(--accent) 14%, var(--s1)); color: var(--t1) }
+  html.sober .fb-mic-pill.is-speaking {
+    border-color: #34d399; background: oklch(.65 .15 160 / .16); color: #eafff5 }
+  html.sober .fb-mic-pill.is-off {
+    border-color: var(--hairline); background: var(--s1); color: var(--t2) }
+  html.sober .fb-mic-pill.is-off:hover { border-color: var(--accent-soft); color: var(--t1) }
+  html.sober .fb-mic-pill.is-denied {
+    border-color: rgb(248 113 113 / .5); background: rgb(248 113 113 / .14); color: #fecaca }
+  html.sober .fb-mic-icon {
+    display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; flex: none }
+  html.sober .fb-mic-icon svg { width: 13px; height: 13px; display: block }
+  html.sober .fb-mic-pill.is-on .fb-mic-icon,
+  html.sober .fb-mic-pill.is-speaking .fb-mic-icon { display: none }
+  html.sober .fb-mic-pill.is-off .fb-mic-dot,
+  html.sober .fb-mic-pill.is-off .fb-mic-bars,
+  html.sober .fb-mic-pill.is-denied .fb-mic-dot,
+  html.sober .fb-mic-pill.is-denied .fb-mic-bars { display: none }
+  html.sober .fb-mic-dot {
+    width: 7px; height: 7px; border-radius: 999px; background: #f87171; flex: none }
+  html.sober .fb-voice-hint {
+    margin: 0; font: 400 calc(11.5px * var(--font-scale, 1))/1.35 var(--body); color: var(--t3) }
+  html.sober .fb-voice-hint[hidden] { display: none }
+  html.sober .fb-call-banner {
+    margin: 0; padding: 7px 10px; border-radius: 9px;
+    background: rgb(229 169 59 / .14); border: 1px solid rgb(229 169 59 / .42);
+    color: #fde68a; font: 500 calc(12px * var(--font-scale, 1))/1.35 var(--body) }
+  html.sober .fb-call-banner[hidden] { display: none }
+  html.sober .fb-mic-warn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 9px;
+    background: rgb(248 113 113 / .14); border: 1px solid rgb(248 113 113 / .45);
+    color: #fecaca; font: 500 calc(12px * var(--font-scale, 1))/1.35 var(--body) }
+  html.sober .fb-mic-warn[hidden] { display: none }
+  html.sober .fb-mic-resume {
+    flex: none; padding: 4px 9px; border-radius: 7px; border: 1px solid rgb(248 113 113 / .55);
+    background: rgb(248 113 113 / .22); color: #fff; font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); cursor: pointer }
+  html.sober .fb-mic-resume:hover { background: rgb(248 113 113 / .35) }
+  html.sober .fb-mic-pill.is-on .fb-mic-dot { background: var(--accent); animation: fb-pulse 1.6s ease-in-out infinite }
+  html.sober .fb-mic-pill.is-speaking .fb-mic-dot { background: #34d399; animation: fb-pulse .75s ease-in-out infinite }
+  @keyframes fb-pulse { 0%, 100% { opacity: 1; transform: scale(1) } 50% { opacity: .4; transform: scale(.78) } }
+  html.sober .fb-mic-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px }
+  html.sober .fb-mic-bars i {
+    display: block; width: 2px; height: 12px; border-radius: 2px; background: currentColor;
+    transform: scaleY(.18); transform-origin: center; transition: transform 70ms linear }
+  html.sober .fb-text {
+    width: 100%; min-height: 88px; max-height: 220px; resize: vertical;
+    padding: 11px 13px; border-radius: var(--r-sm);
+    border: 1px solid var(--hairline); background: var(--s1); color: var(--t1);
+    font: 400 calc(14.5px * var(--font-scale, 1))/1.48 var(--body); box-sizing: border-box }
+  html.sober .fb-text:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent-soft) }
+  html.sober .fb-live {
+    margin: -4px 0 0; padding: 6px 10px; border-radius: 8px;
+    background: color-mix(in oklab, var(--accent) 10%, var(--s1));
+    border: 1px dashed color-mix(in oklab, var(--accent) 35%, transparent);
+    color: var(--t2); font: italic 400 calc(13px * var(--font-scale, 1))/1.4 var(--body) }
+  html.sober .fb-live[hidden] { display: none }
+  html.sober .fb-note { margin: 0; min-height: 16px; font: 500 calc(12px * var(--font-scale, 1))/1.35 var(--body); color: var(--t2) }
+  html.sober .fb-note:empty { display: none }
+  html.sober .fb-note.bad { color: #f87171 }
+  html.sober .fb-dialog.fb-kept .fb-card > :not(.fb-note) { opacity: 0; pointer-events: none; transition: opacity 140ms ease }
+  html.sober .fb-dialog.fb-kept .fb-note.fb-sent-msg {
+    position: absolute; inset: 0; margin: 0; padding: 24px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font: 500 calc(20px * var(--font-scale, 1))/1.3 var(--body); color: var(--t1) }
+  html.sober .fb-shots {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px;
+    margin: 0 }
+  html.sober .fb-shots[hidden] { display: none }
+  html.sober .fb-video-chip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 8px 6px 10px; border-radius: var(--r-sm);
+    background: var(--s1); border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--hairline)) }
+  html.sober .fb-video-chip[hidden] { display: none }
+  html.sober .fb-video-left {
+    display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1;
+    font: 500 calc(12px * var(--font-scale, 1))/1.25 var(--body); color: var(--t1) }
+  html.sober .fb-video-left .ico { width: 14px; height: 14px; color: var(--accent-soft); flex: none }
+  html.sober .fb-video-left span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .fb-shot {
+    position: relative; margin: 0; border-radius: var(--r-sm); overflow: hidden;
+    border: 1px solid var(--hairline); background: var(--s0); aspect-ratio: 16 / 10 }
+  html.sober .fb-shot[hidden] { display: none }
+  html.sober .fb-shot.is-zoomed { border-color: var(--accent) }
+  html.sober .fb-shot-open {
+    display: block; width: 100%; height: 100%; padding: 0; margin: 0; border: 0;
+    background: none; cursor: pointer }
+  html.sober .fb-shot-open:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px }
+  html.sober .fb-shot img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
+  html.sober .fb-stage { display: flex; flex-direction: column; gap: 8px }
+  html.sober .fb-stage[hidden] { display: none }
+  html.sober .fb-stage-pic {
+    position: relative; align-self: center; max-width: 100%; overflow: hidden; line-height: 0;
+    border-radius: var(--r-sm); border: 1px solid var(--hairline); background: var(--s0) }
+  html.sober .fb-stage-pic img { display: block; max-width: 100%; max-height: min(270px, 30vh) }
+  html.sober .fb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none }
+  html.sober .fb-draw { display: flex; align-items: center; gap: 6px }
+  html.sober .fb-seg { flex: 1 }
+  html.sober .fb-shot-badge { pointer-events: none;
+    position: absolute; left: 5px; bottom: 5px;
+    padding: 1px 6px; border-radius: 999px;
+    background: oklch(0 0 0 / .72); color: #fff;
+    font: 600 calc(9.5px * var(--font-scale, 1))/1.4 var(--mono); letter-spacing: .04em; text-transform: uppercase }
+  html.sober .fb-remove {
+    position: absolute; top: 4px; right: 4px; width: 22px; height: 22px;
+    background: oklch(0 0 0 / .72); color: #fff }
+  html.sober .fb-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+  html.sober .fb-hint { font: 400 calc(11px * var(--font-scale, 1))/1.3 var(--body); color: var(--t3) }
+}
