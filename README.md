@@ -1,10 +1,6 @@
 <p align="center">
   <a href="https://rooftop.gg">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="clients/desktop/assets/brand/rooftop-logo-light.svg">
-      <source media="(prefers-color-scheme: light)" srcset="clients/desktop/assets/brand/rooftop-logo-dark.svg">
-      <img src="clients/desktop/assets/brand/rooftop-logo-dark.svg" alt="Rooftop" height="52">
-    </picture>
+    <img src="docs/rooftop-logo.svg" alt="Rooftop" height="60" />
   </a>
 </p>
 

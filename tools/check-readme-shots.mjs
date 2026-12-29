@@ -248,6 +248,22 @@ export function verifyReadmeShots(root = DEFAULT_ROOT, options = {}) {
     errors.push(`${MANIFEST_REL} must have schemaVersion: 1 and a shots object`)
   }
 
+  // Reject theme-fragile README header logos (white-on-transparent <picture> breaks when OS dark meets light pages)
+  if (readme.includes('rooftop-logo-light.svg') || /<picture>[\s\S]*?prefers-color-scheme[\s\S]*?rooftop-logo/i.test(readme)) {
+    errors.push('README.md must use the self-contained theme-agnostic docs/rooftop-logo.svg badge, never prefers-color-scheme <picture> switching with transparent light text')
+  }
+  if (readme.includes('docs/rooftop-logo.svg')) {
+    const logoAbs = join(root, 'docs/rooftop-logo.svg')
+    if (!existsSync(logoAbs)) {
+      errors.push('README.md references docs/rooftop-logo.svg, but the file is missing')
+    } else {
+      const svg = readFileSync(logoAbs, 'utf8')
+      if (!svg.includes('<rect') || svg.includes('<text')) {
+        errors.push('docs/rooftop-logo.svg must have a solid background container (<rect>) and outlined vector paths (no <text> font fallback)')
+      }
+    }
+  }
+
   // Reject stale legacy single-OS screenshot files left in docs/
   for (const legacy of ['docs/desktop-stream.webp', 'docs/desktop-chat.webp']) {
     if (existsSync(join(root, legacy))) {

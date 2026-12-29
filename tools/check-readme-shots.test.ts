@@ -137,4 +137,20 @@ describe('check-readme-shots guardrail', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+  test('rejects theme-fragile prefers-color-scheme white-on-transparent README logo', () => {
+    const { root, write } = makeFixtureRepo()
+    try {
+      const shots = REQUIRED_SHOTS.map((s) => `![${s.label}](${s.file})`).join('\n')
+      write(
+        'README.md',
+        `<picture><source media="(prefers-color-scheme: dark)" srcset="clients/desktop/assets/brand/rooftop-logo-light.svg"><img src="clients/desktop/assets/brand/rooftop-logo-dark.svg"></picture>\n${shots}`,
+      )
+      const res = verifyReadmeShots(root, { strict: true })
+      expect(res.ok).toBe(false)
+      expect(res.errors.some((e) => e.includes('theme-agnostic docs/rooftop-logo.svg'))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
 })
