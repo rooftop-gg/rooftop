@@ -1,7 +1,7 @@
 {
   "items": [
     {
-      "on": "android",
+      "on": "android ios",
       "kind": "fixed",
       "fr": "Le chiffrement remarche sur les téléphones bloqués par une ancienne version (clé de récupération parfois demandée).",
       "en": "Encryption starts again on phones stuck since an old version. Your recovery key may be asked for.",
