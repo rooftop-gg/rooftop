@@ -77,6 +77,11 @@ impl WindowAway {
         due
     }
 
+    /// The window is up but another capture is now the right one: asked for like a return.
+    pub(super) fn reopen(&mut self, now: Instant) {
+        *self = Self { back_at: Some(now), ..Self::default() };
+    }
+
     /// The capture gives pictures again.
     pub(super) fn settled(&mut self) {
         self.back_at = None;

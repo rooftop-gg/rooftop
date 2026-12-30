@@ -2,7 +2,8 @@
 //! xcap screenshot for every picture.
 //!
 //! - Windows: Windows Graphics Capture (a game drawn by DirectX in a borderless window is seen),
-//!   with libwebrtc's DirectX duplication as its own fallback.
+//!   with libwebrtc's DirectX duplication as its own fallback. A game in exclusive fullscreen is
+//!   black or missing there: its screen is read by `duplication` while it holds it.
 //! - macOS 14+: ScreenCaptureKit, for a whole screen. libwebrtc only lets it take the first
 //!   display without Apple's own picker, so it is used when the Mac has one screen; windows, and
 //!   a chosen screen among several, stay on xcap. The sound is unchanged (`mac_screen_audio.m`).
@@ -141,6 +142,10 @@ impl ContinuousCapture {
     pub fn is_on_wanted_screen(&self) -> bool {
         true
     }
+
+    pub fn is_right_way(&self) -> bool {
+        true
+    }
 }
 
 /// The names of the capturer's screens from Windows' own list, both counted by display device.
@@ -174,12 +179,24 @@ mod imp {
         left: Option<Instant>,
     }
 
-    /// An open capture session on one screen or window.
-    pub struct ContinuousCapture {
+    /// An open libwebrtc session.
+    struct Session {
         capturer: DesktopCapturer,
         slot: Arc<parking_lot::Mutex<Slot>>,
-        wanted: Wanted,
         pick: Pick,
+    }
+
+    enum Way {
+        Webrtc(Session),
+        /// A game holds the screen in exclusive fullscreen.
+        #[cfg(target_os = "windows")]
+        Held(super::super::duplication::HeldScreen),
+    }
+
+    /// An open capture session on one screen or window.
+    pub struct ContinuousCapture {
+        way: Way,
+        wanted: Wanted,
         /// Name for the capture bench line (`capture-bench <backend> …`).
         pub backend: &'static str,
     }
@@ -188,6 +205,16 @@ mod imp {
         /// Open the capture of `wanted`, pictures scaled to fit `max_w x max_h`.
         /// `None` when the system or libwebrtc cannot: the caller stays on xcap.
         pub fn open(wanted: &Wanted, max_w: u32, max_h: u32) -> Option<Self> {
+            // Never libwebrtc for a game that holds its screen: it would open, and give black.
+            #[cfg(target_os = "windows")]
+            if let Some((screen, window)) = os::held(wanted) {
+                let held = super::super::duplication::HeldScreen::open(screen, window, max_w, max_h)?;
+                return Some(Self {
+                    way: Way::Held(held),
+                    wanted: wanted.clone(),
+                    backend: "dxgi",
+                });
+            }
             let source_type = match wanted {
                 Wanted::Window(_) => DesktopCaptureSourceType::Window,
                 Wanted::Screen(_) => DesktopCaptureSourceType::Screen,
@@ -250,12 +277,23 @@ mod imp {
                 s.left = Some(Instant::now());
             });
             Some(Self {
-                capturer,
-                slot,
+                way: Way::Webrtc(Session { capturer, slot, pick }),
                 wanted: wanted.clone(),
-                pick,
                 backend,
             })
+        }
+
+        /// Whether this still is the way to capture the source: a game takes its screen for itself,
+        /// and gives it back, under a running share.
+        pub fn is_right_way(&self) -> bool {
+            match &self.way {
+                #[cfg(target_os = "windows")]
+                Way::Webrtc(_) => os::held(&self.wanted).is_none(),
+                #[cfg(not(target_os = "windows"))]
+                Way::Webrtc(_) => true,
+                #[cfg(target_os = "windows")]
+                Way::Held(held) => held.still_held(),
+            }
         }
 
         /// Whether the chosen screen still is the one this capture gives. Only Windows renumbers
@@ -264,16 +302,28 @@ mod imp {
             if !cfg!(target_os = "windows") || !matches!(self.wanted, Wanted::Screen(ScreenKey::Name(_))) {
                 return true;
             }
-            let screens = os::screens(&self.capturer);
-            pick_source(&screens, os::screens_on_system(), &self.wanted) == Some(self.pick)
+            match &self.way {
+                Way::Webrtc(session) => {
+                    let screens = os::screens(&session.capturer);
+                    pick_source(&screens, os::screens_on_system(), &self.wanted) == Some(session.pick)
+                }
+                // Opened by the name of the screen, and again by its name.
+                #[cfg(target_os = "windows")]
+                Way::Held(_) => true,
+            }
         }
 
         /// Ask for the newest picture (the callback runs during `capture_frame`).
         pub fn grab(&mut self) -> Grab {
+            let session = match &mut self.way {
+                Way::Webrtc(session) => session,
+                #[cfg(target_os = "windows")]
+                Way::Held(held) => return held.grab(),
+            };
             let asked = Instant::now();
-            *self.slot.lock() = Slot::default();
-            self.capturer.capture_frame();
-            let mut s = self.slot.lock();
+            *session.slot.lock() = Slot::default();
+            session.capturer.capture_frame();
+            let mut s = session.slot.lock();
             match (s.frame.take(), s.error.take()) {
                 (Some(i420), _) => {
                     let entered = s.entered.unwrap_or(asked);
@@ -293,12 +343,23 @@ mod imp {
 
     #[cfg(target_os = "windows")]
     mod os {
-        use super::ScreenEntry;
+        use super::{ScreenEntry, ScreenKey, Wanted};
         use livekit::webrtc::desktop_capturer::{DesktopCaptureSourceType, DesktopCapturer};
         use std::collections::HashMap;
 
         pub fn backend(_: DesktopCaptureSourceType) -> Option<&'static str> {
             Some("wgc")
+        }
+
+        /// The screen a game holds in exclusive fullscreen, when it is the source or shows on it,
+        /// with the window for a shared window.
+        pub fn held(wanted: &Wanted) -> Option<(String, Option<u64>)> {
+            use crate::video::duplication::{is_held, screen_held_by};
+            match wanted {
+                Wanted::Window(id) => Some((screen_held_by(*id)?, Some(*id))),
+                Wanted::Screen(ScreenKey::Name(name)) => is_held(name).then(|| (name.clone(), None)),
+                Wanted::Screen(ScreenKey::OnlyScreen { .. }) => None,
+            }
         }
 
         /// Windows Graphics Capture runs on WinRT: the capture thread joins the multithreaded

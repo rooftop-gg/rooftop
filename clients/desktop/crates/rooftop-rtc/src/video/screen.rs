@@ -265,6 +265,7 @@ pub fn start_screen_capture(
             let mut right_screen_checked = Instant::now();
             let mut right_screen_height: u32 = 0;
             let mut screen_asked_at = Instant::now();
+            let mut way_checked = Instant::now();
             stats.source_away.store(false, Ordering::Relaxed);
 
             stats.reset_local_preview_pending();
@@ -342,6 +343,21 @@ pub fn start_screen_capture(
                         }
                     }
                 }
+                // A game that takes its screen for itself, or gives it back, needs another capture.
+                if way_checked.elapsed() >= WAY_CHECK_EVERY {
+                    way_checked = Instant::now();
+                    if !away.is_down() && continuous.as_ref().is_some_and(|c| !c.is_right_way()) {
+                        rooftop_core::diag::log(format!(
+                            "desktop capture {}: the screen changed hands, opening again",
+                            continuous.as_ref().map_or("", |c| c.backend)
+                        ));
+                        // Closed first: a screen is not given twice.
+                        continuous = None;
+                        continuous_waiting_since = None;
+                        continuous_frames = 0;
+                        away.reopen(way_checked);
+                    }
+                }
                 // Zero-CPU/GPU capture pause when 0 viewers are subscribed AND local preview is off,
                 // waking once every 15 s to refresh a single lightweight hover-preview JPEG.
                 let need_idle_hover_jpeg = last_hover_jpeg.elapsed() >= Duration::from_secs(15);
@@ -378,7 +394,7 @@ pub fn start_screen_capture(
                         continuous = open_continuous_capture(
                             selected_window.as_ref(),
                             watched_window_id,
-                            None,
+                            selected_monitor.as_ref(),
                             max_w,
                             max_h,
                         );
@@ -411,7 +427,10 @@ pub fn start_screen_capture(
                                     cap.backend
                                 ));
                                 right_screen_height = 0;
-                                permanent_close = true;
+                                continuous = None;
+                                continuous_frames = 0;
+                                away.reopen(tick_start);
+                                continue;
                             } else {
                                 if !is_window
                                     && (source_height != right_screen_height
@@ -759,6 +778,8 @@ fn render_synthetic_1080p_frame(buf: &mut [u8], w: u32, h: u32, frame_idx: u64) 
 const RIGHT_SCREEN_CHECK_EVERY: Duration = Duration::from_millis(250);
 /// How often a screen shared by screenshots tries the continuous capture again.
 const SCREEN_ASK_AGAIN_EVERY: Duration = Duration::from_secs(10);
+/// How often a running capture is asked whether it still is the way to see its source.
+const WAY_CHECK_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PermanentCloseAction {

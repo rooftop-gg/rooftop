@@ -6,6 +6,8 @@ mod blur;
 mod camera;
 mod clip;
 mod desktop_capture;
+#[cfg(target_os = "windows")]
+mod duplication;
 mod games;
 mod mjpeg;
 mod mp4;
