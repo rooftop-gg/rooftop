@@ -30,7 +30,6 @@ impl RooftopApp {
             self.stop_mic_test();
             self.stop_cam_preview();
             self.set_hotkey_capture(None);
-            self.confirm_delete_account = false;
             self.confirm_sign_out = false;
             self.confirm_reset_e2ee_vault = false;
             self.editing_display_name = false;

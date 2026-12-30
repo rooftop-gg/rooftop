@@ -239,7 +239,7 @@ fn a_file_that_cannot_be_read_says_so() {
 }
 
 #[test]
-fn video_viewer_volume_slider_adjusts_and_unmutes_sound() {
+fn net_loopback_video_viewer_volume_slider_adjusts_and_unmutes_sound() {
     on_big_stack(|| {
         let (_server, f, desc) = sealed(b"not really a video", "clip.mp4", "video/mp4");
         let id = f.id.clone();

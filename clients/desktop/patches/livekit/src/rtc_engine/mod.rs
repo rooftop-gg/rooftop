@@ -499,6 +499,11 @@ impl RtcEngine {
         self.inner.running_handle.read().session.clone()
     }
 
+    /// Rooftop: why the last reconnection was needed.
+    pub fn reconnect_cause(&self) -> &'static str {
+        self.inner.running_handle.read().reported_reconnect_reason.as_str_name()
+    }
+
     /// Rooftop: the signalling server is known to be back: do not wait for the next attempt's turn.
     pub fn retry_now(&self) {
         if self.inner.running_handle.read().reconnecting {

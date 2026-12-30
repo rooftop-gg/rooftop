@@ -10,7 +10,7 @@ struct AccountSettingsView: View {
     @StateObject private var handle = HandleEdit()
     @FocusState private var writingHandle: Bool
     @State private var showSignOutConfirm = false
-    @State private var showDeleteConfirm = false
+    @State private var deleting = false
     @State private var renaming: AccountDevice?
     @State private var newName = ""
     @State private var addingPasskey = false
@@ -40,6 +40,7 @@ struct AccountSettingsView: View {
             }
             Button(app.l10n.cancel, role: .cancel) {}
         }
+        .sheet(isPresented: $deleting) { DeleteAccountSheet() }
         .task { await app.loadAccountDevices() }
         .task { await app.loadPasskeys() }
     }
@@ -254,19 +255,7 @@ struct AccountSettingsView: View {
                     Button(app.l10n.signOut, role: .destructive) { Task { await app.signOut() } }
                     Button(app.l10n.cancel, role: .cancel) {}
                 }
-            Button(app.l10n.deleteAccount, role: .destructive) { showDeleteConfirm = true }
-                .confirmationDialog(
-                    app.l10n.t("Supprimer définitivement ton compte ?", "Permanently delete your account?"),
-                    isPresented: $showDeleteConfirm,
-                    titleVisibility: .visible
-                ) {
-                    Button(app.l10n.deleteAccount, role: .destructive) {
-                        Task {
-                            do { try await app.deleteAccount() } catch { app.showToast(error.localizedDescription) }
-                        }
-                    }
-                    Button(app.l10n.cancel, role: .cancel) {}
-                }
+            Button(app.l10n.deleteAccount, role: .destructive) { deleting = true }
         }
         .listRowBackground(palette.surface)
     }

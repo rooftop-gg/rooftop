@@ -236,10 +236,16 @@ describe('open-source security guardrails', () => {
       expect(patchName.status).toBe(403)
       const delRes = await req('DELETE', `/api/agent/servers/${slug}/channels/${secretCh.id}`, matToken)
       expect(delRes.status).toBe(403)
+      const whListMat = await req('GET', `/api/agent/servers/${slug}/channels/${secretCh.id}/webhooks`, matToken)
+      expect(whListMat.status).toBe(403)
 
-      // Owner Ada can still update it.
+      // Owner Ada can still update it and list webhooks (but cannot mint without `send` scope).
       const ownerPatch = await req('PATCH', `/api/agent/servers/${slug}/channels/${secretCh.id}`, adaToken, { topic: 'ops only' })
       expect(ownerPatch.status).toBe(200)
+      const ownerWhList = await req('GET', `/api/agent/servers/${slug}/channels/${secretCh.id}/webhooks`, adaToken)
+      expect(ownerWhList.status).toBe(200)
+      const ownerWhNoSend = await req('POST', `/api/agent/servers/${slug}/channels/${secretCh.id}/webhooks`, adaToken, { name: 'Blocked' })
+      expect(ownerWhNoSend.status).toBe(403)
 
       adaWs.close()
       matWs.close()

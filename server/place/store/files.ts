@@ -28,7 +28,7 @@ export function filesPart(db: Database) {
    * for the disk; the same bytes are kept once for everyone, so one still shown elsewhere stays.
    */
   const shownFile = (id: string): boolean =>
-    !!db.query("SELECT 1 FROM messages WHERE instr(files, ?) > 0 OR instr(COALESCE(persona, ''), ?) > 0 OR hook_avatar = ? UNION ALL SELECT 1 FROM members WHERE avatar = ? OR persona_avatar = ? UNION ALL SELECT 1 FROM channels WHERE image = ? OR banner = ? UNION ALL SELECT 1 FROM settings WHERE key IN ('icon', 'banner') AND value = ? UNION ALL SELECT 1 FROM custom_emojis WHERE file_id = ? UNION ALL SELECT 1 FROM webhooks WHERE avatar = ? UNION ALL SELECT 1 FROM files WHERE poster = ? LIMIT 1").get(`"${id}"`, `"${id}"`, id, id, id, id, id, id, id, id, id)
+    !!db.query("SELECT 1 FROM messages WHERE instr(files, ?) > 0 OR instr(COALESCE(persona, ''), ?) > 0 OR instr(COALESCE(embeds, ''), ?) > 0 OR hook_avatar = ? UNION ALL SELECT 1 FROM members WHERE avatar = ? OR persona_avatar = ? UNION ALL SELECT 1 FROM channels WHERE image = ? OR banner = ? UNION ALL SELECT 1 FROM settings WHERE key IN ('icon', 'banner') AND value = ? UNION ALL SELECT 1 FROM custom_emojis WHERE file_id = ? UNION ALL SELECT 1 FROM webhooks WHERE avatar = ? UNION ALL SELECT 1 FROM files WHERE poster = ? LIMIT 1").get(`"${id}"`, `"${id}"`, `"${id}"`, id, id, id, id, id, id, id, id, id)
   const letGoFile = (id: string): boolean => {
     if (!db.query('SELECT 1 FROM files WHERE id = ?').get(id)) return false
     if (shownFile(id)) return false

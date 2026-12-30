@@ -64,8 +64,12 @@ async function android(desk, site) {
     const [power, lock] = [await shell('dumpsys power'), await shell('dumpsys window')]
     if (/mWakefulness=Awake/.test(power) && !/isKeyguardShowing=true/.test(lock)) throw new Error('someone is using this phone: nothing was done')
   } else if (!await up().catch(() => false)) {
-    emulator = spawn(join(sdk, 'emulator', 'emulator'), ['-avd', process.env.ROOFTOP_AVD ?? 'Rooftop_Pixel', '-port', '5584', '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-no-snapshot'], { stdio: 'ignore' })
-    if (!await until(up, 120_000)) throw new Error('the emulator did not start')
+    // `-read-only` lets the test AVD boot cleanly on port 5584 even if another session already opened the same AVD on 5554.
+    emulator = spawn(join(sdk, 'emulator', 'emulator'), ['-avd', process.env.ROOFTOP_AVD ?? 'Rooftop_Pixel', '-port', '5584', '-read-only', '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-no-snapshot'], { stdio: 'ignore' })
+    if (!await until(up, 120_000)) {
+      emulator.kill('SIGKILL')
+      throw new Error('the emulator did not start')
+    }
     // Started is not ready: its own system still loads, and draws nothing meanwhile.
     await until(async () => Number((await shell('cat /proc/loadavg')).split(' ')[0]) < 4, 45_000)
   }
@@ -159,8 +163,12 @@ async function ios(desk, site) {
   let tunnel
   const folder = `/tmp/rooftop-photos-${desk}/App.app`
   if (mac) {
-    tunnel = spawn('ssh', ['-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-R', `${desk}:127.0.0.1:${desk}`, '-R', `${site}:127.0.0.1:${site}`, mac], { stdio: ['ignore', 'ignore', 'inherit'] })
-    if (!await until(async () => /"signedIn"/.test((await on(`curl -s -m 3 http://127.0.0.1:${site}/account; curl -s -m 3 http://127.0.0.1:${desk}/api/info`)).toString()), 10_000)) throw new Error('the Mac does not reach the test server')
+    // Dedicated non-multiplexed SSH tunnel so `~/.ssh/config` ControlMaster sockets never reject or orphan `-R` forwards.
+    tunnel = spawn('ssh', ['-N', '-o', 'BatchMode=yes', '-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-o', 'ServerAliveInterval=15', '-o', 'ExitOnForwardFailure=yes', '-R', `${desk}:127.0.0.1:${desk}`, '-R', `${site}:127.0.0.1:${site}`, mac], { stdio: ['ignore', 'ignore', 'inherit'] })
+    if (!await until(async () => /"signedIn"/.test((await on(`curl -s -m 3 http://127.0.0.1:${site}/account; curl -s -m 3 http://127.0.0.1:${desk}/api/info`)).toString()), 10_000)) {
+      tunnel.kill()
+      throw new Error('the Mac does not reach the test server')
+    }
   }
   await on(`mkdir -p ${folder} && tar xzf - -C ${folder}`, { input: await run('tar', ['czf', '-', '--exclude=._*', '-C', process.env.ROOFTOP_APP, '.']) })
   // Its plain requests to a name under localhost are refused by the system, and the home then has nothing to catch up on:

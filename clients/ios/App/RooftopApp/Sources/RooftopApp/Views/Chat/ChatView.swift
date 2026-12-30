@@ -1337,7 +1337,7 @@ public struct ChatView: View {
                         if !item.embeds.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(Array(item.embeds.enumerated()), id: \.offset) { _, embed in
-                                    WebhookEmbedCardView(embed: embed, webhookColor: item.webhook?.color, l10n: app.l10n)
+                                    WebhookEmbedCardView(embed: embed, webhookColor: item.webhook?.color, serverBase: serverBase, l10n: app.l10n)
                                 }
                             }
                             .padding(.top, item.text.isEmpty ? 0 : 2)

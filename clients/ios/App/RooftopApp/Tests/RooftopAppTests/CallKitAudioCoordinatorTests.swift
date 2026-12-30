@@ -75,6 +75,10 @@ final class CallKitAudioCoordinatorTests: XCTestCase {
         let otherError = NSError(domain: NSOSStatusErrorDomain, code: -50, userInfo: nil)
         XCTAssertTrue(CallKitManager.isBackgroundAudioActivationBlocked(cannotStartPlaying, isBackground: true))
         XCTAssertFalse(CallKitManager.isBackgroundAudioActivationBlocked(cannotStartPlaying, isBackground: false))
+        // '!pri', as iOS gives it: another call or app holds the sound.
+        let insufficientPriority = NSError(domain: NSOSStatusErrorDomain, code: 561_017_449, userInfo: nil)
+        XCTAssertTrue(CallKitManager.isBackgroundAudioActivationBlocked(insufficientPriority, isBackground: true))
+        XCTAssertFalse(CallKitManager.isBackgroundAudioActivationBlocked(insufficientPriority, isBackground: false))
         XCTAssertFalse(CallKitManager.isBackgroundAudioActivationBlocked(otherError, isBackground: true))
 
         XCTAssertTrue(CallKitManager.shouldPauseAudioEngineOnCallKitDeactivate(isCallActive: true, callKitOwnsAudioSession: true))
@@ -168,5 +172,15 @@ final class CallKitAudioCoordinatorTests: XCTestCase {
         XCTAssertFalse(VoiceEngine.canApplyCameraToggleNow(nextEnabled: false, mayPublish: true, isConnected: false))
         XCTAssertTrue(VoiceEngine.canApplyCameraToggleNow(nextEnabled: true, mayPublish: true, isConnected: true))
         XCTAssertTrue(VoiceEngine.canApplyCameraToggleNow(nextEnabled: false, mayPublish: false, isConnected: true))
+    }
+
+    func testAReportBeginsWithItsErrorWhateverWasGoingOn() {
+        let state = "push=true bg=false in_call=false other_call=false"
+        let told = [0, 3].map {
+            RooftopErrorScrubber.describeError(NSError(domain: "com.apple.CallKit.error.incomingcall", code: $0), context: "report_incoming", state: state)
+        }
+        XCTAssertNotEqual(told[0].prefix(80), told[1].prefix(80))
+        XCTAssertTrue(told[0].hasPrefix("report_incoming | com.apple.CallKit.error.incomingcall(0)"))
+        XCTAssertTrue(told[0].hasSuffix(state))
     }
 }

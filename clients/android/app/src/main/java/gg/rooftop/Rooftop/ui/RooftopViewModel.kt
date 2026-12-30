@@ -31,6 +31,7 @@ import gg.rooftop.Rooftop.core.net.UploadRefusal
 import gg.rooftop.Rooftop.core.net.uploadRefusal
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.accountStringsFor
+import gg.rooftop.Rooftop.ui.i18n.goodbyeWordsFor
 import gg.rooftop.Rooftop.BuildConfig
 import gg.rooftop.Rooftop.DirectShareShortcuts
 import gg.rooftop.Rooftop.PushPlugin
@@ -82,6 +83,8 @@ import gg.rooftop.Rooftop.core.model.DmRequest
 import gg.rooftop.Rooftop.core.model.FileRef
 import gg.rooftop.Rooftop.core.model.FrontInfo
 import gg.rooftop.Rooftop.core.model.GifItem
+import gg.rooftop.Rooftop.core.model.Goodbye
+import gg.rooftop.Rooftop.core.model.GoodbyeAnswer
 import gg.rooftop.Rooftop.core.model.Group
 import gg.rooftop.Rooftop.core.model.HostingAuthMethods
 import gg.rooftop.Rooftop.core.model.HostingSmtpSaveRequest
@@ -1425,7 +1428,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     }
                     val hasEncrypted = snap.messagesByChannel.values.any { l -> l.any { it.e2ee != null } }
                     if (hasEncrypted && snap.meMemberId.isNotBlank()) {
-                        openPlaceE2eeOffline(resolvedBase, snap.meMemberId)
+                        openPlaceE2eeOffline(resolvedBase, snap.meMemberId, cachedMe)
                     }
                     val decryptedMsgs = snap.messagesByChannel.mapValues { (chId, list) ->
                         list.map { if (it.e2ee != null) decryptChannelMessage(chId, it, sendSyncOp = false) else it }
@@ -1605,7 +1608,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         legacyShellState = null
         prefs.legacyShellReads = AppPrefs.LEGACY_SHELL_DONE
         val opened = vaultState == "locked" && key != null && runCatching { engine.unlockRecovery(key) }
-            .onFailure { AndroidErrorReporter.report("android_legacy_shell", "legacy_vault_key_refused") }
+            .onFailure { AndroidErrorReporter.report("android_legacy_shell", "legacy_vault_key_refused", it) }
             .onSuccess { ops -> ops.forEach { homeSocket.sendE2ee(it) } }
             .isSuccess
         if (opened) {
@@ -1888,18 +1891,18 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }.invokeOnCompletion { leavingAccount = false }
     }
 
-    fun deleteAccount(onDone: (Boolean, String?) -> Unit) {
+    /** Whether the service asks why, on deleting. Unknown is no question: it never holds a deletion back. */
+    suspend fun goodbye(): Goodbye? = http.getAccount(prefs.language).goodbye
+
+    fun deleteAccount(answer: GoodbyeAnswer, onDone: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
-            leaveVoice()
-            pendingPushToken?.first?.takeIf { it.isNotBlank() }?.let { tok ->
-                if (homeSocket.connected.value) {
-                    homeSocket.unregisterPushDevice(tok)
-                    delay(150L)
-                }
-            }
-            val res = http.deleteAccount(prefs.language)
+            // First of all: refused, the call goes on and the notifications keep coming.
+            val res = http.deleteAccount(answer, prefs.language)
             res.onSuccess {
                 leavingAccount = true
+                leaveVoice()
+                // The service forgets this phone with the account; said too to a home that would not know yet, without waiting.
+                pendingPushToken?.first?.takeIf { it.isNotBlank() && homeSocket.connected.value }?.let(homeSocket::unregisterPushDevice)
                 PushService.cancelAllNotifications(getApplication())
                 PushService.syncE2eeDmTargets(getApplication(), emptySet())
                 homeSocket.syncVerifiedEncryptedDms(emptySet())
@@ -1926,6 +1929,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 withContext(Dispatchers.IO) { legacyOutboxStore.clear() }
                 forgetE2eeStates(forGood = true)
                 resetToSignedOutState()
+                val words = goodbyeWordsFor(stringsFor(prefs.language))
+                showToast(if (answer.given) "${words.deleted} ${words.thanks}" else words.deleted)
                 onDone(true, null)
             }.onFailure { err ->
                 onDone(false, err.message ?: "error")
@@ -2001,6 +2006,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 allowVoiceInClips = prefs.allowVoiceInClips,
                 fontScale = prefs.fontScale,
                 recentEmails = prefs.recentEmails,
+                // Counted on, or the next message could pass for the last one shown.
+                toastSeq = it.toastSeq,
             )
         }
     }
@@ -3991,6 +3998,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         if (keyGoes || forGood) prefs.clearE2eeStorageKey(leaving)
     }
 
+    /** Says that a phone was in this case, and nothing else. */
+    private fun unsealedStateSetAside() = AndroidErrorReporter.report("android_e2ee", "unsealed_state_set_aside")
+
     /** Opens the sealed local Home E2EE engine without requiring a live socket (for offline cache decryption). */
     private fun openHomeE2eeOffline(ownerId: String) {
         if (ownerId.isBlank() || leavingAccount || !NativeE2eeEngine.isLoaded) return
@@ -4010,6 +4020,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 devicePrefix = "android",
                 withVault = true,
                 storageKeyB64 = storageKey,
+                account = ownerId,
+                onSetAside = ::unsealedStateSetAside,
             )
         }.onFailure { err ->
             AndroidErrorReporter.report("android_e2ee", "e2ee_home_init_failed", err)
@@ -4033,7 +4045,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Opens the sealed local Place E2EE engine without requiring a live socket (for offline cache decryption). */
-    private fun openPlaceE2eeOffline(serverBase: String, memberId: String) {
+    private fun openPlaceE2eeOffline(serverBase: String, memberId: String, account: String = "") {
         if (serverBase.isBlank() || memberId.isBlank() || leavingAccount || !NativeE2eeEngine.isLoaded) return
         if (!placeNeedsE2ee(serverBase)) {
             if (placeE2eeBase != serverBase || placeE2ee?.ownerId != memberId) {
@@ -4072,6 +4084,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         devicePrefix = "android",
                         withVault = false,
                         storageKeyB64 = key,
+                        account = accountOwner.ifBlank { account },
+                        onSetAside = ::unsealedStateSetAside,
                     )
                 },
             )
@@ -4144,6 +4158,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             devicePrefix = "android",
                             withVault = false,
                             storageKeyB64 = key,
+                            account = accountOwner,
+                            onSetAside = ::unsealedStateSetAside,
                         )
                     },
                 )
@@ -5953,16 +5969,15 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         // Park idle WebSockets after a 30 s grace window when not in voice/ringing so Android
         // never kills the cached background process for excessive background CPU (FCM delivers pushes).
         backgroundParkJob = viewModelScope.launch {
-            delay(30_000L)
-            if (!appInForeground
-                && !voiceState.value.active
-                && !voiceSeat.waiting
-                && ringingCalls.isEmpty()
-                && _ui.value.authStep == AuthStep.READY
-            ) {
-                homeSocket.disconnect()
-                viewPlaceSocket.parkForBackground()
-            }
+            parkOnceIdle(
+                idle = {
+                    !voiceState.value.active && !voiceSeat.waiting && ringingCalls.isEmpty() && _ui.value.authStep == AuthStep.READY
+                },
+                park = {
+                    homeSocket.disconnect()
+                    viewPlaceSocket.parkForBackground()
+                },
+            )
         }
     }
 
@@ -7749,3 +7764,9 @@ private fun extractFriendSegmentFromPath(trimmedPath: String): String? {
  */
 internal fun shouldToastKtAlert(code: String, isPlace: Boolean, hasHomeE2ee: Boolean): Boolean =
     !(code == "new_device" && isPlace && hasHomeE2ee)
+
+/** Closes what is open for nothing once the app is [idle], looked at again until it is: coming back to the screen cancels it. */
+internal suspend fun parkOnceIdle(idle: () -> Boolean, park: () -> Unit) {
+    do delay(30_000L) while (!idle())
+    park()
+}

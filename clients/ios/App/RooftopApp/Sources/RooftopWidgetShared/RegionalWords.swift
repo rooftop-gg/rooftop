@@ -72,6 +72,8 @@ public enum RegionalWords {
         "No se puede reproducir este vídeo aquí, descárgalo.": "No se puede reproducir este video aquí, descárgalo.",
         "Reproducir vídeo": "Reproducir video",
         "Pausar vídeo": "Pausar video",
+        "Si no respondes, te enviaremos un único correo para preguntarte por qué.": "Si no respondes, te enviaremos un solo correo para preguntarte por qué.",
+        "Tu cuenta se ha eliminado.": "Tu cuenta se eliminó.",
     ]
 
     private static let european: [String: String] = [
@@ -293,5 +295,16 @@ public enum RegionalWords {
         "Você mandou um wizz": "Mandaste um wizz",
         "te mandou um wizz": "mandou-te um wizz",
         "Você tocou o som {0}": "Tocaste o som {0}",
+        "Excluir sua conta permanentemente?": "Eliminar a tua conta permanentemente?",
+        "Por que você está saindo?": "Porque é que te vais embora?",
+        "Meus amigos não estão aqui": "Os meus amigos não estão aqui",
+        "Bugs": "Erros",
+        "Complicado demais": "Demasiado complicado",
+        "Só queria testar": "Só queria experimentar",
+        "Conte em uma frase…": "Conta-nos numa frase…",
+        "Se você não responder, enviaremos um único e-mail para perguntar o motivo.": "Se não responderes, enviamos-te um único e-mail a perguntar porquê.",
+        "Obrigado. Não enviaremos nenhum e-mail.": "Obrigado. Não te enviaremos nenhum e-mail.",
+        "Sua conta foi excluída.": "A tua conta foi eliminada.",
+        "Obrigado pela resposta.": "Obrigado pela tua resposta.",
     ]
 }

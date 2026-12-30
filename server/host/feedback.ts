@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { join } from 'node:path'
 import { stripImageMetadata } from '../../shared/image-meta'
 import type { FeedbackSubmission } from '../admin/extension'
+import { feedbackSent } from '../services/zenhook'
+import type { Host } from './types'
 
 export interface StoredFeedback {
   at: string
@@ -140,6 +142,39 @@ function prune(dir: string): void {
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
+/** A feedback just kept: where it is read, and what it says. */
+interface SavedFeedback { token: string; url: string; shotUrls: string[]; item: StoredFeedback }
+
+/** Keeps a feedback, its files being there already, then says so. */
+function keepFeedback(token: string, item: StoredFeedback, opts: { dataDir: string; publicBase: string; email?: string; onSaved?: (info: SavedFeedback) => void }): string {
+  const dir = join(opts.dataDir, 'feedback')
+  mkdirSync(dir, { recursive: true })
+  const tmp = join(dir, `${token}.json.new`)
+  writeFileSync(tmp, JSON.stringify(item, null, 2), 'utf8')
+  renameSync(tmp, join(dir, `${token}.json`))
+  prune(dir)
+
+  const base = opts.publicBase.replace(/\/$/, '')
+  const url = `${base}/feedback/${token}`
+  opts.onSaved?.({ token, url, shotUrls: (item.shots ?? []).map((f) => `${base}/feedback/${f}`), item })
+  void notifyFeedbackEmail({ item, url, replyTo: opts.email })
+  return url
+}
+
+/** A feedback just kept, told to the back office and to the operator's alerts. */
+export function announceFeedback(host: Pick<Host, 'admin'>, saved: SavedFeedback): void {
+  const { item, url } = saved
+  host.admin?.extension?.onFeedback?.(toOffice(saved))
+  // Kept in an external desk, it is announced from there, with its page.
+  if (!host.admin?.extension?.hasExternalFeedbackDesk?.()) feedbackSent({ name: item.name, text: item.text, url, view: item.view, version: item.version, platform: item.platform })
+}
+
+/** Why someone deleted their account, among the feedbacks: nothing says who, so forgetting the account leaves it. */
+export function keepGoodbye(host: Pick<Host, 'admin' | 'dataDir'>, text: string, publicBase: string): void {
+  const item: StoredFeedback = { at: new Date().toISOString(), name: 'Goodbye', text, view: 'goodbye', version: '', size: '', platform: '', shot: '' }
+  keepFeedback(randomBytes(16).toString('hex'), item, { dataDir: host.dataDir, publicBase, onSaved: (saved) => announceFeedback(host, saved) })
+}
+
 export async function handleFeedbackPost(
   request: Request,
   opts: {
@@ -148,7 +183,7 @@ export async function handleFeedbackPost(
     name: string
     email?: string
     publicBase: string
-    onSaved?: (info: { token: string; url: string; shotUrls: string[]; item: StoredFeedback }) => void
+    onSaved?: (info: SavedFeedback) => void
   },
 ): Promise<Response> {
   const cors = {
@@ -249,21 +284,12 @@ export async function handleFeedbackPost(
     ...(diagRaw ? { diagnostics: diagRaw } : {}),
   }
 
-  const tmp = join(dir, `${token}.json.new`)
-  writeFileSync(tmp, JSON.stringify(item, null, 2), 'utf8')
-  renameSync(tmp, join(dir, `${token}.json`))
-  prune(dir)
-
-  const base = opts.publicBase.replace(/\/$/, '')
-  const url = base ? `${base}/feedback/${token}` : `/feedback/${token}`
-  const shotUrls = shotFiles.map((f) => (base ? `${base}/feedback/${f}` : `/feedback/${f}`))
-  opts.onSaved?.({ token, url, shotUrls, item })
-  void notifyFeedbackEmail({ item, url, replyTo: opts.email })
+  const url = keepFeedback(token, item, opts)
   return Response.json({ ok: true, id: token, url, pictures: pics.length }, { status: 201, headers: cors })
 }
 
 /** A saved feedback, as the back office keeps it. */
-export function toOffice(info: { token: string; url: string; shotUrls: string[]; item: StoredFeedback }): FeedbackSubmission {
+export function toOffice(info: SavedFeedback): FeedbackSubmission {
   const { token, url, shotUrls, item } = info
   return {
     id: `rooftop:${token}`, source: item.source, authorName: item.name, author: item.account, text: item.text, view: item.view, version: item.version,

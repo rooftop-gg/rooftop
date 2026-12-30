@@ -95,6 +95,7 @@ data class AccountInfo(
     val retryAfter: Int? = null,
     val cooldownSec: Int? = null,
     val attemptsLeft: Int? = null,
+    val goodbye: Goodbye? = null,
 )
 
 @Serializable
@@ -415,6 +416,8 @@ data class WebhookEmbed(
     val description: String? = null,
     val url: String? = null,
     val color: String? = null,
+    val thumbnail: String? = null,
+    val authorAvatar: String? = null,
     val footer: String? = null,
     val fields: List<WebhookEmbedField> = emptyList(),
 )

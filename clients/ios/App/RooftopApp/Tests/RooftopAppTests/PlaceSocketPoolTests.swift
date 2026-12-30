@@ -193,16 +193,16 @@ final class PlaceSocketPoolTests: XCTestCase {
         XCTAssertEqual(mgr.warmServerURLs, [])
     }
 
-    func testHostedConnectionWithoutSessionRefusesIdentityInsteadOfGuestFallback() async throws {
+    func testHostedConnectionWithoutSessionSaysItIsOverInsteadOfGuestFallback() async throws {
         let mgr = makeManager()
         defer { mgr.disconnectAll() }
 
-        let exp = expectation(description: "hosted place without session refuses identity")
+        let exp = expectation(description: "hosted place without session says it is over")
         let listener = Task {
             for await event in mgr.events {
                 if case .refused(let url, let reason) = event,
                    url == "https://hub.rooftop.test",
-                   reason == "identity" {
+                   reason == PlaceRefusal.session {
                     exp.fulfill()
                     break
                 }

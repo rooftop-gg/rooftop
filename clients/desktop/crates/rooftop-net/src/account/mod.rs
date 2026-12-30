@@ -176,6 +176,16 @@ pub struct AccountInfo {
     pub session_id: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    /// What to ask when this account is deleted; absent, nothing is.
+    #[serde(default)]
+    pub goodbye: Option<Goodbye>,
+}
+
+/// The server asks why someone deletes their account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Goodbye {
+    /// Without an answer, one email really goes to this person.
+    pub mail: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -373,6 +383,7 @@ fn parse_account_info(v: serde_json::Value) -> AccountInfo {
         .get("error")
         .and_then(|x| x.as_str())
         .map(|s| s.to_string());
+    let goodbye = v.get("goodbye").and_then(|x| serde_json::from_value(x.clone()).ok());
     AccountInfo {
         signed_in,
         name,
@@ -381,6 +392,7 @@ fn parse_account_info(v: serde_json::Value) -> AccountInfo {
         prefs,
         session_id,
         error,
+        goodbye,
     }
 }
 

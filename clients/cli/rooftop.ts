@@ -112,7 +112,7 @@ const optAll = (name: string): string[] => {
 }
 const positional = (): string[] => {
   const out: string[] = []
-  const withVal = new Set(['--max', '--before', '--reply', '--confirm', '--file', '--name', '--scopes', '--access', '--about', '--tags', '--lang'])
+  const withVal = new Set(['--max', '--before', '--reply', '--confirm', '--file', '--name', '--scopes', '--access', '--about', '--tags', '--lang', '--kind', '--topic', '--color', '--github-secret'])
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!
     if (withVal.has(a)) { i++; continue }
@@ -265,7 +265,9 @@ function usage(): void {
   rooftop read <target>                 Mark a conversation or server channel as read
   rooftop servers [--json]              List your servers and permissions
   rooftop server <slug> [--json]        Inspect a server (categories, channels, roles, invite)
-  rooftop server create <name>          Create a new server (private by default; requires scope: servers)`)
+  rooftop server create <name>          Create a new server (private by default; requires scope: servers)
+  rooftop server channel create <slug> <name> [--kind text|voice] [--topic "..."]
+  rooftop server webhooks <slug> <channelId> [list|create <name>|rotate <id>|delete <id>]`)
 }
 
 const pos = positional()
@@ -471,6 +473,70 @@ if (cmd === 'server') {
     const srv = data.server as { slug: string; name: string; address: string; inviteUrl?: string | null }
     console.log(`Created server "${safeTerm(srv.name)}" (${safeTerm(srv.slug)})\n  Address: ${safeTerm(srv.address)}${srv.inviteUrl ? `\n  Invite:  ${safeTerm(srv.inviteUrl)}` : ''}`)
     process.exit(0)
+  }
+  if (sub === 'channel' && pos[2] === 'create') {
+    const slug = pos[3]
+    const name = pos.slice(4).join(' ').trim()
+    if (!slug || !name) fail('Usage: rooftop server channel create <slug> <name> [--kind text|voice] [--topic "..."]')
+    const kind = opt('--kind') || 'text'
+    const topic = opt('--topic')
+    const data = await frontApi(`/api/agent/servers/${encodeURIComponent(slug)}/channels`, pass, {
+      name,
+      kind,
+      ...(topic !== undefined ? { topic } : {}),
+    })
+    if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }
+    const ch = data.channel as { id: string; name: string; kind: string }
+    console.log(`Created channel ${ch.kind === 'voice' ? '🔊' : '#'}${safeTerm(ch.name)} (${safeTerm(ch.id)})`)
+    process.exit(0)
+  }
+  if (sub === 'webhooks') {
+    const slug = pos[2]
+    const channelId = pos[3]
+    const action = pos[4] || 'list'
+    if (!slug || !channelId) fail('Usage: rooftop server webhooks <slug> <channelId> [list|create <name>|rotate <id>|delete <id>]')
+    const base = `/api/agent/servers/${encodeURIComponent(slug)}/channels/${encodeURIComponent(channelId)}/webhooks`
+    if (action === 'list') {
+      const data = await frontApi(base, pass)
+      if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }
+      const list = (data.webhooks as Array<{ id: string; name: string; enabled: boolean; tokenHint: string; hasGithubSecret?: boolean }>) ?? []
+      if (!list.length) { console.log('No webhooks on this channel.'); process.exit(0) }
+      for (const h of list) {
+        console.log(`  ${safeTerm(h.id)}  ${safeTerm(h.name).padEnd(24)} ${h.enabled ? 'active' : 'paused'}  …${safeTerm(h.tokenHint)}${h.hasGithubSecret ? '  [github-hmac]' : ''}`)
+      }
+      process.exit(0)
+    }
+    if (action === 'create') {
+      const name = pos.slice(5).join(' ').trim()
+      if (!name) fail('Usage: rooftop server webhooks <slug> <channelId> create <name> [--color #RRGGBB] [--github-secret SECRET]')
+      const color = opt('--color')
+      const githubSecret = opt('--github-secret')
+      const data = await frontApi(base, pass, {
+        name,
+        ...(color ? { color } : {}),
+        ...(githubSecret ? { githubSecret } : {}),
+      })
+      if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }
+      const h = data.webhook as { id: string; name: string }
+      console.log(`Created webhook "${safeTerm(h.name)}" (${safeTerm(h.id)})\n  URL:        ${String(data.url)}\n  GitHub URL: ${String(data.githubUrl)}`)
+      process.exit(0)
+    }
+    if (action === 'rotate') {
+      const hookId = pos[5]
+      if (!hookId) fail('Usage: rooftop server webhooks <slug> <channelId> rotate <webhookId>')
+      const data = await frontApi(`${base}/${encodeURIComponent(hookId)}/rotate`, pass, {})
+      if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }
+      console.log(`Rotated webhook ${safeTerm(hookId)}\n  URL:        ${String(data.url)}\n  GitHub URL: ${String(data.githubUrl)}`)
+      process.exit(0)
+    }
+    if (action === 'delete') {
+      const hookId = pos[5]
+      if (!hookId) fail('Usage: rooftop server webhooks <slug> <channelId> delete <webhookId>')
+      const data = await frontApi(`${base}/${encodeURIComponent(hookId)}`, pass, undefined, 'DELETE')
+      console.log(JSON_OUT ? JSON.stringify(data, null, 2) : `Deleted webhook ${safeTerm(hookId)}.`)
+      process.exit(0)
+    }
+    fail('Usage: rooftop server webhooks <slug> <channelId> [list|create <name>|rotate <id>|delete <id>]')
   }
   const data = await frontApi(`/api/agent/servers/${encodeURIComponent(sub)}`, pass)
   if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }

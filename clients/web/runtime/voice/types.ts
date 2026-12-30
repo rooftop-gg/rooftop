@@ -341,6 +341,10 @@ export interface Peer {
   screenAudioTrack: RemoteTrack | null
   cam: HTMLVideoElement | null
   screen: HTMLVideoElement | null
+  /** What plays in it: asked again, the new one may arrive before the old one leaves. */
+  screenTrack: RemoteTrack | null
+  /** Their screen is being asked again: its video waits for it, for a time once it has left. */
+  screenHeld?: { until?: ReturnType<typeof setTimeout> }
   /** Their voice as it arrives: its level comes with the packets when they carry it, else it is measured here. */
   voice: RemoteTrack | null
   level: AnalyserNode | null

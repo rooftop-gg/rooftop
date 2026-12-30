@@ -348,10 +348,12 @@ function ensureHomeController(): DmE2eeController | null {
       console.warn('[e2ee/kt] Key Transparency verification failed:', reason)
       showNoticeToast(
         tr(
-          'Alerte Key Transparency : incohérence détectée sur le journal des clés !',
-          'Key Transparency alert: key log mismatch detected!',
+          'Vérification des clés de chiffrement en échec : contrôle tes appareils connectés.',
+          'Encryption key check failed: review your connected devices.',
         ),
         'warn',
+        { label: tr('Vérifier les appareils', 'Check devices'), run: () => { setPrefs(true); applySettingsSection('account') } },
+        12_000,
       )
     },
   })
@@ -438,10 +440,12 @@ function ensurePlaceControllerWithNet(): { ctrl: DmE2eeController; boundNet: typ
       console.warn('[e2ee/place/kt] Key Transparency verification failed:', reason)
       showNoticeToast(
         tr(
-          'Alerte Key Transparency : incohérence détectée sur le journal des clés !',
-          'Key Transparency alert: key log mismatch detected!',
+          'Vérification des clés de chiffrement en échec : contrôle tes appareils connectés.',
+          'Encryption key check failed: review your connected devices.',
         ),
         'warn',
+        { label: tr('Vérifier les appareils', 'Check devices'), run: () => { setPrefs(true); applySettingsSection('account') } },
+        12_000,
       )
     },
   })

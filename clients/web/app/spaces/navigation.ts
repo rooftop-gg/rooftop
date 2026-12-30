@@ -158,7 +158,7 @@ export async function findShared(): Promise<void> {
   else if (accountState.inside && !online() && navigationState.door === null && !net.base && (!accountState.account.signedIn || home.connected || isDeferredHubBootExpired()) && !home.hubLeft && kept.get('rooftop.hubLeft') !== '1') toHome()
 }
 
-type Door = 'account' | 'code' | 'name' | 'delete' | 'none' | 'password' | 'connecting' | 'befriend' | 'linked' | null
+type Door = 'account' | 'code' | 'name' | 'none' | 'password' | 'connecting' | 'befriend' | 'linked' | null
 /** A server someone was sent to by a link, while they answer. */
 export interface Invited { base: string; invite?: string; admin?: string; name: string; online?: number; voice?: number; members?: number; about?: string; icon?: string }
 navigationState.asked = null
@@ -858,7 +858,12 @@ function connectTo(target: Net, base: string, how: { password?: string; invite?:
       name: kept.get('rooftop.name'),
       ...how,
       ...(pass ? { account: pass } : {}),
-      refreshAccount: () => rooftop.account.pass(host).then((fresh) => fresh || undefined).catch(() => undefined),
+      refreshAccount: async () => {
+        const fresh = await rooftop.account.passOrDown(host)
+        if (fresh.down && accountState.account.signedIn && accountState.account.name) throw new Error('no pass')
+        return fresh.pass || undefined
+      },
+      accountOnly: !!spaceSlug(addresses.front, base),
     })
     paint()
   })

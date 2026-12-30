@@ -10,8 +10,8 @@ export const hasShot = (app: Platform, id: string): boolean => existsSync(shotFi
 export const PLACES = SCREENS.flatMap((s) => (Object.keys(s.at) as Platform[]).map((app) => [app, s.id] as const));
 export const unseen = (): string[] => PLACES.filter(([app, id]) => !hasShot(app, id)).map(([app, id]) => `${app}/${id}`);
 
-/** Written where no Mac was at hand: these six are in the iPhone app, their photo is still to be taken. A line goes with its photo, and none is added. */
-export const TO_TAKE: readonly string[] = ["ios/looked-room", "ios/server-rules", "ios/draft-lang", "ios/voice-settings", "ios/soundbox", "ios/watch"];
+/** Written where no Mac was at hand: these seven are in the iPhone app, their photo is still to be taken. A line goes with its photo, and none is added. */
+export const TO_TAKE: readonly string[] = ["ios/looked-room", "ios/server-rules", "ios/draft-lang", "ios/voice-settings", "ios/soundbox", "ios/watch", "ios/account-delete"];
 
 /** Width and height, read in the first bytes of the picture (WebP, its three forms). */
 export function shotSize(app: string, id: string): [width: number, height: number] {

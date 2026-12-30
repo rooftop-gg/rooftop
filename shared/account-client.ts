@@ -31,6 +31,9 @@ export interface AccountPrefs {
   ambiance?: string
   accent?: string
 }
+/** Why someone deletes their account, as they may tick it; `why` is in their own words. */
+export type GoodbyeReason = 'friends' | 'bugs' | 'complicated' | 'missing' | 'trying'
+export interface GoodbyeAnswer { reasons?: GoodbyeReason[]; why?: string }
 export interface AccountAnswer {
   signedIn?: boolean
   name?: string
@@ -41,6 +44,8 @@ export interface AccountAnswer {
   sessionId?: string
   fresh?: boolean
   hasPassword?: boolean
+  /** The hosted service asks why someone deletes their account; `mail`: without an answer, it writes once to ask. */
+  goodbye?: { mail: boolean }
   forgetToken?: string
   down?: boolean
   error?: string
@@ -63,6 +68,20 @@ export function accountClient(ask: Ask, signedIn: () => Promise<void> | void = (
       if (!answer.ok) return { down: true }
       return await answer.json() as AccountAnswer
     } catch { return { down: true } }
+  }
+
+  /** `down`: the service did not answer, or not for good. When it says no (signed out, no name yet), it is an answer. */
+  const askPass = async (address: string, purpose?: 'forget'): Promise<{ pass: string | null; down: boolean }> => {
+    if (!purpose) {
+      const kept = passes.get(address)
+      if (kept && kept.until > Date.now()) return { pass: kept.pass, down: false }
+    }
+    try {
+      const answer = await ask('/account/token', purpose ? { aud: address, purpose } : { aud: address })
+      const token = answer.ok ? (await answer.json() as { token?: string }).token ?? null : null
+      if (token && !purpose) passes.set(address, { pass: token, until: Date.now() + 240_000 })
+      return { pass: token, down: !token && ![400, 401, 403, 409].includes(answer.status) }
+    } catch { return { pass: null, down: true } }
   }
 
   return {
@@ -172,18 +191,10 @@ export function accountClient(ask: Ask, signedIn: () => Promise<void> | void = (
     },
 
     /** A pass to one server; none when the service does not answer, and someone known needs none. Pass `purpose: 'forget'` for a fresh, non-cached account-erasure pass. */
-    pass: async (address: string, purpose?: 'forget'): Promise<string | null> => {
-      if (!purpose) {
-        const kept = passes.get(address)
-        if (kept && kept.until > Date.now()) return kept.pass
-      }
-      try {
-        const answer = await ask('/account/token', purpose ? { aud: address, purpose } : { aud: address })
-        const token = answer.ok ? (await answer.json() as { token?: string }).token ?? null : null
-        if (token && !purpose) passes.set(address, { pass: token, until: Date.now() + 240_000 })
-        return token
-      } catch { return null }
-    },
+    pass: async (address: string, purpose?: 'forget'): Promise<string | null> => (await askPass(address, purpose)).pass,
+
+    /** The same pass, and whether it is worth asking again when there is none. */
+    passOrDown: (address: string): Promise<{ pass: string | null; down: boolean }> => askPass(address),
 
     signOut: async (): Promise<void> => {
       passes.clear()
@@ -264,9 +275,9 @@ export function accountClient(ask: Ask, signedIn: () => Promise<void> | void = (
     },
 
     /** The account and all the service keeps of it, gone, minutes after signing in: `stale` means a new code first. */
-    remove: async (lang: string): Promise<AccountAnswer> => {
+    remove: async (lang: string, goodbye: GoodbyeAnswer = {}): Promise<AccountAnswer> => {
       try {
-        const answer = await ask('/account/delete', {}, lang)
+        const answer = await ask('/account/delete', goodbye, lang)
         if (answer.ok) {
           passes.clear()
           const data = await answer.json().catch(() => ({})) as { forgetToken?: unknown }

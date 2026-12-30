@@ -675,3 +675,13 @@ html.sober .lines :is(.sending-why, .sendstate) .b { height: auto; padding: 2px 
 .sending-view:has(> .filecard) { width: min(100%, 340px) }
 .lines .has-files .sendstate em { font-style: normal; font-variant-numeric: tabular-nums }
 .lines .has-files .sendstate.is-failed em { color: var(--red) }
+
+/* Webhook embed cached repo logo (header) and actor face (footer). */
+html.sober .whe-thumb {
+  width: 22px; height: 22px; border-radius: var(--r-sm);
+  border: 1px solid var(--hairline); background: var(--s3); display: block;
+}
+html.sober .whe-foot-av {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1px solid var(--hairline); background: var(--s3); display: block;
+}

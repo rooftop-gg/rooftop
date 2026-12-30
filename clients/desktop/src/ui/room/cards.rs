@@ -155,6 +155,8 @@ pub(super) fn render_webhook_embed_card(
     default_col: u32,
     msg_at_ms: u64,
     hide_icon: bool,
+    thumb_av: crate::assets::ResolvedAvatar,
+    author_av: crate::assets::ResolvedAvatar,
     t: ThemeTokens,
 ) -> gpui::AnyElement {
     let wf_owned = emb
@@ -225,28 +227,59 @@ pub(super) fn render_webhook_embed_card(
         .gap(px(7.));
 
     let has_title = emb.title.as_deref().is_some_and(|s| !s.is_empty());
-    let card_icon = if hide_icon {
+    let has_thumb = !matches!(thumb_av, crate::assets::ResolvedAvatar::Empty);
+    let card_icon = if has_thumb || hide_icon {
         None
     } else {
         emb.icon.as_deref().and_then(safe_webhook_icon)
     };
-    if has_title || wf.is_some() || card_icon.is_some() || safe_link.is_some() {
+    if has_title || wf.is_some() || has_thumb || card_icon.is_some() || safe_link.is_some() {
         let mut left = div().flex_1().min_w_0().flex().flex_wrap().items_center().gap_x(px(8.)).gap_y(px(4.));
-        if let Some(ico_name) = card_icon {
-            left = left.child(
-                div()
-                    .flex_none()
-                    .w(px(22.))
-                    .h(px(22.))
-                    .rounded(px(6.))
-                    .bg(t.ca(accent, 0x24))
-                    .border_1()
-                    .border_color(t.ca(accent, 0x4D))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon(ico_name, 12., rgb(accent))),
-            );
+        match thumb_av {
+            crate::assets::ResolvedAvatar::Image(im) => {
+                left = left.child(
+                    div()
+                        .flex_none()
+                        .w(px(22.))
+                        .h(px(22.))
+                        .rounded(px(6.))
+                        .overflow_hidden()
+                        .bg(t.c(t.s3))
+                        .border_1()
+                        .border_color(t.hairline())
+                        .child(img(im).size_full().rounded(px(6.)).object_fit(ObjectFit::Cover)),
+                );
+            }
+            crate::assets::ResolvedAvatar::Loading => {
+                left = left.child(
+                    div()
+                        .flex_none()
+                        .w(px(22.))
+                        .h(px(22.))
+                        .rounded(px(6.))
+                        .bg(t.c(t.s3))
+                        .border_1()
+                        .border_color(t.hairline()),
+                );
+            }
+            crate::assets::ResolvedAvatar::Empty => {
+                if let Some(ico_name) = card_icon {
+                    left = left.child(
+                        div()
+                            .flex_none()
+                            .w(px(22.))
+                            .h(px(22.))
+                            .rounded(px(6.))
+                            .bg(t.ca(accent, 0x24))
+                            .border_1()
+                            .border_color(t.ca(accent, 0x4D))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon(ico_name, 12., rgb(accent))),
+                    );
+                }
+            }
         }
         if let Some(title) = emb.title.as_deref().filter(|s| !s.is_empty()) {
             left = left.child(
@@ -472,11 +505,41 @@ pub(super) fn render_webhook_embed_card(
             .border_color(t.hairline())
             .flex()
             .items_center()
-            .gap(px(5.))
+            .gap(px(6.))
             .text_size(crate::theme::fsz(11.))
             .text_color(t.c(t.t3));
-        if wf.is_some() {
-            foot = foot.child(icon("git-commit", 11.5, t.ca(t.t3, 0xC0)));
+        match author_av {
+            crate::assets::ResolvedAvatar::Image(im) => {
+                foot = foot.child(
+                    div()
+                        .flex_none()
+                        .w(px(18.))
+                        .h(px(18.))
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(t.c(t.s3))
+                        .border_1()
+                        .border_color(t.hairline())
+                        .child(img(im).size_full().rounded_full().object_fit(ObjectFit::Cover)),
+                );
+            }
+            crate::assets::ResolvedAvatar::Loading => {
+                foot = foot.child(
+                    div()
+                        .flex_none()
+                        .w(px(18.))
+                        .h(px(18.))
+                        .rounded_full()
+                        .bg(t.c(t.s3))
+                        .border_1()
+                        .border_color(t.hairline()),
+                );
+            }
+            crate::assets::ResolvedAvatar::Empty => {
+                if wf.is_some() {
+                    foot = foot.child(icon("git-commit", 11.5, t.ca(t.t3, 0xC0)));
+                }
+            }
         }
         content = content.child(foot.child(footer.to_string()));
     }
@@ -1230,6 +1293,13 @@ pub(super) fn detect_embed_provider(url: &str) -> EmbedProvider {
         || low.contains("://vxtwitter.com/")
     {
         EmbedProvider::X
+    } else if low.contains("://tiktok.com/")
+        || low.contains("://www.tiktok.com/")
+        || low.contains("://m.tiktok.com/")
+        || low.contains("://vm.tiktok.com/")
+        || low.contains("://vt.tiktok.com/")
+    {
+        EmbedProvider::TikTok
     } else if low.contains("://github.com/") {
         EmbedProvider::GitHub
     } else {

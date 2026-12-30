@@ -127,6 +127,16 @@ pub(super) fn should_recheck_before_install(
     }
 }
 
+/// What someone reads of a failed download, never the words of the error: the connection when it is the cause,
+/// else nothing more than « update failed ».
+pub(super) fn said_of_update_failure(err: &str, w: Words) -> String {
+    if crate::ws::is_transient_network_error(err) {
+        w.t("Pas de réponse du serveur : vérifie ta connexion.", "No server response: check your connection.").to_string()
+    } else {
+        String::new()
+    }
+}
+
 /// A file gone once is a release replaced meanwhile, and the next check settles it: only a second time is worth a report.
 pub(super) fn should_report_update_failure(err: &str, gone: bool, gone_before: bool) -> bool {
     !crate::ws::is_transient_network_error(err) && (!gone || gone_before)

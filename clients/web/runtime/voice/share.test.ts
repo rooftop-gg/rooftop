@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { codecImplTag, formatPerfDecHealth, formatPerfEncHealth, formatPerfEncInit, isHwCodecImpl } from './codecs'
-import { grownBy, keyTroubleOf, rxBlackWords, sendingPaused, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
+import { askScreenNow, grownBy, keyTroubleOf, rxBlackWords, type ScreenAsk, sendingPaused, shouldAskFrozenScreen, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
 import { hasVoiceChannel, isRoomDeletedReason } from './media'
 import { displayPixelHeight, probeWebHardwareEncoder, resolveWebScreenChoice, retuneScreenSender, screenHintFor, screenKeeps, type ScreenSender } from './quality'
 import { endedSurface, SHARE_AUDIO } from './sharing'
@@ -198,8 +198,9 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     expect(rxBlackWords(black)).toBe('stream_rx_black: 0dec for 10s, never started, data 4k+, frames 0, dropped 0, codec h264, decoder none, e2ee active, key trouble missing, asked again 1')
     expect(key(rxBlackWords({ ...black, secs: 15, bytes: 912_345 }))).toBe(key(rxBlackWords(black)))
     expect(key(rxBlackWords({ ...black, received: 40, keyTrouble: undefined }))).not.toBe(key(rxBlackWords(black)))
-    const freeze = { secs: 10, limit: 'cpu', sentBefore: 312, viewers: 1, layersActive: 2, layers: 3, captured: 0, encoder: 'SimulcastEncoderAdapter (OpenH264, OpenH264)', sharedForMs: 90_000 }
-    expect(txFreezeWords(freeze)).toBe('stream_tx_freeze: 0fps for 10s, limit cpu, 100+ sent before, watched by 1, layers 2/3, captured 0, encoder openh264, shared 1_10m')
+    const freeze = { secs: 10, limit: 'cpu', sentBefore: 312, viewers: 1, layersActive: 2, layers: 3, captured: 0, encoder: 'SimulcastEncoderAdapter (OpenH264, OpenH264)', sharedForMs: 90_000, network: 40_000 }
+    expect(txFreezeWords(freeze)).toBe('stream_tx_freeze: 0fps for 10s, limit cpu, 100+ sent before, watched by 1, layers 2/3, captured 0, encoder openh264, shared 1_10m, network lt100k')
+    expect([undefined, 400_000, 9_000_000].map((network) => txFreezeWords({ ...freeze, network }).split(', ').at(-1))).toEqual(['network unknown', 'network lt1m', 'network 1m+'])
     expect(key(txFreezeWords({ ...freeze, secs: 14, sentBefore: 5021, sharedForMs: 200_000 }))).toBe(key(txFreezeWords(freeze)))
     // A stream taken again counts from zero: what came before still counts.
     expect([grownBy(900, 300), grownBy(40, 900), grownBy(7, 7)]).toEqual([600, 40, 0])
@@ -208,7 +209,29 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     expect(['missing key at index 2 for participant m_1', 'key set not found for m_1 at index 0', 'Decryption failed: OperationError', 'no active decrypt transform'].map(keyTroubleOf)).toEqual(['missing', 'missing', 'invalid', 'other'])
   })
 
-  test('a screen that never gave a picture is asked again three times at most, one that played never', () => {
+  test('a screen that played and froze while its data comes is asked again, later each time, three times at most', () => {
+    expect([5_000, 10_000].map((ms) => shouldAskFrozenScreen(ms, 0, undefined))).toEqual([false, true])
+    expect([10_000, 20_000].map((ms) => shouldAskFrozenScreen(ms, 1, undefined))).toEqual([false, true])
+    expect([20_000, 40_000].map((ms) => shouldAskFrozenScreen(ms, 2, undefined))).toEqual([false, true])
+    expect(shouldAskFrozenScreen(600_000, 3, undefined)).toBe(false)
+    // Asking again brings no key.
+    expect((['missing', 'invalid', 'other'] as const).map((trouble) => shouldAskFrozenScreen(10_000, 0, trouble))).toEqual([false, false, true])
+  })
+
+  test('asked again and still without a picture, a screen that played keeps its long waits; one that never did, its short ones', () => {
+    // A check every 5 s, frozen since 0; what comes after it is asked again counts its pictures from zero.
+    const asks = (played: boolean): number[] => {
+      const ask: ScreenAsk = { since: null, asked: 0, played: false }
+      const at: number[] = []
+      let decoded = played ? 300 : 0
+      for (let now = 0; now <= 300_000; now += 5_000) if (askScreenNow(ask, now, decoded, played ? 0 : null, undefined)) { at.push(now / 1000); decoded = 0 }
+      return at
+    }
+    expect(asks(true)).toEqual([10, 30, 70])
+    expect(asks(false)).toEqual([5, 10, 15])
+  })
+
+  test('a screen that never gave a picture is asked again three times at most, one that played is not taken for it', () => {
     expect(shouldAskScreenAgain(0, 5_000, 0)).toBe(true)
     expect(shouldAskScreenAgain(0, 5_000, 2)).toBe(true)
     expect(shouldAskScreenAgain(0, 60_000, 3)).toBe(false)

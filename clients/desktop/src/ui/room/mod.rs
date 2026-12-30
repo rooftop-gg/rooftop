@@ -1074,6 +1074,7 @@ enum EmbedProvider {
     Spotify,
     Twitch,
     X,
+    TikTok,
     GitHub,
     Generic,
 }
@@ -1084,6 +1085,7 @@ impl EmbedProvider {
             EmbedProvider::YouTube => 0xFF3B30,
             EmbedProvider::Spotify => 0x1DB954,
             EmbedProvider::Twitch => 0x9146FF,
+            EmbedProvider::TikTok => 0xFE2C55,
             EmbedProvider::X | EmbedProvider::GitHub => theme_fg,
             EmbedProvider::Generic => fallback,
         }
@@ -1095,6 +1097,7 @@ impl EmbedProvider {
             EmbedProvider::Spotify => "Spotify".to_string(),
             EmbedProvider::Twitch => "Twitch".to_string(),
             EmbedProvider::X => "X".to_string(),
+            EmbedProvider::TikTok => "TikTok".to_string(),
             EmbedProvider::GitHub => "GitHub".to_string(),
             EmbedProvider::Generic => site.unwrap_or("Lien").to_string(),
         }

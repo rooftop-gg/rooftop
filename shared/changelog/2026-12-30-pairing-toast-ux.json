@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Notifications web placées en haut à droite, appairage d’agent clarifié et lien direct sur les alertes de clés.",
+      "en": "Web notifications moved top-right, smoother agent pairing, and a direct device-check link on key alerts.",
+      "es": "Notificaciones web arriba a la derecha, emparejamiento de agentes más claro y acceso directo a dispositivos en alertas de claves.",
+      "es-419": "Notificaciones web arriba a la derecha, emparejamiento de agentes más claro y acceso directo a dispositivos en alertas de claves.",
+      "pt": "Notificações web no canto superior direito, pareamento de agentes mais claro e atalho para verificar dispositivos em alertas de chaves.",
+      "pt-PT": "Notificações web no canto superior direito, pareamento de agentes mais claro e atalho para verificar dispositivos em alertas de chaves.",
+      "de": "Web-Benachrichtigungen oben rechts, klarere Agenten-Kopplung und Direktlink zur Geräteprüfung bei Schlüsselwarnungen.",
+      "ja": "Web通知を右上に移動し、エージェント連携を改善。鍵アラートからデバイス確認へ直接進めるようになりました。",
+      "zh-CN": "网页通知移至右上角，优化代理配对体验，并在密钥告警中添加直接检查设备的入口。",
+      "zh-TW": "網頁通知移至右上角，優化代理配對體驗，並在金鑰警示中加入直接檢查裝置的入口。",
+      "ar": "نقل إشعارات الويب إلى أعلى اليمين وتبسيط ربط الوكلاء مع رابط مباشر لمراجعة الأجهزة عند تنبيهات المفاتيح."
+    }
+  ]
+}

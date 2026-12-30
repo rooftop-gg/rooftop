@@ -167,6 +167,8 @@ pub(super) fn render_chat_line(
             let updated_at = m.at.max(m.edited_at);
             for (eidx, emb) in m.embeds.iter().enumerate() {
                 let hide_icon = m.webhook.is_some() && eidx == 0 && (has_custom_wh_avatar || !follows);
+                let thumb_av = app.resolve_webhook_avatar_state(emb.thumbnail.as_deref(), None);
+                let author_av = app.resolve_webhook_avatar_state(emb.author_avatar.as_deref(), None);
                 body_col = body_col.child(render_webhook_embed_card(
                     mid,
                     eidx,
@@ -174,6 +176,8 @@ pub(super) fn render_chat_line(
                     default_col,
                     updated_at,
                     hide_icon,
+                    thumb_av,
+                    author_av,
                     t,
                 ));
             }

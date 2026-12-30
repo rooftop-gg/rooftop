@@ -48,6 +48,7 @@ impl RooftopApp {
             return;
         }
         self.clean_quit_done = true;
+        crate::crash_guard::note_closing();
         if let Some(window) = window {
             self.save_window_geometry(window, cx);
         }

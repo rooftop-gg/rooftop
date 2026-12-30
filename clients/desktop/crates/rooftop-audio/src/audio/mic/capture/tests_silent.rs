@@ -284,6 +284,11 @@ fn the_user_is_told_what_is_used_instead_or_that_nothing_is_heard() {
         call.shared.describe_mic_tries(),
         "mic_inputs=2 mic_tries=[headset:silent, builtin:silent, headset:silent, builtin:silent]"
     );
+    assert_eq!(
+        call.shared.describe_mic_failure("no_callback"),
+        "mic_open_failed: no_callback more: mic_inputs=2 mic_tries=[headset:silent, builtin:silent, headset:silent, builtin:silent]"
+    );
+    assert_eq!(call.shared.describe_mic_failure("busy"), "mic_open_failed: busy");
 
     // One of them wakes up, and the system is told to use it: it is tried again.
     let mut computer = call.computer.lock();

@@ -12,18 +12,20 @@ import { forgetRecentEmail } from '../../../shared/recent-emails'
 import { FRIEND_NICKNAMES_KEY } from './friends/nicknames'
 import { FRIEND_NOTES_KEY } from './friends/friend-notes'
 import { IGNORED_KEY } from './friends/ignored'
+import type { AccountAnswer, GoodbyeAnswer } from '../../../shared/account-client'
+import { GONE_SHOWS_MS, type Erased } from '../goodbye'
 import { closeRate, showRate } from '../rate'
-import { lang, t } from '../words'
+import { lang, locale, t } from '../words'
 import { win } from '../scene'
 import { addresses, isUniversalLobbyRoom, kept, make, net, rooftop, spacePool, voice, voiceNet } from './core'
 import { shell } from './shell'
 import {
-  accountState, activeSettingsTab, applySettingsSection, askFresh, cancelDeferredHubBoot, checkVoiceMicError, clearAllE2eeOnLogout, clearAvatarCache, clearBookmarksOnLogout, clearPendingSpaceAction, clearPeople, closeDm,
+  accountState, activeSettingsTab, applySettingsSection, askFreshCode, cancelDeferredHubBoot, checkVoiceMicError, clearAllE2eeOnLogout, clearAvatarCache, clearBookmarksOnLogout, clearPendingSpaceAction, clearPeople, closeDm,
   closeSpaces, conversationsState, desk, discoverPanel, drafts, DRAFTS, enter, feedbackUi, friendNamed, heldHere, home, inboxState, isStandaloneServer, lootPanel,
-  joiningState, joinRoom, knownRoomTopics, leaveLinkAddress, navigationState, notesOpen, online, roomToOpen,
-  openDm, openNotificationKey, paint, paintDoor, paintSettings, PHOTO, PHOTO_DIRTY, PHOTO_HOME, PHOTO_ID, recordRecentRoom, reportError, resolvePendingFriendLink,
+  joiningState, joinRoom, knownRoomTopics, leaveLinkAddress, leaveRevoked, navigationState, notesOpen, online, roomToOpen,
+  openDm, openNotificationKey, otpSendError, paint, paintSettings, PHOTO, PHOTO_DIRTY, PHOTO_HOME, PHOTO_ID, recordRecentRoom, reportError, resolvePendingFriendLink,
   forgetVoiceNote, resetTranslationSession, roomActionsState, roomIsNew, roomPeopleState, rooms, runMeters, searchState, setLogin, setNotes, setPrefs,
-  setTab, settingsControlsState, setWatching, shared, showNoticeToast, sidebarState, SPACE_FOLDERS_KEY, SPACE_FOLDERS_OPEN_KEY, SPACE_ORDER_KEY, SPACE_SYNC_KEY, startPairReview, tagCount,
+  setTab, settingsControlsState, setWatching, shared, showNoticeToast, sidebarState, stillThem, SPACE_FOLDERS_KEY, SPACE_FOLDERS_OPEN_KEY, SPACE_ORDER_KEY, SPACE_SYNC_KEY, startPairReview, tagCount,
   takePendingOpenLobby, talksHere, textOf, thumb, toHome, tr, voiceAway, voiceRoom, WEB_ONBOARD_CHOICE_DONE_KEY,
   WEB_ONBOARDED_KEY,
 } from './index'
@@ -517,7 +519,8 @@ export async function switchAccount(): Promise<void> {
   }
   leaveNothing()
 }
-export function leaveNothing(): void {
+/** Nothing of the account stays here, and the page starts again, `after` that long at least. */
+export function leaveNothing(after = 0): void {
   forgetVoiceNote()
   feedbackUi.reset()
   resetTranslationSession()
@@ -544,6 +547,7 @@ export function leaveNothing(): void {
     disconnect()
     home.stop()
   } catch { /* ignore disconnect errors during logout */ }
+  const shown = new Promise((resolve) => { setTimeout(resolve, after) })
   // Bound the E2EE wipe with an explicit 5s timeout so logout can never hang indefinitely.
   const runWipe = () => {
     let wipeTimer: ReturnType<typeof setTimeout> | null = null
@@ -555,7 +559,7 @@ export function leaveNothing(): void {
         wipeTimer = setTimeout(() => { wipeTimer = null; resolve(false) }, 5_000)
       }),
     ])
-    void timedWipe
+    void shown.then(() => timedWipe)
       .then((ok) => {
         if (ok) {
           location.reload()
@@ -602,24 +606,46 @@ function showE2eeLogoutRetryDialog(onRetry: () => void): void {
   document.body.append(overlay)
 }
 
+/** A deletion asked from here: `on` until its answer, `asked` once it was sent, `revoked` when the sessions closed meanwhile. */
+export const erasure = { on: false, asked: false, revoked: false }
 /**
  * The account gone at its owner's word: first the account service deletes it (requiring a fresh session and
  * triggering server-side cleanup), then any split-host front desk is notified with the signed deletion receipt.
+ * `player`: whose window it is, the only account it may delete.
  */
-export async function deleteAccount(): Promise<void> {
-  navigationState.note = ''
+export async function deleteAccount(player: string | undefined, answer: GoodbyeAnswer): Promise<Erased> {
   const now = await rooftop.account.me()
-  if (now.down) { navigationState.note = t.accountDown; paintDoor(); return }
-  if (!now.fresh) { void askFresh('delete'); return }
-  if (online()) disconnect()
-  const done = await rooftop.account.remove(lang)
-  if (done.error === 'stale') { void askFresh('delete'); return }
-  if (done.error) { navigationState.note = t.accountDown; paintDoor(); return }
+  if (now.down) return { refused: otpSendError() }
+  // Asked before, and its answer was lost: the account is gone.
+  if (erasure.asked && !now.signedIn) return erased({})
+  if (!stillThem(now, player)) return 'elsewhere'
+  let stale = !now.fresh
+  if (!stale) {
+    if (online()) disconnect()
+    erasure.on = true
+    const done = await rooftop.account.remove(locale, answer)
+    if (!done.error) return erased(done)
+    stale = done.error === 'stale'
+    if (!stale) {
+      erasure.asked = true
+      const after = await rooftop.account.me()
+      if (!after.down && !after.signedIn) return erased({})
+    }
+    erasure.on = false
+    if (erasure.revoked) { leaveRevoked(); return 'elsewhere' }
+  }
+  const refused = stale ? await askFreshCode(now) : otpSendError()
+  return refused ? { refused } : 'elsewhere'
+}
+async function erased(done: AccountAnswer): Promise<Erased> {
   if (done.forgetToken) {
     await fetch(`${addresses.front}/api/forget`, { method: 'POST', body: done.forgetToken, signal: AbortSignal.timeout(15_000) }).catch(() => {})
   }
   const deletedEmail = accountState.account.email || accountState.mailing
   if (deletedEmail) forgetRecentEmail(typeof localStorage !== 'undefined' ? localStorage : null, deletedEmail)
   accountState.mailing = ''
-  leaveNothing()
+  // The page starts again at its door, not at the address of the settings.
+  setPrefs(false)
+  leaveNothing(GONE_SHOWS_MS)
+  return 'gone'
 }

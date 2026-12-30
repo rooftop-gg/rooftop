@@ -29,6 +29,10 @@ export interface WebhookEmbed {
   url?: string
   color?: number
   icon?: string
+  /** Server-hosted 32-hex file ID of the repo/service logo shown in the embed header. */
+  thumbnail?: string
+  /** Server-hosted 32-hex file ID of the author avatar shown beside the embed footer. */
+  authorAvatar?: string
   fields?: WebhookEmbedField[]
   workflow?: WebhookWorkflow
   footer?: string

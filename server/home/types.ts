@@ -6,7 +6,7 @@ import type { InventorySnapshot, LootCrate, OwnedBadge } from '../../shared/badg
 import type { DeskState } from '../../shared/desk'
 import type { DesktopEngine, DeviceKind, InCall, RoomNotifyMode, Where } from '../../shared/home'
 import type { MessagePersona } from '../../shared/profiles'
-import type { AdminInspectInfo, Category, FileRef, WebhookEmbed } from '../../shared/protocol'
+import type { AdminInspectInfo, Category, FileRef, WebhookEmbed, WebhookSummary } from '../../shared/protocol'
 import type { SearchSort } from '../../shared/search'
 import type { ReportInput } from '../admin/reports'
 import type { Media } from '../calls/media'
@@ -15,6 +15,7 @@ import type { BlobStore } from '../files/blob'
 import type {
   AgentActionResult, AgentChannelInput, AgentChannelNote, AgentChannelSummary, AgentChannelUpdatePatch, AgentRoleInput, AgentRoleUpdatePatch,
   AgentServerChannel, AgentServerDetail, AgentServerEmoji, AgentServerRole, AgentServerSettingsPatch, AgentServerSetupInput, AgentServerSummary,
+  AgentWebhookInput, AgentWebhookSecretResult, AgentWebhookUpdatePatch,
 } from '../place/types'
 import type { Push } from '../services/push'
 import type { DesktopClientAlert } from '../services/zenhook'
@@ -168,6 +169,11 @@ export interface PlacesView {
   agentUpdateRole?(slug: string, account: string, accountName: string, roleId: string, patch: AgentRoleUpdatePatch): AgentActionResult<{ role: AgentServerRole }>
   agentDeleteRole?(slug: string, account: string, accountName: string, roleId: string): AgentActionResult<{ deleted: string }>
   agentReorderRoles?(slug: string, account: string, accountName: string, ids: unknown): AgentActionResult<{ roles: AgentServerRole[] }>
+  agentListWebhooks?(slug: string, account: string, accountName: string, channelId: string): AgentActionResult<{ webhooks: WebhookSummary[] }>
+  agentCreateWebhook?(slug: string, account: string, accountName: string, channelId: string, input: AgentWebhookInput): AgentActionResult<AgentWebhookSecretResult>
+  agentUpdateWebhook?(slug: string, account: string, accountName: string, channelId: string, webhookId: string, patch: AgentWebhookUpdatePatch): AgentActionResult<{ webhook: WebhookSummary }>
+  agentRotateWebhook?(slug: string, account: string, accountName: string, channelId: string, webhookId: string): AgentActionResult<AgentWebhookSecretResult>
+  agentDeleteWebhook?(slug: string, account: string, accountName: string, channelId: string, webhookId: string): AgentActionResult<{ deleted: string }>
 }
 
 export interface Options {

@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import gg.rooftop.Rooftop.core.model.AccountDevice
+import gg.rooftop.Rooftop.core.model.Goodbye
+import gg.rooftop.Rooftop.core.model.GoodbyeAnswer
 import gg.rooftop.Rooftop.ui.LineEdit
 import gg.rooftop.Rooftop.ui.RooftopUiState
 import gg.rooftop.Rooftop.ui.SignIn
@@ -93,7 +95,8 @@ fun AccountScreen(
     onRevokeDevice: (String) -> Unit,
     onRevokeOtherDevices: () -> Unit,
     onSignOut: () -> Unit,
-    onDeleteAccount: ((Boolean, String?) -> Unit) -> Unit,
+    onAskGoodbye: suspend () -> Goodbye?,
+    onDeleteAccount: (GoodbyeAnswer, (Boolean, String?) -> Unit) -> Unit,
 ) {
     val p = LocalRooftopPalette.current
     val words = accountStringsFor(strings)
@@ -242,11 +245,7 @@ fun AccountScreen(
         )
     }
 
-    if (askDelete) {
-        DeleteDialog(strings.deleteAccountTitle, strings.deleteAccountBody, strings.deleteAccountConfirm, strings, { done ->
-            onDeleteAccount { ok, why -> done(if (ok) null else why ?: strings.errorGeneric) }
-        }) { askDelete = false }
-    }
+    if (askDelete) GoodbyeSheet(strings, onAskGoodbye, onDeleteAccount) { askDelete = false }
 }
 
 @Composable

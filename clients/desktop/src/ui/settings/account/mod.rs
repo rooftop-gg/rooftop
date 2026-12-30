@@ -77,7 +77,7 @@ pub(super) fn render_tab_account(
         sec = sec.child(application::application(app, w, t, cx));
     }
     if show_danger {
-        sec = sec.child(danger::danger(app, w, t, cx));
+        sec = sec.child(danger::danger(w, t, cx));
     }
     Some((matched, sec.into_any_element()))
 }

@@ -15,7 +15,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.InputStream
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketException
@@ -51,6 +53,7 @@ object AndroidErrorReporter {
         "android_native_crash",
         "android_anr",
         "android_oom",
+        "android_cpu_kill",
     )
     private const val DEDUP_WINDOW_MS = 600_000L
     private const val DEDUP_MAX_KEYS = 128
@@ -64,6 +67,7 @@ object AndroidErrorReporter {
     private val JWT_RE = Regex("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b")
     private val EMAIL_RE = Regex("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", RegexOption.IGNORE_CASE)
     private val DEVICE_PATH_RE = Regex("/(?:data/user/\\d+|storage/emulated/\\d+|Users|home)/[^\\s)'\"`]+")
+    private val CPU_MEASURE_RE = Regex("(?<!limit=)\\b\\d+\\b")
     private val TRANSIENT_MSG_RE = Regex(
         "\\b(?:ECONNRESET|ENETUNREACH|EHOSTUNREACH|EAI_NODATA|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|EPIPE)\\b|" +
             "unable to resolve host|failed to connect to|software caused connection abort|" +
@@ -360,9 +364,11 @@ object AndroidErrorReporter {
         // Android takes back the memory of an app nobody is using: that is its everyday work, not a fault of ours.
         ApplicationExitInfo.REASON_LOW_MEMORY ->
             if (importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED) null else "android_oom"
-        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> {
-            val isCpuKill = description?.contains("CPU", ignoreCase = true) == true
-            if (importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED && !isCpuKill) null else "android_oom"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> when {
+            // Stopped for the battery, whatever its memory.
+            description?.contains("CPU", ignoreCase = true) == true -> "android_cpu_kill"
+            importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> null
+            else -> "android_oom"
         }
         else -> null
     }
@@ -383,15 +389,21 @@ object AndroidErrorReporter {
             parts.add("pss=${pssKb / 1024}MB")
             parts.add("rss=${rssKb / 1024}MB")
         }
-        val cleanDesc = description?.trim().orEmpty()
+        val cleanDesc = description?.trim().orEmpty().let {
+            // "excessive cpu 17830 during 300125 dur=1138817 limit=2": measures never twice the same, for one and the same cause.
+            if (where == "android_cpu_kill") it.replace(CPU_MEASURE_RE, "N") else it
+        }
         if (cleanDesc.isNotEmpty()) parts.add(cleanDesc.take(140))
         val cleanTrace = traceHead?.trim().orEmpty()
-        if (cleanTrace.isNotEmpty()) parts.add("at=${cleanTrace.take(120)}")
+        if (cleanTrace.isNotEmpty()) parts.add("at=${cleanTrace.take(if (where == "android_native_crash") MAX_MESSAGE_LEN else 120)}")
         return scrubMessage(parts.joinToString(" | "))
     }
 
     private fun extractTraceHead(info: ApplicationExitInfo): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) return runCatching {
+            info.traceInputStream?.use { NativeTombstone.summary(readAtMost(it, NativeTombstone.MAX_BYTES)) }
+        }.getOrNull()
         return runCatching {
             info.traceInputStream?.bufferedReader()?.use { reader ->
                 var fallback: String? = null
@@ -411,6 +423,17 @@ object AndroidErrorReporter {
                 fallback
             }
         }.getOrNull()
+    }
+
+    private fun readAtMost(from: InputStream, max: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val part = ByteArray(16 * 1024)
+        while (out.size() < max) {
+            val n = from.read(part, 0, minOf(part.size, max - out.size()))
+            if (n < 0) break
+            out.write(part, 0, n)
+        }
+        return out.toByteArray()
     }
 
     private fun inspectHistoricalExitsAsync(appCtx: Context) {

@@ -67,6 +67,50 @@ export const WEBHOOK_ICONS = [
 
 const WEBHOOK_ICON_SET = new Set<string>(WEBHOOK_ICONS)
 
+/** Strict 32-hex server-hosted file ID format accepted for embed thumbnails and author avatars. */
+export const WEBHOOK_FILE_ID_RE = /^[0-9a-f]{32}$/
+
+/** Validate an optional server-hosted webhook embed image file ID (never accepts raw external URLs). */
+export function cleanWebhookFileId(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const trimmed = raw.trim().toLowerCase()
+  return WEBHOOK_FILE_ID_RE.test(trimmed) ? trimmed : undefined
+}
+
+/** Validate a GitHub avatar URL strictly against GitHub's avatar CDN (zero SSRF / arbitrary host fetches). */
+export function safeGithubAvatarUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > 512) return undefined
+  try {
+    const u = new URL(trimmed)
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return undefined
+    if (u.hostname.toLowerCase() !== 'avatars.githubusercontent.com') return undefined
+    if (!/^\/[A-Za-z0-9/_-]+$/.test(u.pathname)) return undefined
+    u.searchParams.set('s', '96')
+    u.hash = ''
+    return u.toString()
+  } catch {
+    return undefined
+  }
+}
+
+/** Extract allowlisted GitHub avatar URLs (repo owner logo + actor face) from a raw GitHub webhook payload. */
+export function extractGithubAvatarUrls(raw: unknown): { repo?: string; author?: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const rec = raw as Record<string, unknown>
+  const repoObj = rec.repository && typeof rec.repository === 'object' ? (rec.repository as Record<string, unknown>) : null
+  const ownerObj = repoObj?.owner && typeof repoObj.owner === 'object' ? (repoObj.owner as Record<string, unknown>) : null
+  const orgObj = rec.organization && typeof rec.organization === 'object' ? (rec.organization as Record<string, unknown>) : null
+  const senderObj = rec.sender && typeof rec.sender === 'object' ? (rec.sender as Record<string, unknown>) : null
+  const repo = safeGithubAvatarUrl(ownerObj?.avatar_url) ?? safeGithubAvatarUrl(orgObj?.avatar_url)
+  const author = safeGithubAvatarUrl(senderObj?.avatar_url)
+  return {
+    ...(repo ? { repo } : {}),
+    ...(author ? { author } : {}),
+  }
+}
+
 /** Validate an optional webhook icon name against the built-in Rooftop Blade icon allowlist. */
 export function cleanWebhookIcon(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
@@ -313,6 +357,8 @@ function parseSingleEmbed(raw: unknown): WebhookEmbed | null {
   const url = safeWebhookUrl(rec.url ?? rec.linkUrl)
   const color = parseColor(rec.color, rec.level)
   const icon = cleanWebhookIcon(rec.icon)
+  const thumbnail = cleanWebhookFileId(rec.thumbnail)
+  const authorAvatar = cleanWebhookFileId(rec.authorAvatar)
   const fields = parseEmbedFields(rec.fields)
   const workflow = parseWorkflow(rec.workflow)
   const footerRaw = rec.footer && typeof rec.footer === 'object' && !Array.isArray(rec.footer)
@@ -327,6 +373,8 @@ function parseSingleEmbed(raw: unknown): WebhookEmbed | null {
     ...(url ? { url } : {}),
     ...(color !== undefined ? { color } : {}),
     ...(icon ? { icon } : {}),
+    ...(thumbnail ? { thumbnail } : {}),
+    ...(authorAvatar ? { authorAvatar } : {}),
     ...(fields.length ? { fields } : {}),
     ...(workflow ? { workflow } : {}),
     ...(footer ? { footer } : {}),

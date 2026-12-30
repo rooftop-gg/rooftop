@@ -1,7 +1,9 @@
 package gg.rooftop.Rooftop
 
 import gg.rooftop.Rooftop.core.crypto.E2EE_FILES
+import gg.rooftop.Rooftop.core.crypto.e2eeStateFileName
 import gg.rooftop.Rooftop.core.crypto.sealedWith
+import gg.rooftop.Rooftop.core.crypto.setUnsealedStateAside
 import gg.rooftop.Rooftop.core.crypto.wipeE2eeFiles
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -131,6 +133,39 @@ class E2eeLeavingTest {
         leave("ada")
         assertTrue(old.exists() && broken.exists())
         assertEquals(setOf("ben"), keys.keys)
+    }
+
+    /** Its recovery key is in clear. */
+    @Test
+    fun aStateOfNoKeyGoesWithTheAccountItNames() {
+        adaAndBen()
+        val hers = File(states, "e2ee-old.unsealed-1.json").apply { writeText("""{"v":1,"origin":"$HOME","owner_id":"ada"}""") }
+        val his = File(states, "e2ee-old.unsealed-2.json").apply { writeText("""{"v":1,"origin":"$HOME","owner_id":"ben"}""") }
+        leave("ada")
+        assertFalse(hers.exists())
+        assertTrue(his.exists())
+        assertEquals(setOf("ben"), keys.keys)
+    }
+
+    /** On a server one is a member, under another name than the account's. */
+    @Test
+    fun aServerStateSetAsideGoesWithItsAccountOnly() {
+        adaAndBen()
+        fun aside(member: String, account: String): File {
+            val before = states.list().orEmpty().toSet()
+            File(states, e2eeStateFileName(HUB, member)).writeText("""{"v":1,"origin":"$HUB","owner_id":"$member"}""")
+            assertTrue(setUnsealedStateAside(states.path, HUB, member, account))
+            return File(states, (states.list().orEmpty().toSet() - before).single())
+        }
+        val hers = listOf(aside("m-1", "ada"), aside("m-1", "ada"))
+        val his = aside("m-2", "ben")
+        val unknown = aside("m-3", "")
+        leave("ada")
+        assertTrue(hers.none { it.exists() })
+        assertTrue("Ben's, and one nobody can tell", his.exists() && unknown.exists())
+        assertEquals(setOf("ben"), keys.keys)
+        leave("ben")
+        assertFalse(states.exists())
     }
 
     private companion object {

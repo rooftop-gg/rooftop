@@ -3,6 +3,7 @@
 mod add_space;
 pub(in crate::ui) mod avatar_crop;
 mod clips_library;
+pub(in crate::ui) mod delete_account;
 pub(in crate::ui) mod events;
 mod feedback;
 mod group_dm;
@@ -121,6 +122,7 @@ pub fn render_active_modal(
         ModalKind::Events => events::render_events_modal(app, max_w, vp_h, t, window, cx).into_any_element(),
         ModalKind::VideoClip => video_clip::render_video_clip(app, max_w, t, cx),
         ModalKind::Feedback => feedback::render_feedback_modal(app, max_w, vp_h, t, cx).into_any_element(),
+        ModalKind::DeleteAccount => delete_account::render(app, max_w, t, cx).into_any_element(),
         ModalKind::WhatsNew => whats_new::render_whats_new(app, max_w, t, cx).into_any_element(),
         ModalKind::ServerOptions => {
             server_options::render_server_options(app, max_w, vp_h, t, window, cx).into_any_element()

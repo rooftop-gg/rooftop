@@ -224,8 +224,6 @@
     display: flex !important; justify-content: center; align-items: center; z-index: 22 }
   html.sober #win.extended.inroom.chat-closed:not(.login):not(.prefs) .oneself { inset-inline-end: 0 }
   html.sober #win.extended.inroom.has-sidebar:not(.login):not(.prefs) .oneself { inset-inline-start: var(--sb-w) }
-  /* The cards at the bottom right stand above it: they covered the red button in a narrow window */
-  html.sober #win.extended.inroom.invoice:not(.chanread):not(.voice-away) .toaststack { bottom: calc(var(--sb-bottom) + 78px) }
   html.sober #win.extended.inroom .oneself :is(#me, #gear) { display: none !important }
   html.sober #win.extended.inroom.watching:not(.chanread) .screenview {
     top: calc(var(--shell-top) + var(--safe-top) + var(--vb-h) + 78px);

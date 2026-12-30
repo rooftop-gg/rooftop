@@ -298,7 +298,17 @@ fn chat_unified_fingerprint(
             if let Some(ref embeds) = msg.embeds {
                 embeds.len().hash(&mut h);
                 for eb in embeds {
-                    (&eb.title, &eb.description, &eb.url, eb.color, &eb.icon, &eb.footer, &eb.timestamp)
+                    (
+                        &eb.title,
+                        &eb.description,
+                        &eb.url,
+                        eb.color,
+                        &eb.icon,
+                        &eb.thumbnail,
+                        &eb.author_avatar,
+                        &eb.footer,
+                        &eb.timestamp,
+                    )
                         .hash(&mut h);
                     if let Some(ref fields) = eb.fields {
                         fields.len().hash(&mut h);

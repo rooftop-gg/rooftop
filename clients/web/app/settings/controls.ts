@@ -33,6 +33,7 @@ export const settingsControlsState = {} as {
   pairServers: boolean
   /** Null when the agent did not ask for the team's feedbacks and cards. */
   pairTeam: boolean | null
+  pairProveNeeded: boolean
   pairSubmitting: boolean
   pairInfoError: string
   agentCopiedWhich: '' | 'token' | 'prompt' | 'quick'
@@ -238,6 +239,7 @@ settingsControlsState.pairLabelDraft = ''
 settingsControlsState.pairTier = 'send'
 settingsControlsState.pairServers = false
 settingsControlsState.pairTeam = null
+settingsControlsState.pairProveNeeded = false
 settingsControlsState.pairSubmitting = false
 
 export function clearPairReview(): void {
@@ -247,6 +249,7 @@ export function clearPairReview(): void {
   settingsControlsState.pairLabelDraft = ''
   settingsControlsState.pairServers = false
   settingsControlsState.pairTeam = null
+  settingsControlsState.pairProveNeeded = false
   settingsControlsState.pairSubmitting = false
   if (rooftop.platform === 'web' && location.search.includes('pair=')) {
     try { history.replaceState({ rooftop: true, path: location.pathname }, '', location.pathname) } catch { /* ignore */ }
@@ -259,6 +262,7 @@ export async function startPairReview(rawCode: string): Promise<void> {
   pairCode = code
   pairLoading = true
   settingsControlsState.pairInfoError = ''
+  settingsControlsState.pairProveNeeded = false
   settingsControlsState.pairSubmitting = false
   accountState.pendingAgentAutoScroll = false
   accountState.pendingSettingsSub = null

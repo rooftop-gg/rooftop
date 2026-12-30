@@ -312,6 +312,8 @@ pub enum ModalKind {
     /// Trim, preview, save locally, or send a video clip directly into chat.
     VideoClip,
     Feedback,
+    /// The last question before one's account is deleted.
+    DeleteAccount,
     WhatsNew,
     /// The place's own settings for whoever leads it, all in one window: identity, roles, members, journal, delete.
     /// Framing its logo or its banner is a step of it.
