@@ -61,6 +61,11 @@ test('agent-obs sanitizers strip secrets, private slugs, and high-cardinality no
   expect(normalizeAgentRoute('GET', '/servers/my-secret-guild/emojis')).toBe('GET /servers/:slug/emojis')
   expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/emojis')).toBe('POST /servers/:slug/emojis')
   expect(normalizeAgentRoute('DELETE', '/servers/my-secret-guild/emojis/e_abc123')).toBe('DELETE /servers/:slug/emojis/:id')
+  expect(normalizeAgentRoute('GET', '/servers/my-secret-guild/channels/ch-999/webhooks')).toBe('GET /servers/:slug/channels/:id/webhooks')
+  expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/channels/ch-999/webhooks')).toBe('POST /servers/:slug/channels/:id/webhooks')
+  expect(normalizeAgentRoute('PATCH', '/servers/my-secret-guild/channels/ch-999/webhooks/wh_secret123456')).toBe('PATCH /servers/:slug/channels/:id/webhooks/:id')
+  expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/channels/ch-999/webhooks/wh_secret123456/rotate')).toBe('POST /servers/:slug/channels/:id/webhooks/:id/rotate')
+  expect(normalizeAgentRoute('DELETE', '/servers/my-secret-guild/channels/ch-999/webhooks/wh_secret123456')).toBe('DELETE /servers/:slug/channels/:id/webhooks/:id')
   expect(normalizeAgentRoute('DELETE', '/servers/my-secret-guild')).toBe('DELETE /servers/:slug')
   expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/anything/weird/extra')).toBe('POST /servers/:other')
   expect(normalizeAgentRoute('GET', '/messages')).toBe('GET /unknown:messages')
@@ -192,6 +197,7 @@ test('Remote MCP server enforces transport security, fail-closed auth, scope iso
     const srvToolNames = ((await srvToolsRes.json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name)
     expect(srvToolNames).toContain('rooftop_server_create')
     expect(srvToolNames).toContain('rooftop_channel_manage')
+    expect(srvToolNames).toContain('rooftop_webhook_manage')
     expect(srvToolNames.some((n) => n.includes('server_delete'))).toBe(false)
 
     const createRes = await mcpCall(
@@ -285,6 +291,96 @@ test('Remote MCP server enforces transport security, fail-closed auth, scope iso
     expect(chAddData.ok).toBe(true)
     expect(chAddData.channel.name).toBe('bot-logs')
     expect(chAddData.channel.readonly).toBe(true)
+
+    // Channel webhook lifecycle & scope guard: `servers` alone MUST NOT mint/rotate write-capable webhook URLs without `send`
+    const adaServersOnly = await mintPass('acc-ada', 'Ada', { agent: true, scopes: ['read', 'servers'] })
+    const whNoSend = await mcpCall(
+      { jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name: 'rooftop_webhook_manage', arguments: { slug, channelId: chAddData.channel.id, action: 'create', name: 'GitHub' } } },
+      { token: adaServersOnly },
+    )
+    const whNoSendJson = (await whNoSend.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }
+    expect(whNoSendJson.result.isError).toBe(true)
+    expect(JSON.parse(whNoSendJson.result.content[0]!.text)).toMatchObject({ error: 'scope_required', scope: 'send' })
+
+    // Voice channels MUST reject webhook creation
+    const voiceCh = createParsed.server.channels.find((c) => c.kind === 'voice')!
+    const whVoice = await mcpCall(
+      { jsonrpc: '2.0', id: 16, method: 'tools/call', params: { name: 'rooftop_webhook_manage', arguments: { slug, channelId: voiceCh.id, action: 'create', name: 'VoiceHook' } } },
+      { token: adaServers },
+    )
+    expect(((await whVoice.json()) as { result: { isError?: boolean } }).result.isError).toBe(true)
+
+    // Create GitHub-signed webhook with `servers` + `send`, verify one-time secret URL & end-to-end delivery
+    const ghSecret = 'super-secret-gh-hmac-key'
+    const whCreate = await mcpCall(
+      { jsonrpc: '2.0', id: 17, method: 'tools/call', params: { name: 'rooftop_webhook_manage', arguments: { slug, channelId: chAddData.channel.id, action: 'create', name: 'GitHub', color: '#22C55E', githubSecret: ghSecret } } },
+      { token: adaServers },
+    )
+    const whCreated = JSON.parse(
+      ((await whCreate.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }).result.content[0]!.text,
+    ) as { ok: boolean; webhook: { id: string; name: string; tokenHint: string; hasGithubSecret?: boolean }; url: string; githubUrl: string }
+    expect(whCreated.ok).toBe(true)
+    expect(whCreated.webhook.name).toBe('GitHub')
+    expect(whCreated.webhook.hasGithubSecret).toBe(true)
+    expect(whCreated.url).toContain(`/api/webhooks/${whCreated.webhook.id}/`)
+    expect(whCreated.githubUrl).toBe(`${whCreated.url}/github`)
+
+    // End-to-end GitHub webhook delivery against the live place host using the minted githubUrl
+    const ghPath = new URL(whCreated.githubUrl).pathname
+    const ghPayload = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+      sender: { login: 'matc26' },
+      pull_request: { number: 9, title: 'Draw pause overlay on a copy', html_url: 'https://github.com/rooftop-gg/rooftop/pull/9' },
+    })
+    const { createHmac } = await import('node:crypto')
+    const sig = `sha256=${createHmac('sha256', ghSecret).update(ghPayload).digest('hex')}`
+    const delivered = await fetch(`http://localhost:${server.port}${ghPath}?wait=true`, {
+      method: 'POST',
+      headers: { host: `${slug}.places.test`, 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': sig },
+      body: ghPayload,
+    })
+    expect(delivered.status).toBe(200)
+
+    // List NEVER exposes raw token, url, or githubSecret
+    const whList = await mcpCall(
+      { jsonrpc: '2.0', id: 18, method: 'tools/call', params: { name: 'rooftop_webhook_manage', arguments: { slug, channelId: chAddData.channel.id, action: 'list' } } },
+      { token: adaServersOnly },
+    )
+    const whListRaw = ((await whList.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]!.text
+    expect(whListRaw).not.toContain(whCreated.url)
+    expect(whListRaw).not.toContain(ghSecret)
+    expect(JSON.parse(whListRaw)).toMatchObject({ webhooks: [expect.objectContaining({ id: whCreated.webhook.id, name: 'GitHub', hasGithubSecret: true })] })
+
+    // Rotate invalidates old URL and mints a fresh one
+    const whRot = await mcpCall(
+      { jsonrpc: '2.0', id: 19, method: 'tools/call', params: { name: 'rooftop_webhook_manage', arguments: { slug, channelId: chAddData.channel.id, action: 'rotate', webhookId: whCreated.webhook.id } } },
+      { token: adaServers },
+    )
+    const whRotated = JSON.parse(
+      ((await whRot.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }).result.content[0]!.text,
+    ) as { ok: boolean; url: string; githubUrl: string }
+    expect(whRotated.ok).toBe(true)
+    expect(whRotated.url).not.toBe(whCreated.url)
+    const oldRejected = await fetch(`http://localhost:${server.port}${ghPath}`, {
+      method: 'POST',
+      headers: { host: `${slug}.places.test`, 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': sig },
+      body: ghPayload,
+    })
+    expect(oldRejected.status).toBe(404)
+    const rotatedDelivered = await fetch(`http://localhost:${server.port}${new URL(whRotated.githubUrl).pathname}?wait=true`, {
+      method: 'POST',
+      headers: { host: `${slug}.places.test`, 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': sig },
+      body: ghPayload,
+    })
+    expect(rotatedDelivered.status).toBe(200)
+
+    // Delete removes the webhook cleanly
+    const whDel = await mcpCall(
+      { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'rooftop_webhook_manage', arguments: { slug, channelId: chAddData.channel.id, action: 'delete', webhookId: whCreated.webhook.id } } },
+      { token: adaServersOnly },
+    )
+    expect(JSON.parse(((await whDel.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]!.text)).toMatchObject({ ok: true, deleted: whCreated.webhook.id })
 
     // Also hit /docs redirect + one REST endpoint + one 404 so HTTP observability records all cleanly
     const docsRes = await fetch(`http://localhost:${server.port}/api/agent/docs`, {

@@ -399,6 +399,26 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
         return live ? live.agentReorderRoles(account, accountName, ids) : { ok: false, status: 404, error: 'not_found' }
       },
+      agentListWebhooks(slug, account, accountName, channelId) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentListWebhooks(account, accountName, channelId) : { ok: false, status: 404, error: 'not_found' }
+      },
+      agentCreateWebhook(slug, account, accountName, channelId, input) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentCreateWebhook(account, accountName, channelId, input) : { ok: false, status: 404, error: 'not_found' }
+      },
+      agentUpdateWebhook(slug, account, accountName, channelId, webhookId, patch) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentUpdateWebhook(account, accountName, channelId, webhookId, patch) : { ok: false, status: 404, error: 'not_found' }
+      },
+      agentRotateWebhook(slug, account, accountName, channelId, webhookId) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentRotateWebhook(account, accountName, channelId, webhookId) : { ok: false, status: 404, error: 'not_found' }
+      },
+      agentDeleteWebhook(slug, account, accountName, channelId, webhookId) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentDeleteWebhook(account, accountName, channelId, webhookId) : { ok: false, status: 404, error: 'not_found' }
+      },
     },
   })
 }

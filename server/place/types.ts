@@ -5,7 +5,7 @@ import type { AccountVerifyKey } from '../../shared/account'
 import type { RoomNotifyMode } from '../../shared/home'
 import type { CatchupChannelItem } from '../../shared/home-catchup'
 import type { MessagePersona } from '../../shared/profiles'
-import type { AdminInspectInfo, AuthMethodsInfo, Category, Channel, ChannelOverride, ClientMessage, FileRef, Reaction, Role, ServerInfo, WebhookEmbed } from '../../shared/protocol'
+import type { AdminInspectInfo, AuthMethodsInfo, Category, Channel, ChannelOverride, ClientMessage, FileRef, Reaction, Role, ServerInfo, WebhookEmbed, WebhookSummary } from '../../shared/protocol'
 import type { PermName } from '../../shared/roles'
 import type { SearchSort } from '../../shared/search'
 import type { OwnSound } from '../../shared/soundbox'
@@ -583,6 +583,35 @@ export interface Live {
   agentDeleteRole: (account: string, accountName: string, roleId: string) => AgentActionResult<{ deleted: string }>
   /** Reorder custom roles in a non-hub server. */
   agentReorderRoles: (account: string, accountName: string, ids: unknown) => AgentActionResult<{ roles: AgentServerRole[] }>
+  /** List incoming webhooks of a text channel (summaries only, zero secret tokens). */
+  agentListWebhooks: (account: string, accountName: string, channelId: string) => AgentActionResult<{ webhooks: WebhookSummary[] }>
+  /** Create an incoming webhook on a text channel (secret URLs returned once). */
+  agentCreateWebhook: (account: string, accountName: string, channelId: string, input: AgentWebhookInput) => AgentActionResult<AgentWebhookSecretResult>
+  /** Update an incoming webhook on a text channel. */
+  agentUpdateWebhook: (account: string, accountName: string, channelId: string, webhookId: string, patch: AgentWebhookUpdatePatch) => AgentActionResult<{ webhook: WebhookSummary }>
+  /** Rotate an incoming webhook token (new secret URLs returned once). */
+  agentRotateWebhook: (account: string, accountName: string, channelId: string, webhookId: string) => AgentActionResult<AgentWebhookSecretResult>
+  /** Delete an incoming webhook on a text channel. */
+  agentDeleteWebhook: (account: string, accountName: string, channelId: string, webhookId: string) => AgentActionResult<{ deleted: string }>
+}
+
+export interface AgentWebhookInput {
+  name: unknown
+  color?: unknown
+  githubSecret?: unknown
+}
+
+export interface AgentWebhookUpdatePatch {
+  name?: unknown
+  color?: unknown
+  enabled?: unknown
+  githubSecret?: unknown
+}
+
+export interface AgentWebhookSecretResult {
+  webhook: WebhookSummary
+  url: string
+  githubUrl: string
 }
 
 /** One connection, at the door or in. */

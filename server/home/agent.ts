@@ -5,7 +5,7 @@ import { foldWord } from '../../shared/search'
 import { AGENT_BANNER_MAX_BYTES, AGENT_EMOJI_MAX_BYTES, AGENT_ICON_MAX_BYTES } from '../place/agent-servers'
 import type {
   AgentChannelInput, AgentChannelNote, AgentChannelUpdatePatch, AgentRoleInput, AgentRoleUpdatePatch, AgentServerSettingsPatch,
-  AgentServerSetupInput,
+  AgentServerSetupInput, AgentWebhookInput, AgentWebhookUpdatePatch,
 } from '../place/types'
 import { readBoundedBytes } from './agent-body'
 import { handleAgentMcp, type McpAuthContext } from './agent-mcp'
@@ -592,7 +592,14 @@ export const agentOf = (home: Home) => {
 
         const resource = parts[1]
         const targetId = parts[2] ? decodeSeg(parts[2]) : null
-        if (parts.length > 3 || (parts.length === 3 && !targetId)) return answer(404, { error: 'not_found' })
+        const subResource = parts[3] ? decodeSeg(parts[3]) : null
+        const subTargetId = parts[4] ? decodeSeg(parts[4]) : null
+        const subAction = parts[5] ? decodeSeg(parts[5]) : null
+        const isChannelWebhookRoute = resource === 'channels' && Boolean(targetId) && subResource === 'webhooks' && parts.length >= 4 && parts.length <= 6
+        if (parts.length > 3 && !isChannelWebhookRoute) return answer(404, { error: 'not_found' })
+        if ((parts.length === 3 && !targetId) || (parts.length >= 5 && !subTargetId) || (parts.length === 6 && !subAction)) {
+          return answer(404, { error: 'not_found' })
+        }
 
         if (resource === 'emojis' && parts.length === 2 && request.method === 'GET') {
           if (!allow('read')) return answer(403, { error: 'scope_required', scope: 'read' })
@@ -709,6 +716,45 @@ export const agentOf = (home: Home) => {
             if (!res.ok) return answer(res.status, { error: res.error })
             onTelemetry('feat_agent_server', 'agent_channel')
             return answer(200, { ok: true, deleted: res.deleted })
+          }
+          if (isChannelWebhookRoute && targetId) {
+            if (parts.length === 4 && request.method === 'GET') {
+              const res = places.agentListWebhooks?.(slug, me, claim.name, targetId) ?? { ok: false as const, status: 503, error: 'unsupported' }
+              if (!res.ok) return answer(res.status, { error: res.error })
+              return answer(200, { webhooks: res.webhooks })
+            }
+            if (parts.length === 4 && request.method === 'POST') {
+              // Minting a webhook creates a bearer write URL: require `send` alongside `servers`.
+              if (!allow('send')) return answer(403, { error: 'scope_required', scope: 'send' })
+              const parsed = await readJsonBody()
+              if (!parsed.ok) return answer(parsed.status, { error: parsed.error })
+              const res = places.agentCreateWebhook?.(slug, me, claim.name, targetId, parsed.body as unknown as AgentWebhookInput) ?? { ok: false as const, status: 503, error: 'unsupported' }
+              if (!res.ok) return answer(res.status, { error: res.error })
+              onTelemetry('feat_agent_server', 'agent_webhook')
+              return answer(201, { ok: true, webhook: res.webhook, url: res.url, githubUrl: res.githubUrl })
+            }
+            if (parts.length === 5 && subTargetId && request.method === 'PATCH') {
+              const parsed = await readJsonBody()
+              if (!parsed.ok) return answer(parsed.status, { error: parsed.error })
+              const res = places.agentUpdateWebhook?.(slug, me, claim.name, targetId, subTargetId, parsed.body as AgentWebhookUpdatePatch) ?? { ok: false as const, status: 503, error: 'unsupported' }
+              if (!res.ok) return answer(res.status, { error: res.error })
+              onTelemetry('feat_agent_server', 'agent_webhook')
+              return answer(200, { ok: true, webhook: res.webhook })
+            }
+            if (parts.length === 5 && subTargetId && request.method === 'DELETE') {
+              const res = places.agentDeleteWebhook?.(slug, me, claim.name, targetId, subTargetId) ?? { ok: false as const, status: 503, error: 'unsupported' }
+              if (!res.ok) return answer(res.status, { error: res.error })
+              onTelemetry('feat_agent_server', 'agent_webhook')
+              return answer(200, { ok: true, deleted: res.deleted })
+            }
+            if (parts.length === 6 && subTargetId && subAction === 'rotate' && request.method === 'POST') {
+              if (!allow('send')) return answer(403, { error: 'scope_required', scope: 'send' })
+              const res = places.agentRotateWebhook?.(slug, me, claim.name, targetId, subTargetId) ?? { ok: false as const, status: 503, error: 'unsupported' }
+              if (!res.ok) return answer(res.status, { error: res.error })
+              onTelemetry('feat_agent_server', 'agent_webhook')
+              return answer(200, { ok: true, webhook: res.webhook, url: res.url, githubUrl: res.githubUrl })
+            }
+            return answer(404, { error: 'not_found' })
           }
           return answer(404, { error: 'not_found' })
         }

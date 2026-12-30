@@ -13,6 +13,7 @@ import {
   isAccessWho, isPlaceAdmin, PERM, PERM_ALL, permMaskFromNames, permNamesOf, SERVER_PERM_BITS, SYSTEM_ROLE_IDS,
 } from '../../shared/roles'
 import { spaceLink } from '../../shared/space-search'
+import { cleanWebhookColor, cleanWebhookName, WEBHOOK_MAX_PER_CHANNEL, WEBHOOK_MAX_PER_SPACE } from '../../shared/webhooks'
 import { acquireUploadSlot } from '../files/blob'
 import { pictureType } from '../files/kinds'
 import { scanUpload } from '../files/scan'
@@ -21,10 +22,11 @@ import { hasForbiddenIdentityText } from '../services/safety'
 import { serverError } from '../services/zenhook'
 import { newKey } from './keys'
 import { isOwner } from './owner'
+import { generateWebhookId, generateWebhookToken, hashWebhookToken } from './webhooks'
 import type {
   AgentActionResult, AgentChannelInput,
   AgentServerChannel, AgentServerDetail, AgentServerEmoji, AgentServerRole,
-  AgentServerSetupInput, AgentServerSummary, Live, Place, RichMember,
+  AgentServerSetupInput, AgentServerSummary, AgentWebhookInput, AgentWebhookUpdatePatch, Live, Place, RichMember,
 } from './types'
 
 const AGENT_CATEGORIES_MAX = 30
@@ -1086,6 +1088,134 @@ export const openAgentServers = (place: Place) => {
       given.onTelemetry?.('ux_roles', 'role_reorder')
       place.rooms.broadcastRoles()
       return { ok: true, roles: store.roles().map(toAgentRole) }
+    },
+    agentListWebhooks(account, accountName, channelId) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      const target = typeof channelId === 'string' ? place.hooks.webhookTargetChannel(channelId) : null
+      if (!target) return { ok: false, status: 400, error: 'bad' }
+      if (!place.rights.mayIn(actor.memberId, target.text.id)) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.channelCaps(actor.memberId, target.room ?? target.text, { member: actor.me }).manageWebhooks) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      return { ok: true, webhooks: store.webhooks(target.text.id) }
+    },
+    agentCreateWebhook(account, accountName, channelId, input: AgentWebhookInput) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      const target = typeof channelId === 'string' ? place.hooks.webhookTargetChannel(channelId) : null
+      if (!target) return { ok: false, status: 400, error: 'bad' }
+      if (!place.rights.mayIn(actor.memberId, target.text.id)) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.channelCaps(actor.memberId, target.room ?? target.text, { member: actor.me }).manageWebhooks) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      const name = cleanWebhookName(input.name)
+      if (!name || hasForbiddenIdentityText(name)) return { ok: false, status: 400, error: 'bad_name' }
+      if (store.webhooks(target.text.id).length >= WEBHOOK_MAX_PER_CHANNEL || store.webhookCount() >= WEBHOOK_MAX_PER_SPACE) {
+        return { ok: false, status: 400, error: 'webhooks_max' }
+      }
+      const color = cleanWebhookColor(input.color)
+      const rawSecret = input.githubSecret === undefined || input.githubSecret === null
+        ? ''
+        : typeof input.githubSecret === 'string'
+          ? input.githubSecret.trim()
+          : null
+      if (rawSecret === null) return { ok: false, status: 400, error: 'bad_github_secret' }
+      if (rawSecret && (rawSecret.length < 8 || rawSecret.length > 128)) {
+        return { ok: false, status: 400, error: 'bad_github_secret' }
+      }
+      const hookId = generateWebhookId()
+      const token = generateWebhookToken()
+      const webhook = store.createWebhook({
+        id: hookId,
+        channel: target.text.id,
+        room: target.room?.id ?? null,
+        name,
+        color,
+        tokenHash: hashWebhookToken(token),
+        tokenHint: token.slice(-4),
+        ...(rawSecret ? { githubSecret: rawSecret } : {}),
+        createdBy: actor.memberId,
+      })
+      place.moderation.logMod(target.room?.id ?? '', actor.me, 'webhook-create', null, name)
+      const base = given.address.replace(/\/$/, '')
+      const url = `${base}/api/webhooks/${hookId}/${token}`
+      return { ok: true, webhook, url, githubUrl: `${url}/github` }
+    },
+    agentUpdateWebhook(account, accountName, channelId, webhookId, patch: AgentWebhookUpdatePatch) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      const target = typeof channelId === 'string' ? place.hooks.webhookTargetChannel(channelId) : null
+      if (!target) return { ok: false, status: 400, error: 'bad' }
+      if (!place.rights.mayIn(actor.memberId, target.text.id)) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.channelCaps(actor.memberId, target.room ?? target.text, { member: actor.me }).manageWebhooks) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      const existing = typeof webhookId === 'string' ? store.webhook(webhookId) : null
+      if (!existing || existing.channel !== target.text.id) return { ok: false, status: 404, error: 'not_found' }
+      const next: { name?: string; color?: string; enabled?: boolean; githubSecret?: string | null } = {}
+      if (patch.name !== undefined) {
+        const name = cleanWebhookName(patch.name)
+        if (!name || hasForbiddenIdentityText(name)) return { ok: false, status: 400, error: 'bad_name' }
+        next.name = name
+      }
+      if (patch.color !== undefined) next.color = cleanWebhookColor(patch.color)
+      if (patch.enabled !== undefined) {
+        if (typeof patch.enabled !== 'boolean') return { ok: false, status: 400, error: 'bad' }
+        next.enabled = patch.enabled
+      }
+      if (patch.githubSecret !== undefined) {
+        if (patch.githubSecret === null || patch.githubSecret === '') {
+          next.githubSecret = null
+        } else if (typeof patch.githubSecret === 'string') {
+          const trimmed = patch.githubSecret.trim()
+          if (trimmed.length < 8 || trimmed.length > 128) return { ok: false, status: 400, error: 'bad_github_secret' }
+          next.githubSecret = trimmed
+        } else {
+          return { ok: false, status: 400, error: 'bad_github_secret' }
+        }
+      }
+      const updated = store.updateWebhook(webhookId, target.text.id, next)
+      if (!updated) return { ok: false, status: 400, error: 'bad' }
+      if (next.enabled !== undefined) {
+        place.moderation.logMod(target.room?.id ?? '', actor.me, next.enabled ? 'webhook-resume' : 'webhook-pause', null, updated.name)
+      }
+      return { ok: true, webhook: updated }
+    },
+    agentRotateWebhook(account, accountName, channelId, webhookId) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      const target = typeof channelId === 'string' ? place.hooks.webhookTargetChannel(channelId) : null
+      if (!target) return { ok: false, status: 400, error: 'bad' }
+      if (!place.rights.mayIn(actor.memberId, target.text.id)) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.channelCaps(actor.memberId, target.room ?? target.text, { member: actor.me }).manageWebhooks) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      const existing = typeof webhookId === 'string' ? store.webhook(webhookId) : null
+      if (!existing || existing.channel !== target.text.id) return { ok: false, status: 404, error: 'not_found' }
+      const token = generateWebhookToken()
+      const rotated = store.rotateWebhook(webhookId, target.text.id, hashWebhookToken(token), token.slice(-4))
+      if (!rotated) return { ok: false, status: 404, error: 'not_found' }
+      place.moderation.logMod(target.room?.id ?? '', actor.me, 'webhook-rotate', null, rotated.name)
+      const base = given.address.replace(/\/$/, '')
+      const url = `${base}/api/webhooks/${rotated.id}/${token}`
+      return { ok: true, webhook: rotated, url, githubUrl: `${url}/github` }
+    },
+    agentDeleteWebhook(account, accountName, channelId, webhookId) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      const target = typeof channelId === 'string' ? place.hooks.webhookTargetChannel(channelId) : null
+      if (!target) return { ok: false, status: 400, error: 'bad' }
+      if (!place.rights.mayIn(actor.memberId, target.text.id)) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.channelCaps(actor.memberId, target.room ?? target.text, { member: actor.me }).manageWebhooks) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      const existing = typeof webhookId === 'string' ? store.webhook(webhookId) : null
+      if (!existing || existing.channel !== target.text.id) return { ok: false, status: 404, error: 'not_found' }
+      if (!store.deleteWebhook(webhookId, target.text.id)) return { ok: false, status: 404, error: 'not_found' }
+      if (existing.avatar) place.rooms.letGo(existing.avatar)
+      place.moderation.logMod(target.room?.id ?? '', actor.me, 'webhook-delete', null, existing.name)
+      return { ok: true, deleted: webhookId }
     },
   } satisfies Partial<Live>
 }

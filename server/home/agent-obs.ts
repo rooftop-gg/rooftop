@@ -94,6 +94,11 @@ export function normalizeAgentRoute(method: string, subPath: string): string {
       if (parts.length === 2) return `${m} /servers/:slug/${res}`
       if (parts.length === 3 && parts[2] === 'reorder') return `${m} /servers/:slug/${res}/reorder`
       if (parts.length === 3) return `${m} /servers/:slug/${res}/:id`
+      if (res === 'channels' && parts[3] === 'webhooks') {
+        if (parts.length === 4) return `${m} /servers/:slug/channels/:id/webhooks`
+        if (parts.length === 5) return `${m} /servers/:slug/channels/:id/webhooks/:id`
+        if (parts.length === 6 && parts[5] === 'rotate') return `${m} /servers/:slug/channels/:id/webhooks/:id/rotate`
+      }
     }
     return `${m} /servers/:other`
   }

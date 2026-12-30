@@ -418,6 +418,28 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
+  {
+    name: 'rooftop_webhook_manage',
+    title: 'Manage channel incoming webhooks',
+    description: 'Lists, creates, updates, rotates, or deletes incoming webhooks (Discord- & GitHub-compatible) on a non-hub server text channel. Creating or rotating returns secret url and githubUrl once and requires both servers and send scopes; never paste secret webhook URLs into public chat or git repos.',
+    requiredScope: 'servers',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'Server slug.' },
+        channelId: { type: 'string', description: 'Text channel ID.' },
+        action: { type: 'string', enum: ['list', 'create', 'update', 'rotate', 'delete'] },
+        webhookId: { type: 'string', description: 'Required for update, rotate, and delete.' },
+        name: { type: 'string', description: 'Display name (required for create).' },
+        color: { type: 'string', description: '#RRGGBB hex accent color.' },
+        enabled: { type: 'boolean', description: 'Pause or resume the webhook (update).' },
+        githubSecret: { type: ['string', 'null'], description: 'Optional 8..128-char HMAC secret for /github delivery verification (null clears on update).' },
+      },
+      required: ['slug', 'channelId', 'action'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
 ]
 
 const TOOL_MAP = new Map<string, McpToolDef>(MCP_TOOLS.map((t) => [t.name, t]))
@@ -713,6 +735,35 @@ async function runTool(
     }
     if (action === 'delete') return finish(await auth.dispatch('DELETE', `${base}/${encodeURIComponent(id)}`))
     return failInput('bad_action', 'action must be create, update, reorder, or delete.')
+  }
+
+  if (tool.name === 'rooftop_webhook_manage') {
+    const slug = validSlug(args.slug)
+    if (!slug) return failInput('bad_slug', 'Provide a valid server slug.')
+    const channelId = validSegmentId(args.channelId)
+    if (!channelId) return failInput('bad_channel_id', 'Provide a valid channelId.')
+    const action = strArg(args, 'action')
+    const base = `/servers/${encodeURIComponent(slug)}/channels/${encodeURIComponent(channelId)}/webhooks`
+    if (action === 'list') return finish(await auth.dispatch('GET', base))
+    if (action === 'create') {
+      const payload: Record<string, unknown> = {}
+      for (const k of ['name', 'color', 'githubSecret']) {
+        if (args[k] !== undefined) payload[k] = args[k]
+      }
+      return finish(await auth.dispatch('POST', base, undefined, payload))
+    }
+    const hookId = validSegmentId(args.webhookId)
+    if (!hookId) return failInput('bad_webhook_id', 'Provide a valid webhookId.')
+    if (action === 'update') {
+      const payload: Record<string, unknown> = {}
+      for (const k of ['name', 'color', 'enabled', 'githubSecret']) {
+        if (args[k] !== undefined) payload[k] = args[k]
+      }
+      return finish(await auth.dispatch('PATCH', `${base}/${encodeURIComponent(hookId)}`, undefined, payload))
+    }
+    if (action === 'rotate') return finish(await auth.dispatch('POST', `${base}/${encodeURIComponent(hookId)}/rotate`, undefined, {}))
+    if (action === 'delete') return finish(await auth.dispatch('DELETE', `${base}/${encodeURIComponent(hookId)}`))
+    return failInput('bad_action', 'action must be list, create, update, rotate, or delete.')
   }
 
   return failInput('unknown_tool', `Unknown tool: ${tool.name}`)
