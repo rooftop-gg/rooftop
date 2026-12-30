@@ -368,6 +368,8 @@ fn state(app: &RooftopApp, window: &Window, cx: &App) -> Value {
         "voice_e2ee": app.voice_e2ee,
         // The loudest of what the others said since this was last asked, on 32767: what the ears get, decrypted and decoded.
         "heard": app.audio_shared.remote_peak_pcm.swap(0, std::sync::atomic::Ordering::Relaxed),
+        // Whom the call shows speaking, among the others.
+        "speaking": app.live_peers.iter().filter(|p| p.speaking).map(|p| &p.id).collect::<Vec<_>>(),
         "me": app.me,
         "home_me": app.home_me,
         "space": app.active_server_url,

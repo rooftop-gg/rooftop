@@ -1,10 +1,13 @@
 //! Puts the sound that arrives from friends and shared screens in their queues.
 
-use std::{collections::HashSet, sync::atomic::Ordering};
+use std::{collections::HashSet, sync::atomic::Ordering, time::Instant};
 
-use crate::audio::peer::buffer::{
-    MAX_PEER_BUFFER_SAMPLES, PEER_PREBUFFER_FRAMES, PEER_REPRIME_SILENCE_FRAMES, PEER_TRIM_FRAMES,
-    PeerAudioBuf,
+use crate::audio::peer::{
+    PeerVoice,
+    buffer::{
+        MAX_PEER_BUFFER_SAMPLES, PEER_PREBUFFER_FRAMES, PEER_REPRIME_SILENCE_FRAMES,
+        PEER_TRIM_FRAMES, PeerAudioBuf,
+    },
 };
 use rooftop_core::store::ListenPrefs;
 use super::AudioShared;
@@ -76,13 +79,19 @@ impl AudioShared {
             self.trim(buf);
         } else {
             let mut mixer = self.mixer.lock();
-            let buf = &mut mixer.entry(peer_id.to_string()).or_default().buf;
+            let PeerVoice { buf, speaking, .. } = mixer.entry(peer_id.to_string()).or_default();
+            speaking.hear(samples, Instant::now());
             buf.push(samples, src_rate, ch);
             self.trim(buf);
         }
         let peak = samples.iter().map(|s| s.saturating_abs() as u32).max().unwrap_or(0);
         self.remote_peak_pcm.fetch_max(peak, Ordering::Relaxed);
         self.frames_recv.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Is this friend's voice arriving now, or was it a moment ago?
+    pub fn peer_is_speaking(&self, peer_id: &str) -> bool {
+        self.mixer.lock().get(peer_id).is_some_and(|p| p.speaking.is_on(Instant::now()))
     }
 
     /// Too much sound is waiting: the friend would be heard late.

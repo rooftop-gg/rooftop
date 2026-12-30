@@ -19,7 +19,7 @@ const LONGEST_MS = 240_000
 
 /** The longest first: two lanes end together. */
 export const CALL_TESTS: readonly string[] = [
-  'call-survives-cut', 'desktop-call', 'desktop-share', 'call-survives-restart', 'share-frozen', 'call-part-lost', 'voice-handshake-timeout', 'share-black', 'join-while-away', 'voice-activity',
+  'call-survives-cut', 'desktop-call', 'desktop-share', 'call-survives-restart', 'share-frozen', 'call-part-lost', 'voice-handshake-timeout', 'share-black', 'join-while-away', 'voice-activity', 'quiet-voice',
   'dm-e2ee-interop', 'call-kept-elsewhere', 'voice-lost', 'mic-cut', 'mic-unplugged', 'voice-e2ee-interop', 'voice-crypto-reload', 'key-wrong', 'call-forgotten', 'no-loudspeaker', 'clock-off', 'stream',
 ]
 

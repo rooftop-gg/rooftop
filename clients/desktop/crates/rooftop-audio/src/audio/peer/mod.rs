@@ -2,6 +2,7 @@
 
 pub(super) mod buffer;
 mod leveler;
+pub(super) mod speaking;
 
 use livekit::webrtc::audio_stream::native::NativeAudioStream;
 use std::sync::Arc;
@@ -9,11 +10,13 @@ use std::sync::Arc;
 use crate::audio::{CHANNELS, SAMPLE_RATE, shared::AudioShared};
 use buffer::PeerAudioBuf;
 use leveler::PeerRxLeveler;
+use speaking::Speaking;
 
 #[derive(Default)]
 pub(super) struct PeerVoice {
     pub(super) buf: PeerAudioBuf<1>,
     pub(super) leveler: PeerRxLeveler,
+    pub(super) speaking: Speaking,
 }
 
 pub fn spawn_remote_audio_consumer(
