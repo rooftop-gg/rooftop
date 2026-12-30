@@ -117,6 +117,16 @@ impl RooftopApp {
     /// Sign-out or quit asked by the person: true when it is held while the server may ask for a rating
     /// (`rate_check`, 1.5 s at most), false when the caller leaves now. Asking again while held leaves now.
     pub fn hold_exit_for_rating(&mut self, kind: ExitKind, cx: &mut Context<Self>) -> bool {
+        let is_held = self.is_exit_held_for_rating(kind, cx);
+        if is_held && kind == ExitKind::Quit {
+            // Nothing takes a quit back. An installer or the system may end the app while it waits: that
+            // is no crash.
+            crate::crash_guard::mark_clean_exit();
+        }
+        is_held
+    }
+
+    fn is_exit_held_for_rating(&mut self, kind: ExitKind, cx: &mut Context<Self>) -> bool {
         if self.pending_exit.take().is_some() {
             self.close_rate_card(cx);
             self.pending_exit = None;

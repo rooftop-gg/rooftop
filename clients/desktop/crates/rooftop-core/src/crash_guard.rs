@@ -6,7 +6,8 @@
 //! - Windows fatal exceptions (`0xC0000005` Access Violation, stack overflow, etc.) via
 //!   `SetUnhandledExceptionFilter`.
 //! - Silent OOM kills, GPU driver crashes, and force-killed freezes via a `session_alive.json`
-//!   dirty-exit sentinel written at startup and removed on clean shutdown.
+//!   dirty-exit sentinel written at startup, kept up to date while the app runs, and removed on
+//!   clean shutdown. What it says last tells the causes apart (`how_it_ended`).
 //!
 //! All crashes are persisted to `pending_crash.json` on disk and deleted ONLY after the server
 //! confirms delivery (HTTP 2xx), so offline or timed-out crashes are never lost.
@@ -16,10 +17,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        OnceLock,
-        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+        Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 pub const PENDING_CRASH_FILE: &str = "pending_crash.json";
@@ -39,6 +40,22 @@ static CTX_IN_STREAM: AtomicBool = AtomicBool::new(false);
 static CTX_WATCHING: AtomicBool = AtomicBool::new(false);
 static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LAST_SENTINEL_WRITE_SECS: AtomicU64 = AtomicU64::new(0);
+static OPENED_AT_SECS: AtomicU64 = AtomicU64::new(0);
+/// The app was asked to quit and is putting its things away.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+/// How many times the window's own loop went round, and how many looks in a row found it had not.
+static UI_TURNS: AtomicU64 = AtomicU64::new(0);
+static UI_MISSED: AtomicU32 = AtomicU32::new(0);
+static PANIC_NOTED_SECS: AtomicU64 = AtomicU64::new(0);
+/// Held to write the sentinel or to remove it, so that a late write never brings it back.
+static SENTINEL: Mutex<()> = Mutex::new(());
+/// How often the window's loop is looked at, and how often the sentinel is written when nothing changes.
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+const ALIVE_EVERY_SECS: u64 = 30;
+/// Looks without a turn after which the window counts as frozen: about 10 s.
+const FROZEN_AFTER: u32 = 2;
+/// The end of a panic nothing can catch comes at once, its report included (`send_panic_report_sync`).
+const PANIC_ENDS_WITHIN_SECS: u64 = 10;
 static ACTIVE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static ACTIVE_VERSION: OnceLock<String> = OnceLock::new();
 static ACTIVE_SYSTEM: OnceLock<String> = OnceLock::new();
@@ -58,7 +75,15 @@ pub struct PendingCrash {
 pub struct SessionSentinel {
     pub version: String,
     pub system: String,
+    /// When this was written: the last sign of life.
     pub started_at_secs: u64,
+    /// 0 in what older versions wrote.
+    #[serde(default)]
+    pub opened_at_secs: u64,
+    #[serde(default)]
+    pub closing: bool,
+    #[serde(default)]
+    pub ui_missed: u32,
     #[serde(default)]
     pub view: String,
     #[serde(default)]
@@ -119,7 +144,9 @@ fn code_to_view(code: u8) -> &'static str {
 
 /// Update lock-free crash breadcrumbs so any subsequent panic, native signal, or dirty exit
 /// carries minimal actionable state (`view`, `in_call`, `in_stream`, `watching`) with zero PII.
+/// Called at each turn of the window's loop, which also shows that it still goes round.
 pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: bool) {
+    UI_TURNS.fetch_add(1, Ordering::Relaxed);
     let code = view_to_code(view);
     let view_changed = CTX_VIEW.swap(code, Ordering::Relaxed) != code;
     let call_changed = CTX_IN_CALL.swap(in_call, Ordering::Relaxed) != in_call;
@@ -134,11 +161,118 @@ pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: 
     if now.saturating_sub(prev) < 2 && !in_call {
         return;
     }
+    write_active_sentinel(now);
+}
+
+/// Writes the sentinel of the running session; nothing once it ended cleanly.
+fn write_active_sentinel(now: u64) {
+    let _held = SENTINEL.lock().unwrap_or_else(PoisonError::into_inner);
+    // A panic took the sentinel away: it comes back once it is sure that the app outlived it.
+    if !SESSION_ACTIVE.load(Ordering::Acquire) || is_end_of_panic(true, now) {
+        return;
+    }
     LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
     if let (Some(dir), Some(ver), Some(sys)) =
         (ACTIVE_DIR.get(), ACTIVE_VERSION.get(), ACTIVE_SYSTEM.get())
     {
         write_sentinel_in(dir, ver, sys, now);
+    }
+}
+
+/// The app is quitting: ended from here on, it did not crash in the middle of being used.
+pub fn note_closing() {
+    if !CLOSING.swap(true, Ordering::AcqRel) {
+        write_active_sentinel(now_epoch_secs());
+    }
+}
+
+/// One look at the window's loop, given its turns at the look before. True when it just froze or came back.
+fn look_at_ui(turns_before: &mut u64) -> bool {
+    let turns = UI_TURNS.load(Ordering::Relaxed);
+    let was_frozen = UI_MISSED.load(Ordering::Relaxed) >= FROZEN_AFTER;
+    // Before its first turn the window is only opening.
+    let missed = if turns == 0 || turns != *turns_before {
+        0
+    } else {
+        UI_MISSED.load(Ordering::Relaxed).saturating_add(1)
+    };
+    *turns_before = turns;
+    UI_MISSED.store(missed, Ordering::Relaxed);
+    was_frozen != (missed >= FROZEN_AFTER)
+}
+
+/// Keeps the sentinel true from a thread of its own: a frozen window cannot say that it is.
+fn spawn_alive_thread() {
+    let _ = std::thread::Builder::new().name("rooftop-alive".to_string()).spawn(|| {
+        let mut turns = 0;
+        loop {
+            std::thread::sleep(LOOK_EVERY);
+            let has_changed = look_at_ui(&mut turns);
+            let now = now_epoch_secs();
+            if has_changed || now.saturating_sub(LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed)) >= ALIVE_EVERY_SECS {
+                write_active_sentinel(now);
+            }
+        }
+    });
+}
+
+/// When the computer was started, by the clock of now.
+fn booted_at_secs(now_secs: u64) -> Option<u64> {
+    #[cfg(target_os = "windows")]
+    let up = {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetTickCount64() -> u64;
+        }
+        Some(unsafe { GetTickCount64() } / 1000)
+    };
+    #[cfg(target_os = "linux")]
+    let up = fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|raw| raw.split('.').next()?.trim().parse::<u64>().ok());
+    #[cfg(target_os = "macos")]
+    let up = {
+        let mut at = libc::timeval { tv_sec: 0, tv_usec: 0 };
+        let mut len = std::mem::size_of::<libc::timeval>();
+        let got = unsafe {
+            libc::sysctlbyname(
+                c"kern.boottime".as_ptr(),
+                (&raw mut at).cast(),
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        (got == 0 && at.tv_sec > 0).then(|| now_secs.saturating_sub(at.tv_sec as u64))
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    let up: Option<u64> = None;
+    up.map(|secs| now_secs.saturating_sub(secs))
+}
+
+/// What the last session was doing when it was cut, as far as its sentinel tells. `restarted`: the
+/// computer was started since, so it may have lost its power or its system with the app open.
+/// `running`: the app alone went, killed or crashed without a word.
+fn how_it_ended(prev: &SessionSentinel, booted_at: Option<u64>) -> &'static str {
+    if prev.opened_at_secs == 0 {
+        "unknown"
+    } else if prev.closing {
+        "closing"
+    } else if prev.ui_missed >= FROZEN_AFTER {
+        "frozen"
+    } else if booted_at.is_some_and(|at| at > prev.started_at_secs) {
+        "restarted"
+    } else {
+        "running"
+    }
+}
+
+fn lasted(secs: u64) -> &'static str {
+    match secs {
+        0..60 => "lt1m",
+        60..600 => "1_10m",
+        600..3600 => "10_60m",
+        _ => "1h+",
     }
 }
 
@@ -155,6 +289,13 @@ fn write_sentinel_in(dir: &Path, version: &str, system: &str, now_secs: u64) {
         version: version.to_string(),
         system: system.to_string(),
         started_at_secs: now_secs,
+        // One written for a session never opened here (tests) opens with it.
+        opened_at_secs: match OPENED_AT_SECS.load(Ordering::Relaxed) {
+            0 => now_secs,
+            at => at,
+        },
+        closing: CLOSING.load(Ordering::Relaxed),
+        ui_missed: UI_MISSED.load(Ordering::Relaxed),
         view: code_to_view(CTX_VIEW.load(Ordering::Relaxed)).to_string(),
         in_call: CTX_IN_CALL.load(Ordering::Relaxed),
         in_stream: CTX_IN_STREAM.load(Ordering::Relaxed),
@@ -187,9 +328,18 @@ pub fn init_session_in(
             let age = now_secs.saturating_sub(prev.started_at_secs);
             if age <= MAX_PENDING_AGE_SECS {
                 let view = if prev.view.is_empty() { "unknown" } else { &prev.view };
+                // What follows « more: » changes from one time to the next for the same cause, and does
+                // not make another report.
                 let msg = format!(
-                    "unclean previous exit prev_v={} view={} in_call={} in_stream={} watching={}",
-                    prev.version, view, prev.in_call, prev.in_stream, prev.watching_stream
+                    "unclean previous exit end={} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
+                    how_it_ended(&prev, booted_at_secs(now_secs)),
+                    prev.version,
+                    view,
+                    prev.in_call,
+                    prev.in_stream,
+                    prev.watching_stream,
+                    if prev.opened_at_secs == 0 { "unknown" } else { lasted(prev.started_at_secs.saturating_sub(prev.opened_at_secs)) },
+                    lasted(age),
                 );
                 let pending = PendingCrash {
                     where_tag: "dirty_exit".to_string(),
@@ -226,10 +376,12 @@ pub fn init_runtime_session(version: &str) -> SessionStartOutcome {
     let _ = ACTIVE_VERSION.set(version.to_string());
     let _ = ACTIVE_SYSTEM.set(sys.clone());
     let now = now_epoch_secs();
+    OPENED_AT_SECS.store(now, Ordering::Relaxed);
     let outcome = init_session_in(&dir, version, &sys, now);
     LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
     SESSION_ACTIVE.store(true, Ordering::Relaxed);
     install_native_crash_handlers(&dir, version, &sys);
+    spawn_alive_thread();
     outcome
 }
 
@@ -246,8 +398,16 @@ pub fn persist_panic_in(dir: &Path, version: &str, system: &str, message: &str, 
     };
     if let Ok(payload) = serde_json::to_string(&pending) {
         let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
+        PANIC_NOTED_SECS.store(now_secs, Ordering::Release);
     }
     let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
+}
+
+/// A panic that nothing can catch (in a function called from C) ends with an abort: the report of the
+/// panic, with its words and its place, says more than the number of that signal.
+fn is_end_of_panic(is_abort: bool, now_secs: u64) -> bool {
+    let noted = PANIC_NOTED_SECS.load(Ordering::Acquire);
+    is_abort && noted > 0 && now_secs.saturating_sub(noted) <= PANIC_ENDS_WITHIN_SECS
 }
 
 pub fn persist_panic(message: &str) {
@@ -271,6 +431,7 @@ pub fn mark_clean_exit_in(dir: &Path) {
 }
 
 pub fn mark_clean_exit() {
+    let _held = SENTINEL.lock().unwrap_or_else(PoisonError::into_inner);
     if !SESSION_ACTIVE.swap(false, Ordering::AcqRel) {
         return;
     }
@@ -296,6 +457,8 @@ pub fn restore_session_sentinel() {
     else {
         return;
     };
+    let _held = SENTINEL.lock().unwrap_or_else(PoisonError::into_inner);
+    CLOSING.store(false, Ordering::Release);
     if SESSION_ACTIVE.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -512,18 +675,10 @@ fn format_native_crash_json(
 
 #[cfg(unix)]
 mod platform_crash {
-    use super::{PENDING_CRASH_FILE, StackBuf, format_native_crash_json};
+    use super::{PENDING_CRASH_FILE, StackBuf, format_native_crash_json, is_end_of_panic, now_epoch_secs};
+    use libc::{SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSEGV};
     use std::path::Path;
     use std::sync::OnceLock;
-
-    const SIGILL: i32 = 4;
-    const SIGABRT: i32 = 6;
-    const SIGFPE: i32 = 8;
-    const SIGSEGV: i32 = 11;
-    #[cfg(target_os = "macos")]
-    const SIGBUS: i32 = 10;
-    #[cfg(not(target_os = "macos"))]
-    const SIGBUS: i32 = 7;
 
     #[cfg(target_os = "macos")]
     const O_WRONLY_CREAT_TRUNC: i32 = 0x0001 | 0x0200 | 0x0400;
@@ -535,15 +690,15 @@ mod platform_crash {
     static SYS_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
 
     unsafe extern "C" {
-        fn signal(sig: std::ffi::c_int, handler: usize) -> usize;
-        fn raise(sig: std::ffi::c_int) -> std::ffi::c_int;
         fn open(path: *const std::ffi::c_char, oflag: std::ffi::c_int, ...) -> std::ffi::c_int;
         fn write(fd: std::ffi::c_int, buf: *const std::ffi::c_void, count: usize) -> isize;
         fn close(fd: std::ffi::c_int) -> std::ffi::c_int;
     }
 
     extern "C" fn unix_signal_handler(sig: std::ffi::c_int) {
-        if let (Some(path), Some(ver), Some(sys)) =
+        if is_end_of_panic(sig == SIGABRT, now_epoch_secs()) {
+            // Its report is already on disk.
+        } else if let (Some(path), Some(ver), Some(sys)) =
             (CRASH_PATH_CSTR.get(), VER_BYTES.get(), SYS_BYTES.get())
         {
             let mut buf = StackBuf::new();
@@ -563,8 +718,8 @@ mod platform_crash {
         }
         unsafe {
             // Reset to default handler and re-raise so the OS preserves normal crash termination.
-            signal(sig, 0);
-            raise(sig);
+            libc::signal(sig, libc::SIG_DFL);
+            libc::raise(sig);
         }
     }
 
@@ -578,8 +733,14 @@ mod platform_crash {
 
         let fn_addr = unix_signal_handler as *const () as usize;
         for sig in [SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE] {
+            // On the spare stack Rust gives each of its threads: with the ordinary one full, a handler
+            // that runs there never starts. A thread without a spare one keeps its own.
             unsafe {
-                signal(sig, fn_addr);
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = fn_addr;
+                action.sa_flags = libc::SA_ONSTACK;
+                libc::sigemptyset(&mut action.sa_mask);
+                libc::sigaction(sig, &action, std::ptr::null_mut());
             }
         }
     }
@@ -862,6 +1023,71 @@ mod tests {
         clear_pending_crash_in(&dir);
         assert!(read_valid_pending_crash(&dir, now + 125).is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dirty_exit_says_how_the_session_ended() {
+        let prev = SessionSentinel {
+            version: "3905".into(),
+            system: "rust-windows-x86_64".into(),
+            started_at_secs: 1_000,
+            opened_at_secs: 400,
+            closing: false,
+            ui_missed: 0,
+            view: "home".into(),
+            in_call: false,
+            in_stream: false,
+            watching_stream: false,
+        };
+        assert_eq!(how_it_ended(&prev, Some(200)), "running");
+        assert_eq!(how_it_ended(&prev, None), "running", "a system that does not say");
+        assert_eq!(how_it_ended(&prev, Some(1_030)), "restarted");
+        let frozen = SessionSentinel { ui_missed: FROZEN_AFTER, ..prev.clone() };
+        assert_eq!(how_it_ended(&frozen, Some(1_030)), "frozen");
+        assert_eq!(how_it_ended(&SessionSentinel { closing: true, ..frozen }, Some(200)), "closing");
+        // What a version before this one left.
+        let old: SessionSentinel =
+            serde_json::from_str(r#"{"version":"3905","system":"rust-windows-x86_64","started_at_secs":1000}"#).unwrap();
+        assert_eq!(how_it_ended(&old, Some(200)), "unknown");
+        let now = now_epoch_secs();
+        assert!(booted_at_secs(now).is_none_or(|at| at > 0 && at <= now));
+    }
+
+    #[test]
+    fn a_dirty_exit_report_keeps_one_cause_before_more() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("how");
+        let now = now_epoch_secs();
+        let left = |closing: bool, version: &str| {
+            let sentinel = serde_json::json!({
+                "version": version, "system": "rust-windows-x86_64", "started_at_secs": now - 30,
+                "opened_at_secs": now - 700, "closing": closing, "ui_missed": 0, "view": "room",
+            });
+            clear_pending_crash_in(&dir);
+            fs::write(dir.join(SESSION_ALIVE_FILE), sentinel.to_string()).unwrap();
+            init_session_in(&dir, version, "rust-windows-x86_64", now);
+            read_valid_pending_crash(&dir, now).unwrap().message
+        };
+        let message = left(false, "3910");
+        assert!(message.starts_with("unclean previous exit end="), "{message}");
+        assert!(message.ends_with(" watching=false more: open_for=10_60m back_after=lt1m"), "{message}");
+        assert!(left(true, "3910").contains(" end=closing "));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_window_whose_loop_stops_is_seen_frozen_then_back() {
+        let _guard = CTX_TEST_LOCK.lock();
+        UI_MISSED.store(0, Ordering::Relaxed);
+        let mut turns = 0;
+        set_context("home", false, false, false);
+        assert!(!look_at_ui(&mut turns));
+        assert!(!look_at_ui(&mut turns), "one missed look is a slow moment");
+        assert!(look_at_ui(&mut turns), "frozen");
+        assert!(!look_at_ui(&mut turns), "said once");
+        set_context("home", false, false, false);
+        assert!(look_at_ui(&mut turns), "back");
+        assert_eq!(UI_MISSED.load(Ordering::Relaxed), 0);
     }
 
     #[test]

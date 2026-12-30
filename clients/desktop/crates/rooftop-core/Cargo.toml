@@ -22,6 +22,9 @@ anyhow = "1"
 dirs = "6"
 url = "2"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 openmls_basic_credential = "0.6.0"
 openmls_traits = "0.6.0"
