@@ -8,9 +8,9 @@ import { $, kept, net, norm, spacePool, viewer } from '../core'
 import { shell } from '../shell'
 import {
   accountState, applyAgentDraft, decryptDmMessageForUi, discoverPanel, dmDockForget, elsewhere, enter, formatMoodText, home, inVoiceHere, inboxState, joiningState, lootPanel,
-  navigationState, notesOpen, online, openElsewhere, paint, personOf, recordRecentRoom, requestJoinRoom,
+  navigationState, notesOpen, online, openElsewhere, paint, personOf, mainView, recordRecentRoom, requestJoinRoom,
   roomPeopleState, rooms, screensState, searchState, setNotes, setPrefs, setTab, settingsControlsState, shared,
-  statusLabel, streamPopouts, textOf, thumb, tr, wantRoutePush,
+  statusLabel, streamPopouts, textOf, thumb, touchView, tr, wantRoutePush,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -26,6 +26,7 @@ conversationsState.dmWith = null
 export const atHome = (): boolean => navigationState.door === 'none' || (online() && net.base === shared)
 export const conversation = (): string | null => (inboxState.tab === 'friends' && accountState.inside ? conversationsState.dmWith : null)
 export function openDm(id: string): void {
+  touchView(mainView)
   wantRoutePush()
   accountState.pendingNotifyKey = null
   accountState.pendingNotifyAt = 0
@@ -76,6 +77,7 @@ export function goToFriend(where: Where): void {
 /** A room of a place, walked into in voice: connected first only when not there yet, so a call there goes on uncut. */
 export function goToRoom(base: string, roomId?: string, opts?: { fromInvite?: boolean; roomKey?: string; invite?: string }): void {
   if (elsewhere(base)) { openElsewhere(base); return }
+  touchView(mainView)
   wantRoutePush()
   accountState.pendingNotifyKey = null
   accountState.pendingNotifyAt = 0
@@ -122,6 +124,7 @@ export function goToRoom(base: string, roomId?: string, opts?: { fromInvite?: bo
 /** Open a permanent room's persistent chat WITHOUT entering voice (Lire != Parler). */
 export function openRoomChat(base: string, roomId: string, messageId?: number): void {
   if (elsewhere(base)) { openElsewhere(base); return }
+  touchView(mainView)
   wantRoutePush()
   accountState.pendingNotifyKey = null
   accountState.pendingNotifyAt = 0
@@ -155,7 +158,7 @@ export const noteAsMessage = (other: string) => (said: Note): Message => {
     id: said.id,
     channel: '',
     author: said.from,
-    name: said.persona?.name || (said.from === home.me ? (home.displayName || kept.get('rooftop.name')) : (peer?.displayName || peer?.name || personOf(said.from).name)),
+    name: said.persona?.name || (said.from === home.owner ? (home.displayName || kept.get('rooftop.name')) : (peer?.displayName || peer?.name || personOf(said.from).name)),
     text: said.text,
     at: said.at,
     ...(said.files ? { files: said.files } : {}),

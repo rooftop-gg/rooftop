@@ -15,7 +15,7 @@ import {
   home, inboxState, inviteFunnel, inviteServerFacts, isAfk, isLeavingSpace, liveEventsState, maybePlayEntranceSound, navigationState, openRoomChat, paint,
   playSanctionSound, readWritten, recordRecentRoom, refreshHomeFeed, refreshInviteCards, reportTelemetry, resetMicRecovery, roomActionsState,
   roomLink, roomPeopleState, rooms, searchState, serverSettings, setLogin, shared, showNoticeToast,
-  syncActiveProfileToServer, talksHere, textOf, toHome, tr, voiceAway, voiceRoom,
+  syncActiveProfileToServer, syncFeatureControls, talksHere, textOf, toHome, tr, voiceAway, voiceRoom,
 } from './index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -374,6 +374,7 @@ net.on((message) => {
     onHostingTokenReady()
     void refreshHomeFeed()
   }
+  if (message.t === 'welcome' || message.t === 'info') syncFeatureControls()
   if (message.t === 'welcome') {
     consumePendingSpaceAction()
     if (net.base && inviteFunnel.recordJoinedServer(baseKey(net.base))) {

@@ -9,7 +9,7 @@ import { $, coreState, kept, make, net, voice } from '../core'
 import '../shell'
 import {
   activeMediaContext, boardFor, boardMode, callsState, closeBoard, closeMenu, home, mayWizzCall, me, menu,
-  openBoard, openSettingsAt, personOf, playIn, popoutStream, recorder, recUi, reportTelemetry,
+  openBoard, openSettingsAt, personOf, playHere, popoutStream, recorder, recUi, reportTelemetry,
   setEntranceSoundKey, settingsControlsState, setWatching, showNoticeToast, showPermissionBlockedToast,
   spaceMenuState, stopWatchingStream, streamerQualityItems, streamPopouts, talksHere, thumb, toggleCamera,
   toggleMicControl, togglePinCam, toggleSoundboxFav, tr, triggerDockWizz, triggerInstantClip, triggerSwitchShare,
@@ -25,7 +25,7 @@ export function soundMenu(fileId: string, x: number, y: number, anchor?: Element
   const isEntrance = callsState.entranceSoundKey === favKey
   menu.openAt(x, y, (box) => {
     box.append(
-      menu.item({ icon: 'play', label: mineSound.name, run: () => playIn({ file: mineSound.file, name: mineSound.name }) }),
+      menu.item({ icon: 'play', label: mineSound.name, run: () => playHere({ file: mineSound.file, name: mineSound.name }) }),
       menu.item({
         icon: 'star',
         label: isFav ? tr('Retirer des favoris', 'Remove from favorites') : tr('Ajouter aux favoris', 'Add to favorites'),

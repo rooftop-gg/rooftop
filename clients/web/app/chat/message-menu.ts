@@ -10,11 +10,12 @@ import { t } from '../../words'
 import { copyPicture, kept, net, rooftop, saveAttachment, savePicture } from '../core'
 import '../shell'
 import {
-  askRemove, bookmarks, conversation, followLink, friendNamed, getMsgTranslationState, home, inviteScope,
+  askRemove, bookmarks, dmDockReduce, followLink, friendNamed, getMsgTranslationState, home, inviteScope,
   channelCaps, lineEl, lineRights, menu, myName, openBoard, openDm, paint, personMenu,
   personOf, quickEmoji, react, redItem, reportItem, requestTranslateMessage, roomLink, rooms, searchState,
-  setReply, showNoticeToast, startEdit, textOf, toggleMessageBookmark, tr, translateAvailable, translateScopeKey,
+  setReply, showNoticeToast, startEdit, textOf, toggleMessageBookmark, tr, translateAvailable, translateScopeKey, whereKey,
 } from '../index'
+import type { TalkView } from './talk-view'
 
 // The same lines in the menu of a private message and of a room's.
 const pictureItems = (url: string): HTMLElement[] => [
@@ -47,26 +48,17 @@ const textItems = (message: { id: number; text: string; e2ee?: unknown }, scope:
     copy,
   ]
 }
-const removeItem = (id: number, dmId?: string, container?: HTMLElement): HTMLElement => redItem(menu.item({
+const removeItem = (view: TalkView, id: number): HTMLElement => redItem(menu.item({
   icon: 'trash-2',
   label: t.removeLine,
-  run: (_button, event) => {
-    const line = lineEl(id, container)
-    if (event.shiftKey) askRemove(id, line, true, dmId)
-    else setTimeout(() => askRemove(id, line, false, dmId))
-  },
+  run: (_button, event) => { const line = lineEl(view, id); if (event.shiftKey) askRemove(view, id, line, true); else setTimeout(() => askRemove(view, id, line)) },
 }))
 
-export interface MessageMenuOptions {
-  dmId?: string
-  container?: HTMLElement
-  onReply?: (id: number) => void
-}
-
 /** Chat message menu (room chat, DM, or group chat): quick reactions + full picker, reply, copy, download, author, delete, report. */
-export function messageMenu(id: number, x: number, y: number, anchor?: Element | null, clickedHref?: string, clickedFileId?: string, opts?: MessageMenuOptions): boolean {
-  const other = opts?.dmId ?? conversation()
-  const container = opts?.container
+export function messageMenu(view: TalkView, id: number, x: number, y: number, anchor?: Element | null, clickedHref?: string, clickedFileId?: string): boolean {
+  // The conversation of the menu, kept until one of its lines is pressed.
+  const where = view.where()
+  const { friend: other, channel: shownChannel } = where
   if (other) {
     const note = home.talk(other).notes.find((one) => one.id === id)
     if (!note) return false
@@ -76,14 +68,14 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
     menu.openAt(x, y, (box) => {
       box.append(menu.emojis(
         quickEmoji(5),
-        (emoji) => react(id, emoji, other),
-        (btn) => openBoard('emoji', id, anchor ?? btn, { dmId: other }),
+        (emoji) => react(where, id, emoji),
+        (btn) => openBoard('emoji', id, anchor ?? btn, view),
       ))
       box.append(menu.sep())
       if (imageFirst && firstFile) box.append(...pictureItems(home.file(firstFile.id)), menu.sep())
-      const rights = lineRights(id, other)
-      if (rights?.edit) box.append(menu.item({ icon: 'pencil', label: t.editLine, run: () => startEdit(id, other, container) }))
-      box.append(menu.item({ icon: 'reply', label: t.reply, run: () => { if (opts?.onReply) opts.onReply(id); else setReply(id) } }))
+      const rights = lineRights(where, id)
+      if (rights?.edit) box.append(menu.item({ icon: 'pencil', label: t.editLine, run: () => startEdit(view, id) }))
+      box.append(menu.item({ icon: 'reply', label: t.reply, run: () => setReply(view, id) }))
       if (firstLink) box.append(...linkItems(firstLink))
       const dmSaved = isBookmarked(bookmarks, '', other, note.id)
       box.append(menu.item({
@@ -94,7 +86,7 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
           channelId: other,
           channelName: isGroupId(other) ? (home.groups.get(other)?.name || tr('Groupe', 'Group')) : `@${home.friends.get(other)?.displayName || home.friends.get(other)?.name || personOf(other).name}`,
           msgId: note.id,
-          author: note.persona?.name || (note.from === home.me ? (home.displayName || kept.get('rooftop.name') || myName()) : personOf(note.from).name),
+          author: note.persona?.name || (note.from === home.owner ? (home.displayName || kept.get('rooftop.name') || myName()) : personOf(note.from).name),
           text: replySnippet(note.text, note.files) || note.text,
           at: note.at,
           isDm: true,
@@ -107,9 +99,11 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
         label: t.markUnread,
         run: () => {
           const upTo = Math.max(0, note.id - 1)
+          home.read(other, upTo, true)
+          // Left open, its small window would read it again at once.
+          if (!view.main) { dmDockReduce(other); return }
           searchState.manualUnreadChannel = `dm:${other}`
           searchState.newSince = upTo
-          home.read(other, upTo, true)
           paint()
         },
       }))
@@ -118,17 +112,17 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
         label: note.pinned ? t.roomUnpinMsg : tr('Épingler le message', 'Pin message'),
         run: () => { home.pinDm(other, note.id, !note.pinned) },
       }))
-      if (rights?.remove || note.from !== home.me) {
+      if (rights?.remove || note.from !== home.owner) {
         box.append(menu.sep())
-        if (rights?.remove) box.append(removeItem(id, other, container))
-        if (note.from !== home.me) {
+        if (rights?.remove) box.append(removeItem(view, id))
+        if (note.from !== home.owner) {
           box.append(reportItem((why) => home.report(note.from, why, note.id)))
         }
       }
-    }, { tag: `msg:${id}`, anchor, ariaLabel: t.menuMessage })
+    }, { tag: `msg:${other ?? ''}:${id}`, anchor, ariaLabel: t.menuMessage })
     return true
   }
-  const message = searchState.shownChannel ? net.log(searchState.shownChannel).messages.find((m) => m.id === id) : undefined
+  const message = shownChannel ? net.log(shownChannel).messages.find((m) => m.id === id) : undefined
   if (!message) return false
   const theirs = message.author !== net.me
   const author = theirs ? net.members.get(message.author) : undefined
@@ -138,14 +132,14 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
   menu.openAt(x, y, (box) => {
     box.append(menu.emojis(
       quickEmoji(5),
-      (emoji) => react(id, emoji),
-      (btn) => openBoard('emoji', id, anchor ?? btn),
+      (emoji) => react(where, id, emoji),
+      (btn) => openBoard('emoji', id, anchor ?? btn, view),
     ))
     box.append(menu.sep())
     if (imageFirst && firstFile) box.append(...pictureItems(net.file(firstFile.id)), menu.sep())
-    const rights = lineRights(id)
-    if (rights?.edit) box.append(menu.item({ icon: 'pencil', label: t.editLine, run: () => startEdit(id) }))
-    box.append(menu.item({ icon: 'reply', label: t.reply, run: () => setReply(id) }))
+    const rights = lineRights(where, id)
+    if (rights?.edit) box.append(menu.item({ icon: 'pencil', label: t.editLine, run: () => startEdit(view, id) }))
+    box.append(menu.item({ icon: 'reply', label: t.reply, run: () => setReply(view, id) }))
     {
       const srcRoom = rooms().find((one) => textOf(one).channel?.id === message.channel)
       const srcCh = net.channels.find((one) => one.id === message.channel)
@@ -166,7 +160,7 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
       }))
     }
     if (firstLink) box.append(...linkItems(firstLink))
-    box.append(...textItems(message, searchState.shownChannel ? translateScopeKey(null, searchState.shownChannel) : ''))
+    box.append(...textItems(message, shownChannel ? translateScopeKey(null, shownChannel) : ''))
     // A link that opens the room's text on this very line, for whoever may read it.
     const ofRoom = rooms().find((one) => textOf(one).channel?.id === message.channel)
     if (ofRoom) box.append(menu.item({ icon: 'link', label: t.copyMessageLink, run: () => { void rooftop.copy(`${roomLink(ofRoom.id)}&m=${id}`); showNoticeToast(t.copied) } }))
@@ -220,7 +214,7 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
         run: () => personMenu(author.id, x, y, anchor),
       }))
     }
-    const activeForMsg = rooms().find((one) => textOf(one).channel?.id === searchState.shownChannel)
+    const activeForMsg = rooms().find((one) => textOf(one).channel?.id === shownChannel)
     if (activeForMsg && channelCaps(textOf(activeForMsg).channel ?? activeForMsg).pinMessages) {
       const isPinned = !!activeForMsg.pins?.includes(message.id)
       box.append(menu.item({
@@ -231,9 +225,9 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
     }
     if (rights?.remove || theirs) {
       box.append(menu.sep())
-      if (rights?.remove) box.append(removeItem(id))
+      if (rights?.remove) box.append(removeItem(view, id))
       if (theirs) box.append(reportItem((why) => net.send({ t: 'report', why, message: message.id })))
     }
-  }, { tag: `msg:${id}`, anchor, ariaLabel: t.menuMessage })
+  }, { tag: `msg:${whereKey(where)}:${id}`, anchor, ariaLabel: t.menuMessage })
   return true
 }

@@ -1,34 +1,36 @@
 /** The chat's lines, painted. */
-import { type Message } from '../../../../shared/protocol'
+import { type Channel, type Message, formatSystemEvent, replyImageId } from '../../../../shared/protocol'
 import { accessWho, mayWriteIn } from '../../../../shared/roles'
-import { isGroupId, personStatus, GROUP_MAX } from '../../../../shared/home'
+import { isGroupId, personStatus, GROUP_MAX, type Note, formatCallDuration } from '../../../../shared/home'
 import { DM_INFO_DOCK_MIN_VP } from '../../../../shared/dm-ui'
 import { icon } from '../../icons'
 import { iconTextButton, textButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
 import { isMemberIgnored } from '../friends/ignored'
-import { adaptBgSurface } from '../../../../shared/profiles'
+import { hugBubbles } from './bubble-width'
+import { lineAuthor } from './line-author'
+import { adaptBgSurface, effectiveStyleView } from '../../../../shared/profiles'
+import { themeChatSurfaces } from '../../chatstyle-ui'
 import { t, lang } from '../../words'
 import { win } from '../../scene'
-import { $, isUniversalLobbyRoom, make, net, rooftop, voice } from '../core'
+import { $, isUniversalLobbyRoom, kept, make, net, rooftop, voice } from '../core'
 import { shell } from '../shell'
+import type { TalkView } from './talk-view'
 import {
-  awayFromPresent, boardMode, cancelSmoothJump,
-  canEditRoomImage as mayEditRoomImage, changeRoomPicture, closeBoard, closeDm, conversation, createThreadView, decryptChannelMessageForUi, distFromBottom, dmInfoOpenNow,
-  followJump, friendState, friendWhat, groupAvatarEl, groupDisplayName,
-  home, iconButton, inboxState, isAfk, isBlocked, isEncryptedDmTarget, isLightTheme,
-  linesBox, me, messageTextState, myPhoto, myRoom,
-  navigationState, noteAsMessage, online, openChannelE2eePopover, openGroupModal, paint, paintCallStrip, paintDmInfo,
-  paintInviteBanner, paintNewBanner, paintNoConversation, syncPins, paintReplyBar, paintRoomStage, paintTalkTopic, pausedIn,
-  pendingHere, placeNames, presenceOf,
-  readTags, resolveAvatarUrl,
+  autoTranslateVisible, awayFromPresent, BLOCK, boardMode, boardView, callIn, cancelSmoothJump,
+  canEditRoomImage as mayEditRoomImage, changeRoomPicture, closeBoard, closeDm, closeMenu, conversation, dayName, decryptChannelMessageForUi, distFromBottom, dmInfoOpenNow,
+  e2eeUiRev, e2eeUnreadableReasonFor, followJump, friendState, friendWhat, getMsgTranslationState, groupAvatarEl, groupDisplayName,
+  home, iconButton, inboxState, inviteScope, isAfk, isBlocked, isEncryptedChannel, isEncryptedDmTarget, isLightTheme, isRoomTranslateOn, isTrustedRooftopServer,
+  lineOf, linesBox, localFileUrl, marksOn, me, messageTextState, myName, myPhoto, myRoom,
+  jumpInView, mainView, navigationState, noteAsMessage, paintBubbles, whereKey, online, openChannelE2eePopover, openGroupModal, paint, paintCallStrip, paintDmInfo,
+  notifyOfChannel, paintInviteBanner, paintNewBanner, paintNoConversation, syncPins, paintRoomStage, paintTalkTopic, pausedIn,
+  pendingHere, pendingLine, personOf, placeChildren, placeNames, presenceOf, rankIn, type Reacting,
+  readerStyleView, readTags, refreshInviteCards, refreshLinkCards, resolveAttachmentUrl, resolveAvatarUrl,
   roomPicture, rooms, roomStageState, scrollToEnd, searchState, serverMark,
-  stamp, swapDraft, syncDmWizzButtons, syncDraftTranslateButton, syncJumpBottom,
-  hasActiveJumpForView, isJumpSettling, syncTopNewRoom, tagsAway, talksHere, textOf, thumb, told, tr,
-  typingDots, typingSentence, withOwnText,
+  soundEmoji, soundName, stamp, swapDraft, syncJumpBottom, syncVoiceNote,
+  hasActiveJumpForView, isJumpSettling, syncTopNewRoom, tagsAway, textOf, thumb, told, togglePins, tr, translateEnabledByUser, jumpToDm, openMessage,
+  translateScopeKey, translateState, translateTargetLang, typingDots, typingSentence, withOwnText, wordsWaiting, paintBar,
 } from '../index'
-
-const mainThread = createThreadView(linesBox)
 
 /** The picture by a room's line, in the chat and over a stream alike: one's own photo, else the member's. */
 export function roomLinePicture(author: string): string | undefined {
@@ -44,7 +46,41 @@ export function hiddenLine(message: Pick<Message, 'author'>): 'blocked' | 'ignor
   return null
 }
 
+/** « X pinned a message to this channel. See all pinned messages. »: the first words lead to the line pinned, the last
+ * ones open the panel of the pins. */
+function pinSysLine(id: number, at: number, who: string, inConversation: boolean, jump: (() => void) | undefined, all: () => void): HTMLElement {
+  const line = make('p', 'sysline sysline-pin')
+  const body = make('span', 'sysline-body')
+  const ico = make('span', 'sysline-ico')
+  ico.innerHTML = icon('pin')
+  const label = make('span', 'sysline-text')
+  const said = `${who} ${inConversation
+    ? tr('a épinglé un message dans cette conversation.', 'pinned a message to this conversation.')
+    : tr('a épinglé un message dans ce salon.', 'pinned a message to this channel.')}`
+  if (jump) {
+    const go = textButton('sysline-link sysline-go', said, (event) => { event.stopPropagation(); jump() })
+    go.title = t.replyJump
+    label.append(go)
+  } else label.append(said)
+  const seeAll = textButton('sysline-link', tr('Voir tous les messages épinglés.', 'See all pinned messages.'), (event) => { event.stopPropagation(); all() })
+  label.append(' ', seeAll)
+  body.append(ico, label)
+  line.append(body, make('time', 'sysline-at', stamp(at)))
+  line.dataset.sys = String(id)
+  line.title = stamp(at)
+  return line
+}
+
 export function paintLines(): void {
+  paintMain()
+  // What changes every line (a theme, a translation, a profile) changes the bubbles' too.
+  paintBubbles()
+}
+/** The colour a room asks behind its text. */
+const roomBgOf = (room: Channel | undefined): string => room?.bg ? adaptBgSurface(room.bg, isLightTheme()).bg : ''
+
+/** Messages, or a room's text: its head, where one writes, then its lines. */
+function paintMain(): void {
   const inMessages = inboxState.tab === 'friends'
   const friend = conversation()
   const person = friend && !isGroupId(friend) ? home.friends.get(friend) : undefined
@@ -107,7 +143,7 @@ export function paintLines(): void {
       const titleRow = make('span', 'grp-head-title')
       titleRow.append(make('b', '', grpTitle))
       if (dmE2eeOn) titleRow.append(makeDmE2eeBadge())
-      const subEl = make('span', `state${dmTyping.length ? ' live' : ''}`, dmState)
+      const subEl = make('small', dmTyping.length ? 'is-typing' : '', dmState)
       what.append(titleRow, subEl)
       talkLabel.replaceChildren(groupAvatarEl(activeGroup), what)
     }
@@ -142,7 +178,7 @@ export function paintLines(): void {
       }
       talkLabel.replaceChildren(...headNodes)
     }
-    talkLabel.classList.toggle('person', !!person)
+    talkLabel.classList.toggle('person', !!person || !!activeGroup)
     talkLabel.classList.toggle('live', !person && inThisVoice)
     talkLabel.classList.toggle('is-static', !many)
     if (many) { talkLabel.insertAdjacentHTML('beforeend', icon('chevron-down')); talkLabel.title = person ? t.card : tr('Changer de salon', 'Switch room') } else talkLabel.title = ''
@@ -209,9 +245,10 @@ export function paintLines(): void {
   // Nothing to read yet: the big window says what fills this place.
   $('#talk').classList.toggle('empty', !showing)
   if (showing !== roomStageState.shownLines) {
-    if (boardMode) closeBoard()
+    if (boardMode && boardView.main) closeBoard()
+    if (mainView.say.bar.plus.getAttribute('aria-expanded') === 'true') closeMenu()
     roomStageState.shownLines = showing
-    mainThread.clear()
+    mainView.cache.clear()
     searchState.newSince = undefined
     searchState.newBanner = null
     searchState.manualUnreadChannel = null
@@ -222,14 +259,15 @@ export function paintLines(): void {
     cancelSmoothJump()
     linesBox.replaceChildren()
     syncJumpBottom()
-    paintReplyBar()
   }
   // A conversation: joining their live voice room, calling, inviting into active voice room, from its head.
   const isOfficialDm = !!person?.official
   const is1to1Dm = Boolean(friend && !isGroupId(friend))
   const talkEl = $('#talk')
-  talkEl.classList.toggle('dm-bubbles', is1to1Dm)
-  if (is1to1Dm) talkEl.dataset.feature = 'dm.bubbles'
+  // Between friends, two or more: bubbles, as on the desktop app. A room's text stays in lines.
+  talkEl.classList.toggle('dm-bubbles', Boolean(friend))
+  talkEl.classList.toggle('dm-group', !!activeGroup)
+  if (friend) talkEl.dataset.feature = 'dm.bubbles'
   else delete talkEl.dataset.feature
   let trustBar = talkEl.querySelector<HTMLElement>(':scope > .official-trust-bar')
   if (isOfficialDm) {
@@ -252,7 +290,7 @@ export function paintLines(): void {
   } else if (trustBar) {
     trustBar.remove()
   }
-  const customRoomBg = !inMessages && !friend && room?.bg ? adaptBgSurface(room.bg, isLightTheme()).bg : ''
+  const customRoomBg = roomBgOf(friend ? undefined : room)
   if (talkEl.style.backgroundColor !== customRoomBg) talkEl.style.backgroundColor = customRoomBg
   const customRoomBanner = !inMessages && !friend && room?.banner ? net.file(room.banner) : ''
   let bannerEl = talkEl.querySelector<HTMLElement>(':scope > .room-banner-bar')
@@ -361,10 +399,7 @@ export function paintLines(): void {
   talkEl.classList.toggle('dm-info-open', dmInfoDocked)
   talkEl.classList.toggle('dm-info-overlay', dmInfoOpen && !dmInfoDocked)
   paintDmInfo(dmInfoOpen ? person : undefined, dmInfoOpen ? activeGroup : undefined, dmInfoOpen && friend ? home.talk(friend).notes : [], dmInfoDocked)
-  syncDmWizzButtons(friend)
-  // The soundbox where someone hears it: a conversation, or the text of a server while one is in a room.
-  $('#soundbutton').hidden = isOfficialDm || (!friend && !(voice.channel && talksHere()))
-  syncDraftTranslateButton()
+  paintBar(mainView.say)
   if (friend) {
     const inIt = voice.call === friend
     const compact = win.classList.contains('compact')
@@ -395,28 +430,40 @@ export function paintLines(): void {
   }
   paintNoConversation(!showing && inboxState.tab === 'friends')
   if (id !== searchState.shownChannel) { searchState.shownChannel = id; net.watch(id) }
+  syncVoiceNote()
   swapDraft()
   if (!showing) { searchState.unreadBelow = 0; cancelSmoothJump(); syncJumpBottom(); return }
   if (friend && person?.unread && document.hasFocus() && searchState.manualUnreadChannel !== `dm:${friend}`) home.read(friend)
   if (friend && document.hasFocus()) void rooftop.unnotify(`dm:${friend}`)
-  // Older servers stored voice arrivals and departures in Lobby history. Keep
-  // the original log intact for read receipts, pagination and moderation.
-  const history = friend ? [] : net.log(id!).messages
-  const lobby = room?.name.trim().toLowerCase() === 'lobby'
-  const visible = lobby ? history.filter((m) => m.event?.kind !== 'join' && m.event?.kind !== 'leave') : history
-  const messages = friend ? home.talk(friend).notes.map(noteAsMessage(friend)) : visible.map(decryptChannelMessageForUi)
-  const names = friend && !isGroupId(friend) ? [] : placeNames()
+  paintThread(mainView, friend ? undefined : room)
+}
+
+/** What came while one looked elsewhere, said by the banner once one looks again: the « New » line alone stands before. */
+let cameAway: typeof searchState.newBanner = null
+/** What was new as a room's text came on screen, and what is read now that it is there. */
+function readRoomLines(id: string): void {
   // Where we had stopped, taken once as the text comes on screen: the « New » line stays there while it is shown.
-  if (!friend && id && searchState.newSince === undefined) {
+  if (searchState.newSince === undefined) {
     const mark = serverMark(id)
     if (mark) {
       searchState.newSince = mark.unread > 0 ? mark.upTo : null
       searchState.newBanner = mark.unread > 0 ? { count: mark.unread, tagged: mark.tagged } : null
+      cameAway = null
     }
   }
   // Its text on screen at the live bottom: the tags in it are read, and so is all of it, on every device.
   const atLiveBottom = !awayFromPresent() && (searchState.atTheEnd || distFromBottom() < 24 || linesBox.childElementCount === 0)
-  if (!friend && id && document.hasFocus() && atLiveBottom && searchState.manualUnreadChannel !== id) {
+  // Come while one looks elsewhere, or higher up: « New » goes over the first of them, and stays there until one leaves.
+  if (searchState.newSince !== undefined && !(document.hasFocus() && atLiveBottom) && notifyOfChannel(id) !== 'muted') {
+    const mark = serverMark(id)
+    if (mark && mark.unread > 0) {
+      // The lines stay where they are: this one is not a text opened where it was left.
+      if (searchState.newSince === null) { searchState.newSince = mark.upTo; messageTextState.openedAtNew = true }
+      cameAway = { count: mark.unread, tagged: mark.tagged }
+    }
+  }
+  if (document.hasFocus() && atLiveBottom && searchState.manualUnreadChannel !== id) {
+    if (cameAway) { searchState.newBanner = cameAway; cameAway = null }
     readTags(id)
     const last = net.log(id)
     if (last.loaded && last.messages.length && searchState.newSince !== undefined) net.markRead(id, last.messages[last.messages.length - 1]!.id)
@@ -430,58 +477,340 @@ export function paintLines(): void {
     shell.paint()
     syncTopNewRoom()
   }
-  const count = linesBox.querySelectorAll(':scope > p:not(.pending)').length
+}
+
+/** This view's lines again: only its own when it is a bubble. */
+export const paintThreadOf = (view: TalkView): void => { if (view.main) paintLines(); else paintThread(view) }
+/** The lines of a view's conversation, or of a room's text: only what changed since the last time is drawn again. */
+export function paintThread(view: TalkView, room?: Channel): void {
+  const { lines, state, cache } = view
+  const { friend, channel: id } = view.where()
+  const activeGroup = friend && isGroupId(friend) ? home.groups.get(friend) : undefined
+  const is1to1Dm = Boolean(friend && !isGroupId(friend))
+  const customRoomBg = roomBgOf(room)
+  const surfaces = themeChatSurfaces(isLightTheme(), customRoomBg)
+  // Older servers stored voice arrivals and departures in Lobby history. Keep
+  // the original log intact for read receipts, pagination and moderation.
+  const history = friend ? [] : net.log(id!).messages
+  const lobby = room?.name.trim().toLowerCase() === 'lobby'
+  const visible = lobby ? history.filter((m) => m.event?.kind !== 'join' && m.event?.kind !== 'leave') : history
+  const messages = friend ? home.talk(friend).notes.map(noteAsMessage(friend)) : visible.map(decryptChannelMessageForUi)
+  const rawFileAt = friend ? home.file : net.file
+  const fileScopeOrigin = friend ? (home.front || undefined) : net.base
+  const fileAt = (fid: string): string => localFileUrl(fid) ?? resolveAttachmentUrl(fid, rawFileAt, fileScopeOrigin)
+  const names = is1to1Dm ? [] : placeNames(friend)
+  if (id) readRoomLines(id)
+  // Its words being rewritten, when that line is of this conversation.
+  const rewriting = state.editing && whereKey(state.editing.where) === whereKey(view.where()) ? state.editing : null
+  const count = lines.querySelectorAll(':scope > p:not(.pending)').length
   const newest = messages[messages.length - 1]?.id ?? 0
-  const mine = friend ? home.me : net.me
-  const waiting = pendingHere()
-  paintNewBanner(messages, mine, names)
-
-  const wasAway = searchState.paintedAway
-  const jumpingNow = hasActiveJumpForView()
-  const pinned = !jumpingNow && (searchState.atTheEnd || (!wasAway && linesBox.scrollHeight - linesBox.scrollTop - linesBox.clientHeight < 24))
-  const fromBottom = linesBox.scrollHeight - linesBox.scrollTop
-  const growing = messages.length > count && newest > searchState.lastLine && searchState.lastLine > 0
-  const arrived = growing ? messages.filter((m) => m.id > searchState.lastLine).length : 0
-
-  const result = mainThread.render({
-    target: friend ? { kind: 'dm', id: friend } : { kind: 'room', channelId: id!, roomId: room?.id },
-    messages,
-    waiting,
-    notes: friend ? home.talk(friend).notes : undefined,
-    room,
-    customRoomBg,
-    newSince: searchState.newSince,
-    manualUnread: friend ? searchState.manualUnreadChannel === `dm:${friend}` : false,
-    growing,
-    lastLine: searchState.lastLine,
-  })
-  if (result.skipped) {
+  const mine = friend ? home.owner : net.me
+  // Our own words not written yet, greyed under the others.
+  const waiting = pendingHere(view.where())
+  // What is under the lines changes them too.
+  // Words edited, and the line being rewritten, too.
+  const roomPolicy = !friend && room?.stylePolicy ? room.stylePolicy : 'full'
+  const viewMode = effectiveStyleView(readerStyleView(), roomPolicy)
+  const activeTrScopeForMarks = translateScopeKey(friend, id)
+  const marks = `${state.newSince ?? ''}:${messages.map((one) => `${one.edited ?? ''}${one.persona?.id ?? ''}${one.persona?.name ?? ''}${one.webhook?.avatar ?? ''}${one.reactions?.map((r) => `${r.emoji}${r.by.length}${r.by.includes(mine ?? '') ? '+' : ''}`).join('') ?? ''}`).join('|')}#${state.editing?.id ?? ''}~${waiting.map((one) => `${one.nonce}${one.state}${one.look ?? wordsWaiting(one)}`).join(',')}|${viewMode}|${document.documentElement.dataset.theme ?? 'dark'}|${document.documentElement.dataset.palette ?? ''}|bg:${customRoomBg}|tr:${translateState.translateUiRev}:${translateEnabledByUser() ? 1 : 0}:${translateTargetLang()}:${isRoomTranslateOn(activeTrScopeForMarks) ? 1 : 0}|em:${net.emojis.map((e) => e.id).join(',')}|e2ee:${e2eeUiRev()}`
+  if (view.main) paintNewBanner(messages, mine, names)
+  if (count === messages.length && newest === state.lastLine && marks === (lines.dataset.marks ?? '')) {
+    refreshInviteCards()
+    refreshLinkCards()
     // A line asked for that is already drawn (a result, a link): brought on screen all the same.
-    if (!followJump()) syncJumpBottom()
+    if (!followJump(view)) syncJumpBottom(view)
     return
   }
-  searchState.paintedAway = awayFromPresent()
-  if (pinned) searchState.holdingEnd = true
-  searchState.lastLine = newest
-  if (followJump()) return
-  if (isJumpSettling()) { syncJumpBottom(); return }
+  lines.dataset.marks = marks
+  // Away from the present, lines come under the ones read (the next page): the reader stays where they are.
+  const wasAway = state.paintedAway
+  state.paintedAway = awayFromPresent(view)
+  const jumpingNow = hasActiveJumpForView(view)
+  const pinned = !jumpingNow && (state.atTheEnd || (!wasAway && lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24))
+  const fromBottom = lines.scrollHeight - lines.scrollTop
+  const growing = messages.length > count && newest > state.lastLine && state.lastLine > 0
+  const arrived = growing ? messages.filter((m) => m.id > state.lastLine).length : 0
+  const reacting: Reacting = {
+    me: mine ?? '',
+    nameOf: (who) => (who === mine ? (friend ? (home.displayName || kept.get('rooftop.name')) : myName()) || t.you : (friend ? personOf(who).name : net.members.get(who)?.name) ?? '?'),
+  }
+  const pictureOf = (author: string): string | undefined => {
+    if (!friend) return roomLinePicture(author)
+    if (author === mine) return myPhoto()
+    return personOf(author).picture
+  }
+  const liveMedia = new Map<string, HTMLElement>()
+  const wasPlaying: HTMLMediaElement[] = []
+  for (const card of lines.querySelectorAll<HTMLElement>('.mediacard[data-media-key]')) {
+    liveMedia.set(card.dataset.mediaKey!, card)
+    const m = card.querySelector<HTMLMediaElement>('video, audio')
+    if (m && !m.paused) wasPlaying.push(m)
+  }
+  const liveLinks = new Map<string, HTMLElement>()
+  for (const card of lines.querySelectorAll<HTMLElement>('.linkcard[data-link-key]')) {
+    liveLinks.set(card.dataset.linkKey!, card)
+  }
+  const painted: HTMLElement[] = []
+  // What every line depends on: when it changes, no line is kept.
+  const allSig = `${lang}|${mine}|${friend ?? id}|${myName()}|${names.join('\u0001')}|${state.editing?.id ?? ''}|${JSON.stringify(inviteScope())}|${marksOn()}`
+  if (allSig !== view.cacheSig) { cache.clear(); view.cacheSig = allSig }
+  const seen = new Set<string>()
+  /** The element drawn last time for this key and this signature, or a new one. */
+  const reuse = (key: string, sig: string, build: () => HTMLElement): HTMLElement => {
+    seen.add(key)
+    const had = cache.get(key)
+    if (had && had.sig === sig) return had.el
+    const el = build()
+    cache.set(key, { sig, el })
+    return el
+  }
+  // The field of a line being rewritten moves to its line painted again: where the cursor was, it stays.
+  const typingIn = state.editing && document.activeElement === state.editing.field ? { from: state.editing.field.selectionStart, to: state.editing.field.selectionEnd } : null
+  // What is said across the conversation rather than written in it: a wizz, a sound, a call, or a discreet group system line.
+  const across = friend ? new Map(home.talk(friend).notes.filter((note) => note.wizz || note.sound || note.call).map((note) => [note.id, note])) : undefined
+  const acrossSys = friend ? new Map(home.talk(friend).notes.filter((note) => note.system).map((note) => [note.id, note])) : undefined
+  let before: Message | undefined
+  const replyImageById = new Map<number, string>()
+  const replyTextById = new Map<number, string>()
+  for (const orig of messages) {
+    const imgId = replyImageId(orig.files)
+    if (imgId) replyImageById.set(orig.id, imgId)
+    if (!e2eeUnreadableReasonFor(orig) && orig.text.trim()) {
+      replyTextById.set(orig.id, orig.text.replace(/\s+/g, ' ').trim().slice(0, 120))
+    }
+  }
+  for (const message of messages) {
+    const day = new Date(message.at).toDateString()
+    const newDay = !before || new Date(before.at).toDateString() !== day
+    if (newDay) painted.push(reuse(`day:${day}`, dayName(message.at), () => make('div', 'day', dayName(message.at))))
+    // A discreet group DM system line (member added/left/removed, renamed, ownership transferred).
+    const grpSys = acrossSys?.get(message.id)
+    // « X pinned a message », in a conversation or a room.
+    const pinOf = grpSys?.pin ? message.reply?.id ?? 0 : !friend && message.event?.kind === 'pin' ? message.reply?.id ?? 0 : undefined
+    if (pinOf !== undefined) {
+      const who = message.name || message.event?.target || '?'
+      const sig = `pin:${lang}:${who}:${pinOf}`
+      if (cache.has(`m:${message.id}`) && cache.get(`m:${message.id}`)!.sig === sig) {
+        painted.push(reuse(`m:${message.id}`, sig, () => make('p')))
+        before = { ...message, author: '' }
+        continue
+      }
+      const roomId = room?.id
+      const line = pinSysLine(message.id, message.at, who, !!friend, pinOf ? () => {
+        if (!view.main) jumpInView(view, pinOf)
+        else if (friend) jumpToDm(friend, pinOf)
+        else if (roomId) openMessage(roomId, pinOf)
+      } : undefined, () => {
+        if (friend) togglePins(view.main ? document.getElementById('dmpinsbtn') : view.box.querySelector<HTMLElement>('.dmd-head'), { kind: 'dm', with: friend }, true)
+        else if (roomId) togglePins(document.getElementById('roompins'), { kind: 'room', room: roomId }, true)
+      })
+      if (growing && message.id > state.lastLine) line.classList.add('new')
+      seen.add(`m:${message.id}`)
+      cache.set(`m:${message.id}`, { sig, el: line })
+      painted.push(line)
+      before = { ...message, author: '' }
+      continue
+    }
+    if (grpSys) {
+      const sig = `gsys:${grpSys.text}`
+      if (cache.has(`m:${message.id}`) && cache.get(`m:${message.id}`)!.sig === sig) {
+        painted.push(reuse(`m:${message.id}`, sig, () => make('p')))
+        before = { ...message, author: '' }
+        continue
+      }
+      const line = make('p', 'sysline sysline-group')
+      const body = make('span', 'sysline-body')
+      const ico = make('span', 'sysline-ico')
+      ico.innerHTML = icon('info')
+      const label = make('span', 'sysline-text', grpSys.text)
+      body.append(ico, label)
+      const atEl = make('time', 'sysline-at', stamp(message.at))
+      line.append(body, atEl)
+      line.dataset.sys = String(message.id)
+      line.title = stamp(message.at)
+      if (growing && message.id > state.lastLine) line.classList.add('new')
+      seen.add(`m:${message.id}`)
+      cache.set(`m:${message.id}`, { sig, el: line })
+      painted.push(line)
+      before = { ...message, author: '' }
+      continue
+    }
+    // A discreet room system event line (voice join/leave, kick, ban, move): never grouped with text bubbles.
+    if (!friend && message.event) {
+      const ev = message.event
+      const sig = `sys:${lang}:${ev.kind}`
+      if (cache.has(`m:${message.id}`) && cache.get(`m:${message.id}`)!.sig === sig) {
+        painted.push(reuse(`m:${message.id}`, sig, () => make('p')))
+        before = { ...message, author: '' }
+        continue
+      }
+      const icoName = ev.kind === 'join' ? 'arrow-right'
+        : ev.kind === 'leave' ? 'arrow-left'
+          : ev.kind === 'kick' ? 'user-x'
+            : ev.kind === 'ban' ? 'ban'
+              : 'arrow-right'
+      const line = make('p', `sysline sysline-${ev.kind}`)
+      const body = make('span', 'sysline-body')
+      const ico = make('span', 'sysline-ico')
+      ico.innerHTML = icon(icoName)
+      const label = make('span', 'sysline-text', formatSystemEvent(ev, lang))
+      body.append(ico, label)
+      const atEl = make('time', 'sysline-at', stamp(message.at))
+      line.append(body, atEl)
+      line.dataset.sys = String(message.id)
+      line.title = stamp(message.at)
+      if (growing && message.id > state.lastLine) line.classList.add('new')
+      seen.add(`m:${message.id}`)
+      cache.set(`m:${message.id}`, { sig, el: line })
+      painted.push(line)
+      before = { ...message, author: '' }
+      continue
+    }
+    // A wizz is written across the conversation, as MSN wrote it, and the next words start a new block.
+    // A room's wizz or sound action is a line of its text the same way.
+    const said: Pick<Note, 'wizz' | 'sound' | 'call' | 'callDurationSec' | 'callMissed'> | undefined = across?.get(message.id) ?? (friend ? undefined : message.wizz ? { wizz: true } : message.sound ? { sound: message.sound } : undefined)
+    const canReRing = Boolean(said?.call && friend && !said.callMissed && said.callDurationSec === undefined && voice.call === friend && (home.calls.get(friend)?.length ?? 0) <= 1)
+    const acrossSig = said?.call ? `call:${lang}:${said.callMissed ? 'm' : ''}:${said.callDurationSec ?? ''}:${canReRing ? 'r' : ''}` : 'across'
+    if (said && cache.has(`m:${message.id}`) && cache.get(`m:${message.id}`)!.sig === acrossSig) {
+      painted.push(reuse(`m:${message.id}`, acrossSig, () => make('p')))
+      before = { ...message, author: '' }
+      continue
+    }
+    if (said) {
+      const who = friend ? personOf(message.author).name : message.name
+      const own = message.author === mine
+      const named = said.sound ? `${soundEmoji(said.sound)} ${soundName(said.sound)}` : ''
+      const text = said.sound ? (own ? t.soundPlayedYou(named) : t.soundPlayed(who, named))
+        : said.call
+          ? (said.callMissed
+            ? tr('Appel manqué', 'Missed call')
+            : typeof said.callDurationSec === 'number'
+              ? tr(`Appel terminé · ${formatCallDuration(said.callDurationSec, 'fr')}`, `Call ended · ${formatCallDuration(said.callDurationSec, 'en')}`)
+              : (own ? t.callStartedYou : t.callStarted(who)))
+        : own ? t.wizzYou : `${who} ${!friend ? t.wizzedGroup : t.wizzed}`
+      const line = make('p', said.sound ? 'wizzline soundline' : said.call && said.callMissed ? 'wizzline call-missed' : 'wizzline')
+      if (said.call) {
+        const body = make('span', 'wizz-body')
+        const ico = make('span', 'wizz-ico')
+        ico.innerHTML = icon('phone')
+        body.append(ico, document.createTextNode(text))
+        if (said.callMissed && friend) {
+          const cbBtn = textButton('b call-back-btn', tr('Rappeler', 'Call back'), () => callIn(friend))
+          body.append(cbBtn)
+        } else if (canReRing && friend) {
+          const rrBtn = textButton('b call-back-btn', tr('Sonner', 'Ring again'), () => { home.ring(friend) })
+          body.append(rrBtn)
+        }
+        line.append(body)
+      } else {
+        setEmojiText(line, text)
+      }
+      line.dataset.wizz = String(message.id)
+      line.title = stamp(message.at)
+      if (growing && message.id > state.lastLine) line.classList.add('new')
+      seen.add(`m:${message.id}`)
+      cache.set(`m:${message.id}`, { sig: acrossSig, el: line })
+      painted.push(line)
+      before = { ...message, author: '' }
+      continue
+    }
+    // Someone I blocked: their words stay out of my sight, one quiet line in their place.
+    const hiddenAs = friend ? null : hiddenLine(message)
+    if (hiddenAs === 'blocked') {
+      if (before?.author !== message.author || !painted.at(-1)?.classList.contains('blockedline')) painted.push(make('p', 'blockedline', t.blockedLine))
+      before = message
+      continue
+    }
+    // Someone I quietly ignore: same quiet line, without blocking them.
+    if (hiddenAs === 'ignored') {
+      if (before?.author !== message.author || !painted.at(-1)?.classList.contains('ignoredline')) painted.push(make('p', 'blockedline ignoredline', tr('Message d\'une personne ignorée', 'Message from someone you ignore')))
+      before = message
+      continue
+    }
+    // Where we had stopped: « New » over the first line after it.
+    const firstNew = typeof state.newSince === 'number' && message.id > state.newSince && (friend ? searchState.manualUnreadChannel === `dm:${friend}` : message.author !== mine) && (!before || before.id <= state.newSince)
+    if (firstNew) painted.push(reuse('newsince', t.newSince, () => make('div', 'newsince', t.newSince)))
+    const samePersona = (before?.persona?.id ?? '') === (message.persona?.id ?? '') && (before?.persona?.name ?? '') === (message.persona?.name ?? '') && (before?.persona?.avatar ?? '') === (message.persona?.avatar ?? '')
+    const head = firstNew || !!message.reply || !before || newDay || before.author !== message.author || !samePersona || message.at - before.at > BLOCK
+    const picture = head ? lineAuthor(message, pictureOf, (avatar) => resolveAvatarUrl(avatar, friend ? 'home' : 'server')).picture : undefined
+    // Only a line whose words, reactions, place in its block, style view, theme, translation or author's rank changed is drawn again.
+    const trScope = translateScopeKey(friend, id)
+    const trSt = getMsgTranslationState(trScope, message.id, message.text)
+    const trSig = trSt ? `${trSt.loading ? 'L' : 'D'}:${trSt.entry?.showOriginal ? 'O' : 'T'}:${trSt.entry?.sameLanguage ? 'S' : ''}:${trSt.entry?.targetLang ?? ''}:${trSt.entry?.text ?? ''}` : ''
+    const dmSide: 'mine' | 'theirs' | undefined = friend ? (message.author === mine ? 'mine' : 'theirs') : undefined
+    const verifiedSig = friend
+      ? (home.friends.get(message.author)?.official ? 'o' : ((home.friends.get(message.author)?.rooftopTeam || activeGroup?.people.find((p) => p.id === message.author)?.rooftopTeam || (message.author === home.owner && home.staff)) ? 't' : ''))
+      : (net.members.get(message.author)?.rooftopTeam && isTrustedRooftopServer(net.base) ? 't' : '')
+    const replyFallback = message.reply && !message.reply.gone && !message.reply.image
+      ? replyImageById.get(message.reply.id)
+      : undefined
+    const replyTextFallback = message.reply && !message.reply.gone && (!message.reply.text.trim() || message.reply.text.trim() === '🔒')
+      ? replyTextById.get(message.reply.id)
+      : undefined
+    const encFileSig = message.files?.some((f) => f.encrypted)
+      ? message.files.map((f) => `${f.id}=${fileAt(f.id)}`).join(',')
+      : ''
+    const e2eeSig = e2eeUnreadableReasonFor(message) ?? ''
+    const sig = `${head}|${dmSide ?? ''}|${verifiedSig}|${replyFallback ?? ''}|${replyTextFallback ?? ''}|${customRoomBg}|${document.documentElement.dataset.palette ?? ''}|${picture ?? ''}|${viewMode}|${document.documentElement.dataset.theme ?? 'dark'}|${friend ? '' : rankIn(net.members.get(message.author), message.channel)}|${trSig}|${encFileSig}|${e2eeSig}|${JSON.stringify(message)}`
+    const line = reuse(`m:${message.id}`, sig, () => {
+      const made = lineOf(message, {
+        friend, fileAt, names, head, picture, reacting, liveMedia, liveLinks, styleView: viewMode, dmSide, trScope, surfaces,
+        replyImageFallback: replyFallback, replyTextFallback, rewriting: rewriting?.id === message.id ? rewriting.field : undefined,
+      })
+      if (growing && message.id > state.lastLine) made.classList.add('new')
+      return made
+    })
+    painted.push(line)
+    before = message
+  }
+  const activeTrScope = translateScopeKey(friend, id)
+  if (activeTrScope && isRoomTranslateOn(activeTrScope)) {
+    // Never send decrypted E2EE plaintext to any external/server auto-translation backend.
+    autoTranslateVisible(activeTrScope, messages.filter((m) => !m.e2ee), mine ?? '')
+  }
+  // Ours still waiting: sent encrypted, or not known yet while the conversations' connection is down.
+  const willEncrypt = friend ? !home.connected || home.isDmE2eeEnabled(friend) : isEncryptedChannel(id)
+  for (const one of waiting) {
+    const said: Message = { id: 0, channel: id ?? '', author: mine ?? '', name: reacting.nameOf(mine ?? ''), text: one.text, at: one.at, ...(one.e2ee ? { e2ee: one.e2ee } : {}), ...(one.out ? { files: one.out, ...(one.persona ? { persona: one.persona } : {}) } : {}) }
+    // In a bubble, one still leaving always has its face, as on the desktop app.
+    const head = !!friend || !before || before.author !== said.author || said.at - before.at > BLOCK
+    const pSide: 'mine' | undefined = friend ? 'mine' : undefined
+    painted.push(reuse(`p:${one.nonce}`, `${one.state}|${one.look ?? wordsWaiting(one)}|${head}|${pSide ?? ''}|${customRoomBg}|${willEncrypt ? 'e' : ''}`, () => pendingLine(lineOf(said, {
+      friend, fileAt, names, head, picture: head ? pictureOf(said.author) : undefined, styleView: viewMode, dmSide: pSide, surfaces, willEncrypt, waiting: true,
+    }), one)))
+    before = said
+  }
+  for (const key of [...cache.keys()]) if (!seen.has(key)) cache.delete(key)
+  if (pinned) state.holdingEnd = true
+  // Only what changed moves in the page: a screen reader hears the new lines, not the whole thread again.
+  placeChildren(lines, painted)
+  hugBubbles(lines)
+  // Re-inserting an active <video>/<audio> into the DOM pauses it in Chromium: resume seamlessly.
+  for (const m of wasPlaying) if (m.isConnected && m.paused) void m.play().catch(() => undefined)
+  state.lastLine = newest
+  // Its line gone (deleted, another conversation on screen): the rewriting ends with it.
+  if (state.editing && !state.editing.field.isConnected) state.editing = null
+  else if (state.editing && typingIn) { state.editing.field.focus({ preventScroll: true }); state.editing.field.setSelectionRange(typingIn.from, typingIn.to) }
+  lines.dispatchEvent(new Event('painted'))
+  if (followJump(view)) return
+  if (isJumpSettling(view)) { syncJumpBottom(view); return }
   // Opened where it was left: the first new line near the top, not the newest at the bottom.
-  const firstNew = messageTextState.openedAtNew ? null : linesBox.querySelector<HTMLElement>(':scope > .newsince')
+  const firstNew = !view.main || messageTextState.openedAtNew ? null : lines.querySelector<HTMLElement>(':scope > .newsince')
   if (firstNew) {
     messageTextState.openedAtNew = true
-    const top = firstNew.getBoundingClientRect().top - linesBox.getBoundingClientRect().top + linesBox.scrollTop
-    if (top < linesBox.scrollHeight - linesBox.clientHeight) {
-      searchState.atTheEnd = false
-      linesBox.scrollTop = Math.max(0, top - 12)
-      syncJumpBottom()
+    const top = firstNew.getBoundingClientRect().top - lines.getBoundingClientRect().top + lines.scrollTop
+    if (top < lines.scrollHeight - lines.clientHeight) {
+      state.atTheEnd = false
+      lines.scrollTop = Math.max(0, top - 12)
+      syncJumpBottom(view)
       return
     }
   }
-  if (pinned) scrollToEnd()
-  else if (wasAway) syncJumpBottom()
+  if (pinned) scrollToEnd(view)
+  else if (wasAway) syncJumpBottom(view)
   else {
-    linesBox.scrollTop = linesBox.scrollHeight - fromBottom
-    if (arrived > 0) searchState.unreadBelow += arrived
-    syncJumpBottom()
+    lines.scrollTop = lines.scrollHeight - fromBottom
+    if (arrived > 0) state.unreadBelow += arrived
+    syncJumpBottom(view)
   }
 }

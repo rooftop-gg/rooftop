@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Sur ordinateur, plus de bouton Envoyer : Entrée envoie le texte, et aussi un fichier seul.",
+      "en": "On a computer, no more Send button: Enter sends your text, and a file on its own too.",
+      "es": "En el ordenador ya no hay botón Enviar: Intro envía el texto y también un archivo solo.",
+      "es-419": "En la computadora ya no hay botón Enviar: Enter envía el texto y también un archivo solo.",
+      "pt": "No computador, não há mais botão Enviar: Enter envia o texto e também um arquivo sozinho.",
+      "pt-PT": "No computador, já não há botão Enviar: Enter envia o texto e também um ficheiro sozinho.",
+      "de": "Am Computer gibt es keinen Senden-Knopf mehr: Enter sendet den Text und auch eine einzelne Datei.",
+      "ja": "パソコンでは送信ボタンがなくなり、Enterキーで文章もファイルだけでも送れます。",
+      "zh-CN": "在电脑上不再有发送按钮：按回车即可发送文字，也能单独发送文件。",
+      "zh-TW": "在電腦上不再有傳送按鈕：按 Enter 即可傳送文字，也能單獨傳送檔案。",
+      "ar": "على الحاسوب لم يعد هناك زر إرسال: يرسل Enter النص، وكذلك الملف وحده."
+    }
+  ]
+}

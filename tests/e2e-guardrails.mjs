@@ -496,7 +496,7 @@ try {
   await replyMenuBtn.click()
   await until(() => iosMob.page.isVisible('#replybar'), 4000)
   await iosMob.page.fill('#sayinput', 'Mobile reply verified E2E')
-  await iosMob.page.click('#sendbutton')
+  await iosMob.page.click('#say .say-send')
   const replyRendered = await until(() => iosMob.page.evaluate(() => {
     const last = [...document.querySelectorAll('#lines > p[data-message]')].pop()
     return Boolean(last && (last.textContent || '').includes('Mobile reply verified E2E') && last.querySelector('.replyref'))

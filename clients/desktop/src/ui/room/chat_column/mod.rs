@@ -9,6 +9,7 @@ mod list;
 pub(super) use self::{
     list::*,
 };
+pub(in crate::ui) use self::list::{jump_to_end_pill, jump_to_end_row};
 use crate::ui::pieces::button::icon_button;
 
 /// Three-tier per-conversation cache for the main chat column (`unified` view models, grouped
@@ -415,7 +416,7 @@ fn chat_keys_fingerprint(
         rows_fp,
         is_dm,
         editing_id,
-        if editing_id.is_some() { app.msg_edit_lines_bucket } else { 0 },
+        if editing_id.is_some() { app.writing.edit_lines_bucket } else { 0 },
         dm_width_bucket,
     )
         .hash(&mut h);
@@ -443,6 +444,20 @@ fn chat_keys_fingerprint(
         }
     }
     h.finish()
+}
+
+fn bar_pad_x(rc: &RoomCtx) -> f32 {
+    if rc.show_stage && !rc.stacked_room { 10. } else { 14. }
+}
+
+/// The width of the bar under this text: what its column has, the panels beside it taken off.
+fn main_bar_w(app: &RooftopApp, rc: &RoomCtx) -> f32 {
+    let members = rc.members_panel_fits && app.store.members_panel && !rc.is_fullscreen_active;
+    // The line at the edge of the page, then the people of the server, or the space around a text under its stage.
+    let around = if members { 236. } else if rc.stacked_room { 18. } else { 0. };
+    let column = rc.dm_chat_avail_w - 1. - around;
+    let column = if rc.is_dm && !rc.show_left { column.min(DM_READING_COLUMN_MAX_W) } else { column };
+    column - 2. * bar_pad_x(rc)
 }
 
 /// The text column of a room or a conversation: its heads, its lines and the composer.
@@ -499,11 +514,7 @@ pub(super) fn render_chat_column(
     // What was new when this text came on screen: its first line (and time), and the first that tags me.
     let mut fresh_first: Option<(u64, String)> = None;
     let mut fresh_tag: Option<u64> = None;
-    let flash_id = app
-        .jump_flash_msg
-        .as_ref()
-        .filter(|(_, exp)| *exp > std::time::Instant::now())
-        .map(|(id, _)| *id);
+    let flash_id = flashed_line(app, &At::Main);
 
     let channel_policy = crate::profiles::ChatStyleView::from_opt_str(
         current_channel.as_ref().and_then(|c| c.style_policy.as_deref()),
@@ -533,7 +544,7 @@ pub(super) fn render_chat_column(
     // One's own words are changed where one may still write (`readonly` refuses an edit).
     let may_edit_mine = is_dm || app.may_write_room(&target_id);
     let editing_id = app
-        .editing_msg
+        .writing.editing
         .as_ref()
         .filter(|e| e.is_dm == is_dm && e.target == text_channel_id)
         .map(|e| e.id);
@@ -669,7 +680,7 @@ pub(super) fn render_chat_column(
                             &readable_reply_texts,
                             &pending,
                             editing_id,
-                            app.msg_edit_lines_bucket,
+                            app.writing.edit_lines_bucket,
                             &app.expanded_long_msgs,
                             is_dm,
                             rc.dm_width_bucket,
@@ -728,20 +739,7 @@ pub(super) fn render_chat_column(
     } else {
         app.room_unread.get(target_id).copied().unwrap_or(0)
     };
-    let has_unread = unread_n > 0;
     let away = !is_dm && app.room_newer.contains(&text_channel_id);
-    let jump_label = if away {
-        w.t("Aller au présent", "Jump to present").to_string()
-    } else if has_unread {
-        let suffix = if unread_n == 1 {
-            w.t("nouveau", "new")
-        } else {
-            w.t("nouveaux", "new")
-        };
-        format!("{unread_n} {suffix}")
-    } else {
-        w.t("En bas", "Jump to bottom").to_string()
-    };
     // A message from someone else, arrived while this conversation is open, read aloud once.
     let announce_key = if is_dm { target_id } else { &text_channel_id };
     let announced = app
@@ -756,11 +754,27 @@ pub(super) fn render_chat_column(
         .filter(|_| a11y_on);
     // ---- Composer OR Read-only bar ----
     let may_write = is_dm || app.may_write_room(&target_id);
+    let composer_ctx = ComposerCtx {
+        at: At::Main,
+        is_dm,
+        target_id: target_id.clone(),
+        text_channel_id: text_channel_id.clone(),
+        id_for_wizz,
+        w,
+        t,
+        is_universal_lobby: rc.is_universal_lobby,
+        show_sound: app.sounds_at(&At::Main),
+        // In servers, voice Wizz lives directly in the voice dock next to Soundbox (never in text channel composers).
+        show_wizz: !app.is_self_guest() && is_dm && !rc.is_official_dm,
+        bar_w: main_bar_w(app, rc),
+        pad_x: px(bar_pad_x(rc)),
+        pad_b: px(if rc.show_stage && !rc.stacked_room { 10. } else { 12. }),
+        centred: is_dm && !show_left,
+        to: None,
+    };
     let (composer, suggestion_overlay) = render_composer(
         app,
-        rc,
-        id_for_wizz,
-        text_channel_id.clone(),
+        &composer_ctx,
         may_write,
         window,
         cx,
@@ -779,15 +793,14 @@ pub(super) fn render_chat_column(
         msg_scroll,
         new_bar,
         dist_from_bottom,
-        has_unread,
+        unread_n,
         away,
-        jump_label,
         [announced, pending_said],
         suggestion_overlay,
         cx,
     );
 
-    let show_drop_overlay = may_write && app.is_file_drag_active(cx);
+    let show_drop_overlay = may_write && app.is_file_drag_active(&At::Main, cx);
     let drag_count = app.file_drag_count;
 
     let text_head_el: Option<AnyElement> = (is_text_only_room && !is_fullscreen_active).then(|| text_room_head(
@@ -830,7 +843,7 @@ pub(super) fn render_chat_column(
         .children(text_head_el)
         .children(room_banner_el)
         .child(chat_scroll_view)
-        .child(composer)
+        .child(div().relative().w_full().flex_none().child(track_bar_top(app.bar_top.clone())).child(composer))
         .when(show_drop_overlay, |el| {
             el.child(render_chat_drop_overlay(drag_count, w, t))
         });
@@ -843,6 +856,21 @@ pub(super) fn render_chat_column(
     Some(sheet)
 }
 
+/// Measures how far up the bar goes; drawn again when it changed, for what stands above it.
+fn track_bar_top(slot: std::rc::Rc<std::cell::Cell<f32>>) -> impl IntoElement {
+    gpui::canvas(
+        move |bounds, window, _| {
+            let top = f32::from(window.viewport_size().height - bounds.top());
+            if (slot.replace(top) - top).abs() > 0.5 {
+                window.request_animation_frame();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
 /// Builds the unified DM message view models for both the main Messages view and floating DM dock
 /// windows so both surfaces share 100% identical author resolution, persona styles, fonts, and E2EE state.
 pub(super) fn dm_unified_messages(
@@ -850,7 +878,7 @@ pub(super) fn dm_unified_messages(
     target_id: &str,
     t: ThemeTokens,
     style_view: crate::profiles::ChatStyleView,
-    limit: Option<usize>,
+    drawn: Option<std::ops::Range<usize>>,
 ) -> Vec<UnifiedMsg> {
     let surfaces = room_text_surfaces(t, true, &None);
     let dm_group = app.dm_groups.iter().find(|g| g.id == target_id);
@@ -858,9 +886,9 @@ pub(super) fn dm_unified_messages(
     let notes_slice: &[crate::home::DirectNote] = app
         .dm_notes
         .get(target_id)
-        .map(|n| match limit {
-            Some(max) if n.len() > max => &n[n.len() - max..],
-            _ => n.as_slice(),
+        .map(|n| match drawn {
+            Some(drawn) => &n[drawn],
+            None => n.as_slice(),
         })
         .unwrap_or(&[]);
     let dm_scope = app.dm_e2ee_scope(target_id);
@@ -992,6 +1020,11 @@ pub(super) fn dm_unified_messages(
         .collect()
 }
 
+/// The line lit there for a moment, once jumped to.
+fn flashed_line(app: &RooftopApp, at: &At) -> Option<u64> {
+    app.jump_flash_msg.filter(|(_, exp)| app.jump_flash_at == *at && *exp > std::time::Instant::now()).map(|(id, _)| id)
+}
+
 /// Renders a floating DM dock window's message thread using the exact same `build_chat_rows` +
 /// `render_row_content` pipeline as the main Messages view (day dividers, 7-minute grouping,
 /// custom fonts, persona styles, markdown, code blocks, GIFs, reactions, replies, inline edit,
@@ -1010,22 +1043,18 @@ pub(in crate::ui) fn render_dm_dock_thread(
         app.store.chat_style_view,
         crate::profiles::ChatStyleView::Full,
     );
-    let unified = Rc::new(dm_unified_messages(app, target_id, t, style_view, Some(60)));
+    let unified = Rc::new(dm_unified_messages(app, target_id, t, style_view, Some(app.dm_dock_drawn(target_id))));
     let (_, known_mention_names) =
         app.known_mention_names_cached(unified.iter().map(|m| m.author_name.as_str()));
     let (_, my_aliases) = app.my_mention_aliases_cached();
-    let pending = app.pending_of(true, target_id);
+    let pending = if app.dm_dock_is_away(target_id) { Vec::new() } else { app.pending_of(true, target_id) };
     let media_max_w = (bubble_max_w - 24.0).max(180.0);
     let group_prefix: &'static str = match slot {
         0 => "dk0-",
         1 => "dk1-",
         _ => "dkx-",
     };
-    let editing_id = app
-        .editing_msg
-        .as_ref()
-        .filter(|e| e.is_dm && e.target == target_id)
-        .map(|e| e.id);
+    let at = At::Dock(target_id.to_string());
     let zone = chrono::Local::now().offset().local_minus_utc();
     let mut fresh_painted = false;
     let mut fresh_first = None;
@@ -1060,8 +1089,8 @@ pub(in crate::ui) fn render_dm_dock_thread(
         known_mention_names,
         may_delete_others: false,
         may_edit_mine: true,
-        editing_id,
-        flash_id: None,
+        editing_id: app.writing_at(&at).and_then(|wr| wr.editing.as_ref()).map(|e| e.id),
+        flash_id: flashed_line(app, &at),
         unified,
         rows: rows.clone(),
         pending,
@@ -1070,9 +1099,12 @@ pub(in crate::ui) fn render_dm_dock_thread(
         quick_reacts: app.frequent_emojis_for_context(3, true),
         selection_scope: crate::ui::MsgSelectionScope::DmDock(crate::ui::dm_dock_scope_id(target_id)),
         group_prefix,
+        at,
     };
 
     let mut stack = div()
+        .relative()
+        .children(app.dm_dock_up.get(target_id).map(|up| up.track_lines()))
         .w_full()
         .min_w_0()
         .flex_shrink_0()
@@ -1080,9 +1112,51 @@ pub(in crate::ui) fn render_dm_dock_thread(
         .flex_col()
         .gap(px(2.));
     for (ix, row) in rows.iter().enumerate() {
-        stack = stack.child(render_row_content(app, &ctx, row, ix == 0, cx));
+        let el = render_row_content(app, &ctx, row, ix == 0, cx);
+        let held = match row {
+            ChatRow::Line { ix, .. } => app.dm_dock_up.get(target_id).and_then(|up| up.track_line(ctx.unified[*ix].id)),
+            _ => None,
+        };
+        stack = stack.child(match held {
+            Some(held) => div().relative().flex_shrink_0().w_full().flex().flex_col().child(el).child(held).into_any_element(),
+            None => el,
+        });
     }
     stack
+}
+
+/// The bar of a bubble's window: the one of Messages, narrow.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::ui) fn render_dock_composer(
+    app: &mut RooftopApp,
+    id: &str,
+    name: &str,
+    is_official: bool,
+    width: f32,
+    w: Words,
+    t: ThemeTokens,
+    window: &mut Window,
+    cx: &mut Context<RooftopApp>,
+) -> (AnyElement, Option<AnyElement>) {
+    let cc = ComposerCtx {
+        at: At::Dock(id.to_string()),
+        is_dm: true,
+        target_id: id.to_string(),
+        text_channel_id: id.to_string(),
+        id_for_wizz: id.to_string(),
+        w,
+        t,
+        is_universal_lobby: false,
+        show_sound: app.sounds_at(&At::Dock(id.to_string())),
+        show_wizz: !app.is_self_guest() && !is_official,
+        // The border of its window and the space around the bar.
+        bar_w: width - 2. - 16.,
+        pad_x: px(8.),
+        pad_b: px(8.),
+        centred: false,
+        to: Some(name.to_string()),
+    };
+    render_composer(app, &cc, true, window, cx)
 }
 
 /// The lines of this room or conversation in the order they were written, notes and call events among them.

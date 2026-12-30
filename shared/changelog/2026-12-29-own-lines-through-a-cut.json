@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Pendant une coupure du réseau, tes messages restent affichés comme les tiens.",
+      "en": "During a network cut, your messages still show as yours.",
+      "es": "Durante un corte de red, tus mensajes siguen apareciendo como tuyos.",
+      "es-419": "Durante un corte de red, tus mensajes siguen apareciendo como tuyos.",
+      "pt": "Durante uma queda de rede, suas mensagens continuam aparecendo como suas.",
+      "pt-PT": "Durante uma falha de rede, as tuas mensagens continuam a aparecer como tuas.",
+      "de": "Bei einem Netzausfall werden deine Nachrichten weiter als deine angezeigt.",
+      "ja": "ネットワークが切れても、自分のメッセージは自分のものとして表示されます。",
+      "zh-CN": "网络中断时，你的消息仍显示为你发送的。",
+      "zh-TW": "網路中斷時，你的訊息仍顯示為你傳送的。",
+      "ar": "أثناء انقطاع الشبكة، تبقى رسائلك معروضة على أنها رسائلك."
+    }
+  ]
+}

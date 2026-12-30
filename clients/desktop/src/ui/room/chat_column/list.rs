@@ -34,8 +34,8 @@ pub(in super::super) fn empty_chat_list(
             el.on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
-                    if this.editing_msg.is_none() {
-                        this.focus_chat_input(window, cx);
+                    if this.writing.editing.is_none() {
+                        this.focus_chat_input(&At::Main, window, cx);
                     }
                 }),
             )
@@ -536,6 +536,7 @@ pub(in super::super) fn chat_row_list(
         quick_reacts: app.frequent_emojis_for_context(3, is_dm),
         selection_scope: crate::ui::MsgSelectionScope::MainChat,
         group_prefix: "",
+        at: At::Main,
     });
     let lines = gpui::list(
         app.chat_list.clone(),
@@ -554,8 +555,8 @@ pub(in super::super) fn chat_row_list(
             el.on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
-                    if this.editing_msg.is_none() {
-                        this.focus_chat_input(window, cx);
+                    if this.writing.editing.is_none() {
+                        this.focus_chat_input(&At::Main, window, cx);
                     }
                 }),
             )
@@ -653,9 +654,8 @@ pub(in super::super) fn render_chat_scroll_view(
     msg_scroll: AnyElement,
     new_bar: Option<gpui::Div>,
     dist_from_bottom: f32,
-    has_unread: bool,
+    unread_n: u32,
     away: bool,
-    jump_label: String,
     announced: [Option<(u64, String)>; 2],
     suggestion_overlay: Option<AnyElement>,
     cx: &mut Context<RooftopApp>,
@@ -687,82 +687,69 @@ pub(in super::super) fn render_chat_scroll_view(
         .children(announced.into_iter().flatten().map(|(id, line)| a11y::announcer(id, line)))
         .when(away || dist_from_bottom > 110.0, |el| {
             let present_ch = text_channel_id.clone();
-            // A full-width row with no hitbox, so the pill sits centred over the lines.
-            el.child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom(px(12.))
-                    .flex()
-                    .justify_center()
-                    .child(
-                        div()
-                            .id("chat-jump-bottom")
-                            .role(gpui::Role::Button)
-                            .aria_label(if has_unread {
-                                format!("{}, {jump_label}", w.t("En bas", "Jump to bottom"))
-                            } else {
-                                jump_label.clone()
-                            })
-                            .h(px(30.))
-                            .px(px(11.))
-                            .rounded_full()
-                            .bg(if has_unread {
-                                t.c(t.accent)
-                            } else {
-                                t.c(t.s2)
-                            })
-                            .border_1()
-                            .border_color(if has_unread {
-                                t.c(t.accent)
-                            } else {
-                                t.ca(t.accent, 0x88)
-                            })
-                            .shadow_lg()
-                            .hover(move |s| {
-                                if has_unread {
-                                    s.bg(t.c(t.accent_soft)).border_color(t.c(t.accent_soft))
-                                } else {
-                                    s.bg(t.c(t.s3)).border_color(t.c(t.accent))
-                                }
-                            })
-                            .transitions(motion::tr_btn)
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .text_size(crate::theme::fsz(11.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if has_unread {
-                                t.c(t.accent_ink)
-                            } else {
-                                t.c(t.t1)
-                            })
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                if this.room_newer.contains(&present_ch) {
-                                    this.go_to_present(&present_ch);
-                                } else {
-                                    this.pin_chat_to_bottom();
-                                }
-                                this.clear_active_unread();
-                                cx.notify();
-                            }))
-                            .child(icon(
-                                "chevron-down",
-                                13.,
-                                if has_unread {
-                                    t.c(t.accent_ink)
-                                } else {
-                                    t.c(t.accent_soft)
-                                },
-                            ))
-                            .child(jump_label),
-                    )
-                    .with_animation("jump-bottom-in", motion::anim_toast_in(), |d, p| {
-                        d.opacity(p).bottom(px(4. + 8. * p))
-                    }),
-            )
+            el.child(jump_to_end_row(jump_to_end_pill("chat-jump-bottom".into(), away.then(|| w.t("Aller au présent", "Jump to present").to_string()), unread_n, t, w).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if this.room_newer.contains(&present_ch) {
+                        this.go_to_present(&present_ch);
+                    } else {
+                        this.pin_chat_to_bottom();
+                    }
+                    this.clear_active_unread();
+                    cx.notify();
+                },
+            ))))
         })
+}
+
+/// The way back to the last line: « En bas », how many came meanwhile, or `label`.
+pub(in crate::ui) fn jump_to_end_pill(id: SharedString, label: Option<String>, unread: u32, t: ThemeTokens, w: Words) -> gpui::Stateful<gpui::Div> {
+    let has_unread = unread > 0;
+    let label = label.unwrap_or_else(|| match unread {
+        0 => w.t("En bas", "Jump to bottom").to_string(),
+        1 => format!("1 {}", w.t("nouveau", "new")),
+        n => format!("{n} {}", w.t("nouveaux", "new")),
+    });
+    div()
+        .id(id)
+        .role(gpui::Role::Button)
+        .aria_label(if has_unread { format!("{}, {label}", w.t("En bas", "Jump to bottom")) } else { label.clone() })
+        .h(px(30.))
+        .px(px(11.))
+        .rounded_full()
+        .bg(if has_unread { t.c(t.accent) } else { t.c(t.s2) })
+        .border_1()
+        .border_color(if has_unread { t.c(t.accent) } else { t.ca(t.accent, 0x88) })
+        .shadow_lg()
+        .hover(move |s| {
+            if has_unread {
+                s.bg(t.c(t.accent_soft)).border_color(t.c(t.accent_soft))
+            } else {
+                s.bg(t.c(t.s3)).border_color(t.c(t.accent))
+            }
+        })
+        .transitions(motion::tr_btn)
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .text_size(crate::theme::fsz(11.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(if has_unread { t.c(t.accent_ink) } else { t.c(t.t1) })
+        .cursor_pointer()
+        .child(icon("chevron-down", 13., if has_unread { t.c(t.accent_ink) } else { t.c(t.accent_soft) }))
+        .child(label)
+}
+
+/// It, over the foot of the lines: a full-width row with no hitbox, so the pill sits centred over them.
+pub(in crate::ui) fn jump_to_end_row(pill: gpui::Stateful<gpui::Div>) -> AnyElement {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(px(12.))
+        .flex()
+        .justify_center()
+        .child(pill)
+        .with_animation("jump-bottom-in", motion::anim_toast_in(), |d, p| d.opacity(p).bottom(px(4. + 8. * p)))
+        .into_any_element()
 }

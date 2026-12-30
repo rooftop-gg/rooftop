@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "better",
+      "fr": "Dans une bulle, tu envoies aussi fichiers, messages vocaux et sons, avec ton style et la traduction.",
+      "en": "In a chat bubble you can now send files, voice messages and sounds too, with your style and translation.",
+      "es": "En una burbuja también puedes enviar archivos, mensajes de voz y sonidos, con tu estilo y la traducción.",
+      "es-419": "En una burbuja también puedes enviar archivos, mensajes de voz y sonidos, con tu estilo y la traducción.",
+      "pt": "Em uma bolha você também envia arquivos, mensagens de voz e sons, com seu estilo e a tradução.",
+      "pt-PT": "Numa bolha também envias ficheiros, mensagens de voz e sons, com o teu estilo e a tradução.",
+      "de": "In einer Blase sendest du jetzt auch Dateien, Sprachnachrichten und Sounds, mit deinem Stil und Übersetzung.",
+      "ja": "バブルからファイル、ボイスメッセージ、サウンドも送れます。文字スタイルと翻訳も使えます。",
+      "zh-CN": "在气泡中也能发送文件、语音消息和音效，并使用你的文字样式和翻译。",
+      "zh-TW": "在氣泡中也能傳送檔案、語音訊息和音效，並使用你的文字樣式和翻譯。",
+      "ar": "في الفقاعة يمكنك أيضًا إرسال الملفات والرسائل الصوتية والأصوات، مع أسلوبك والترجمة."
+    }
+  ]
+}

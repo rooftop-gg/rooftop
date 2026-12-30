@@ -48,15 +48,16 @@
   html.sober .knownrow .callthem:hover { color: var(--t1) }
   html.sober .knownrow[data-join] .go { padding-right: 118px }
   html.sober .p .voice.both { width: auto; gap: 2px; padding: 0 3px; border-radius: 10px }
-  html.sober .lines .wizzline { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 2px 20px; margin: 10px 0; color: var(--t3); font: 400 calc(13px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); text-align: center }
+  html.sober .lines .wizzline { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 0; margin: 8px 0; color: var(--t3); font: 400 calc(12.5px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); text-align: center } /* design-ok: the desktop app's size (chat_line/events.rs) */
   html.sober .lines .wizzline:hover { background: transparent }
   html.sober .lines .wizzline::before, html.sober .lines .wizzline::after { content: ''; flex: 1; height: 1px; background: var(--s3) }
   html.sober .lines .wizz-body { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center }
-  html.sober .lines .wizz-ico { display: inline-flex; align-items: center; flex: none }
-  html.sober .lines .wizz-ico .ico { width: 13px; height: 13px }
+  html.sober .lines .wizz-ico { display: inline-flex; align-items: center; flex: none; color: var(--green) }
+  html.sober .lines .wizz-ico .ico { width: 12px; height: 12px }
   html.sober .lines .wizzline.call-missed { color: var(--red, #e5534b) }
   html.sober .lines .wizzline.call-missed .wizz-ico { color: var(--red, #e5534b) }
-  html.sober .lines .call-back-btn { margin-left: 6px; padding: 2px 8px; font-size: calc(11.5px * var(--font-scale, 1)); line-height: calc(16px * var(--font-scale, 1)); border-radius: 6px }
+  html.sober .lines .call-back-btn { margin-inline-start: 4px; height: auto; min-height: 0; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--s2); box-shadow: none; font: 400 calc(11.5px * var(--font-scale, 1))/calc(18.6px * var(--font-scale, 1)) var(--body); color: var(--t1) } /* design-ok: the desktop app's size (chat_line/events.rs) */
+  html.sober .lines .call-back-btn:hover { background: var(--s3) }
   html.sober #readonlybar.dm-req-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px }
   html.sober #readonlybar.dm-req-bar .dm-req-bar-msg { font-size: calc(12.5px * var(--font-scale, 1)); color: var(--t2) }
   html.sober #readonlybar.dm-req-bar .dm-req-bar-acts { display: inline-flex; align-items: center; gap: 6px }
@@ -154,9 +155,9 @@
   html.sober .lines .react.add { min-width: calc(28px * var(--font-scale, 1)); width: auto; padding: 3px 6px; opacity: 0 } /* design-ok: scales add pill with --font-scale */
   html.sober .lines .react.add .ico { width: 15px; height: 15px }
   html.sober .lines p:hover .react.add, html.sober .lines .react.add:focus-visible { opacity: 1 }
-  html.sober .lines { position: relative }
-  html.sober #lines { padding-top: 30px }
+  html.sober #lines { position: relative; padding-top: 30px }
   html.sober .linebar { position: absolute; right: 12px; z-index: 3; display: flex; gap: 2px; padding: 2px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-sm); background: var(--s1); box-shadow: 0 0 0 1px var(--s3), 0 4px 12px oklch(0 0 0 / .35); transform: translateY(-78%) }
+  html.sober .linebar.beside { transform: none }
   html.sober .linebar[hidden], html.phone .linebar { display: none !important }
   html.sober .lines p.swipe-replying { will-change: transform; transition: none }
   html.sober .lines p.swipe-reply-ready { background: color-mix(in oklab, var(--accent) 12%, transparent); border-radius: var(--r-sm) }
@@ -182,22 +183,29 @@
     border-radius: 18px 18px 0 0;
     padding: 10px 10px calc(10px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))));
     box-sizing: border-box }
-  html.sober .boardtabs { display: flex; gap: 4px }
-  html.sober .board.reacting .boardtabs, html.sober .board:not(.gif) .boardfind-gif, html.sober .board:not(.emoji) .boardfind-emoji, html.sober .board:not(.emoji) .emojicats { display: none }
+  html.sober .boardtabs { flex: none; display: flex; gap: 4px }
+  html.sober .boardtabs .b-tab.on { background: var(--chosen, var(--s3)) }
+  html.sober .board.reacting .boardtabs, html.sober .board:not(.gif) .boardfind-gif, html.sober .board:not(.emoji) .boardfind-emoji, html.sober .board:not(.emoji) .emojicats, html.sober .board:not(.sound) :is(.soundstatus, .boardfind-sound, .soundfoot) { display: none }
   html.sober .boardfind-wrap { position: relative; display: flex; align-items: center; flex: none }
   html.sober .boardfind-wrap .boardfind { width: 100%; padding-right: 32px; box-sizing: border-box }
   html.sober .boardfind-clear { position: absolute; right: 4px; width: 26px; height: 26px; padding: 0; border-radius: 6px; font-size: 16px /* sized with its box */; line-height: 1; color: var(--t3) }
   html.sober .boardfind-clear:hover { color: var(--t1) }
-  html.sober .boardfind { flex: none; height: 36px; padding: 0 10px; border-radius: var(--r-sm); background: var(--s2); color: var(--t1); box-shadow: none }
-  html.sober .boardfind:focus { box-shadow: 0 0 0 2px var(--t2) }
+  html.sober .boardfind { flex: none; height: 36px; padding: 0 10px; border-radius: var(--r-sm); color: var(--t1); font-size: calc(13px * var(--font-scale, 1)) }
   html.sober .boardfind::placeholder { color: var(--t3) }
   html.sober .boardbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
   html.sober .boardbody h3 { margin: 6px 4px 2px; font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
-  html.sober .emojigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px }
-  html.sober .emojigrid .b { height: 38px; padding: 0; font-size: calc(22px * var(--font-scale, 1)); border-radius: var(--r-sm) }
-  html.sober .emojigrid .b.emoji-top-hit { background: var(--s3); box-shadow: inset 0 0 0 1.5px var(--accent, var(--t2)) }
-  html.sober .emojicats { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding-top: 6px; border-top: 1px solid var(--border) }
-  html.sober .emojicats .b { flex: 1; min-width: 0; height: 30px; padding: 0; border-radius: var(--r-sm); font-size: calc(15px * var(--font-scale, 1)); opacity: .7; transition: background-color .12s, opacity .12s }
+  /* Emoji and sounds, drawn as the desktop app's (ui/modals/picker/). */
+  html.sober .board:not(.gif) .boardbody { display: flex; flex-direction: column; gap: 10px }
+  html.sober .board:not(.gif) .boardbody > * { flex: none }
+  html.sober .board:not(.gif) .boardbody h3 { display: flex; align-items: center; gap: 5px; margin: 0; font: 700 calc(10.5px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body); text-transform: uppercase } /* design-ok: the desktop app's size (pieces/badge.rs) */
+  html.sober .emojigrid { display: flex; flex-wrap: wrap; gap: 4px }
+  html.sober .emojigrid .b { width: 36px; min-width: 0; height: 36px; min-height: 0; padding: 0; font-size: calc(20px * var(--font-scale, 1)); border-radius: var(--r-sm); background: var(--s2) }
+  html.sober .emojigrid .b:hover { background: var(--s3) }
+  html.sober .emojigrid .b.emoji-top-hit { background: var(--s3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 67%, transparent) }
+  html.sober .emojicats { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding-top: 6px; border-top: 1px solid var(--hairline) }
+  html.sober .emojicats .b { flex: 1; min-width: 0; height: 30px; min-height: 0; padding: 0; border-radius: var(--r-sm); font-size: calc(15px * var(--font-scale, 1)); opacity: .7; transition: background-color .12s, opacity .12s }
+  html.sober .emojicats .b .ico { width: 14px; height: 14px; color: var(--t3) }
+  html.sober .emojicats .b.on .ico { color: var(--t1) }
   html.sober .emojicats .b:hover { background: var(--s2); opacity: 1 }
   html.sober .emojicats .b.on { background: var(--chosen, var(--s3)); opacity: 1 }
   html.sober .gifgrid { display: flex; align-items: flex-start; gap: 6px }

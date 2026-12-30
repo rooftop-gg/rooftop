@@ -11,13 +11,14 @@ use crate::{
     protocol::PlayedSound,
     sounds::SOUNDBOX_STARTERS,
     theme::ThemeTokens,
-    ui::{ActiveView, RooftopApp, menu::MenuKind, styled_text_input},
+    ui::{RooftopApp, menu::MenuKind, styled_text_input},
 };
 use crate::ui::pieces::button::icon_button;
 use crate::ui::pieces::badge::caps_title;
 
 pub(super) fn sounds_tab(
     app: &RooftopApp,
+    searching: bool,
     w: Words,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
@@ -28,9 +29,9 @@ pub(super) fn sounds_tab(
     let status_bar = status_bar(app, is_playing, w, t, cx);
 
     let sbx_q = app.soundbox_search_input.read(cx).as_str().trim().to_lowercase();
-    let search_bar = search_bar(app, &sbx_q, w, t, cx);
+    let search_bar = search_bar(app, &sbx_q, searching, w, t, cx);
 
-    let body = div().flex().flex_col().gap_3().p_3();
+    let body = div().flex().flex_col().gap_3();
 
     let body = favourite_sounds(body, app, playing, &sbx_q, w, t, cx);
 
@@ -47,6 +48,7 @@ pub(super) fn sounds_tab(
         .min_h_0()
         .flex()
         .flex_col()
+        .gap(px(8.))
         .child(status_bar)
         .child(search_bar)
         .child(div().id("sbx-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
@@ -77,7 +79,7 @@ fn status_bar(
             t.c(t.amber),
             w.t("Écoute seule dans ce salon", "Listen-only in this room").to_string(),
         )
-    } else if matches!(app.active_view, ActiveView::Dm { .. }) {
+    } else if app.picks_for_dm() {
         (
             t.c(t.accent_soft),
             w.t("Envoi dans la discussion", "Send in chat").to_string(),
@@ -94,10 +96,9 @@ fn status_bar(
     };
 
     div()
-        .px_3()
+        .px(px(10.))
         .py(px(7.))
-        .border_b_1()
-        .border_color(t.c(t.border_subtle))
+        .rounded(px(8.))
         .bg(t.c(t.s0))
         .flex()
         .items_center()
@@ -159,22 +160,20 @@ fn status_bar(
 }
 
 /// Filters the sounds by name.
-fn search_bar(app: &RooftopApp, sbx_q: &str, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Div {
+fn search_bar(app: &RooftopApp, sbx_q: &str, searching: bool, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Div {
     div()
-        .px_3()
-        .pt_2()
+        .flex_none()
         .child(
-            div()
+            super::field_edge(div(), searching, t)
+                .id("sbx-search")
+                .role(gpui::Role::Group)
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_2()
-                .h(px(30.))
+                .px(px(2.))
+                .h(px(36.))
                 .rounded(px(8.))
                 .bg(t.c(t.input_well))
-                .border_1()
-                .border_color(t.c(t.border))
-                .child(icon("search", 12., t.c(t.t3)))
                 .child(
                     styled_text_input(
                         "sbx-search-input",
@@ -186,8 +185,9 @@ fn search_bar(app: &RooftopApp, sbx_q: &str, w: Words, t: ThemeTokens, cx: &mut 
                         t.c(t.t3),
                     )
                     .flex_1()
-                    .h(px(26.))
-                    .py(px(4.)),
+                    .h(px(28.))
+                    .py(px(5.))
+                    .text_size(crate::theme::fsz(13.)),
                 )
                 .when(!sbx_q.is_empty(), |row| {
                     row.child(
@@ -229,6 +229,8 @@ fn sound_tile(
     let emoji = snd.emoji.clone().unwrap_or_else(|| "🔊".into());
     div()
         .id(SharedString::from(format!("{id}-{key}")))
+        .role(gpui::Role::Button)
+        .aria_label(name.clone())
         .relative()
         .w(px(124.))
         .p_3()
@@ -424,6 +426,8 @@ fn own_sounds(
         my_grid = my_grid.child(
             div()
                 .id("sbx-add-custom")
+                .role(gpui::Role::Button)
+                .aria_label(w.t("Ajouter un son", "Add sound"))
                 .w(px(124.))
                 .p_3()
                 .rounded(px(10.))
@@ -497,6 +501,8 @@ fn entrance_bar(app: &RooftopApp, w: Words, t: ThemeTokens, cx: &mut Context<Roo
                 .child(
                     div()
                         .id("sbx-entrance-pick")
+                        .role(gpui::Role::Button)
+                        .aria_label(w.t("Son d'entrée vocal", "Voice entrance sound"))
                         .h(px(24.))
                         .max_w(px(172.))
                         .px(px(8.))

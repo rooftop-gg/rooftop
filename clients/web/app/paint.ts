@@ -5,7 +5,7 @@ import { BANNER_DEFAULT } from '../../../shared/banners'
 import { adaptTextColor } from '../../../shared/profiles'
 import { lang, t } from '../words'
 import { win, clamp, onVoices } from '../scene'
-import { $, coreState, kept, make, net, rooftop, voice, voiceNet } from './core'
+import { $, kept, make, net, rooftop, voice, voiceNet } from './core'
 import { shell } from './shell'
 import {
   accountState, activeProfileForContext, canEditRoomImage, channelCaps, columnFoldable, conversation, copyInvite, face, friendState,
@@ -14,17 +14,16 @@ import {
   myRoom, myStatus, myStatusLine, navigationState, notesOpen, online, pageState, paintContactBook, paintControls,
   paintDoor, paintFriends, paintHomeDock, paintInboxButton, paintLines, paintMembersPanel, paintMobilePingPill,
   paintPeople, paintRadioBar, paintRing, paintScreen, paintSpaceRail, paintTopSearch,
-  paintTray, paintUpdate, placeCaps, planCutEnd, presenceState, profileAvatarUrl, radioEngine, readServerText,
+  paintUpdate, placeCaps, planCutEnd, presenceState, profileAvatarUrl, radioEngine, readServerText,
   resolveAvatarUrl, roomCutUntil, roomLink, roomMembers, roomNotifyOf, roomPeopleState, roomStageState, roomToOpen, roomVoiceTimerStart, runMeters, searchState,
   servers, settingsControlsState, shared, shownRoomId, sidebarEligible, sidebarState, stampVoiceTimer, statusDotClass,
-  statusLabel, syncRoute, syncTopNewRoom, syncVoiceTimerTicker, taggedIn, tagsAway, textOf, thumb, tr, translateAvailable,
+  statusLabel, syncRoute, syncSearch, syncTopNewRoom, syncVoiceTimerTicker, taggedIn, tagsAway, textOf, thumb, tr, translateAvailable,
   translateScopeKey, voiceRoom, whatsNewOnce,
 } from './index'
 
 // ---- everything on screen comes from here
 
 export function paint(): void {
-  if (coreState.staged.length) paintTray()
   paintInboxButton()
   planCutEnd()
   // A question at the door (a link, a password, a name) is asked where the servers are. Reaching a server in the
@@ -263,12 +262,13 @@ export function paint(): void {
       joinVoiceBtn.querySelector('span')!.textContent = label
     }
   }
+  // The magnifier of a room searches the whole server, as on the desktop app.
   const roomSearchBtn = $<HTMLButtonElement>('#roomsearch')
-  const showRoomSearch = inRoomScreen && !friend && online() && !!activeRoom && isTextOnly && (win.classList.contains('compact') || thumb)
+  const showRoomSearch = inRoomScreen && !friend && online() && !!activeRoom && (isTextOnly || (big && !thumb))
   roomSearchBtn.hidden = !showRoomSearch
   if (showRoomSearch && roomSearchBtn.dataset.shown !== lang) {
     roomSearchBtn.dataset.shown = lang
-    iconButton(roomSearchBtn, 'search', tr('Rechercher dans ce salon', 'Search in this channel'))
+    iconButton(roomSearchBtn, 'search', tr('Rechercher (Ctrl+F)', 'Search (Ctrl+F)'))
   }
   const railOn = hasSpaceRail()
   const mobServersRailOn = !railOn && hasMobileSpaceRail()
@@ -400,6 +400,7 @@ export function paint(): void {
   shell.paint()
   if (menu.open && menu.tag === 'conn:info' && !voice.channel && !voice.call) menu.close()
   syncTopNewRoom()
+  syncSearch()
   syncVoiceTimerTicker()
   syncRoute('replace')
 }

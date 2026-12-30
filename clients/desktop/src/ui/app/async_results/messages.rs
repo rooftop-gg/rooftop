@@ -31,16 +31,14 @@ impl RooftopApp {
 
     /// Puts the translated draft in the composer, or says why it was not translated.
     pub(super) fn on_draft_translated(&mut self, seq: u64, scope: String, source_text: String, res: Result<crate::account::TranslateReply, String>, cx: &mut Context<Self>) {
-        if seq != self.draft_translating_seq {
-            return;
-        }
-        self.draft_translating = false;
+        let Some(at) = self.at_translating(seq) else { return };
+        let here = self.thread_key_at(&at);
         let w = Words::new(self.store.lang);
+        let Some(wr) = self.writing_at_mut(&at) else { return };
+        wr.translating = None;
         match res {
             Ok(reply) => {
-                if self.active_translate_scope().as_deref() != Some(scope.as_str())
-                    || self.chat_input.read(cx).as_str() != source_text
-                {
+                if here.as_deref() != Some(scope.as_str()) || wr.input.read(cx).as_str() != source_text {
                     return;
                 }
                 if reply.same_language {
@@ -49,11 +47,7 @@ impl RooftopApp {
                         "Already in that language.",
                     ));
                 } else {
-                    let end = reply.text.len();
-                    self.chat_input.update(cx, |s, cx| {
-                        s.emplace(&reply.text, cx);
-                        s.move_to(end, cx);
-                    });
+                    wr.set_field(&reply.text, cx);
                 }
             }
             Err(err) => {
@@ -187,8 +181,9 @@ impl RooftopApp {
         }
     }
 
-    /// Adds the picked or dropped files to the composer, with a toast for those skipped.
-    pub(super) fn on_files_staged(&mut self, target_key: String, ticket: u64, batch: StagedBatch, cx: &mut Context<Self>) {
+    /// Adds the picked or dropped files to what is written in the thread they were added in, wherever it is by now (on
+    /// screen or in its bubble), with a toast for those skipped. That thread left: they go nowhere.
+    pub(super) fn on_files_staged(&mut self, target_key: String, ticket: u64, batch: StagedBatch, window: &Window, cx: &mut Context<Self>) {
         let w = Words::new(self.store.lang);
         self.files_adding.retain(|(one, _)| *one != ticket);
         // Sent before they were read: they are that message's, not the next one's.
@@ -204,23 +199,23 @@ impl RooftopApp {
             cx.notify();
             return;
         }
-        if self.active_thread_draft_key().as_deref() == Some(target_key.as_str()) {
-            if self.staged_for.as_deref() != Some(target_key.as_str()) {
-                self.staged_files.clear();
-                self.staged_for = Some(target_key);
-            }
+        if let Some(at) = self.at_for_thread(&target_key) {
+            let mut held = if self.has_staged_files(&at) { self.writing_at(&at).map_or(0, |wr| wr.staged_files.len()) } else { 0 };
             let mut extra_truncated = batch.truncated;
             let mut added = 0usize;
             for item in batch.items {
-                if self.staged_files.len() < MAX_STAGED_FILES {
-                    self.staged_files.push(item);
+                if held < MAX_STAGED_FILES {
+                    self.stage_file(&at, item);
+                    held += 1;
                     added += 1;
                 } else {
                     extra_truncated += 1;
                 }
             }
-            if added > 0 {
-                self.auto_focus_chat = true;
+            // Read long after they were picked: the keyboard comes only when nobody types, or the end of a sentence
+            // would leave for somebody else.
+            if added > 0 && self.overlays().type_anywhere_to_chat() && !self.is_any_text_input_focused(window, cx) {
+                self.auto_focus_chat = Some(at);
             }
             if batch.skipped_too_big > 0 {
                 self.push_toast(w.t(

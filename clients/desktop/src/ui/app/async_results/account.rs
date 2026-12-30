@@ -229,7 +229,7 @@ impl RooftopApp {
             self.friend_voice_last_told = None;
             self.home_reconnect_quiet_until = None;
             self.pre_disconnect_online_friends.clear();
-            self.forget_unsent();
+            self.forget_unsent(cx);
             if !self.store.ephemeral {
                 crate::startup_cache::clear();
             }
@@ -338,7 +338,7 @@ impl RooftopApp {
         self.door_busy = false;
         match res {
             Ok(info) => {
-                self.forget_unsent();
+                self.forget_unsent(cx);
                 self.store.account_cookie = self.http.current_cookie();
                 self.apply_synced_account_prefs(info.prefs.as_ref(), None);
                 if let Some(e) = info.email.filter(|s| !s.is_empty()) {

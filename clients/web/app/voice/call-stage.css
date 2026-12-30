@@ -66,14 +66,5 @@
     height: auto; padding: 0; background: transparent; border-top: 0; pointer-events: none; display: flex; justify-content: center; align-items: center; z-index: 22 }
   html.sober #win.extended.call-stage[data-view=friends] .oneself :is(#me, #gear) { display: none !important }
 
-  /* Where one writes, in this narrower column: the field over its buttons */
-  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > #say {
-    width: auto; margin: 4px 10px 10px 11px; padding: 6px 9px 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 4px }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #sayfield { flex: 1 0 100% }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > .b-icon { width: 30px; height: 30px; margin: 0 }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #attach { order: 1 }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #voicenotebtn { order: 2 }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > :is(#stylebutton, #translatebutton) { order: 3 }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > :is(#gifbutton, #emojibutton, #soundbutton, #wizz, #sendbutton) { order: 4 }
-  html.sober #win.extended.call-stage[data-view=friends] #talk > #say > #gifbutton { margin-inline-start: auto }
+  html.sober #win.extended.call-stage[data-view=friends]:not(.login) #talk > #say { width: auto; margin: 4px 10px 10px 11px }
 }

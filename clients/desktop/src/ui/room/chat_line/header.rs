@@ -127,11 +127,13 @@ pub(in super::super) fn add_author_header(
 /// Uses the isolated `ChatInputView` (`msg_edit_view`) with a persistent `ScrollHandle` so
 /// keystrokes never rebuild the whole message list or oscillate scroll on long multiline edits.
 pub(in super::super) fn message_edit_field(
-    app: &RooftopApp,
+    at: &At,
+    wr: &Writing,
     t: ThemeTokens,
     w: Words,
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Stateful<gpui::Div> {
+    let (at_up, at_cancel, at_save) = (at.clone(), at.clone(), at.clone());
     div()
         .id("msg-edit-box")
         .role(gpui::Role::Region)
@@ -145,13 +147,12 @@ pub(in super::super) fn message_edit_field(
         })
         .on_mouse_up(
             MouseButton::Left,
-            cx.listener(|this, _, _, cx| {
-                let txt = this.msg_edit_input.read(cx).as_str();
-                if this.mention_was_open
-                    || txt.contains('@')
-                    || txt.contains('#')
-                    || txt.contains(':')
-                {
+            cx.listener(move |this, _, _, cx| {
+                let stirs = this.writing_at(&at_up).is_some_and(|wr| {
+                    let txt = wr.edit_input.read(cx).as_str();
+                    wr.mention_was_open || txt.contains('@') || txt.contains('#') || txt.contains(':')
+                });
+                if stirs {
                     cx.notify();
                 }
             }),
@@ -165,8 +166,8 @@ pub(in super::super) fn message_edit_field(
                 .bg(t.c(t.input_well))
                 .border_1()
                 .border_color(t.c(t.accent))
-                .child(app.msg_edit_view.clone())
-                .child(track_anchor_bounds(app.msg_edit_rect.clone())),
+                .child(wr.edit_view.clone())
+                .child(track_anchor_bounds(wr.edit_rect.clone())),
         )
         .child(
             div()
@@ -184,8 +185,8 @@ pub(in super::super) fn message_edit_field(
                         .text_color(t.c(t.accent_soft))
                         .cursor_pointer()
                         .hover(|s| s.text_color(t.c(t.t1)))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.cancel_msg_edit();
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.cancel_msg_edit(&at_cancel);
                             cx.notify();
                         }))
                         .child(w.t("annuler", "cancel")),
@@ -199,8 +200,8 @@ pub(in super::super) fn message_edit_field(
                         .text_color(t.c(t.accent_soft))
                         .cursor_pointer()
                         .hover(|s| s.text_color(t.c(t.t1)))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.save_msg_edit(cx);
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.save_msg_edit(&at_save, cx);
                             cx.notify();
                         }))
                         .child(w.t("enregistrer", "save")),

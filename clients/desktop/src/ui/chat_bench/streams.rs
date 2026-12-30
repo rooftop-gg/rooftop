@@ -252,8 +252,8 @@ fn enter_in_fullscreen_sends_no_file_waiting_in_the_composer() {
         let mut b = fullscreen_stream_in_voice("Général", true, false);
         b.window.update(|this, window, cx| {
             this.server_upload_token = Some("bench-token".into());
-            this.staged_for = this.active_thread_draft_key();
-            this.staged_files.push(crate::ui::StagedAttachment {
+            this.writing.staged_for = this.thread_key_at(&At::Main);
+            this.writing.staged_files.push(crate::ui::StagedAttachment {
                 id: 1,
                 name: "plan.pdf".into(),
                 mime: "application/pdf",
@@ -279,8 +279,8 @@ fn enter_in_fullscreen_sends_no_file_waiting_in_the_composer() {
         b.window.simulate_keystroke("a");
         b.window.simulate_keystroke("enter");
         b.window.update(|this, _, cx| {
-            assert_eq!(this.chat_input.read(cx).as_str(), "", "unfocused typing in fullscreen never reaches hidden composer");
-            assert_eq!(this.staged_files.len(), 1, "the file still waits in the composer");
+            assert_eq!(this.writing.input.read(cx).as_str(), "", "unfocused typing in fullscreen never reaches hidden composer");
+            assert_eq!(this.writing.staged_files.len(), 1, "the file still waits in the composer");
         });
     });
 }

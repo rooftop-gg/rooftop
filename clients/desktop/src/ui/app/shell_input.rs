@@ -132,8 +132,10 @@ fn with_file_drop_listeners(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gp
         .on_drag_move::<gpui::ExternalPaths>(cx.listener(
             |this, ev: &gpui::DragMoveEvent<gpui::ExternalPaths>, _, cx| {
                 let cnt = ev.drag(cx).paths().len();
-                if !this.file_drag_over || this.file_drag_count != cnt {
+                let at = this.at_under(ev.event.position);
+                if !this.file_drag_over || this.file_drag_count != cnt || this.file_drag_at != at {
                     this.file_drag_over = true;
+                    this.file_drag_at = at;
                     this.file_drag_count = cnt;
                     cx.notify();
                 }
@@ -156,8 +158,9 @@ fn with_file_drop_listeners(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gp
                     this.file_drag_count = 0;
                     this.add_feedback_image_paths(paths.paths().to_vec(), cx);
                 } else {
+                    let at = this.at_under(window.mouse_position());
                     let spoiler = window.modifiers().shift;
-                    this.handle_chat_file_drop_with_spoiler(paths.paths(), spoiler, cx);
+                    this.handle_chat_file_drop(&at, paths.paths(), spoiler, cx);
                 }
             });
             gpui::DropListener::<gpui::ExternalPaths>::default()
@@ -200,45 +203,40 @@ fn with_window_actions(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gpui::D
             this.handle_paste_content(window, cx);
         }))
         .on_action(cx.listener(|this, _: &ChatPaste, window, cx| {
-            this.handle_chat_paste(window, cx);
+            let at = this.focused_at(window, cx).unwrap_or_default();
+            this.handle_chat_paste(&at, window, cx);
         }))
         .on_action(cx.listener(|this, _: &FeedbackPaste, window, cx| {
             this.handle_feedback_paste(window, cx);
         }))
         .on_action(cx.listener(|this, _: &ChatCompleteMention, window, cx| {
-            this.complete_chat_mention(window, cx);
+            let at = this.focused_at(window, cx).unwrap_or_default();
+            this.complete_chat_mention(&at, window, cx);
         }))
         .on_action(cx.listener(|this, _: &ChatEnterOrMention, window, cx| {
-            if !this.complete_chat_mention(window, cx) {
-                this.mention_was_open = false;
+            let at = this.focused_at(window, cx).unwrap_or_default();
+            if !this.complete_chat_mention(&at, window, cx) {
+                if let Some(wr) = this.writing_at_mut(&at) {
+                    wr.mention_was_open = false;
+                }
                 this.handle_submit_input(window, cx);
             }
         }))
         .on_action(cx.listener(|this, _: &ChatMentionPrev, window, cx| {
-            let main_chat_focused =
-                this.editing_msg.is_none() && this.chat_input.focus_handle(cx).is_focused(window);
-            if !this.step_chat_mention(-1, window, cx)
-                && !(main_chat_focused && this.edit_last_own_line(cx))
-            {
-                window.dispatch_action(Box::new(edit_actions::NavUp), cx);
-            }
+            mention_up_or_edit_last(this, window, cx);
         }))
         .on_action(cx.listener(|this, _: &ChatEditLast, window, cx| {
-            let main_chat_focused =
-                this.editing_msg.is_none() && this.chat_input.focus_handle(cx).is_focused(window);
-            if !this.step_chat_mention(-1, window, cx)
-                && !(main_chat_focused && this.edit_last_own_line(cx))
-            {
-                window.dispatch_action(Box::new(edit_actions::NavUp), cx);
-            }
+            mention_up_or_edit_last(this, window, cx);
         }))
         .on_action(cx.listener(|this, _: &ChatMentionNext, window, cx| {
-            if !this.step_chat_mention(1, window, cx) {
+            let at = this.focused_at(window, cx).unwrap_or_default();
+            if !this.step_chat_mention(&at, 1, window, cx) {
                 window.dispatch_action(Box::new(edit_actions::NavDown), cx);
             }
         }))
         .on_action(cx.listener(|this, _: &ChatDismissMention, window, cx| {
-            let _ = this.dismiss_chat_mention(window, cx);
+            let at = this.focused_at(window, cx).unwrap_or_default();
+            let _ = this.dismiss_chat_mention(&at, window, cx);
         }))
         .on_action(cx.listener(|this, _: &SelectLineStart, window, cx| {
             this.handle_select_line_edge(NavigationDirection::Back, window, cx);
@@ -256,11 +254,30 @@ fn with_window_actions(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gpui::D
         }))
 }
 
-/// Escape closes the topmost thing open, down to a room's new-messages banner.
+/// Up in a field: the suggestion above, else one's last message to change when the field is empty, else the line above.
+fn mention_up_or_edit_last(this: &mut RooftopApp, window: &mut Window, cx: &mut Context<RooftopApp>) {
+    let at = this.focused_at(window, cx).unwrap_or_default();
+    let in_field = this
+        .writing_at(&at)
+        .is_some_and(|wr| wr.editing.is_none() && wr.input.focus_handle(cx).is_focused(window));
+    if !this.step_chat_mention(&at, -1, window, cx) && !(in_field && this.edit_last_own_line(&at, cx)) {
+        window.dispatch_action(Box::new(edit_actions::NavUp), cx);
+    }
+}
+
+/// Escape lets go of one thing at a time: the words selected, what is open over the window, a stream in fullscreen, the
+/// message being changed or answered, then the bubble; down to a room's new-messages banner.
 fn with_escape_action(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gpui::Div {
     root
         .on_action(cx.listener(|this, _: &ClosePop, window, cx| {
-            if let Some(m) = this.open_menu.as_ref() {
+            // In the conversation one writes in, or touched last with the keyboard nowhere. In any other field, none.
+            let written = this.focused_at(window, cx);
+            let elsewhere = written.is_none() && this.is_any_text_input_focused(window, cx);
+            let at = written.or_else(|| (!elsewhere).then(|| this.touched.clone()));
+            let in_bar = at.clone().unwrap_or_default();
+            if this.msg_selection.is_some() {
+                this.msg_selection = None;
+            } else if let Some(m) = this.open_menu.as_ref() {
                 if m.sub.is_some() {
                     this.close_menu_sub();
                 } else {
@@ -287,31 +304,31 @@ fn with_escape_action(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gpui::Di
                 this.switcher_open = false;
             } else if this.msg_search_open {
                 this.close_msg_search();
-            } else if this.editing_msg.is_some() {
-                if this.dismiss_chat_mention(window, cx) {
-                    return;
-                }
-                this.cancel_msg_edit();
             } else if this.group_ask.is_some() {
                 this.group_ask = None;
             } else if this.group_renaming.is_some() {
                 this.cancel_group_rename(cx);
-            } else if this.describing_a_file(window, cx) {
+            } else if this.describing_a_file(&in_bar, window, cx) {
                 // Back to the message: the files stay.
-                this.focus_chat_input(window, cx);
-            } else if this.chat_input.focus_handle(cx).is_focused(window)
-                && this.dismiss_chat_mention(window, cx)
+                this.focus_chat_input(&in_bar, window, cx);
+            } else if at.is_some()
+                && this.writing_at(&in_bar).is_some_and(|wr| wr.editing.is_some() || wr.input.focus_handle(cx).is_focused(window))
+                && this.dismiss_chat_mention(&in_bar, window, cx)
             {
                 return;
+            } else if this.focused_stream(stream_view::StreamMode::Fullscreen).is_some() {
+                this.stream_focus = stream_view::leave(&this.stream_focus);
+            } else if at.is_some() && this.writing_at(&in_bar).is_some_and(|wr| wr.editing.is_some()) {
+                this.cancel_msg_edit(&in_bar);
+            } else if matches!(at, Some(At::Dock(_))) && this.let_go_at(&in_bar) {
+                // The bubble's own reply or files, before anything of the text behind it.
+            } else if let Some(At::Dock(id)) = &at
+                && this.writing_at(&in_bar).is_some_and(|wr| wr.input.read(cx).as_str().is_empty())
+            {
+                this.dm_dock_reduce(id, cx);
             } else if this.active_stream_mode().is_some() {
                 this.stream_focus = stream_view::leave(&this.stream_focus);
-            } else if this.msg_selection.is_some() {
-                this.msg_selection = None;
-            } else if this.reply_to.is_some() {
-                this.reply_to = None;
-            } else if !this.staged_files.is_empty() {
-                this.staged_files.clear();
-                this.staged_for = None;
+            } else if at == Some(At::Main) && this.let_go_at(&At::Main) {
             } else if this.editing_topic {
                 this.editing_topic = false;
             } else if this.editing_display_name {
@@ -348,7 +365,11 @@ fn with_escape_action(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gpui::Di
                 }
             } else if this.active_view == ActiveView::Loot {
                 this.go_home();
-            } else if let ActiveView::Room { channel_id, .. } = this.active_view.clone()
+            } else if elsewhere {
+                // A search or a name with nothing of its own to close: the keyboard leaves it.
+                window.focus(&this.root_focus, cx);
+            } else if at == Some(At::Main)
+                && let ActiveView::Room { channel_id, .. } = this.active_view.clone()
                 && !this.is_room_chat_folded(&channel_id)
                 && this.focused_stream(stream_view::StreamMode::Fullscreen).is_none()
                 && (this.new_banner.is_some()
@@ -894,7 +915,8 @@ fn shortcut_key_down(this: &mut RooftopApp, ev: &KeyDownEvent, window: &mut Wind
             cx.notify();
             return true;
         }
-        if matches!(this.active_view, ActiveView::Dm { .. } | ActiveView::Room { .. })
+        if this.touched != At::Main
+            || matches!(this.active_view, ActiveView::Dm { .. } | ActiveView::Room { .. })
             || (this.active_view == ActiveView::Place && this.conn_status == ConnStatus::Online)
         {
             this.toggle_msg_search(Some(window), cx);
@@ -1071,10 +1093,10 @@ fn composer_key_down(this: &mut RooftopApp, ev: &KeyDownEvent, window: &mut Wind
         && !ev.keystroke.modifiers.shift
         && ev.keystroke.key.eq_ignore_ascii_case("v")
         && this.overlays().type_anywhere_to_chat()
-        && this.can_accept_chat_drop()
+        && this.can_accept_chat_drop(&this.touched)
         && !this.is_any_text_input_focused(window, cx)
     {
-        this.handle_chat_paste(window, cx);
+        this.handle_chat_paste(&this.touched.clone(), window, cx);
         return true;
     }
     if ev.keystroke.key == "enter"
@@ -1083,19 +1105,22 @@ fn composer_key_down(this: &mut RooftopApp, ev: &KeyDownEvent, window: &mut Wind
         && !ev.keystroke.modifiers.alt
         && !ev.keystroke.modifiers.platform
         && this.overlays().type_anywhere_to_chat()
-        && this.has_active_staged_files()
+        && this.has_staged_files(&this.touched)
         && !this.is_any_text_input_focused(window, cx)
         // A stream in fullscreen: the files wait in the composer, unseen, and its field over the picture has its own.
-        && this.focused_stream(crate::ui::stream_view::StreamMode::Fullscreen).is_none()
+        && !this.is_composer_hidden(&this.touched)
     {
-        this.handle_submit_input(window, cx);
+        this.send_from_bar(&this.touched.clone(), cx);
         return true;
     }
     // Ctrl/Cmd + B / I / U toggles expressive bold / italic / colored underline in composer.
     if (ev.keystroke.modifiers.control || ev.keystroke.modifiers.platform)
         && !ev.keystroke.modifiers.alt
         && !ev.keystroke.modifiers.shift
-        && this.chat_input.focus_handle(cx).is_focused(window)
+        && this
+            .focused_at(window, cx)
+            .and_then(|at| this.writing_at(&at))
+            .is_some_and(|wr| wr.input.focus_handle(cx).is_focused(window))
     {
         match ev.keystroke.key.as_str() {
             "b" => {
@@ -1128,50 +1153,29 @@ fn composer_key_down(this: &mut RooftopApp, ev: &KeyDownEvent, window: &mut Wind
 /// Caret moves refresh the mention popup, and typing anywhere in a writable chat goes into its composer.
 fn chat_typing_key_down(this: &mut RooftopApp, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<RooftopApp>) {
     // Moving the caret across an `@`, `#`, or `:` draft refreshes the autocomplete popup (main composer or inline edit).
-    let caret_key = matches!(ev.keystroke.key.as_str(), "left" | "right" | "home" | "end")
-        || (!this.mention_was_open && matches!(ev.keystroke.key.as_str(), "up" | "down"));
-    if caret_key {
-        let active_input = if this.editing_msg.is_some()
-            && this.msg_edit_input.focus_handle(cx).is_focused(window)
-        {
-            Some(&this.msg_edit_input)
-        } else if this.chat_input.focus_handle(cx).is_focused(window) {
-            Some(&this.chat_input)
-        } else {
-            None
-        };
-        if let Some(inp) = active_input {
-            let txt = inp.read(cx).as_str();
-            if this.mention_was_open || txt.contains('@') || txt.contains('#') || txt.contains(':') {
-                // Evaluate after EditableTextElement applies the navigation key so moving the caret
-                // back into an earlier `@mention` / `#channel` / `:emoji:` opens suggestions cleanly,
-                // while arrowing across drafts with unrelated colons (`https://`, `sugerencia:`) stays silent.
-                let inp_post = inp.clone();
-                cx.defer_in(window, move |this, _, cx| {
-                    let may_mention = matches!(this.active_view, ActiveView::Room { .. })
-                        || matches!(&this.active_view, ActiveView::Dm { with } if rooftop_net::home::is_group_id(with));
-                    let may_channel = matches!(this.active_view, ActiveView::Room { .. });
-                    let (has_at, has_hash, has_colon) = {
-                        let s = inp_post.read(cx);
-                        has_active_composer_trigger(
-                            s.as_str(),
-                            s.caret_byte_offset(),
-                            may_mention,
-                            may_channel,
-                        )
-                    };
-                    if this.mention_was_open || has_at || has_hash || has_colon {
-                        cx.notify();
-                    }
-                });
-            }
+    let field = this.focused_at(window, cx).and_then(|at| this.suggestion_field(&at, window, cx).map(|(field, for_edit)| (at, field, for_edit)));
+    if let Some((at, field, for_edit)) = field.filter(|(_, field, _)| field.focus_handle(cx).is_focused(window)) {
+        let open = this.writing_at(&at).is_some_and(|wr| wr.mention_was_open);
+        let caret_key = matches!(ev.keystroke.key.as_str(), "left" | "right" | "home" | "end")
+            || (!open && matches!(ev.keystroke.key.as_str(), "up" | "down"));
+        let txt = field.read(cx).as_str();
+        if caret_key && (open || txt.contains('@') || txt.contains('#') || txt.contains(':')) {
+            // Evaluate after EditableTextElement applies the navigation key so moving the caret
+            // back into an earlier `@mention` / `#channel` / `:emoji:` opens suggestions cleanly,
+            // while arrowing across drafts with unrelated colons (`https://`, `sugerencia:`) stays silent.
+            cx.defer_in(window, move |this, _, cx| {
+                if this.suggestions_stir(&at, for_edit, cx) {
+                    cx.notify();
+                }
+            });
         }
     }
     // Type-anywhere in a writable DM or Room -> auto-focus chat composer without losing 1st char!
     // Never while a window is over the app, while editing a message inline, nor while feedback takes its screenshot.
+    let at = this.touched.clone();
     if this.overlays().type_anywhere_to_chat()
-        && this.editing_msg.is_none()
-        && this.active_thread_draft_key().is_some()
+        && this.writing_at(&at).is_some_and(|wr| wr.editing.is_none())
+        && this.thread_key_at(&at).is_some()
         && !this.is_any_text_input_focused(window, cx)
         && !ev.keystroke.modifiers.control
         && !ev.keystroke.modifiers.alt
@@ -1179,10 +1183,10 @@ fn chat_typing_key_down(this: &mut RooftopApp, ev: &KeyDownEvent, window: &mut W
     {
         // A stream in fullscreen hides the composer: the key goes nowhere (never to words, files and a reply sent
         // unseen).
-        if this.focused_stream(crate::ui::stream_view::StreamMode::Fullscreen).is_some() {
+        if this.is_composer_hidden(&at) {
             return;
         }
-        let input = this.chat_input.clone();
+        let Some(input) = this.writing_at(&at).map(|wr| wr.input.clone()) else { return };
         if let Some(ref kc) = ev.keystroke.key_char {
             if !kc.is_empty() && !kc.chars().all(|c| c.is_control()) {
                 let cur = input.read(cx).as_str().to_string();

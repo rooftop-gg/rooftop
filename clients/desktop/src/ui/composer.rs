@@ -330,24 +330,18 @@ impl ChatInputView {
         )
     }
 
-    pub fn new_for_dm_dock(
-        input: Entity<EditableTextState>,
-        scroll_id: &'static str,
-        input_id: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        Self::with_config(
-            input,
-            scroll_id,
-            input_id,
-            34.0,
-            96.0,
-            13.5,
-            10.0,
-            "EditableText",
-            "EditableText",
-            cx,
-        )
+    /// Past this height, its text scrolls.
+    pub fn no_taller_than(mut self, max_h: f32) -> Self {
+        self.max_h = max_h;
+        self
+    }
+
+    /// The space at both ends of its words, which its bar chooses.
+    pub fn sync_pad(&mut self, pad_x: f32, cx: &mut Context<Self>) {
+        if self.pad_x != pad_x {
+            self.pad_x = pad_x;
+            cx.notify();
+        }
     }
 
     #[allow(clippy::too_many_arguments)]

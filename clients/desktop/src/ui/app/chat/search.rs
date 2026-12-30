@@ -18,7 +18,7 @@ pub(in crate::ui) struct MsgSearchSuggestions {
 impl RooftopApp {
     /// Current search scope key (`dm:<id>`, `home`, or `space:<url>`) so changing scopes clears stale search state.
     pub(in crate::ui) fn current_msg_search_scope(&self) -> String {
-        match &self.active_view {
+        match &self.msg_search_view() {
             ActiveView::Dm { with } => format!("dm:{with}"),
             ActiveView::Room { .. } => format!("space:{}", self.active_server_url.trim_end_matches('/')),
             _ if self.left_tab == LeftTab::Friends || self.active_server_url.trim().is_empty() => {
@@ -28,9 +28,14 @@ impl RooftopApp {
         }
     }
 
+    /// The room or the conversation searched.
+    pub(in crate::ui) fn msg_search_view(&self) -> ActiveView {
+        self.view_at(&self.msg_search_at)
+    }
+
     /// Default scope mode when opening search from the current view.
     fn default_msg_search_mode(&self) -> MsgSearchScopeMode {
-        match &self.active_view {
+        match &self.msg_search_view() {
             ActiveView::Dm { .. } | ActiveView::Room { .. } => MsgSearchScopeMode::Current,
             _ if self.left_tab == LeftTab::Friends || self.active_server_url.trim().is_empty() => {
                 MsgSearchScopeMode::Everywhere
@@ -66,6 +71,18 @@ impl RooftopApp {
         window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
+        self.open_msg_search_at(At::Main, initial_query, window, cx);
+    }
+
+    /// The same, through the messages read there.
+    fn open_msg_search_at(
+        &mut self,
+        at: At,
+        initial_query: Option<String>,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
+        self.msg_search_at = at;
         self.clear_hovered_msg();
         self.switcher_open = false;
         self.inbox_open = false;
@@ -114,12 +131,12 @@ impl RooftopApp {
         }
     }
 
-    /// Toggle message search from a header magnifier button or `Ctrl+F` / `Cmd+F`.
+    /// Toggle message search from a header magnifier button or `Ctrl+F` / `Cmd+F`, in the conversation last touched.
     pub fn toggle_msg_search(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
         if self.msg_search_open {
             self.close_msg_search();
         } else {
-            self.open_msg_search(None, window, cx);
+            self.open_msg_search_at(self.touched.clone(), None, window, cx);
         }
     }
 
@@ -165,7 +182,7 @@ impl RooftopApp {
         use crate::search::{SearchSuggestKind, format_filter_value, search_autocomplete_context};
 
         let ctx = search_autocomplete_context(typed, typed.len())?;
-        let is_dm = matches!(self.active_view, ActiveView::Dm { .. });
+        let is_dm = matches!(self.msg_search_view(), ActiveView::Dm { .. });
         let w = Words::new(self.store.lang);
         let mut items: Vec<MsgSearchSuggestItem> = Vec::new();
         let mut hide_chips = false;
@@ -176,7 +193,7 @@ impl RooftopApp {
                     if is_dm {
                         &[
                             ("de:", "Messages d’un membre"),
-                            ("mentions:", "Mentionne @membre"),
+                            ("mentions:", "Messages qui mentionnent @membre"),
                             ("avec:image", "Contient une image"),
                             ("avec:vidéo", "Contient une vidéo"),
                             ("avec:fichier", "Contient un fichier"),
@@ -186,7 +203,7 @@ impl RooftopApp {
                         &[
                             ("de:", "Messages d’un membre"),
                             ("dans:", "Messages d’un salon"),
-                            ("mentions:", "Mentionne @membre"),
+                            ("mentions:", "Messages qui mentionnent @membre"),
                             ("avec:image", "Contient une image"),
                             ("avec:vidéo", "Contient une vidéo"),
                             ("avec:fichier", "Contient un fichier"),
@@ -196,7 +213,7 @@ impl RooftopApp {
                 } else if is_dm {
                     &[
                         ("from:", "Messages from a member"),
-                        ("mentions:", "Mentions @member"),
+                        ("mentions:", "Messages mentioning @member"),
                         ("has:image", "Contains an image"),
                         ("has:video", "Contains a video"),
                         ("has:file", "Contains a file"),
@@ -206,7 +223,7 @@ impl RooftopApp {
                     &[
                         ("from:", "Messages from a member"),
                         ("in:", "Messages in a channel"),
-                        ("mentions:", "Mentions @member"),
+                        ("mentions:", "Messages mentioning @member"),
                         ("has:image", "Contains an image"),
                         ("has:video", "Contains a video"),
                         ("has:file", "Contains a file"),
@@ -226,7 +243,7 @@ impl RooftopApp {
                 let needle = crate::ui::fold_mention_str(&query);
                 let mut seen = std::collections::HashSet::new();
                 let mut names: Vec<String> = Vec::new();
-                if let ActiveView::Dm { with } = &self.active_view {
+                if let ActiveView::Dm { with } = &self.msg_search_view() {
                     let me_name = self.display_name();
                     if !me_name.trim().is_empty() {
                         names.push(me_name);
@@ -504,7 +521,7 @@ impl RooftopApp {
             MsgSearchScopeMode::Current => {}
         }
 
-        if let ActiveView::Dm { with } = &self.active_view {
+        if let ActiveView::Dm { with } = &self.msg_search_view() {
             if before.is_none() {
                 let mut local_hits = self.local_fts_search_dm(Some(with), &q, oldest_first);
                 if oldest_first {
@@ -587,7 +604,7 @@ impl RooftopApp {
             cx.notify();
             return;
         }
-        if let ActiveView::Dm { with } = &self.active_view {
+        if let ActiveView::Dm { with } = &self.msg_search_view() {
             if let Some(found) = self.msg_search_found.as_mut() {
                 if oldest_first {
                     found.messages.sort_by_key(|m| (m.at, m.id));
@@ -929,9 +946,13 @@ impl RooftopApp {
         if self.pins_menu_target() == Some((is_dm, target)) {
             return;
         }
-        let anchor = self
-            .pins_btn_rect
-            .get()
+        // Asked in a bubble, it opens over it.
+        let at = self.at_reading(is_dm, target);
+        let under = match &at {
+            At::Main => self.pins_btn_rect.get(),
+            At::Dock(_) => self.writing_at(&at).and_then(|wr| wr.window_rect.get()).map(|win| Bounds::new(win.origin, size(win.size.width, px(48.)))),
+        };
+        let anchor = under
             .map(crate::ui::menu::MenuAnchor::Rect)
             .unwrap_or(crate::ui::menu::MenuAnchor::Point(gpui::point(px(10000.), px(56.))));
         self.close_menu();
@@ -947,7 +968,11 @@ impl RooftopApp {
     pub fn open_msg_search_result(&mut self, channel: &str, id: u64) {
         if let Some(target) = channel.strip_prefix("dm:") {
             self.msg_search_open = false;
-            self.jump_to_dm_message(target, id);
+            if self.msg_search_at == At::Main {
+                self.jump_to_dm_message(target, id);
+            } else {
+                self.jump_to_dm_line(target, id);
+            }
             return;
         }
         let origin = self.msg_search_origins.get(&(channel.to_string(), id)).cloned();

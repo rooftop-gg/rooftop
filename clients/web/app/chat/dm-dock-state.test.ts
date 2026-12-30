@@ -42,23 +42,24 @@ test('a phone has one panel: the newest conversation stays in it', () => {
   expect(dockOpen(dock, 'a', 1).open).toEqual(['a'])
 })
 
-test('DM dock reuses the canonical ThreadView component on Web and shared row pipeline on Desktop (zero duplicate message renderers)', () => {
+test('DM dock reuses the canonical TalkView component on Web and shared row pipeline on Desktop (zero duplicate message renderers)', () => {
   const dmDockTs = read('clients/web/app/chat/dm-dock.ts')
-  expect(dmDockTs).toContain('createThreadView(')
-  expect(dmDockTs).toContain('bindThreadInteractions(')
+  expect(dmDockTs).toContain('talkView(')
+  expect(dmDockTs).toContain('wireLines(')
   expect(dmDockTs).not.toContain('function paintNotes')
   expect(dmDockTs).not.toContain('function noteWords')
   expect(dmDockTs).not.toContain('function authorOf')
 
   const dmDockCss = read('clients/web/app/chat/dm-dock.css')
-  expect(dmDockCss).toContain('container: chat-thread / inline-size')
   for (const dead of [/\.dmd-msg\b/, /\.dmd-line\b/, /\.dmd-out\b/, /\.dmd-av\b/, /\.dmd-col\b/, /\.dmd-meta\b/, /\.dmd-who\b/, /\.dmd-time\b/, /\.dmd-event\b/]) {
     expect(dmDockCss).not.toMatch(dead)
   }
 
   const dmsCss = read('clients/web/app/chat/dms.css')
-  expect(dmsCss).toContain('@container chat-thread (max-width: 480px)')
-  expect(dmsCss).not.toContain('#talk.dm-bubbles #lines')
+  expect(dmsCss).toContain(':is(#talk, .dmd-win).dm-bubbles :is(#lines, .lines) > p.dm-mine')
+  expect(dmsCss).not.toMatch(/^ *html\.sober #talk\.dm-bubbles #lines/m)
+  // The narrow cards of a phone are a small window's too.
+  expect(read('clients/web/app/chat/lines.css')).toContain(':is(#win.compact, #win.extended.inroom, .dmd-win) .lines .linkcard')
 
   const desktopMod = read('clients/desktop/src/ui/room/mod.rs')
   const desktopBubble = read('clients/desktop/src/ui/room/chat_line/dm_bubble.rs')

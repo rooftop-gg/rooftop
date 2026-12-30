@@ -48,7 +48,7 @@ impl RooftopApp {
         self.menu_open_seq = self.menu_open_seq.wrapping_add(1);
         if !matches!(
             kind,
-            menu::MenuKind::ChatInput | menu::MenuKind::TranslateLang | menu::MenuKind::DraftTranslateLang
+            menu::MenuKind::ChatInput(_) | menu::MenuKind::TranslateLang | menu::MenuKind::DraftTranslateLang(_)
         ) {
             self.pending_focus = Some(self.root_focus.clone());
         }

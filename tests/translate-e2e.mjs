@@ -257,7 +257,8 @@ try {
   const write = (words) => ayk.page.fill('#sayinput', words)
   const written = () => ayk.page.inputValue('#sayinput')
   const pickSpanish = async () => {
-    await ayk.page.click('#translatebutton', { button: 'right' })
+    if (await ayk.page.isVisible('#say .say-chip-lang')) await ayk.page.click('#say .say-chip-lang', { button: 'right' })
+    else { await ayk.page.click('#say .say-plus'); await ayk.page.click('#menu [data-plus="translate"]') }
     await ayk.page.fill('.trlang-search', 'Espa')
     await ayk.page.press('.trlang-search', 'Enter')
   }
@@ -272,18 +273,18 @@ try {
     await write('mot secret')
     await ayk.page.route('**/account/token', async (route) => { await encrypt(); await route.continue() })
     await ayk.page.evaluate(() => { const now = Date.now; window.__now = now; Date.now = () => now() + 3_600_000 })
-    await ayk.page.click('#translatebutton')
+    await ayk.page.click('#say .say-chip-lang .say-chip-go')
     await until(said, 8000)
     await ayk.page.evaluate(() => { Date.now = window.__now })
     await ayk.page.unroute('**/account/token')
     await wait(500)
     check(`${where}, encrypted meanwhile: nothing leaves, and it says why`, asked.length === 1 && await said() && (await written()) === 'mot secret', `asked=${asked.length} written=${await written()}`)
     await toastGone()
-    await ayk.page.click('#translatebutton')
+    await ayk.page.click('#say .say-chip-lang .say-chip-go')
     await until(said, 3000)
     check(`${where}, encrypted, the language kept: nothing leaves, and it says why`, asked.length === 1 && await said(), `asked=${asked.length}`)
     await toastGone()
-    await ayk.page.click('#translatebutton', { button: 'right' })
+    await ayk.page.click('#say .say-chip-lang', { button: 'right' })
     await until(said, 3000)
     check(`${where}, encrypted: the languages do not open, and it says why`, asked.length === 1 && await said() && !(await ayk.page.isVisible('.trlang-search')), `asked=${asked.length}`)
     await toastGone()
@@ -306,7 +307,8 @@ try {
   await ayk.page.waitForSelector('#sayinput', { state: 'visible' })
   asked.length = 0
   await write('mot secret')
-  await ayk.page.click('#translatebutton')
+  await ayk.page.click('#say .say-plus')
+  await ayk.page.click('#menu [data-plus="translate"]')
   if (await ayk.page.isVisible('.trlang-search')) { await ayk.page.fill('.trlang-search', 'Espa'); await ayk.page.press('.trlang-search', 'Enter') }
   await until(said, 3000)
   check('Encrypted room: nothing leaves, and it says why', asked.length === 0 && await said() && (await written()) === 'mot secret', `asked=${asked.length} written=${await written()}`)

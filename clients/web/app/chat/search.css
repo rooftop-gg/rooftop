@@ -1,0 +1,85 @@
+/* The search of the messages, under its magnifier: clients/desktop/src/ui/room/search.rs, to the pixel. What it shares
+   with the quick switcher (.searchpop, .searchfield, .searchlist, .searchrow) is in style.css. */
+@layer look {
+  html.sober .msgsearch { border-color: var(--hairline-strong) }
+  html.sober .msgsearch > * { flex: none }
+  html.sober .searchtop { display: flex; align-items: center; gap: 6px }
+  html.sober .searchwell {
+    flex: 1; min-width: 0; height: 34px; padding: 0 4px 0 9px; display: flex; align-items: center; gap: 6px;
+    border-radius: 8px; border: 1px solid var(--hairline-strong); background: var(--input-well) }
+  html.sober .searchwell > .ico { flex: none; width: 14px; height: 14px; color: var(--t3) }
+  html.sober .searchwell .searchfield {
+    flex: 1; min-width: 0; height: 30px; padding: 5px 2px 7px; border: 0; background: none; outline: none; color: var(--t1);
+    font: 400 calc(13.5px * var(--font-scale, 1))/1.2 var(--body) }
+  html.sober .searchwell .searchfield::placeholder { color: var(--t3) }
+  html.sober .searchwell .searchfield::-webkit-search-cancel-button { -webkit-appearance: none; display: none }
+  html.sober .searchclear { flex: none; width: 24px; height: 24px; border-radius: 6px; color: var(--t3) }
+  html.sober .searchclear .ico { width: 12px; height: 12px }
+  html.sober .searchclose { flex: none; width: 28px; height: 28px; border-radius: 8px }
+  html.sober .searchclose .ico { width: 14px; height: 14px }
+
+  html.sober .searchscopes { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
+  html.sober .searchscope-btn {
+    min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px;
+    border: 1px solid var(--hairline); background: var(--s1); color: var(--t3); cursor: pointer;
+    font: 600 calc(11px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body) }
+  html.sober .searchscope-btn .ico { flex: none; width: 11px; height: 11px }
+  html.sober .searchscope-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .searchscope-btn:is(:hover, .active) { color: var(--t1); border-color: var(--hairline-strong) }
+  html.sober .searchscope-btn.active { background: var(--s3) }
+
+  html.sober .searchchips { display: flex; flex-wrap: wrap; gap: 5px }
+  html.sober .searchchip {
+    height: 23px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--hairline); background: var(--s3); color: var(--t2);
+    cursor: pointer; font: 600 calc(11.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .searchchip:hover { color: var(--t1); border-color: var(--hairline-strong) }
+
+  html.sober .searchsuggest {
+    display: flex; flex-direction: column; gap: 2px; padding: 4px; max-height: 220px; overflow: hidden auto;
+    border-radius: 8px; border: 1px solid var(--hairline); background: var(--input-well) }
+  html.sober .searchsuggest-head {
+    flex: none; padding: 3px 8px; color: var(--t3); font: 600 calc(10.5px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body) }
+  html.sober .searchsuggest-item {
+    flex: none; width: 100%; padding: 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border: 0; border-radius: 6px; background: transparent; color: var(--t1); text-align: left; cursor: pointer;
+    font: 600 calc(13px * var(--font-scale, 1))/calc(21px * var(--font-scale, 1)) var(--body) }
+  html.sober .searchsuggest-item:is(:hover, [aria-selected=true]) { background: var(--s3) }
+  html.sober .searchsuggest-hint {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t3);
+    font: 500 calc(11.5px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body) }
+
+  html.sober .searchbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--hairline) }
+  html.sober .searchbar-count { font-size: calc(12px * var(--font-scale, 1)); font-weight: 600; color: var(--t3) }
+  html.sober .searchsort {
+    display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--input-well) }
+  html.sober .searchsort-btn {
+    height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--t3); cursor: pointer;
+    font: 600 calc(11.5px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .searchsort-btn:is(:hover, .active) { color: var(--t1) }
+  html.sober .searchsort-btn.active { background: var(--s3) }
+  html.sober :is(.searchchips, .searchsuggest, .searchbar)[hidden], html.sober .msgsearch .searchlist:empty { display: none }
+
+  html.sober .msgsearch .searchlist { flex: 1 1 auto; gap: 3px }
+  html.sober .msgsearch .searchrow {
+    flex: none; gap: 3px; padding: 7px 9px; border: 1px solid var(--hairline); background: var(--s1); color: var(--t1);
+    font: 500 calc(13.5px * var(--font-scale, 1))/1.62 var(--body) }
+  html.sober .msgsearch .searchrow:is(:hover, [aria-selected=true]) { background: var(--s3) }
+  html.sober .msgsearch .searchrow[aria-selected=true] { border-color: var(--hairline-strong) }
+  html.sober .searchhead { display: flex; align-items: center; gap: 6px; font-size: calc(11.5px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober .searchhead b { flex: none; font-weight: 600; color: var(--t1) }
+  html.sober .searchhead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .searchhead time { flex: none; margin-left: auto }
+  html.sober .searchtext {
+    white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+  html.sober :is(.searchtext, .searchfile-pill) mark { background: color-mix(in oklab, var(--accent) 40%, transparent); color: inherit }
+  html.sober .searchfiles { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 2px }
+  html.sober .searchfile-pill {
+    display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--hairline);
+    background: var(--s2); color: var(--t2); font-size: calc(11.5px * var(--font-scale, 1)); overflow: hidden; white-space: nowrap }
+  html.sober .searchfile-pill .ico { flex: none; width: 11px; height: 11px; color: var(--t3) }
+  html.sober .msgsearch .searchnone {
+    margin: 0; padding: 18px 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--t3); font: 500 calc(13px * var(--font-scale, 1))/1.62 var(--body) }
+  html.sober .msgsearch .searchnone .ico { width: 20px; height: 20px }
+  html.sober .searchmore { align-self: center; margin-top: 4px }
+}

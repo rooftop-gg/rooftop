@@ -179,13 +179,13 @@ fn invites_forwards_and_edits_do_not_leave_in_clear_for_an_encrypted_conversatio
                 .expect("a note");
             b.window.update(|this, _, cx| {
                 this.dm_notes.insert("f0".into(), vec![note]);
-                this.start_msg_edit(true, "f0".into(), 7, "avant", cx);
-                this.msg_edit_input.update(cx, |s, cx| s.emplace("mot secret", cx));
-                this.save_msg_edit(cx);
+                this.start_msg_edit(&At::Main, true, "f0".into(), 7, "avant", cx);
+                this.writing.edit_input.update(cx, |s, cx| s.emplace("mot secret", cx));
+                this.save_msg_edit(&At::Main, cx);
             });
             let said = said_in_clear(&mut b);
             assert_eq!(said.len(), if encrypted { 0 } else { 1 }, "edit, encrypted: {encrypted}, {said:?}");
-            b.window.read(|this, _| assert_eq!(this.editing_msg.is_some(), encrypted, "the words stay in the field"));
+            b.window.read(|this, _| assert_eq!(this.writing.editing.is_some(), encrypted, "the words stay in the field"));
         }
     });
 }
@@ -539,28 +539,28 @@ fn net_loopback_a_draft_is_never_translated_in_an_encrypted_conversation() {
                     } else {
                         ActiveView::Room { channel_id: ROOM.into(), read_only: false }
                     };
-                    let scope = this.active_translate_scope().expect("one may write here");
+                    let scope = this.thread_key_at(&At::Main).expect("one may write here");
                     this.set_draft_translate_lang(&scope, Some("es"));
                 });
                 b.window.update(|this, _, cx| {
-                    this.chat_input.update(cx, |s, cx| s.emplace("mot secret", cx));
+                    this.writing.input.update(cx, |s, cx| s.emplace("mot secret", cx));
                     this.toasts.clear();
                     before(this);
                 });
                 {
                     let _rt_guard = b._rt.enter();
                     b.window.update(|this, _, cx| {
-                        this.request_translate_draft(None, cx);
+                        this.request_translate_draft(&At::Main, None, cx);
                         meanwhile(this);
                     });
                 }
-                assert!(b.settle(|this| !this.draft_translating), "dm: {dm}, {case}: it ends");
+                assert!(b.settle(|this| this.writing.translating.is_none()), "dm: {dm}, {case}: it ends");
                 b._rt.block_on(async { tokio::time::sleep(Duration::from_millis(50)).await });
                 let sent = std::mem::take(&mut *heard.lock().unwrap());
                 assert_eq!(sent.len(), usize::from(said.is_none()), "dm: {dm}, {case}: {sent:?}");
                 b.window.update(|this, _, cx| {
                     let words = if said.is_none() { "traducido" } else { "mot secret" };
-                    assert_eq!(this.chat_input.read(cx).as_str(), words, "dm: {dm}, {case}");
+                    assert_eq!(this.writing.input.read(cx).as_str(), words, "dm: {dm}, {case}");
                     let toasts: Vec<_> = this.toasts.iter().map(|t| t.title.clone()).collect();
                     assert_eq!(toasts, said.map(str::to_string).into_iter().collect::<Vec<_>>(), "dm: {dm}, {case}");
                 });
@@ -569,7 +569,7 @@ fn net_loopback_a_draft_is_never_translated_in_an_encrypted_conversation() {
     });
 }
 
-/// The languages of a reply do not open there either: the button says why.
+/// The languages of a reply do not open there either: « + » says why.
 #[test]
 fn the_languages_of_a_reply_do_not_open_in_an_encrypted_conversation() {
     on_big_stack(|| {
@@ -578,12 +578,16 @@ fn the_languages_of_a_reply_do_not_open_in_an_encrypted_conversation() {
             b.frame(|this| {
                 this.store.lang = crate::i18n::Lang::Fr;
                 this.front_translate_available = true;
-                this.home_live = true;
-                this.active_view = ActiveView::Dm { with: "f0".into() };
+                bar::in_dm(this, "f0");
                 if encrypted {
                     this.dm_e2ee_enabled.insert("f0".into());
                 }
             });
+            let all = bar::whole(&mut b);
+            let more = bar::plus_in(&mut b, all);
+            b.window.simulate_click(more.center(), MouseButton::Left);
+            b.frame(|_| {});
+            b.frame(|_| {});
             click_button(&mut b, "Traduire ma réponse…");
             b.window.read(|this, _| assert_eq!(this.open_menu.is_some(), !encrypted, "encrypted: {encrypted}"));
         }

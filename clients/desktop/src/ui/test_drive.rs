@@ -214,21 +214,21 @@ fn state(app: &RooftopApp, window: &Window, cx: &App) -> Value {
         .map(|msgs| msgs.iter().map(|m| json!({"id": m.id, "name": m.name, "text": m.text})).collect())
         .unwrap_or_default();
     let editing = app
-        .editing_msg
+        .writing.editing
         .as_ref()
         .map(|e| json!({"id": e.id, "is_dm": e.is_dm, "target": e.target}));
     let edit_text = app
-        .editing_msg
+        .writing.editing
         .as_ref()
-        .map(|_| app.msg_edit_input.read(cx).as_str().to_string());
-    let edit_focused = app.editing_msg.is_some()
-        && app.msg_edit_input.focus_handle(cx).is_focused(window);
-    let chat_focused = app.chat_input.focus_handle(cx).is_focused(window);
-    let chat_text = app.chat_input.read(cx).as_str().to_string();
+        .map(|_| app.writing.edit_input.read(cx).as_str().to_string());
+    let edit_focused = app.writing.editing.is_some()
+        && app.writing.edit_input.focus_handle(cx).is_focused(window);
+    let chat_focused = app.writing.input.focus_handle(cx).is_focused(window);
+    let chat_text = app.writing.input.read(cx).as_str().to_string();
     let edit_bounds = app
-        .editing_msg
+        .writing.editing
         .as_ref()
-        .and_then(|_| app.msg_edit_rect.get())
+        .and_then(|_| app.writing.edit_rect.get())
         .map(|b| json!({
             "x": f32::from(b.origin.x),
             "y": f32::from(b.origin.y),
@@ -378,7 +378,7 @@ fn state(app: &RooftopApp, window: &Window, cx: &App) -> Value {
         "chat_focused": chat_focused,
         "chat_text": chat_text,
         "edit_bounds": edit_bounds,
-        "mention_open": app.mention_was_open,
+        "mention_open": app.writing.mention_was_open,
         "channels": app.channels.iter().map(|c| json!({"id": c.id, "name": c.name, "kind": c.kind, "banner": c.banner, "encrypted": c.encrypted})).collect::<Vec<_>>(),
         "lines": lines,
         "friends": app.friends.iter().map(|f| json!({"id": f.id, "name": f.name})).collect::<Vec<_>>(),

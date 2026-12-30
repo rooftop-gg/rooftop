@@ -31,7 +31,7 @@ fn slow_storage() -> (String, steps::Receiver<()>, steps::Sender<()>, std::threa
 }
 
 /// The front desk answers for `me`, whose keys are in `store`: never this computer's own.
-fn welcome(b: &mut Bench, me: &str, store: &tempfile::TempDir) {
+pub(super) fn welcome(b: &mut Bench, me: &str, store: &tempfile::TempDir) {
     b.window.update(|this, _, _| {
         let keys = rooftop_core::e2ee_store::NativeE2eeManager::open_in_dir(&this.http.front_url, me, true, store.path().to_path_buf());
         this.home_e2ee = Some(keys.expect("open temporary store"));
@@ -104,8 +104,8 @@ fn net_loopback_a_file_of_the_last_account_never_leaves_under_the_next() {
             b.window.update(|this, _, cx| {
                 this.http.front_url = url;
                 this.active_view = ActiveView::Dm { with: "f0".into() };
-                let key = this.active_thread_draft_key();
-                this.staged_files = vec![StagedAttachment {
+                let key = this.thread_key_at(&At::Main);
+                this.writing.staged_files = vec![StagedAttachment {
                     id: 1,
                     name: "plan.pdf".into(),
                     mime: "application/pdf",
@@ -126,13 +126,13 @@ fn net_loopback_a_file_of_the_last_account_never_leaves_under_the_next() {
                     orig_mime: None,
                     orig_size: 3,
                 }];
-                this.staged_for = key;
-                this.chat_input.update(cx, |s, cx| s.emplace("mot d'Ada", cx));
+                this.writing.staged_for = key;
+                this.writing.input.update(cx, |s, cx| s.emplace("mot d'Ada", cx));
             });
             spoken(&mut b);
             {
                 let _rt_guard = b._rt.enter();
-                b.window.update(|this, _, cx| this.send_active_chat("f0", true, cx));
+                b.window.update(|this, _, cx| this.send_chat(&At::Main, cx));
             }
             for _ in 0..500 {
                 if got.try_recv().is_ok() {
@@ -142,8 +142,8 @@ fn net_loopback_a_file_of_the_last_account_never_leaves_under_the_next() {
             }
             if signs_out {
                 // What signing out does here, without emptying this computer's own keys.
-                b.window.update(|this, _, _| {
-                    this.forget_unsent();
+                b.window.update(|this, _, cx| {
+                    this.forget_unsent(cx);
                     this.home_me = None;
                 });
                 welcome(&mut b, "ben", &store);
@@ -159,8 +159,8 @@ fn net_loopback_a_file_of_the_last_account_never_leaves_under_the_next() {
             if signs_out {
                 assert!(left.is_empty(), "{left:?}");
                 b.window.read(|this, cx| {
-                    assert!(this.pending_of(true, "f0").is_empty() && this.staged_files.is_empty());
-                    assert_eq!(this.chat_input.read(cx).as_str(), "");
+                    assert!(this.pending_of(true, "f0").is_empty() && this.writing.staged_files.is_empty());
+                    assert_eq!(this.writing.input.read(cx).as_str(), "");
                 });
             } else {
                 assert_eq!(left, ["private message"], "the same account: it leaves");

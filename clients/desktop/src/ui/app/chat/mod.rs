@@ -4,7 +4,7 @@ mod composer;
 mod history;
 mod images;
 mod inbox;
-mod media;
+pub(in crate::ui) mod media;
 mod message_actions;
 pub(in crate::ui) mod outbox;
 pub(in crate::ui) mod scroll;

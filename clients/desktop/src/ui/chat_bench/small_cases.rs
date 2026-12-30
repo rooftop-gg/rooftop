@@ -381,8 +381,8 @@ fn a_picture_is_described_beside_it_and_the_files_stay() {
                 orig_mime: None,
                 orig_size: 3,
             };
-            this.staged_files = vec![file(1), file(2)];
-            this.staged_for = this.active_thread_draft_key();
+            this.writing.staged_files = vec![file(1), file(2)];
+            this.writing.staged_for = this.thread_key_at(&At::Main);
         });
         b.frame(|_| {});
         // Clicking the Edit button opens the on-demand inline editor with the alt-text field.
@@ -392,12 +392,12 @@ fn a_picture_is_described_beside_it_and_the_files_stay() {
         b.frame(|_| {});
         let focus = |b: &mut Bench| {
             b.window.update(|this, window, cx| {
-                let input = this.alt_inputs[&1].clone();
+                let input = this.writing.alt_inputs[&1].clone();
                 window.focus(&input.focus_handle(cx), cx);
             });
             b.frame(|_| {});
         };
-        let alts = |b: &Bench| b.window.read(|this, _| this.staged_files.iter().map(|f| f.alt.clone()).collect::<Vec<_>>());
+        let alts = |b: &Bench| b.window.read(|this, _| this.writing.staged_files.iter().map(|f| f.alt.clone()).collect::<Vec<_>>());
         focus(&mut b);
         b.window.simulate_keystrokes("c h a t");
         assert_eq!(alts(&b), [Some("chat".to_string()), None]);
@@ -406,16 +406,16 @@ fn a_picture_is_described_beside_it_and_the_files_stay() {
             b.window.simulate_keystrokes(key);
             b.frame(|_| {});
             assert_eq!(alts(&b), [Some("chat".to_string()), None], "{key} keeps the files and the words");
-            assert!(b.window.update(|this, window, cx| !this.describing_a_file(window, cx)), "{key} goes back to the message");
+            assert!(b.window.update(|this, window, cx| !this.describing_a_file(&At::Main, window, cx)), "{key} goes back to the message");
         }
         assert!(!commands(&mut b).iter().any(|c| format!("{c:?}").contains("chat")), "nothing was sent");
         let spoiler = labelled_bounds(&mut b, "Marquer comme spoiler");
         assert_eq!(spoiler.len(), 2);
         b.window.simulate_click(spoiler[0].1.center(), MouseButton::Left);
-        assert_eq!(b.window.read(|this, _| this.staged_files.iter().filter(|f| f.spoiler).count()), 1);
-        b.window.update(|this, _, cx| this.remove_staged_file(1, cx));
+        assert_eq!(b.window.read(|this, _| this.writing.staged_files.iter().filter(|f| f.spoiler).count()), 1);
+        b.window.update(|this, _, cx| this.remove_staged_file(&At::Main, 1, cx));
         b.frame(|_| {});
-        assert_eq!(b.window.read(|this, _| this.alt_inputs.keys().copied().collect::<Vec<_>>()), [2], "its field goes with it");
+        assert_eq!(b.window.read(|this, _| this.writing.alt_inputs.keys().copied().collect::<Vec<_>>()), [2], "its field goes with it");
     });
 }
 

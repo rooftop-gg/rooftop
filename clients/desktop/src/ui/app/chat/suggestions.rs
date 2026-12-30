@@ -61,7 +61,7 @@ impl RooftopApp {
         })
     }
 
-    /// Apply an emoji picked from the board (react to target message or insert into composer / minichat).
+    /// Apply an emoji picked from the board (a reaction, or a word where the board was opened from).
     pub fn apply_picked_emoji(
         &mut self,
         emoji: &str,
@@ -70,37 +70,22 @@ impl RooftopApp {
         cx: &mut Context<Self>,
     ) {
         self.bump_recent_emoji(emoji);
-        if let Some((is_dm, target, mid)) = self.react_target.take() {
+        if let Some((is_dm, target, mid)) = self.react_target.clone() {
             if is_dm {
                 self.react_dm(&target, mid, emoji);
             } else {
                 self.react_room(mid, emoji);
             }
-            self.active_modal = None;
-            self.picker_anchor = None;
-            self.emoji_active_cat = None;
-            self.dm_dock_emoji_target = None;
+            self.close_picker_board();
             self.clear_hovered_msg();
             self.close_menu();
-        } else if let Some(dock_id) = self.dm_dock_emoji_target.clone() {
-            if let Some(input) = self.dm_dock_inputs.get(&dock_id).cloned() {
-                input.update(cx, |s, cx| {
-                    gpui::EntityInputHandler::replace_text_in_range(s, None, emoji, window, cx);
-                });
-                window.focus(&input.focus_handle(cx), cx);
-            }
-            if !keep_open {
-                self.active_modal = None;
-                self.picker_anchor = None;
-                self.emoji_active_cat = None;
-                self.dm_dock_emoji_target = None;
-            }
         } else {
-            self.insert_emoji_to_chat(emoji, window, cx);
-            if !keep_open {
-                self.active_modal = None;
-                self.picker_anchor = None;
-                self.emoji_active_cat = None;
+            let left = self.board_left_behind();
+            if !left {
+                self.insert_emoji_to_chat(&self.picker_for.clone(), emoji, window, cx);
+            }
+            if left || !keep_open {
+                self.close_picker_board();
             }
         }
         cx.notify();
@@ -116,8 +101,7 @@ impl RooftopApp {
         if q.is_empty() {
             return false;
         }
-        let is_dm_ctx = matches!(self.active_view, ActiveView::Dm { .. })
-            || self.dm_dock_emoji_target.is_some()
+        let is_dm_ctx = self.picks_for_dm()
             || self.react_target.as_ref().is_some_and(|(is_dm, _, _)| *is_dm);
         let custom_hit = if is_dm_ctx {
             None
@@ -140,14 +124,17 @@ impl RooftopApp {
         }
     }
 
-    /// Which text field currently owns `@mention`, `#channel`, and `:emoji:` suggestions:
-    /// inline message edit when active and focused, otherwise the main chat composer.
-    pub fn active_suggestion_input(&self, window: &Window, cx: &App) -> (Entity<EditableTextState>, bool) {
-        if self.editing_msg.is_some() && self.msg_edit_input.focus_handle(cx).is_focused(window) {
-            (self.msg_edit_input.clone(), true)
-        } else {
-            (self.chat_input.clone(), false)
-        }
+    /// Whether what is picked on the board goes to a conversation: a server's own emoji have no place there.
+    pub fn picks_for_dm(&self) -> bool {
+        matches!(self.view_at(&self.picker_for), ActiveView::Dm { .. })
+    }
+
+    /// Which field there owns the `@mention`, `#channel` and `:emoji:` suggestions: the message being changed when the
+    /// keyboard is in it, otherwise the next message.
+    pub fn suggestion_field(&self, at: &At, window: &Window, cx: &App) -> Option<(Entity<EditableTextState>, bool)> {
+        let wr = self.writing_at(at)?;
+        let for_edit = wr.is_editing_focused(window, cx);
+        Some((wr.field(for_edit).clone(), for_edit))
     }
 
     pub fn caret_byte_for(
@@ -355,11 +342,14 @@ impl RooftopApp {
     /// Active `@mention` token and enriched suggestions (avatars, badges, `@here`, `@everyone`).
     pub fn active_mention_candidates(
         &self,
+        place: &At,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Option<(usize, String)>, Vec<MentionCandidate>) {
-        let (input, for_edit) = self.active_suggestion_input(window, cx);
-        if self.editing_msg.is_some() && !for_edit && !self.chat_input.focus_handle(cx).is_focused(window) {
+        let (Some((input, for_edit)), Some(wr)) = (self.suggestion_field(place, window, cx), self.writing_at(place)) else {
+            return (None, Vec::new());
+        };
+        if wr.editing.is_some() && !for_edit && !input.focus_handle(cx).is_focused(window) {
             return (None, Vec::new());
         }
         let cur = input.read(cx).as_str().to_string();
@@ -373,14 +363,15 @@ impl RooftopApp {
             Some(at) => at,
             None => return (None, Vec::new()),
         };
-        if self.mention_dismissed_at.as_ref() == Some(&at) {
+        if wr.mention_dismissed_at.as_ref() == Some(&at) {
             return (None, Vec::new());
         }
         // 1:1 Web (`src/app/chat/composer.ts`): 1:1 DMs have no `@mention` popup, while Group DMs (`g:...`)
         // offer group members + `@here` / `@everyone`, and rooms offer members + `@here` / `@everyone`.
         let w = Words::new(self.store.lang);
         let q = fold_mention_search(&at.1);
-        if let ActiveView::Dm { with } = &self.active_view {
+        let view = self.view_at(place);
+        if let ActiveView::Dm { with } = &view {
             if !rooftop_net::home::is_group_id(with) {
                 return (None, Vec::new());
             }
@@ -464,7 +455,7 @@ impl RooftopApp {
         }
         // Out-of-voice rooms (including standalone text channels like `#général`) use `read_only: true` for voice state,
         // so gate `@mention` autocomplete on `may_write_room` rather than `read_only: false`.
-        let ActiveView::Room { channel_id, .. } = &self.active_view else {
+        let ActiveView::Room { channel_id, .. } = &view else {
             return (None, Vec::new());
         };
         if !self.may_write_room(channel_id) {
@@ -647,48 +638,62 @@ impl RooftopApp {
         }
     }
 
+    /// A suggestion was taken: the new words, the caret after it, the list closed.
+    fn suggestion_taken(
+        &mut self,
+        at: &At,
+        for_edit: bool,
+        next: &str,
+        caret: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<&mut Writing> {
+        let wr = self.writing_at_mut(at)?;
+        if for_edit {
+            wr.edit_lines_bucket = msg_edit_height_bucket(next);
+        }
+        wr.field(for_edit).update(cx, |s, cx| {
+            s.emplace(next, cx);
+            s.move_to(caret, cx);
+        });
+        wr.mention_index = 0;
+        wr.mention_was_open = false;
+        cx.notify();
+        Some(wr)
+    }
+
     pub fn apply_mention_candidate(
         &mut self,
+        place: &At,
         at: (usize, String),
         name: &str,
         for_edit: bool,
         cx: &mut Context<Self>,
     ) {
-        let input = if for_edit {
-            self.msg_edit_input.clone()
-        } else {
-            self.chat_input.clone()
-        };
+        let Some(input) = self.writing_at(place).map(|wr| wr.field(for_edit).clone()) else { return };
         let cur = input.read(cx).as_str().to_string();
         let (next, caret) = apply_mention_replacement(&cur, at.0, at.1.len(), name);
-        if for_edit {
-            self.msg_edit_lines_bucket = msg_edit_height_bucket(&next);
-        }
-        input.update(cx, |s, cx| {
-            s.emplace(&next, cx);
-            s.move_to(caret, cx);
-        });
-        self.mention_index = 0;
+        let Some(wr) = self.suggestion_taken(place, for_edit, &next, caret, cx) else { return };
         // Keep the popup closed on the trailing space just inserted after `@Name ` even if another
         // member's name starts with `Name ` (e.g. `Ayk` vs `Ayk Deux`).
-        self.mention_dismissed_at = Some((at.0, format!("{name} ")));
-        self.mention_was_open = false;
-        cx.notify();
+        wr.mention_dismissed_at = Some((at.0, format!("{name} ")));
     }
 
     pub fn active_channel_candidates(
         &self,
+        place: &At,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Option<(usize, String)>, Vec<ChannelCandidate>) {
-        let (input, _for_edit) = self.active_suggestion_input(window, cx);
+        let (Some((input, _)), Some(wr)) = (self.suggestion_field(place, window, cx), self.writing_at(place)) else {
+            return (None, Vec::new());
+        };
         if !input.focus_handle(cx).is_focused(window) {
             return (None, Vec::new());
         }
-        let ActiveView::Room { channel_id, .. } = &self.active_view else {
+        let ActiveView::Room { channel_id, .. } = self.view_at(place) else {
             return (None, Vec::new());
         };
-        if !self.may_write_room(channel_id) {
+        if !self.may_write_room(&channel_id) {
             return (None, Vec::new());
         }
         let cur = input.read(cx).as_str().to_string();
@@ -699,7 +704,7 @@ impl RooftopApp {
         let Some(at) = parse_channel_at_caret(&cur, caret) else {
             return (None, Vec::new());
         };
-        if self.channel_dismissed_at.as_ref() == Some(&at) {
+        if wr.channel_dismissed_at.as_ref() == Some(&at) {
             return (None, Vec::new());
         }
         let q = fold_mention_search(&at.1.to_lowercase());
@@ -750,29 +755,17 @@ impl RooftopApp {
 
     pub fn apply_channel_candidate(
         &mut self,
+        place: &At,
         at: (usize, String),
         slug: &str,
         for_edit: bool,
         cx: &mut Context<Self>,
     ) {
-        let input = if for_edit {
-            self.msg_edit_input.clone()
-        } else {
-            self.chat_input.clone()
-        };
+        let Some(input) = self.writing_at(place).map(|wr| wr.field(for_edit).clone()) else { return };
         let cur = input.read(cx).as_str().to_string();
         let (next, caret) = apply_channel_replacement(&cur, at.0, at.1.len(), slug);
-        if for_edit {
-            self.msg_edit_lines_bucket = msg_edit_height_bucket(&next);
-        }
-        input.update(cx, |s, cx| {
-            s.emplace(&next, cx);
-            s.move_to(caret, cx);
-        });
-        self.mention_index = 0;
-        self.channel_dismissed_at = None;
-        self.mention_was_open = false;
-        cx.notify();
+        let Some(wr) = self.suggestion_taken(place, for_edit, &next, caret, cx) else { return };
+        wr.channel_dismissed_at = None;
     }
 
     pub fn custom_emoji_by_name(&self, name: &str) -> Option<&CustomEmoji> {
@@ -787,10 +780,13 @@ impl RooftopApp {
 
     pub fn active_emoji_suggestions(
         &self,
+        place: &At,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Option<crate::emoji_shortcodes::ShortcodeMatch>, Vec<crate::emoji_shortcodes::EmojiSuggestion>) {
-        let (input, _for_edit) = self.active_suggestion_input(window, cx);
+        let (Some((input, _)), Some(wr)) = (self.suggestion_field(place, window, cx), self.writing_at(place)) else {
+            return (None, Vec::new());
+        };
         if !input.focus_handle(cx).is_focused(window) {
             return (None, Vec::new());
         }
@@ -802,10 +798,10 @@ impl RooftopApp {
         let Some(m) = crate::emoji_shortcodes::match_shortcode_query(&cur, caret) else {
             return (None, Vec::new());
         };
-        if self.emoji_dismissed_at.as_ref() == Some(&(m.start, m.query.clone())) {
+        if wr.emoji_dismissed_at.as_ref() == Some(&(m.start, m.query.clone())) {
             return (None, Vec::new());
         }
-        let is_dm = matches!(self.active_view, ActiveView::Dm { .. });
+        let is_dm = matches!(self.view_at(place), ActiveView::Dm { .. });
         let custom = if is_dm { &[][..] } else { self.custom_emojis.as_slice() };
         let suggs = crate::emoji_shortcodes::suggest_emojis(&m.query, custom, 10);
         if suggs.is_empty() {
@@ -817,56 +813,45 @@ impl RooftopApp {
 
     pub fn apply_emoji_suggestion_choice(
         &mut self,
+        place: &At,
         m: crate::emoji_shortcodes::ShortcodeMatch,
         sugg: &crate::emoji_shortcodes::EmojiSuggestion,
         for_edit: bool,
         cx: &mut Context<Self>,
     ) {
-        let input = if for_edit {
-            self.msg_edit_input.clone()
-        } else {
-            self.chat_input.clone()
-        };
+        let Some(input) = self.writing_at(place).map(|wr| wr.field(for_edit).clone()) else { return };
         let cur = input.read(cx).as_str().to_string();
         let (next, caret) = crate::emoji_shortcodes::apply_emoji_suggestion(&cur, &m, sugg);
-        if for_edit {
-            self.msg_edit_lines_bucket = msg_edit_height_bucket(&next);
-        }
-        input.update(cx, |s, cx| {
-            s.emplace(&next, cx);
-            s.move_to(caret, cx);
-        });
-        self.mention_index = 0;
-        self.emoji_dismissed_at = None;
-        self.mention_was_open = false;
-        cx.notify();
+        let Some(wr) = self.suggestion_taken(place, for_edit, &next, caret, cx) else { return };
+        wr.emoji_dismissed_at = None;
     }
 
-    pub fn complete_chat_mention(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let (_, for_edit) = self.active_suggestion_input(window, cx);
-        let (mention_at, cands) = self.active_mention_candidates(window, cx);
+    pub fn complete_chat_mention(&mut self, place: &At, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((_, for_edit)) = self.suggestion_field(place, window, cx) else { return false };
+        let picked = self.writing_at(place).map_or(0, |wr| wr.mention_index);
+        let (mention_at, cands) = self.active_mention_candidates(place, window, cx);
         if let (Some(at), false) = (mention_at, cands.is_empty()) {
-            let idx = self.mention_index.min(cands.len().saturating_sub(1));
+            let idx = picked.min(cands.len().saturating_sub(1));
             if let Some(cand) = cands.get(idx) {
                 let name = cand.name.clone();
-                self.apply_mention_candidate(at, &name, for_edit, cx);
+                self.apply_mention_candidate(place, at, &name, for_edit, cx);
                 return true;
             }
         }
-        let (channel_at, ch_cands) = self.active_channel_candidates(window, cx);
+        let (channel_at, ch_cands) = self.active_channel_candidates(place, window, cx);
         if let (Some(at), false) = (channel_at, ch_cands.is_empty()) {
-            let idx = self.mention_index.min(ch_cands.len().saturating_sub(1));
+            let idx = picked.min(ch_cands.len().saturating_sub(1));
             if let Some(cand) = ch_cands.get(idx) {
                 let slug = cand.slug.clone();
-                self.apply_channel_candidate(at, &slug, for_edit, cx);
+                self.apply_channel_candidate(place, at, &slug, for_edit, cx);
                 return true;
             }
         }
-        let (emoji_at, suggs) = self.active_emoji_suggestions(window, cx);
+        let (emoji_at, suggs) = self.active_emoji_suggestions(place, window, cx);
         if let (Some(m), false) = (emoji_at, suggs.is_empty()) {
-            let idx = self.mention_index.min(suggs.len().saturating_sub(1));
+            let idx = picked.min(suggs.len().saturating_sub(1));
             if let Some(sugg) = suggs.get(idx).cloned() {
-                self.apply_emoji_suggestion_choice(m, &sugg, for_edit, cx);
+                self.apply_emoji_suggestion_choice(place, m, &sugg, for_edit, cx);
                 return true;
             }
         }
@@ -875,54 +860,50 @@ impl RooftopApp {
 
     pub fn step_chat_mention(
         &mut self,
+        place: &At,
         delta: isize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let (_, cands) = self.active_mention_candidates(window, cx);
+        let (_, cands) = self.active_mention_candidates(place, window, cx);
         let count = if !cands.is_empty() {
             cands.len()
         } else {
-            let (_, ch_cands) = self.active_channel_candidates(window, cx);
+            let (_, ch_cands) = self.active_channel_candidates(place, window, cx);
             if !ch_cands.is_empty() {
                 ch_cands.len()
             } else {
-                self.active_emoji_suggestions(window, cx).1.len()
+                self.active_emoji_suggestions(place, window, cx).1.len()
             }
         };
+        let Some(wr) = self.writing_at_mut(place) else { return false };
         if count == 0 {
-            self.mention_was_open = false;
+            wr.mention_was_open = false;
             cx.notify();
             return false;
         }
         let len = count as isize;
-        let cur = (self.mention_index.min(count - 1)) as isize;
-        self.mention_index = (cur + delta).rem_euclid(len) as usize;
+        let cur = (wr.mention_index.min(count - 1)) as isize;
+        wr.mention_index = (cur + delta).rem_euclid(len) as usize;
         cx.notify();
         true
     }
 
-    pub fn dismiss_chat_mention(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let mut dismissed = false;
-        let (at, _) = self.active_mention_candidates(window, cx);
-        if at.is_some() {
-            self.mention_dismissed_at = at;
-            dismissed = true;
-        } else {
-            let (ch_at, _) = self.active_channel_candidates(window, cx);
-            if ch_at.is_some() {
-                self.channel_dismissed_at = ch_at;
-                dismissed = true;
-            } else {
-                let (em, _) = self.active_emoji_suggestions(window, cx);
-                if let Some(m) = em {
-                    self.emoji_dismissed_at = Some((m.start, m.query));
-                    dismissed = true;
-                }
-            }
+    pub fn dismiss_chat_mention(&mut self, place: &At, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let (mention, _) = self.active_mention_candidates(place, window, cx);
+        let channel = if mention.is_none() { self.active_channel_candidates(place, window, cx).0 } else { None };
+        let emoji = if mention.is_none() && channel.is_none() { self.active_emoji_suggestions(place, window, cx).0 } else { None };
+        let dismissed = mention.is_some() || channel.is_some() || emoji.is_some();
+        let Some(wr) = self.writing_at_mut(place) else { return false };
+        if mention.is_some() {
+            wr.mention_dismissed_at = mention;
+        } else if channel.is_some() {
+            wr.channel_dismissed_at = channel;
+        } else if let Some(m) = emoji {
+            wr.emoji_dismissed_at = Some((m.start, m.query));
         }
-        self.mention_index = 0;
-        self.mention_was_open = false;
+        wr.mention_index = 0;
+        wr.mention_was_open = false;
         if dismissed {
             cx.notify();
         }

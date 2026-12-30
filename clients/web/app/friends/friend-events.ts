@@ -21,7 +21,7 @@ import {
   paintSettings, pendingSoundAddAt, playSanctionSound, presenceState, PROFILE_BANNER,
   receiveCallSound, refreshHomeFeed, reportTelemetry, resolvePendingFriendLink, resolveRouteDm, roomModalState, roomPeopleState, scheduleRefreshHomeFeed,
   serverSettings, setNotes, setPrefs, setTab, settingsControlsState, shared, showFriendVoiceToast, showNoticeToast, showOnlineToast,
-  sizeSayInput, soundboxState, soundEmoji, startRebootCountdown, syncActiveProfileToServer, syncFriendsKnown,
+  sizeBars, soundboxState, soundEmoji, startRebootCountdown, syncActiveProfileToServer, syncFriendsKnown,
   syncFromHomeAvatar, syncRoomPrefsFromHome, syncRoute, syncSendButton, syncSpaceOrderFromHome, tagsAway, tellSystem, toHome, told, tr,
   WEB_ONBOARD_CHOICE_DONE_KEY,
 } from '../index'
@@ -541,7 +541,7 @@ export function applyAgentDraft(id: string, announce = false): void {
   if (el.value && el.value !== appliedAgentDraft) return
   el.value = d.text
   appliedAgentDraft = d.text
-  sizeSayInput()
+  sizeBars()
   syncSendButton()
   if (announce) showNoticeToast(t.agentDraftReady)
 }
@@ -554,7 +554,7 @@ home.onDraft((draft) => {
     if (appliedAgentDraft && el.value === appliedAgentDraft) {
       el.value = ''
       appliedAgentDraft = ''
-      sizeSayInput()
+      sizeBars()
       syncSendButton()
     }
   }

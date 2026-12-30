@@ -1,20 +1,22 @@
 /** The emoji and GIF board. */
 import { type CustomEmoji, type Gif, gifIn, customEmojiTokenName, gifText } from '../../../../shared/protocol'
 import { QUICK, EMOJI_CATEGORIES, type EmojiEntry, matchesCustomEmojiQuery, searchUnicodeEmojis } from '../../runtime/emoji'
+import { icon } from '../../icons'
 import { rooftopEmojiNode } from '../../runtime/emoji-sprites'
 import { frecent } from '../../runtime/frecency'
-import { isStarter } from '../../../../shared/soundbox'
+import { isStarter, type Played } from '../../../../shared/soundbox'
 import { lang, t } from '../../words'
-import { win, clamp } from '../../scene'
+import { clamp } from '../../scene'
 import { $, addresses, kept, make, net } from '../core'
 import '../shell'
 import {
-  activeDraftTranslateScope, addSound, closeComposerDrawer, conversation, customEmojiImg, draftTranslateLangs, home, online,
-  openDraftTranslateMenu, openStyleMenu, paintControls, playIn, replyingTo, replyQuiet,
-  reportTelemetry, requestTranslateDraft, scrollToEnd, searchState, sendChannelTextWithE2ee, sendDmTextWithE2ee, setReply, showNoticeToast, sizeSayInput, soundBoard,
-  soundboxState, soundMenu, syncSendButton, textTarget, thumb, toggleSoundboxFav, tr,
-  closeMenu,
+  addSound, composerFor, customEmojiImg, desk, frontGifsAvailable, home, maySoundIn, online,
+  paintControls, playIn, paintReplyBar, refreshSay, replyIn,
+  reportTelemetry, scrollToEnd, sendChannelTextWithE2ee, sendDmTextWithE2ee, showNoticeToast, soundBoard,
+  soundboxState, soundMenu, mainView, thumb, toggleSoundboxFav, tr, 
+  closeMenu, menu, whereKey, paintBars,
 } from '../index'
+import type { TalkView, Where } from './talk-view'
 
 // ---- emoji and GIFs: a board for the text being written or for a reaction under a line, a bar of three
 // emoji over the line under the mouse, and the emoji people put under a message
@@ -24,14 +26,15 @@ const emojiUsed = frecent<string>(kept, 'rooftop.emoji.used', (emoji) => emoji, 
 // The list kept before (the last sixteen, newest first) is where the ranking starts.
 try { const before: unknown = JSON.parse(kept.get('rooftop.emoji') || '[]'); if (Array.isArray(before)) emojiUsed.seed(before.filter((one): one is string => typeof one === 'string')) } catch { /* nothing kept */ }
 const keepEmoji = (emoji: string): void => emojiUsed.use(emoji)
+/** Until one has used others, the board starts on these, as the desktop app does (rooftop-core's store). */
+const STARTING = ['😂', '🔥', '❤️', '👍', '🎉', '👀', '🫡', '💀']
 /** The emoji offered first: one's most used, and the usual six until there are enough of them. */
 export const quickEmoji = (count: number): string[] => [...new Set([...emojiUsed.top(count), ...QUICK])].slice(0, count)
 const gifsUsed = frecent<Gif>(kept, 'rooftop.gifs.used', (gif) => gif.url, 48, (item): item is Gif => !!item && typeof item === 'object' && typeof (item as Gif).url === 'string' && !!gifIn((item as Gif).url) && typeof (item as Gif).preview === 'string')
-/** An emoji under a line of what is on screen, or taken back when it was already mine. */
-export function react(id: number, emoji: string, dmId?: string): void {
-  const friend = dmId ?? conversation()
+/** An emoji under a line of this conversation, or taken back when it was already mine. */
+export function react({ friend, channel }: Where, id: number, emoji: string): void {
   if (friend) home.react(friend, id, emoji)
-  else if (searchState.shownChannel) net.react(id, emoji)
+  else if (channel) net.react(id, emoji)
   else return
   keepEmoji(emoji)
 }
@@ -54,18 +57,34 @@ function gifWho(): string {
   if (!who) { who = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`; kept.set('rooftop.gifs', who) }
   return who
 }
-export interface BoardTarget {
-  input?: HTMLTextAreaElement
-  dmId: string
+/** The view it was opened from: the text it writes in, or the line it reacts to, is there. */
+export let boardView: TalkView = mainView
+/** The conversation it was opened for. Another one in that view since: nothing chosen in it may leave. */
+let boardWhere = ''
+const placeOf = (view: TalkView): string => { const where = view.where(); return `${whereKey(where)}|${where.channel ? where.base : ''}` }
+/** Opened from a bar, and not from a line or from the block of a call. */
+const fromBar = (): boolean => !boardFor && (!boardAnchor || !!boardAnchor.closest('.say'))
+/** From the block of a call: the sounds of that call, and nothing for the conversation Messages keeps behind. */
+const fromCall = (): boolean => !boardFor && !fromBar()
+/** Its conversation has changed, or the bar or the lines it was opened from are no longer on screen. */
+function boardStray(): boolean {
+  if (!boardMode) return true
+  if (fromCall()) return false
+  if (placeOf(boardView) === boardWhere && (boardFor ? boardView.lines : boardView.say.form).checkVisibility({ visibilityProperty: true })) return false
+  closeBoard()
+  return true
 }
-let boardTarget: BoardTarget | null = null
 export function openBoard(
   mode: 'gif' | 'emoji' | 'sound',
   forLine = 0,
   anchor: Element | null = null,
-  target: BoardTarget | null = null,
+  view: TalkView = mainView,
 ): void {
-  closeComposerDrawer()
+  boardFor = forLine
+  boardAnchor = anchor
+  if (fromCall()) mode = 'sound'
+  // No GIF service here: its board is never shown, whatever asks for it.
+  if (mode === 'gif' && !frontGifsAvailable) mode = 'emoji'
   if (mode !== 'sound') soundboxState.boardNote = ''
   if (mode === 'emoji' && boardMode !== 'emoji') {
     emojiQuery = ''
@@ -74,43 +93,61 @@ export function openBoard(
     $('#emojifindclear').hidden = true
   }
   boardMode = mode
-  boardFor = forLine
-  boardAnchor = anchor
-  boardTarget = target
-  if ((thumb || win.classList.contains('compact')) && !forLine) {
-    const sayIn = document.getElementById('sayinput') as HTMLTextAreaElement | null
-    if (document.activeElement === sayIn) sayIn?.blur()
+  boardView = view
+  boardWhere = placeOf(view)
+  if (thumb && !forLine) {
+    if (document.activeElement === view.say.field) view.say.field.blur()
   }
   boardBox.hidden = false
+  paintBars()
   paintBoard()
   placeBoard()
   paintControls()
   if (mode === 'gif') { if (!gifs.length || gifState === 'down') void loadGifs(); if (!thumb) $<HTMLInputElement>('#gifind').focus() }
   if (mode === 'emoji' && !thumb) $<HTMLInputElement>('#emojifind').focus()
 }
-export function closeBoardIfTargeting(dmId?: string): void {
-  if (!boardTarget) return
-  if (dmId === undefined || boardTarget.dmId === dmId) closeBoard()
+/** The service has no GIFs after all: open on them, the board shows the emoji, as on the desktop app. */
+export function leaveGifs(): void {
+  if (boardMode === 'gif') openBoard('emoji', boardFor, boardAnchor, boardView)
 }
+/** The board opened from this view goes with it. */
+export const closeBoardOf = (view: TalkView): void => { if (boardMode && boardView === view) closeBoard() }
+/** The button that opened it, pressed again, puts it away. */
+export function toggleBoard(mode: 'gif' | 'emoji' | 'sound', anchor: Element, view: TalkView = mainView): void {
+  if (boardMode === mode && !boardFor && boardView === view) closeBoard()
+  else openBoard(mode, 0, anchor, view)
+}
+/** The same for the line a reaction goes under. */
+export const boardOn = (view: TalkView, id: number): boolean => !!boardMode && boardFor === id && boardView === view
 export function closeBoard(): void {
+  const from = boardMode && fromBar() ? boardView : null
   // Drawn again at the next opening: what one uses most may have changed meanwhile.
   $('#boardbody').dataset.shown = ''
   boardMode = null
   boardFor = 0
-  boardTarget = null
+  boardView = mainView
   boardBox.hidden = true
+  paintBars()
   boardBox.classList.remove('sheet')
   boardBox.style.bottom = ''
   soundboxState.boardNote = ''
   // A search is for now: the board opens again on one's own GIFs and what is trending.
   if (gifQuery) { gifQuery = ''; $<HTMLInputElement>('#gifind').value = ''; gifs = []; clearTimeout(gifTimer) }
   if (emojiQuery) { emojiQuery = ''; $<HTMLInputElement>('#emojifind').value = ''; $('#emojifindclear').hidden = true }
+  $<HTMLInputElement>('#soundfind').value = ''
   emojiActiveCat = null
+  if (from) writeAgain(from)
   paintControls()
+}
+/** The board put away: the keyboard goes back to the bar it was opened from, unless something else has it. */
+function writeAgain({ say }: TalkView): void {
+  const now = document.activeElement
+  if (thumb || !say.field.checkVisibility() || (now && now !== document.body && !boardBox.contains(now) && !say.form.contains(now))) return
+  say.field.focus({ preventScroll: true })
 }
 /** Over what opened it, anchored to the trigger button (works even when room chat is collapsed!). */
 export function placeBoard(): void {
-  const isSheet = thumb || win.classList.contains('compact')
+  const isSheet = thumb
   boardBox.classList.toggle('sheet', isSheet)
   if (isSheet) {
     boardBox.style.left = ''
@@ -119,14 +156,11 @@ export function placeBoard(): void {
     return
   }
   boardBox.style.bottom = ''
-  const sayRect = $('#say').getBoundingClientRect()
-  const anchorRect = (boardAnchor ?? $('#say')).getBoundingClientRect()
-  const useAnchor = !!boardFor || !!boardTarget || sayRect.width < 10 || boardAnchor === $('#docktools') || boardAnchor === $('#docksound') || !!boardAnchor?.classList.contains('udock-sfx')
-  const at = useAnchor ? anchorRect : sayRect
+  // From a bar, over it, at its end: the same place whichever button opened it. From the voice dock or a line, over that.
+  const bar = fromBar() ? boardView.say.form.getBoundingClientRect() : null
+  const at = bar?.width ? bar : (boardAnchor ?? boardView.say.form).getBoundingClientRect()
   const { offsetWidth: width, offsetHeight: height } = boardBox
-  const left = useAnchor && anchorRect.left + width + 8 <= innerWidth
-    ? clamp(anchorRect.left - 16, 8, innerWidth - width - 8)
-    : clamp((useAnchor ? anchorRect.right : sayRect.right) - width, 8, innerWidth - width - 8)
+  const left = clamp(at !== bar && at.left + width + 8 <= innerWidth ? at.left - 16 : at.right - width, 8, innerWidth - width - 8)
   boardBox.style.left = `${left}px`
   boardBox.style.top = `${at.top - height - 8 >= 8 ? at.top - height - 8 : clamp(at.bottom + 8, 8, innerHeight - height - 8)}px`
 }
@@ -155,7 +189,7 @@ async function loadGifs(next = false): Promise<void> {
 /** A server's own emoji in the board; `top` is the first answer to a search. */
 function customEmojiButton(ce: CustomEmoji, top = false): HTMLButtonElement {
   const token = `:${ce.name}:`
-  const button = make('button', top ? 'b b-quiet emoji-custom-btn emoji-top-hit' : 'b b-quiet emoji-custom-btn')
+  const button = make('button', top ? 'b emoji-custom-btn emoji-top-hit' : 'b emoji-custom-btn')
   button.type = 'button'
   button.dataset.emoji = token
   button.title = token
@@ -163,7 +197,7 @@ function customEmojiButton(ce: CustomEmoji, top = false): HTMLButtonElement {
   return button
 }
 function unicodeEmojiButton(entry: EmojiEntry, top = false): HTMLButtonElement {
-  const button = make('button', top ? 'b b-quiet emoji-top-hit' : 'b b-quiet')
+  const button = make('button', top ? 'b emoji-top-hit' : 'b')
   button.type = 'button'
   button.dataset.emoji = entry.glyph
   button.title = entry.keywords.split(' ').slice(0, 3).join(' · ')
@@ -178,12 +212,12 @@ export function paintBoard(): void {
   boardBox.classList.toggle('sound', boardMode === 'sound')
   for (const tab of boardBox.querySelectorAll<HTMLElement>('[data-board]')) {
     tab.classList.toggle('on', tab.dataset.board === boardMode)
-    if (tab.dataset.board === 'sound') tab.hidden = !!boardTarget
+    tab.hidden = tab.dataset.board === 'sound' ? boardMode !== 'sound' && !maySoundIn(boardView.where()) : fromCall() || (tab.dataset.board === 'gif' && !frontGifsAvailable)
   }
   const body = $('#boardbody')
-  if (boardMode === 'sound') { soundBoard(body); return }
+  if (boardMode === 'sound') { soundBoard(body, fromCall() ? null : boardView.where().friend); return }
   if (boardMode === 'emoji') {
-    const serverEmojis = online() && !conversation() && !boardTarget ? net.emojis : []
+    const serverEmojis = online() && !boardView.where().friend ? net.emojis : []
     const q = emojiQuery.trim()
     paintEmojiCategoryDock(!!q)
     const emojiKey = `emoji:${q}:${emojiActiveCat ?? 'rec'}:${serverEmojis.map((e) => e.id).join(',')}`
@@ -226,7 +260,7 @@ export function paintBoard(): void {
       grid.append(...serverEmojis.map((ce) => customEmojiButton(ce)))
       sections.push(make('h3', '', tr('Emojis du serveur', 'Server emojis')), grid)
     }
-    const recent = emojiUsed.top(16).filter((e) => {
+    const recent = [...new Set([...emojiUsed.top(16), ...STARTING])].slice(0, 16).filter((e) => {
       const cn = customEmojiTokenName(e)
       return !cn || serverEmojis.some((ce) => ce.name === cn)
     })
@@ -236,7 +270,7 @@ export function paintBoard(): void {
       for (const emoji of recent) {
         const cn = customEmojiTokenName(emoji)
         const ce = cn ? serverEmojis.find((one) => one.name === cn) : undefined
-        const button = make('button', ce ? 'b b-quiet emoji-custom-btn' : 'b b-quiet')
+        const button = make('button', ce ? 'b emoji-custom-btn' : 'b')
         button.type = 'button'
         button.dataset.emoji = emoji
         if (ce) {
@@ -270,15 +304,15 @@ function paintEmojiCategoryDock(searching: boolean): void {
   const dock = document.getElementById('emojicats')
   if (!dock) return
   if (!dock.childElementCount) {
-    const rec = make('button', 'b b-quiet')
+    const rec = make('button', 'b')
     rec.type = 'button'
     rec.dataset.emojiCat = 'rec'
     rec.title = t.emojiRecent
     rec.setAttribute('aria-label', t.emojiRecent)
-    rec.append(rooftopEmojiNode('🕒', 'dock-emoji'))
+    rec.innerHTML = icon('clock')
     dock.append(rec)
     EMOJI_CATEGORIES.forEach((cat, idx) => {
-      const btn = make('button', 'b b-quiet')
+      const btn = make('button', 'b')
       btn.type = 'button'
       btn.dataset.emojiCat = String(idx)
       const label = t.emojiBoards[idx] ?? tr(cat.fr, cat.en)
@@ -297,9 +331,10 @@ function paintEmojiCategoryDock(searching: boolean): void {
 
 /** Pick the top matching emoji when pressing Enter inside a non-empty emoji search query. */
 function pickTopSearchEmoji(stay: boolean): void {
+  if (boardStray()) return
   const q = emojiQuery.trim()
   if (!q) return
-  const serverEmojis = online() && !conversation() ? net.emojis : []
+  const serverEmojis = online() && !boardView.where().friend ? net.emojis : []
   const customHit = serverEmojis.find((ce) => matchesCustomEmojiQuery(ce.name, q))
   const picked = customHit ? `:${customHit.name}:` : searchUnicodeEmojis(q)[0]?.glyph
   if (picked) {
@@ -347,25 +382,17 @@ function gifGrid(list: Gif[], kind: 'gif' | 'mygif'): HTMLElement {
 function pickEmoji(emoji: string, stay: boolean): void {
   if (boardFor) {
     const targetId = boardFor
-    react(targetId, emoji, boardTarget?.dmId)
+    const { lines, where } = boardView
+    react(where(), targetId, emoji)
     closeBoard()
     closeMenu()
-    document.getElementById('lines')?.dispatchEvent(new CustomEvent('dismiss-linebar', { detail: targetId }))
-    const actsBar = document.querySelector<HTMLElement>('.linebar')
-    if (actsBar) actsBar.hidden = true
+    lines.dispatchEvent(new CustomEvent('dismiss-linebar', { detail: targetId }))
     return
   }
-  const mainInput = $<HTMLTextAreaElement>('#sayinput')
-  if (boardTarget && !boardTarget.input?.isConnected) { closeBoard(); return }
-  const input = boardTarget?.input ?? mainInput
+  const input = boardView.say.field
   const start = input.selectionStart ?? input.value.length
   input.setRangeText(emoji, start, input.selectionEnd ?? start, 'end')
-  if (input === mainInput) {
-    sizeSayInput()
-    syncSendButton()
-  } else {
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  }
+  refreshSay(boardView.say)
   keepEmoji(emoji)
   $('#boardbody').dataset.shown = ''
   // Shift keeps the board open for another.
@@ -391,30 +418,12 @@ function acquireGifSendGuard(): () => void {
 }
 function sendGif(gif: Gif): void {
   if (gifSendInFlight) return
-  if (boardTarget) {
-    if (!boardTarget.input?.isConnected) { closeBoard(); return }
-    const dmId = boardTarget.dmId
-    const release = acquireGifSendGuard()
-    closeBoard()
-    void sendDmTextWithE2ee(dmId, gifText(gif))
-      .then((ok) => {
-        if (!ok) {
-          showNoticeToast(tr('Envoi bloqué pour éviter une rétrogradation non chiffrée.', 'Send blocked to prevent an unencrypted downgrade.'), 'warn')
-          return
-        }
-        reportTelemetry('feat_gif', 'dm')
-        gifsUsed.use(gif)
-        $('#boardbody').dataset.shown = ''
-      })
-      .catch(() => {
-        showNoticeToast(tr('Envoi bloqué pour éviter une rétrogradation non chiffrée.', 'Send blocked to prevent an unencrypted downgrade.'), 'warn')
-      })
-      .finally(release)
-    return
-  }
-  const friend = conversation()
-  const reply = replyingTo && replyingTo.target === textTarget() ? replyingTo.id : undefined
-  const quiet = replyQuiet()
+  const view = boardView
+  const where = view.where()
+  const { friend, channel } = where
+  const key = whereKey(where)
+  const answered = replyIn(view.say)
+  const reply = answered?.id
   const onErr = (): void => {
     showNoticeToast(
       friend
@@ -428,66 +437,32 @@ function sendGif(gif: Gif): void {
       onErr()
       return
     }
-    if (reply && replyingTo?.id === reply) setReply(null)
+    // Gone with the GIF, unless another message is being answered by now.
+    if (answered && desk.reply(key) === answered) {
+      desk.answer(key, null)
+      const say = composerFor(key)
+      if (say) paintReplyBar(say)
+    }
     reportTelemetry('feat_gif', friend ? 'dm' : 'room')
     gifsUsed.use(gif)
     $('#boardbody').dataset.shown = ''
-    scrollToEnd()
+    if (whereKey(view.where()) === key) scrollToEnd(view)
   }
   const release = acquireGifSendGuard()
   closeBoard()
   if (friend) { void sendDmTextWithE2ee(friend, gifText(gif), reply).then(done).catch(onErr).finally(release) }
-  else if (searchState.shownChannel) { void sendChannelTextWithE2ee(searchState.shownChannel, gifText(gif), reply, quiet).then(done).catch(onErr).finally(release) }
+  else if (channel) { void sendChannelTextWithE2ee(channel, gifText(gif), reply, !!answered?.quiet).then(done).catch(onErr).finally(release) }
   else { release() }
 }
-$('#stylebutton')?.addEventListener('click', (event) => { event.stopPropagation(); closeBoard(); openStyleMenu() })
-{
-  const trBtn = document.getElementById('translatebutton')
-  if (trBtn) {
-    let trLongTimer: ReturnType<typeof setTimeout> | null = null
-    let trLongFired = false
-    const clearTrLong = (): void => {
-      if (trLongTimer) { clearTimeout(trLongTimer); trLongTimer = null }
-    }
-    trBtn.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'mouse' && event.button !== 0) return
-      if (event.pointerType === 'mouse' && !thumb) return
-      trLongFired = false
-      clearTrLong()
-      trLongTimer = setTimeout(() => {
-        trLongTimer = null
-        trLongFired = true
-        closeBoard()
-        openDraftTranslateMenu(trBtn)
-      }, 450)
-    })
-    for (const evName of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
-      trBtn.addEventListener(evName, clearTrLong)
-    }
-    trBtn.addEventListener('click', (event) => {
-      event.stopPropagation()
-      if (trLongFired) { trLongFired = false; return }
-      closeBoard()
-      const btn = event.currentTarget as HTMLElement
-      const scope = activeDraftTranslateScope()
-      const cur = scope ? draftTranslateLangs.get(scope) : undefined
-      if (cur && $<HTMLTextAreaElement>('#sayinput').value.trim()) void requestTranslateDraft()
-      else openDraftTranslateMenu(btn)
-    })
-    trBtn.addEventListener('contextmenu', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      clearTrLong()
-      closeBoard()
-      openDraftTranslateMenu(event.currentTarget as HTMLElement)
-    })
-  }
+/** For the conversation of its bar, where one goes on writing with the board open; or for the call. */
+export function playHere(played: Played): void {
+  if (boardStray()) return
+  playIn(played, fromCall() ? null : boardView.where().friend)
+  if (fromBar()) writeAgain(boardView)
 }
-$('#gifbutton').addEventListener('click', () => { if (boardMode === 'gif' && !boardFor) closeBoard(); else openBoard('gif', 0, $('#gifbutton')) })
-$('#emojibutton').addEventListener('click', () => { if (boardMode === 'emoji' && !boardFor) closeBoard(); else openBoard('emoji', 0, $('#emojibutton')) })
-$('#soundbutton').addEventListener('click', () => { if (boardMode === 'sound' && !boardFor) closeBoard(); else openBoard('sound', 0, $('#soundbutton')) })
-$('#docksound').addEventListener('click', (ev) => { ev.stopPropagation(); if (boardMode === 'sound' && !boardFor) closeBoard(); else openBoard('sound', 0, $('#docksound')) })
+$('#docksound').addEventListener('click', (ev) => { ev.stopPropagation(); toggleBoard('sound', $('#docksound')) })
 boardBox.addEventListener('click', (event) => {
+  if (boardStray()) return
   const target = event.target as Element
   const favBtn = target.closest<HTMLElement>('[data-sound-fav]')
   if (favBtn?.dataset.soundFav) {
@@ -503,12 +478,17 @@ boardBox.addEventListener('click', (event) => {
     return
   }
   const tab = target.closest<HTMLElement>('[data-board]')
-  if (tab) { openBoard(tab.dataset.board as 'gif' | 'emoji' | 'sound', 0, boardAnchor, boardTarget); return }
+  if (tab) {
+    const searched = boardBox.contains(document.activeElement)
+    openBoard(tab.dataset.board as 'gif' | 'emoji' | 'sound', 0, boardAnchor, boardView)
+    if (searched && !thumb && boardMode === 'sound') $<HTMLInputElement>('#soundfind').focus()
+    return
+  }
   const starter = target.closest<HTMLElement>('[data-box]')?.dataset.box
-  if (starter && isStarter(starter)) { playIn({ box: starter }); return }
+  if (starter && isStarter(starter)) { playHere({ box: starter }); return }
   const own = target.closest<HTMLElement>('[data-own]')?.dataset.own
   const mineSound = own ? home.sounds.find((one) => one.file === own) : undefined
-  if (mineSound) { playIn({ file: mineSound.file, name: mineSound.name }); return }
+  if (mineSound) { playHere({ file: mineSound.file, name: mineSound.name }); return }
   if (target.closest('[data-addsound]')) { addSound(); return }
   const emojiCat = target.closest<HTMLElement>('[data-emoji-cat]')?.dataset.emojiCat
   if (emojiCat !== undefined) {
@@ -527,6 +507,11 @@ boardBox.addEventListener('click', (event) => {
   const mineAt = target.closest<HTMLElement>('[data-mygif]')?.dataset.mygif
   const gif = index !== undefined ? gifs[Number(index)] : mineAt !== undefined ? mineShown[Number(mineAt)] : undefined
   if (gif) sendGif(gif)
+})
+$('#soundfind').addEventListener('input', () => paintBoard())
+boardBox.addEventListener('contextmenu', (event) => {
+  const own = (event.target as Element).closest<HTMLElement>('[data-own]')
+  if (own?.dataset.own && soundMenu(own.dataset.own, event.clientX, event.clientY, own)) { event.preventDefault(); event.stopPropagation() }
 })
 $('#gifind').addEventListener('input', () => {
   gifQuery = $<HTMLInputElement>('#gifind').value
@@ -566,6 +551,15 @@ $('#boardbody').addEventListener('scroll', () => {
 })
 // A press anywhere else puts the board away.
 document.addEventListener('pointerdown', (event) => {
-  if (boardMode && !(event.target as Element).closest('#board, #gifbutton, #emojibutton, #soundbutton, #docksound, #docktools, .udock-sfx, .dmd-emoji, #menu, [data-react-add]')) closeBoard()
+  const view = boardView
+  const written = fromBar()
+  if (boardMode && !(event.target as Element).closest('#board, .say-gif, .say-emoji, .say-sound, #docksound, #docktools, .udock-sfx, #menu, [data-react-add]')) {
+    closeBoard()
+    // On nothing one can use, the press leaves the keyboard nowhere, or on some lines: it only put the board away.
+    if (written) addEventListener('click', () => setTimeout(() => {
+      const now = document.activeElement
+      if ((now === document.body || now?.matches('.lines')) && view.say.field.checkVisibility() && getSelection()?.isCollapsed !== false && !menu.open && !boardMode) view.say.field.focus({ preventScroll: true })
+    }), { once: true })
+  }
 }, true)
 addEventListener('resize', () => { if (boardMode) placeBoard() })

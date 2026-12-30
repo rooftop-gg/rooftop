@@ -26,7 +26,7 @@ try {
   await page.click('#mobtab-servers')
   await r.openChat(a, 'Lobby')
   await page.fill('#sayinput', 'hello')
-  await page.click('#sendbutton')
+  await page.click('#say .say-send')
   const line = page.locator('#lines > p[data-message]').last()
   await line.waitFor()
   assert.equal(await line.evaluate(el => getComputedStyle(el).touchAction), 'auto')

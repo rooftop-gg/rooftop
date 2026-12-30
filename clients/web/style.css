@@ -95,10 +95,10 @@ button { cursor: pointer; white-space: nowrap }
 .invite { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; font: 600 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .06em }
 
 /* every plate: a lit top edge and a cast shadow */
-.invite, .controls button, #attach, .server, .rooms, .talk, .settings, .friends {
+.invite, .controls button, .server, .rooms, .talk, .settings, .friends {
   box-shadow: inset 0 1px 0 color-mix(in oklab, var(--t1) 13%, transparent), inset 0 -1px 0 rgba(0, 0, 0, .7), 0 0 0 1px #050303, 0 6px 14px rgba(0, 0, 0, .55);
 }
-.invite:hover, .controls button:hover, #attach:hover { box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 28%, transparent), inset 0 -2px 0 var(--crimson), 0 0 0 1px #050303, 0 0 16px color-mix(in oklab, var(--red) 40%, transparent) }
+.invite:hover, .controls button:hover { box-shadow: inset 0 1px 0 color-mix(in oklab, var(--red) 28%, transparent), inset 0 -2px 0 var(--crimson), 0 0 0 1px #050303, 0 0 16px color-mix(in oklab, var(--red) 40%, transparent) }
 .invite, .controls button { transition: box-shadow .16s, transform .12s }
 .controls button:active { transform: translateY(1px) }
 
@@ -214,40 +214,10 @@ button { cursor: pointer; white-space: nowrap }
 .pinsrow-off { width: 24px; height: 24px; min-height: 24px }
 @media (hover: none) { .pinsrow-acts { opacity: 1 } .pinsrow-head { padding-right: 84px } }
 .searchfield { width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--s4); background: var(--s1); color: inherit; font: calc(14px * var(--font-scale, 1)) var(--body) }
-.searchscopes { display: flex; flex-wrap: wrap; gap: 5px }
-.searchscope-btn { height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--s4); background: var(--s1); color: var(--muted); font: 600 calc(11.5px * var(--font-scale, 1)) var(--body); cursor: pointer }
-.searchscope-btn:hover { color: var(--text) }
-.searchscope-btn.active { background: var(--s3); color: var(--text); border-color: color-mix(in oklab, var(--text) 22%, var(--s4)) }
-.searchchips { display: flex; flex-wrap: wrap; gap: 5px }
-.searchchips[hidden] { display: none }
-.searchchip { height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--s4); background: var(--s3); color: var(--muted); font: 600 calc(12px * var(--font-scale, 1)) var(--body); cursor: pointer }
-.searchchip:hover { color: var(--text) }
-.searchsuggest { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 9px; border: 1px solid var(--s4); background: var(--s1); max-height: 220px; overflow-y: auto }
-.searchsuggest[hidden] { display: none }
-.searchsuggest-head { padding: 3px 8px 4px; font-size: calc(11px * var(--font-scale, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em }
-.searchsuggest-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: calc(13px * var(--font-scale, 1))/1.3 var(--body); text-align: left; cursor: pointer }
-.searchsuggest-item:hover, .searchsuggest-item:focus-visible { background: var(--s3); outline: none }
-.searchsuggest-lbl { font-weight: 600; color: var(--text) }
-.searchsuggest-hint { font-size: calc(12px * var(--font-scale, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.searchbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 4px; border-bottom: 1px solid var(--s4) }
-.searchbar[hidden] { display: none }
-.searchbar-count { font-size: calc(12px * var(--font-scale, 1)); font-weight: 600; color: var(--muted) }
-.searchsort { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--s1); border: 1px solid var(--s4) }
-.searchsort-btn { height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 600 calc(11.5px * var(--font-scale, 1)) var(--body); cursor: pointer }
-.searchsort-btn:hover { color: var(--text) }
-.searchsort-btn.active { background: var(--s3); color: var(--text) }
 .searchlist { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0 }
 .searchrow { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: calc(14px * var(--font-scale, 1))/1.35 var(--body); cursor: pointer }
 .searchrow:hover, .searchrow:focus-visible { background: var(--s3); outline: none }
-.searchhead { display: flex; gap: 8px; align-items: baseline; font-size: calc(12px * var(--font-scale, 1)); color: var(--muted) }
-.searchhead b { color: var(--text); font-weight: 600 }
-.searchhead time { margin-left: auto }
-.searchtext { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
-.searchtext mark, .searchfile-pill mark { background: color-mix(in oklab, var(--accent) 40%, transparent); color: inherit; border-radius: 3px; padding: 0 1px }
-.searchfiles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px }
-.searchfile-pill { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--s4); background: var(--s1); color: var(--muted); font-size: calc(11.5px * var(--font-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .searchnone { margin: 6px 8px; color: var(--muted); font-size: calc(13px * var(--font-scale, 1)) }
-.searchmore { align-self: center; margin-top: 4px }
 .switchpop { width: min(520px, calc(100vw - 16px)); max-height: 540px; padding: 12px; border-radius: 14px }
 .switchsec { padding: 8px 8px 3px; font-size: calc(11px * var(--font-scale, 1)); font-weight: 600; color: var(--t3, var(--muted)); text-transform: uppercase; letter-spacing: 0.04em }
 .switchsec:first-child { padding-top: 2px }
@@ -308,7 +278,6 @@ button { cursor: pointer; white-space: nowrap }
 .lines a { color: var(--ember); text-decoration: underline; cursor: pointer }
 .lines .pic { display: block; max-width: 100%; max-height: var(--pic-max-h, 180px); height: auto; margin: 3px 0; cursor: zoom-in; background: color-mix(in oklab, var(--t1) 5%, transparent) }
 @keyframes line { from { opacity: 0; transform: translateY(8px) } }
-#say { position: relative; display: flex; gap: var(--gap); margin-top: 6px }
 /* « @ » typed: the names of the place, above the field */
 .tagbox { position: absolute; left: 0; right: 34px; bottom: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; max-height: 232px; overflow-y: auto; padding: 4px; background: var(--s1); box-shadow: 0 0 0 1px var(--s3), 0 8px 24px rgba(0, 0, 0, .7) }
 .tagbox[hidden] { display: none }
@@ -319,28 +288,23 @@ button { cursor: pointer; white-space: nowrap }
 /* a name tagged in the text */
 .lines .at { padding: 0 2px; border-radius: 3px; background: color-mix(in oklab, var(--red) 14%, transparent); color: var(--ember); font-weight: 400 }
 .lines .at.you { background: color-mix(in oklab, var(--red) 28%, transparent); color: var(--t1) }
-/* Our words not written yet: greyed while they go, « Not sent » with Retry when they did not. */
-.lines p.pending { opacity: .55 }
-.lines p.pending.has-files { opacity: 1 }
-.lines p.pending.failed { opacity: 1 }
-.lines p.pending .sendstate { display: block; margin-top: 2px; font: calc(12px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+/* Our words not written yet: paler while they go, « Not sent » with Retry when they did not (chat_line/pending.rs). */
+.lines p.pending:not(.failed, .has-files) .msgtext { opacity: .62 }
+.lines p.pending .sendstate { display: block; margin-top: 4px; font: calc(11.5px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) } /* design-ok: the desktop app's size */
+.lines p.pending .sendstate em { font-style: normal }
 .lines p.pending.failed .sendstate em { color: var(--red) }
-.lines p.pending .sendstate .b { padding: 0 6px; min-height: 0; font-size: calc(12px * var(--font-scale, 1)) }
+.lines p.pending .sendstate .b { padding: 0 6px; min-height: 0; font-size: calc(11.5px * var(--font-scale, 1)) } /* design-ok: the desktop app's size */
 /* Words over the limit: the count and a way to send them whole, above the field. */
-#saylong { position: absolute; right: 8px; bottom: calc(100% + 4px); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 8px; background: var(--s2); box-shadow: 0 0 0 1px var(--s3); font: 600 calc(12px * var(--font-scale, 1)) var(--body); color: var(--red) }
-#saylong[hidden] { display: none }
-/* Where you had stopped reading: a red line, « New » at its end. */
-.lines .newsince { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font: 700 calc(11px * var(--font-scale, 1)) var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--red) }
-.lines .newsince::before { content: ""; flex: 1; height: 1px; background: var(--red) }
-#saylong .b { color: var(--t1); font-size: calc(12px * var(--font-scale, 1)) }
-#saylong.shake { animation: saylong-shake .3s }
+.saylong { position: absolute; right: 8px; bottom: calc(100% + 4px); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 8px; background: var(--s2); box-shadow: 0 0 0 1px var(--s3); font: 600 calc(12px * var(--font-scale, 1)) var(--body); color: var(--red) }
+.saylong[hidden] { display: none }
+/* Where you had stopped reading: « New » between two red lines (chat_line/mod.rs on the desktop app). */
+.lines .newsince { display: flex; align-items: center; gap: 8px; margin: 8px 0; font: 700 calc(10.5px * var(--font-scale, 1))/calc(17px * var(--font-scale, 1)) var(--body); color: var(--red-hi, var(--red)) } /* design-ok: the desktop app's size */
+.lines .newsince::before, .lines .newsince::after { content: ""; flex: 1; height: 2px; background: var(--red) }
+.saylong .b { color: var(--t1); font-size: calc(12px * var(--font-scale, 1)) }
+.saylong.shake { animation: saylong-shake .3s }
 @keyframes saylong-shake { 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
 /* lines that tag you in a room's text: how many, in red, beside its name */
 .room.tagged > span::after { content: attr(data-tags); margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--crimson); color: var(--t1); font: 600 calc(12px * var(--font-scale, 1)) var(--label); letter-spacing: 0 }
-#attach { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--t1); transition: box-shadow .16s }
-#sayinput { flex: 1; min-width: 0; height: 28px; padding: 4px 9px; line-height: 20px; resize: none; overflow-y: hidden; background: rgba(0, 0, 0, .55); box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--s3); user-select: text; transition: box-shadow .15s }
-#sayinput:focus { box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--crimson) }
-#sayinput::placeholder { color: var(--t3) }
 
 .controls { flex: none; display: flex; justify-content: center; gap: var(--gap) }
 .controls button { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; width: 34px; height: 34px; font: 600 calc(14px * var(--font-scale, 1)) var(--label); letter-spacing: .05em; color: var(--t1) }
@@ -427,8 +391,6 @@ button { cursor: pointer; white-space: nowrap }
 #dmclose:hover { color: var(--t1) }
 #win.extended.dm #dmclose { display: flex }
 /* A wizz, in a conversation or a live voice room: it shakes their windows and this one. */
-#wizz { display: inline-flex }
-#wizz[hidden] { display: none }
 #win.wizz { animation: wizz .6s linear }
 @keyframes wizz { 10%, 50%, 90% { transform: translate(-6px, 2px) } 30%, 70% { transform: translate(6px, -2px) } 20%, 60% { transform: translate(-3px, -3px) } 40%, 80% { transform: translate(3px, 3px) } }
 @media (prefers-reduced-motion: reduce) { #win.wizz { animation: none } }
@@ -578,15 +540,15 @@ button { cursor: pointer; white-space: nowrap }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985) } }
 @keyframes settle { from { transform: scale(1.07) } }
 #win.compact.reading .talk { flex: 1; min-height: 0; display: flex; flex-direction: column }
-#win.compact.reading #talk > .lines { flex: 1; height: auto; min-height: 0 }
+#win.compact.reading :where(#talk) .lines { flex: 1; height: auto; min-height: 0 }
 /* the big window: what is said beside the column, a room's text or a friend's conversation, as wide as the window allows */
 #win.extended.reading .talk { position: absolute; left: 332px; top: 0; bottom: 0; width: calc(100vw - 396px); display: flex; flex-direction: column; padding: 16px 18px; z-index: 2 }
 .friends { display: none }
 #win[data-view=friends] .friends { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; background-color: var(--s0) }
 #win.compact.dm .friends { display: none }
 #friends .known { margin-top: 0 }
-#win.extended.reading #talk > .lines { flex: 1; height: auto; min-height: 0; font-size: calc(15px * var(--font-scale, 1)); line-height: calc(23px * var(--font-scale, 1)) }
-#win.extended.reading #talk > .lines .pic { --pic-max-h: 340px }
+#win.extended.reading :where(#talk) .lines { flex: 1; height: auto; min-height: 0; font-size: calc(15px * var(--font-scale, 1)); line-height: calc(23px * var(--font-scale, 1)) }
+#win.extended.reading .lines .pic { --pic-max-h: 340px }
 
 /* a server's card, in the settings' place */
 .sheet > div { display: flex; flex-direction: column; gap: 8px }
@@ -966,8 +928,6 @@ html.sober #settings .settings-search button.settings-search-clear:hover {
 .phone .controls button { width: 48px; height: 48px }
 .phone .controls #micgroup { flex: 1; min-width: 0 }
 .phone .controls #mic { flex: 1; width: auto; min-width: 0 }
-.phone #attach { width: 40px; height: 40px }
-.phone #sayinput { height: 40px; min-height: 40px; padding: 10px 14px }
 .phone #mic { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none }
 
 /* The list while connected: the call goes on underneath, the controls stay. */

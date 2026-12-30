@@ -259,6 +259,11 @@
     font: 500 calc(13.5px * var(--font-scale, 1))/1.25 var(--body); letter-spacing: var(--track-ui); color: var(--t1);
     background: transparent; transition: background 95ms ease, color 95ms ease;
   }
+  /* « + » of the bar: the desktop app's width and rows. */
+  html.sober .menu.plusmenu:not(.sheet) { width: 256px; border-radius: var(--r) }
+  html.sober .menu.plusmenu:not(.sheet) .menu-item {
+    gap: 9px; min-height: 33px; padding: 6px 10px; border-radius: 9px; font-size: calc(13px * var(--font-scale, 1)); font-weight: 500; line-height: calc(21px * var(--font-scale, 1)) } /* design-ok: the desktop app's row (menu/pieces.rs) */
+  html.sober .menu.plusmenu:not(.sheet) .mi-ico .ico { width: 14px; height: 14px }
   html.sober .menu .menu-item:hover:not(:disabled),
   html.sober .menu .menu-item:focus-visible:not(:disabled),
   html.sober .menu .menu-item.sub-open:not(:disabled) {
@@ -432,19 +437,13 @@
 
   /* ---- Touch-Friendly Always-Visible Triggers & Hall Fixes ---- */
   html.sober .soundtile-wrap { position: relative; display: flex; min-width: 0 }
-  html.sober .soundtile-wrap > .soundtile { flex: 1; padding-right: 30px }
-  html.sober .soundtile-wrap.has-more > .soundtile { padding-right: 54px }
   html.sober .soundtile-fav,
-  html.sober .soundtile-more {
-    position: absolute; top: 50%; transform: translateY(-50%);
-    width: 24px; height: 24px; opacity: 0; transition: opacity 110ms ease, color 110ms ease;
-  }
-  html.sober .soundtile-fav { right: 4px; color: var(--t3) }
-  html.sober .soundtile-wrap.has-more .soundtile-fav { right: 28px }
+  html.sober .soundtile-more { position: absolute; top: 5px; width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; border-radius: 5px; color: var(--t3) }
+  html.sober :is(.soundtile-fav, .soundtile-more) .ico { width: 11px; height: 11px }
+  html.sober .soundtile-fav { right: 5px; opacity: .45 }
   html.sober .soundtile-fav.on { opacity: 1; color: var(--amber, #f5a623) }
-  html.sober .soundtile-more { right: 4px }
-  html.sober .soundtile-wrap:hover .soundtile-fav,
-  html.sober .soundtile-wrap:focus-within .soundtile-fav,
+  html.sober .soundtile-more { left: 5px; opacity: 0 }
+  html.sober .soundtile-fav:is(:hover, :focus-visible),
   html.sober .soundtile-wrap:hover .soundtile-more,
   html.sober .soundtile-wrap:focus-within .soundtile-more { opacity: 1 }
   html.sober.phone .soundtile-fav,
@@ -453,23 +452,18 @@
     html.sober .soundtile-fav,
     html.sober .soundtile-more { opacity: 1 }
   }
-  html.sober .soundbox-fav-heading { color: var(--amber, #f5a623) }
-  html.sober .soundbox-entrance {
-    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle, var(--s3));
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  }
-  html.sober .soundbox-entrance-label {
-    font: 600 calc(11.5px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t2); white-space: nowrap;
-  }
-  html.sober .soundbox-entrance-controls {
-    display: flex; align-items: center; gap: 6px; flex: 1; min-width: 150px; justify-content: flex-end;
-  }
+  html.sober .board .boardbody .soundbox-fav-heading { color: var(--amber, #f5a623) }
+  html.sober .soundbox-fav-heading .ico { width: 10px; height: 10px }
+  html.sober .soundfoot-row.soundbox-entrance { justify-content: space-between; gap: 8px; padding-block: 6px }
+  html.sober .soundbox-entrance-controls { display: flex; align-items: center; gap: 6px; min-width: 0 }
   html.sober .soundbox-entrance-select {
-    flex: 1; max-width: 210px; height: 28px; padding: 0 8px; border-radius: 7px;
-    background: var(--s2); color: var(--t1); border: 1px solid var(--border, var(--s3));
-    font: 600 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); min-width: 0;
-  }
-  html.sober .soundbox-entrance-preview { flex: none; width: 28px; height: 28px }
+    appearance: none; field-sizing: content; max-width: 172px; min-width: 0; height: 24px; padding: 0 24px 0 8px; border: 1px solid var(--hairline); border-radius: 6px;
+    background: var(--s2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8d98' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center / 11px; /* design-ok: an arrow has no variable in a picture */
+    color: var(--t1); font: 600 calc(11px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); text-overflow: ellipsis }
+  html.sober .soundbox-entrance-select:hover { border-color: var(--accent) }
+  html.sober .soundbox-entrance-select:has(option[value='']:checked) { color: var(--t3) }
+  html.sober .soundbox-entrance-preview { flex: none; width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 1px solid var(--hairline); border-radius: 6px; background: var(--s2); color: var(--accent-soft) }
+  html.sober .soundbox-entrance-preview .ico { width: 11px; height: 11px }
 
   html.phone .more,
   html.phone .soundtile-fav,

@@ -38,16 +38,6 @@ impl RooftopApp {
         }
     }
 
-    pub(in crate::ui) fn active_thread_draft_key(&self) -> Option<String> {
-        match &self.active_view {
-            ActiveView::Dm { with } => Some(format!("dm:{with}")),
-            ActiveView::Room { channel_id, .. } if self.may_write_room(channel_id) => {
-                Some(format!("room:{channel_id}"))
-            }
-            _ => None,
-        }
-    }
-
     pub(in crate::ui) fn persist_chat_drafts(&mut self) {
         if self.store.ephemeral {
             return;
@@ -59,71 +49,109 @@ impl RooftopApp {
         }
     }
 
-    pub(in crate::ui) fn flush_active_draft(&mut self, cx: &Context<Self>) {
-        if let Some(key) = self.active_draft_key.clone().or_else(|| self.active_thread_draft_key()) {
-            let txt = self.chat_input.read(cx).as_str().to_string();
-            if txt.trim().is_empty() {
-                self.chat_drafts.remove(&key);
+    /// What is being written everywhere joins the drafts kept: the thread on screen, and each bubble.
+    pub(in crate::ui) fn drafts_now(&self, cx: &App) -> HashMap<String, String> {
+        let mut drafts = self.chat_drafts.clone();
+        let main = self.active_draft_key.clone().or_else(|| self.thread_key_at(&At::Main));
+        let bubbles = self.dock_writing.iter().map(|(id, wr)| (format!("dm:{id}"), wr));
+        for (key, wr) in main.map(|key| (key, &self.writing)).into_iter().chain(bubbles) {
+            let text = wr.input.read(cx).as_str();
+            if text.trim().is_empty() {
+                drafts.remove(&key);
             } else {
-                self.chat_drafts.insert(key, txt);
+                drafts.insert(key, text.to_string());
             }
         }
+        drafts
+    }
+
+    pub(in crate::ui) fn flush_active_draft(&mut self, cx: &Context<Self>) {
+        self.chat_drafts = self.drafts_now(cx);
         self.persist_chat_drafts();
     }
 
-    /// Flushes the leaving thread's draft/reply, restores the destination thread's draft, and updates
-    /// `active_draft_key` / `last_view_key`. Calling this immediately after a view switch (such as
-    /// growing a floating mini-chat into Messages before starting an edit or reply) prevents the next
-    /// render pass's `sync_thread_draft_and_focus` from wiping `editing_msg` or filing `reply_to` into
-    /// the previous room's draft.
+    /// What was written in a thread one leaves waits for it: its words and the reply it answers.
+    pub(in crate::ui) fn keep_draft(&mut self, key: String, text: String, reply: Option<(u64, String, String)>, quiet: Option<bool>) {
+        if text.trim().is_empty() {
+            self.chat_drafts.remove(&key);
+        } else {
+            self.chat_drafts.insert(key.clone(), text);
+        }
+        match reply {
+            Some(line) => self.reply_drafts.insert(key, (line, quiet)),
+            None => self.reply_drafts.remove(&key),
+        };
+        self.persist_chat_drafts();
+    }
+
+    /// The words sent are no draft any more.
+    pub(in crate::ui) fn forget_draft(&mut self, at: &At) {
+        let key = match at {
+            At::Main => self.active_draft_key.clone(),
+            At::Dock(id) => Some(format!("dm:{id}")),
+        };
+        if key.is_some_and(|k| self.chat_drafts.remove(&k).is_some()) {
+            self.persist_chat_drafts();
+        }
+    }
+
+    /// Flushes the leaving thread's draft/reply, restores the destination thread's, and updates `active_draft_key` /
+    /// `last_view_key`. A conversation that had a bubble comes with all that was being written in it: words, reply,
+    /// files, the message being changed; the bubble goes.
     pub(in crate::ui) fn commit_thread_view_switch(&mut self, cx: &mut Context<Self>) {
-        let next_key = self.active_thread_draft_key();
+        self.leave_voice_note_if_moved(cx);
+        if self.board_left_behind() {
+            self.close_picker_board();
+        }
+        let next_key = self.thread_key_at(&At::Main);
+        let mut carried = None;
         if next_key != self.active_draft_key {
             if let Some(prev_key) = self.active_draft_key.take() {
-                let prev_txt = self.chat_input.read(cx).as_str().to_string();
-                if prev_txt.trim().is_empty() {
-                    self.chat_drafts.remove(&prev_key);
-                } else {
-                    self.chat_drafts.insert(prev_key.clone(), prev_txt);
-                }
-                if let Some(rep) = self.reply_to.take() {
-                    self.reply_drafts.insert(prev_key, (rep, self.reply_quiet.take()));
-                } else {
-                    self.reply_quiet = None;
-                    self.reply_drafts.remove(&prev_key);
-                }
-                self.persist_chat_drafts();
+                let text = self.writing.input.read(cx).as_str().to_string();
+                let (reply, quiet) = (self.writing.reply_to.take(), self.writing.reply_quiet.take());
+                self.keep_draft(prev_key, text, reply, quiet);
             } else {
-                self.reply_to = None;
-                self.reply_quiet = None;
+                self.writing.reply_to = None;
+                self.writing.reply_quiet = None;
+            }
+            self.writing.translating = None;
+            if self.writing.staged_for != next_key {
+                self.writing.clear_staged();
             }
             if let Some(ref nk) = next_key {
-                let restored = self.chat_drafts.get(nk).cloned().unwrap_or_default();
-                let end = restored.len();
-                self.chat_input.update(cx, |s, cx| {
-                    s.emplace(&restored, cx);
-                    s.move_to(end, cx);
-                });
+                if let ActiveView::Dm { with } = self.active_view.clone() {
+                    carried = self.dm_dock_take(&with, cx);
+                }
+                let restored = match &carried {
+                    Some(wr) => wr.input.read(cx).as_str().to_string(),
+                    None => self.chat_drafts.get(nk).cloned().unwrap_or_default(),
+                };
+                self.writing.set_field(&restored, cx);
                 if let Some((rep, quiet)) = self.reply_drafts.remove(nk) {
-                    self.reply_to = Some(rep);
-                    self.reply_quiet = quiet;
+                    self.writing.reply_to = Some(rep);
+                    self.writing.reply_quiet = quiet;
+                }
+                if let Some(wr) = carried.as_mut() {
+                    self.writing.reply_to = wr.reply_to.take();
+                    self.writing.reply_quiet = wr.reply_quiet.take();
+                    self.writing.staged_files = std::mem::take(&mut wr.staged_files);
+                    self.writing.staged_open = wr.staged_open.take();
+                    self.writing.staged_for = wr.staged_for.take();
+                    self.writing.translating = wr.translating.take();
                 }
                 self.pin_chat_to_bottom();
-                self.auto_focus_chat = true;
-            }
-            if self.staged_for != next_key {
-                self.staged_files.clear();
-                self.staged_for = None;
+                self.auto_focus_chat = Some(At::Main);
             }
             self.active_draft_key = next_key;
         }
         let view_key = self.active_view_transition_key();
         if view_key != self.last_view_key {
             self.msg_selection = None;
-            self.editing_msg = None;
-            self.msg_edit_rect.set(None);
-            self.prev_msg_edit_rect = None;
-            self.msg_edit_lines_bucket = 0;
+            self.writing.forget_edit();
+            if let Some((wr, edit)) = carried.as_mut().and_then(|wr| wr.editing.take().map(|edit| (wr, edit))) {
+                let words = wr.edit_input.read(cx).as_str().to_string();
+                self.start_msg_edit(&At::Main, edit.is_dm, edit.target, edit.id, &words, cx);
+            }
             self.clear_hovered_msg();
             // The banner belongs to the text just opened (set as it opened); any other goes.
             let now_text = match &self.active_view {
@@ -150,6 +178,7 @@ impl RooftopApp {
                 self.clear_manual_unread_for(&prev_room);
             }
             self.last_view_key = view_key;
+            self.touched = At::Main;
             self.view_switch_seq = self.view_switch_seq.wrapping_add(1);
             // Older lines asked for the thread left are no matter for this one.
             self.older_asked = None;
@@ -193,20 +222,30 @@ impl RooftopApp {
         }
         self.last_modal_open = modal_open;
         let overlays = self.overlays();
+        // Folded or closed before it took the keyboard: it does not take it when it opens again.
+        if self.auto_focus_chat.as_ref().is_some_and(|at| !self.is_shown(at)) {
+            self.auto_focus_chat = None;
+        }
         if let Some(fh) = self.pending_focus.take() {
             window.focus(&fh, cx);
-        } else if self.auto_focus_chat
-            && overlays.type_anywhere_to_chat()
-            && self.active_thread_draft_key().is_some()
+        } else if let Some(input) = self
+            .auto_focus_chat
+            .as_ref()
+            .filter(|at| overlays.type_anywhere_to_chat() && self.thread_key_at(at).is_some())
+            .and_then(|at| self.writing_at(at))
+            .map(|wr| wr.input.clone())
         {
-            self.auto_focus_chat = false;
-            window.focus(&self.chat_input.focus_handle(cx), cx);
-        } else if window.focused(cx).is_none() {
+            self.auto_focus_chat = None;
+            window.focus(&input.focus_handle(cx), cx);
+        } else if window.focused(cx).is_none() || self.is_folded_field_focused(window, cx) {
             window.focus(&self.root_focus, cx);
         }
         // Whatever put the composer in front (a click through, a view change after a call), the keys go
         // back to the window on top: never half a sentence in the feedback and the rest in the chat.
-        let chat_focused = self.chat_input.focus_handle(cx).is_focused(window);
+        let chat_focused = self
+            .focused_at(window, cx)
+            .and_then(|at| self.writing_at(&at))
+            .is_some_and(|wr| wr.input.focus_handle(cx).is_focused(window));
         if let Some(back) = overlays.reclaim(chat_focused) {
             let fh = match back {
                 focus_gate::Reclaim::FeedbackText => self.feedback_input.focus_handle(cx),
@@ -216,7 +255,7 @@ impl RooftopApp {
             window.focus(&fh, cx);
         }
         let mut scroll_animating = false;
-        if self.chat_pinned_bottom && self.editing_msg.is_none() {
+        if self.chat_pinned_bottom && self.writing.editing.is_none() {
             self.chat_glide.cancel();
             self.chat_list.scroll_to_end();
         } else if !self.chat_pinned_bottom {
@@ -230,25 +269,7 @@ impl RooftopApp {
             }
         }
         scroll_animating |= self.settings_smooth_scroll.step(&self.settings_scroll);
-        // Keep pinned floating minichat windows snapped to the latest bottom across layout growth
-        // (new replies, history load, embeds, invite cards) without fighting manual scroll-up.
-        for dock_id in &self.dm_dock.open {
-            if !self.dm_dock_pinned.contains(dock_id) {
-                continue;
-            }
-            if let Some(s) = self.dm_dock_scrolls.get(dock_id) {
-                let max_y = f32::from(s.max_offset().y).max(0.0);
-                let cur_top = (-f32::from(s.offset().y)).max(0.0);
-                let prev_max = self.dm_dock_scroll_max.insert(dock_id.clone(), max_y);
-                let grew = prev_max.is_none_or(|p| (max_y - p).abs() > 0.5);
-                if grew || (max_y - cur_top) > 1.0 {
-                    s.scroll_to_bottom();
-                    if grew {
-                        scroll_animating = true;
-                    }
-                }
-            }
-        }
+        scroll_animating |= self.dm_dock_follow();
         if scroll_animating {
             let ent = cx.entity().downgrade();
             window.on_next_frame(move |_, cx| {
@@ -328,10 +349,6 @@ impl RooftopApp {
             return;
         }
 
-        if self.dm_dock_send_focused(window, cx) {
-            cx.notify();
-            return;
-        }
         if self.stream_say_input.focus_handle(cx).is_focused(window) {
             self.send_stream_text(cx);
             return;
@@ -365,7 +382,7 @@ impl RooftopApp {
         if let Some(kind) = self.open_menu.as_ref().map(|m| m.kind.clone()) {
             if matches!(
                 kind,
-                menu::MenuKind::TranslateLang | menu::MenuKind::DraftTranslateLang
+                menu::MenuKind::TranslateLang | menu::MenuKind::DraftTranslateLang(_)
             ) && self
                 .translate_lang_search_input
                 .focus_handle(cx)
@@ -378,12 +395,12 @@ impl RooftopApp {
                             self.set_translate_target(Some(first.code.to_string()));
                             self.close_menu();
                         }
-                        menu::MenuKind::DraftTranslateLang => {
-                            if let Some(scope) = self.active_translate_scope() {
+                        menu::MenuKind::DraftTranslateLang(at) => {
+                            if let Some(scope) = self.thread_key_at(&at) {
                                 self.set_draft_translate_lang(&scope, Some(first.code));
                             }
                             self.close_menu();
-                            self.request_translate_draft(Some(first.code), cx);
+                            self.request_translate_draft(&at, Some(first.code), cx);
                         }
                         _ => {}
                     }
@@ -394,11 +411,6 @@ impl RooftopApp {
         }
 
         // Exact focused inline input dispatch
-        if self.describing_a_file(window, cx) {
-            self.focus_chat_input(window, cx);
-            cx.notify();
-            return;
-        }
         if self.mood_input.focus_handle(cx).is_focused(window) {
             self.save_mood(cx);
             cx.notify();
@@ -442,14 +454,6 @@ impl RooftopApp {
             self.load_directory(cx);
             return;
         }
-        if self.editing_msg.is_some() && self.msg_edit_input.focus_handle(cx).is_focused(window) {
-            if self.complete_chat_mention(window, cx) {
-                return;
-            }
-            self.save_msg_edit(cx);
-            cx.notify();
-            return;
-        }
         if self.watch_url_input.focus_handle(cx).is_focused(window) {
             if let ActiveView::Room { channel_id, .. } = self.active_view.clone() {
                 let raw = self.watch_url_input.read(cx).as_str().trim().to_string();
@@ -465,39 +469,44 @@ impl RooftopApp {
                 return;
             }
         }
-        if self.hall_friend_search_input.focus_handle(cx).is_focused(window)
-            || self.soundbox_search_input.focus_handle(cx).is_focused(window)
-            || self.emoji_search_input.focus_handle(cx).is_focused(window)
-        {
+
+        // What is written leaves from its own bar: Enter in any other field sends nothing.
+        let Some(at) = self.focused_at(window, cx) else { return };
+        if self.describing_a_file(&at, window, cx) {
+            self.focus_chat_input(&at, window, cx);
+            cx.notify();
             return;
         }
-
-        if self.chat_input.focus_handle(cx).is_focused(window)
-            && self.complete_chat_mention(window, cx)
-        {
+        if self.writing_at(&at).is_some_and(|wr| wr.is_editing_focused(window, cx)) {
+            if self.complete_chat_mention(&at, window, cx) {
+                return;
+            }
+            self.save_msg_edit(&at, cx);
+            cx.notify();
             return;
         }
-
-        match self.active_view.clone() {
-            ActiveView::Room { channel_id, .. } if self.may_send_in(&channel_id) => {
-                self.send_active_chat(&channel_id, false, cx);
-            }
-            ActiveView::Dm { with } => {
-                self.send_active_chat(&with, true, cx);
-            }
-            _ => {}
+        if self.writing_at(&at).is_some_and(|wr| wr.input.focus_handle(cx).is_focused(window))
+            && !self.complete_chat_mention(&at, window, cx)
+        {
+            self.send_from_bar(&at, cx);
         }
     }
 
-    pub fn notify_typing(&mut self) {
-        let now = Instant::now();
-        if let Some(prev) = self.last_typing_sent {
-            if now.duration_since(prev) < Duration::from_millis(2500) {
-                return;
-            }
+    /// Enter in the bar there, or with no field focused and files waiting in it.
+    pub(in crate::ui) fn send_from_bar(&mut self, at: &At, cx: &mut Context<Self>) {
+        if self.target_at(at).is_some_and(|(is_dm, room)| is_dm || self.may_send_in(&room)) {
+            self.send_chat(at, cx);
         }
-        self.last_typing_sent = Some(now);
-        match self.active_view.clone() {
+    }
+
+    pub fn notify_typing(&mut self, at: &At) {
+        let now = Instant::now();
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        if wr.last_typing_sent.is_some_and(|prev| now.duration_since(prev) < Duration::from_millis(2500)) {
+            return;
+        }
+        wr.last_typing_sent = Some(now);
+        match self.view_at(at) {
             ActiveView::Dm { with } => {
                 let _ = self.home_cmd_tx.send(HomeCommand::Typing(with));
             }

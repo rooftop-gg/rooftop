@@ -37,17 +37,7 @@ impl RooftopApp {
         } else {
             None
         };
-        let draft_raw = self.chat_input.read(cx).as_str().to_string();
-        let draft_key = self.active_thread_draft_key();
-        let mut all_drafts = self.chat_drafts.clone();
-        if let Some(ref k) = draft_key {
-            if draft_raw.trim().is_empty() {
-                all_drafts.remove(k);
-            } else {
-                all_drafts.insert(k.clone(), draft_raw);
-            }
-        }
-        let drafts = crate::store::cap_drafts(&all_drafts);
+        let drafts = crate::store::cap_drafts(&self.drafts_now(cx));
         let account = {
             let n = self.display_name();
             if n.trim().is_empty() { None } else { Some(n) }

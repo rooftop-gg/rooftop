@@ -291,3 +291,42 @@ fn the_next_call_is_not_told_of_the_last_ones_share() {
         }
     });
 }
+
+/// A private call that waits to be joined turns its button green: the page is drawn, and the button says so.
+#[test]
+fn a_private_call_that_waits_draws_its_green_button() {
+    on_big_stack(|| {
+        let mut b = open_room(1);
+        b.frame(|this| {
+            this.home_me = Some("me".into());
+            this.friends = vec![serde_json::from_value(serde_json::json!({ "id": "lya", "name": "Lya", "online": true })).expect("a friend")];
+            super::bar::in_dm(this, "lya");
+            this.home_calls.insert("lya".into(), vec!["lya".into()]);
+        });
+        let call = labelled_bounds(&mut b, "Rejoindre l'appel");
+        assert_eq!(call.len(), 1, "one button joins the call: {call:?}");
+    });
+}
+
+/// Whoever started a call reads « Tu as lancé un appel », and the other person their name.
+#[test]
+fn a_call_says_tu_to_whoever_started_it() {
+    on_big_stack(|| {
+        let mut b = open_room(1);
+        let call = |id: u64, from: &str, name: &str| -> crate::home::DirectNote {
+            serde_json::from_value(serde_json::json!({ "id": id, "from": from, "name": name, "text": "", "at": 1_765_000_000_000u64 + id, "call": true })).expect("a call")
+        };
+        b.frame(move |this| {
+            this.home_me = Some("me".into());
+            this.friends = vec![serde_json::from_value(serde_json::json!({ "id": "lya", "name": "Lya", "online": true })).expect("a friend")];
+            this.dm_notes.insert("lya".into(), vec![call(1, "me", "Lou"), call(2, "lya", "Lya")]);
+            this.dm_history_synced.insert("lya".into());
+            super::bar::in_dm(this, "lya");
+        });
+        b.frame(|_| {});
+        for said in ["Tu as lancé un appel", "Lya a lancé un appel"] {
+            assert!(!labelled_bounds(&mut b, said).is_empty(), "{said}");
+        }
+        assert!(labelled_bounds(&mut b, "Lou a lancé").is_empty(), "never one's own name");
+    });
+}

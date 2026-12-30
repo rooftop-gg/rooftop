@@ -171,7 +171,7 @@ fn paste_and_drop_stage_files_in_the_room() {
         b.frame(|_| {});
         // Nothing focused: the window's own Ctrl+V (in the composer, the key map's `ChatPaste` runs the same paste).
         b.window.update(|this, window, cx| {
-            this.auto_focus_chat = false;
+            this.auto_focus_chat = None;
             window.blur(cx);
             cx.notify();
         });
@@ -187,7 +187,7 @@ fn paste_and_drop_stage_files_in_the_room() {
             let _rt_guard = b._rt.enter();
             b.window.simulate_keystroke("ctrl-v");
         }
-        assert!(b.settle(|this| this.staged_files.len() == 1), "Ctrl+V staged the picture");
+        assert!(b.settle(|this| this.writing.staged_files.len() == 1), "Ctrl+V staged the picture");
 
         let dir = std::env::temp_dir().join(format!("rooftop-drop-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a temp dir");
@@ -212,7 +212,7 @@ fn paste_and_drop_stage_files_in_the_room() {
             let _rt_guard = b._rt.enter();
             b.window.simulate_event(gpui::FileDropEvent::Submit { position: at });
         }
-        let staged = b.settle(|this| this.staged_files.len() == 2);
+        let staged = b.settle(|this| this.writing.staged_files.len() == 2);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(staged, "the dropped file joined the picture");
     });
@@ -402,6 +402,53 @@ fn gif_picker_clears_previous_search_when_reopened() {
     });
 }
 
+/// A server without a GIF service shows no GIF button, in a conversation as in a room; the one asked is the one searched.
+/// While that one has not answered, a server of its own speaks for it, and nobody means no button.
+#[test]
+fn the_gif_button_follows_the_server_that_is_searched() {
+    on_big_stack(|| {
+        const HUB: &str = "https://hub.guild.example";
+        const OWN: &str = "https://chat.elsewhere.example";
+        let mut b = dm_dock_bench();
+        // (what the front said, the server one is on, what it said, in a conversation) -> the button is there
+        let cases = [
+            (Some(true), HUB, None, true, true),
+            (Some(false), HUB, None, true, false),
+            (Some(true), HUB, None, false, true),
+            (Some(false), HUB, Some(true), false, false),
+            (Some(true), OWN, Some(false), false, false),
+            (Some(false), OWN, Some(true), false, true),
+            (Some(true), OWN, Some(false), true, true),
+            (None, HUB, Some(true), false, true),
+            (None, HUB, Some(false), false, false),
+            (None, HUB, Some(true), true, true),
+            (None, HUB, Some(false), true, false),
+            (None, HUB, None, false, false),
+            (None, HUB, None, true, false),
+            (None, OWN, Some(true), true, false),
+            (None, OWN, None, false, false),
+        ];
+        for (front, at, said, dm, there) in cases {
+            b.frame(|this| {
+                this.store.lang = crate::i18n::Lang::Fr;
+                this.home_live = true;
+                this.store.account_cookie = Some("rooftop.session_token=x".into());
+                this.front_gifs_available = front;
+                this.active_server_url = at.into();
+                *this.place_url.lock() = HUB.into();
+                this.server_info = said.map(|gifs| {
+                    serde_json::from_value(serde_json::json!({ "app": "rooftop", "protocol": 2, "name": "Guilde", "password": false, "gifs": gifs }))
+                        .expect("a server's info")
+                });
+                this.active_view = if dm { ActiveView::Dm { with: "f0".into() } } else { ActiveView::Room { channel_id: ROOM.into(), read_only: false } };
+            });
+            let case = format!("front {front:?}, on {at} which said {said:?}, dm {dm}");
+            assert!(!labelled_bounds(&mut b, "Émoji").is_empty(), "{case}: the box is drawn");
+            assert_eq!(!labelled_bounds(&mut b, "GIFs").is_empty(), there, "{case}");
+        }
+    });
+}
+
 #[test]
 fn reply_target_stays_scoped_per_channel_and_restores_on_return() {
     let mut b = open_room(5);
@@ -410,16 +457,16 @@ fn reply_target_stays_scoped_per_channel_and_restores_on_return() {
             serde_json::from_value(serde_json::json!({ "id": "text-other", "name": "other", "kind": "text" }))
                 .expect("second text channel"),
         );
-        this.reply_to = Some((42, "Castella".into(), "salut".into()));
-        this.reply_quiet = Some(true);
+        this.writing.reply_to = Some((42, "Castella".into(), "salut".into()));
+        this.writing.reply_quiet = Some(true);
     });
     // Switch to another room: Room A's reply must NOT leak into Room B.
     b.frame(|this| {
         this.peek_room_view("text-other", false);
     });
     b.frame(|this| {
-        assert_eq!(this.reply_to, None, "reply target must not leak across channels");
-        assert_eq!(this.reply_quiet, None);
+        assert_eq!(this.writing.reply_to, None, "reply target must not leak across channels");
+        assert_eq!(this.writing.reply_quiet, None);
     });
     // Switch back to Room A: its saved reply target & quiet flag restore cleanly.
     b.frame(|this| {
@@ -427,11 +474,11 @@ fn reply_target_stays_scoped_per_channel_and_restores_on_return() {
     });
     b.frame(|this| {
         assert_eq!(
-            this.reply_to,
+            this.writing.reply_to,
             Some((42, "Castella".into(), "salut".into())),
             "reply target must restore when returning to original channel"
         );
-        assert_eq!(this.reply_quiet, Some(true));
+        assert_eq!(this.writing.reply_quiet, Some(true));
     });
 }
 
@@ -442,7 +489,7 @@ fn emoji_picker_anchors_at_click_and_enter_picks_top_search_hit() {
     let click = gpui::point(gpui::px(180.), gpui::px(90.));
     b.window.update(|this, window, cx| {
         this.react_target = None;
-        this.open_picker_board_at(BoardTab::Emoji, Some(click), cx);
+        this.open_picker_board_at(&At::Main, BoardTab::Emoji, Some(click), cx);
         assert_eq!(this.picker_anchor, Some(click));
         assert_eq!(this.emoji_active_cat, None);
         assert_eq!(this.active_modal, Some(ModalKind::PickerBoard(BoardTab::Emoji)));
@@ -455,7 +502,7 @@ fn emoji_picker_anchors_at_click_and_enter_picks_top_search_hit() {
         this.emoji_search_input.update(cx, |s, cx| s.emplace("feu", cx));
         assert!(this.pick_first_matching_emoji(window, cx));
         assert!(
-            this.chat_input.read(cx).as_str().contains("🔥"),
+            this.writing.input.read(cx).as_str().contains("🔥"),
             "Enter must insert top matching emoji 🔥 into chat composer"
         );
         assert_eq!(this.store.emoji_counts.get("🔥").copied(), Some(1));
@@ -473,7 +520,7 @@ fn a_group_message_is_reported_about_its_author() {
         b.window.update(|this, _, cx| {
             this.home_live = true;
             this.active_view = ActiveView::Dm { with: "g:amis".into() };
-            this.submit_report("ana", Some(42), "spam", None, cx);
+            this.submit_report("ana", Some((true, 42)), "spam", None, cx);
         });
         let mut nonce = None;
         while let Ok(cmd) = b.home_rx.try_recv() {
@@ -509,7 +556,7 @@ fn composer_expressive_style_renders_inline_without_preview_bar_or_layout_shift(
             }));
         });
         b.window.update(|this, _, cx| {
-            this.chat_input
+            this.writing.input
                 .update(cx, |state, cx| state.emplace("Hello gradient world", cx));
         });
         b.frame(|_| {});
@@ -542,7 +589,7 @@ fn composer_expressive_style_renders_inline_without_preview_bar_or_layout_shift(
         assert_eq!(preview_nodes, 0, "separate Preview bar must not exist above the composer");
 
         let has_inline_style = b.window.read(|this, cx| {
-            this.chat_input_view.read(cx).composer_style.is_some()
+            this.writing.view.read(cx).composer_style.is_some()
         });
         assert!(has_inline_style, "active Aa style must sync into ChatInputView for inline rendering");
     });
@@ -752,12 +799,12 @@ fn real_pointer_hover_bar_stays_stable_scrolls_beats_compact_neighbor_clears_on_
 
         // Starting edit clears hover state so canceling edit later does not resurrect a stuck toolbar.
         b.window.update(|this, _, cx| {
-            this.start_msg_edit(true, "ludus".into(), target_mid, "Line number 34", cx);
+            this.start_msg_edit(&At::Main, true, "ludus".into(), target_mid, "Line number 34", cx);
         });
         b.window.simulate_mouse_move(point(px(10.), px(10.)));
         b.frame(|_| {});
         b.window.update(|this, _, _| {
-            this.cancel_msg_edit();
+            this.cancel_msg_edit(&At::Main);
         });
         b.frame(|_| {});
         assert!(
@@ -948,11 +995,11 @@ fn presence_server_events_never_mutate_friends_and_untrusted_mentions_cannot_spo
             this.active_view = ActiveView::Room { channel_id: ROOM.into(), read_only: false };
         });
         b.window.update(|this, window, cx| {
-            this.chat_input.update(cx, |s, cx| {
+            this.writing.input.update(cx, |s, cx| {
                 s.emplace("@Cas", cx);
                 s.move_to(4, cx);
             });
-            let (_, cands) = this.active_mention_candidates(window, cx);
+            let (_, cands) = this.active_mention_candidates(&At::Main, window, cx);
             let castella = cands
                 .iter()
                 .find(|c| c.name == "Castella")
@@ -1027,19 +1074,18 @@ fn minichat_quote_jump_and_menu_edit_reply_preserve_room_and_state() {
             this.dm_dock.open("ludus", 2);
         });
         b.window.update(|this, _, cx| {
-            this.dm_dock_grow("ludus");
-            this.commit_thread_view_switch(cx);
-            this.start_msg_edit(true, "ludus".into(), 501, "Original DM note", cx);
-            this.reply_to = Some((501, "Ayk".into(), "Original DM note".into()));
+            this.dm_dock_grow("ludus", cx);
+            this.start_msg_edit(&At::Main, true, "ludus".into(), 501, "Original DM note", cx);
+            this.writing.reply_to = Some((501, "Ayk".into(), "Original DM note".into()));
         });
         b.frame(|_| {});
         b.window.read(|this, _| {
             assert!(
-                this.editing_msg.is_some(),
+                this.writing.editing.is_some(),
                 "Edit started from mini-chat menu must survive sync_thread_draft_and_focus"
             );
             assert_eq!(
-                this.reply_to.as_ref().map(|r| r.0),
+                this.writing.reply_to.as_ref().map(|r| r.0),
                 Some(501),
                 "Reply started from mini-chat menu must stay on the DM instead of filing under the previous room"
             );

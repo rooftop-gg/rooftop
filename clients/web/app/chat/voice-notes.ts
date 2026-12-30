@@ -4,9 +4,13 @@ import { textButton } from '../../buttons'
 import { voiceNoteFileName, formatVoiceDuration, VOICE_NOTE_MAX_SECS } from '../../../../shared/bookmarks'
 import { syncIosAudioSession } from '../../runtime/sounds'
 import { prepareCaptureSession } from '../../runtime/voice/audio'
-import { $, make, voice } from '../core'
+import { t } from '../../words'
+import { make, net, voice } from '../core'
 import '../shell'
-import { reportError, sendStaged, showNoticeToast, stage, textTarget, tr } from '../index'
+import { mainView, reportError, sendStaged, showNoticeToast, stage, talkViews, tr, whereKey, paintBars,
+} from '../index'
+import type { Composer } from './composer'
+import type { Where } from './talk-view'
 
 // ---- Async Voice Messages (Hold-to-Record + Slide-to-Cancel + Tap-to-Record) ----
 let voiceRec: MediaRecorder | null = null
@@ -26,6 +30,16 @@ let voiceHoldActive = false
 let voiceHoldCancelled = false
 let voiceSkipNextClick = false
 let voiceHoldHintEl: HTMLElement | null = null
+/** Where the voice message being recorded was started: it goes to that conversation or to no one, and leaving it cancels it. */
+let voiceRecFor: { say: Composer; where: Where } | null = null
+/** One is being recorded in another conversation: there is one microphone. */
+export const recordingElsewhere = (say: Composer): boolean => !!voiceRecFor && voiceRecFor.say !== say
+/** What the button of a voice message says while another conversation records one. */
+export const recordingNow = (): string => tr('Enregistrement', 'Recording')
+function recordFor(next: typeof voiceRecFor): void {
+  voiceRecFor = next
+  paintBars()
+}
 
 function pickVoiceNoteFormat(): { mime: string; ext: string } {
   if (typeof MediaRecorder === 'undefined') return { mime: 'audio/webm', ext: 'webm' }
@@ -55,11 +69,14 @@ function cleanupVoiceRecorder(): void {
   voiceRecStarting = false
   voiceRecPendingStop = null
   voiceHoldHintEl = null
-  $('#say').classList.remove('recording', 'voice-hold-cancel')
-  const bar = $('#voicerecbar')
-  bar.hidden = true
-  bar.classList.remove('hold-mode', 'slide-cancel')
-  bar.replaceChildren()
+  if (voiceRecFor) {
+    const { form, recording } = voiceRecFor.say
+    form.classList.remove('recording', 'voice-hold-cancel')
+    recording.hidden = true
+    recording.classList.remove('hold-mode', 'slide-cancel')
+    recording.replaceChildren()
+    recordFor(null)
+  }
   syncIosAudioSession(Boolean(voice.channel || voice.call))
 }
 
@@ -68,25 +85,43 @@ function stopVoiceRecorder(send: boolean): void {
     voiceRecPendingStop = send ? 'send' : 'cancel'
     return
   }
-  voiceRecDiscarded = !send
   const rec = voiceRec
   if (!rec) { cleanupVoiceRecorder(); return }
-  if (rec.state !== 'inactive') {
-    try { rec.stop() } catch { cleanupVoiceRecorder() }
-  } else {
-    cleanupVoiceRecorder()
-  }
+  // Stopped already, by a first press: what was decided then is on its way.
+  if (rec.state === 'inactive') return
+  voiceRecDiscarded = !send
+  try { rec.stop() } catch { cleanupVoiceRecorder() }
 }
 
-async function startVoiceRecorder(holdMode = false): Promise<void> {
-  if (voiceRec || voiceRecStarting) return
-  if (!textTarget()) return
+/** Its conversation leaves the screen: what was being recorded there goes to no one, and it is said. */
+export function dropVoiceNote(say: Composer): void {
+  if (voiceRecFor?.say !== say || voiceRecPendingStop || voiceRec?.state === 'inactive') return
+  stopVoiceRecorder(false)
+  showNoticeToast(tr('Message vocal annulé', 'Voice message canceled'))
+}
+/** Signed out: nothing is said, and one that had just been stopped to be sent does not leave either. */
+export function forgetVoiceNote(): void {
+  stopVoiceRecorder(false)
+  voiceRecDiscarded = true
+}
+/** The main view, painted: another conversation there, or its field out of sight, is leaving the one being recorded for. */
+export function syncVoiceNote(): void {
+  if (voiceRecFor?.say !== mainView.say) return
+  const [from, now] = [voiceRecFor.where, mainView.where()]
+  if (whereKey(from) !== whereKey(now) || (from.channel && from.base !== now.base) || !mainView.say.form.checkVisibility()) dropVoiceNote(mainView.say)
+}
+
+export async function startVoiceRecorder(say: Composer, holdMode = false): Promise<void> {
+  if (voiceRec || voiceRecStarting || !talkViews.has(say.view)) return
+  const where = say.view.where()
+  if (!whereKey(where)) return
   if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     showNoticeToast(tr('Enregistrement vocal non supporté par ce navigateur', 'Voice recording is not supported in this browser'))
     return
   }
   voiceRecStarting = true
   voiceRecPendingStop = null
+  recordFor({ say, where })
   let stream: MediaStream
   try {
     prepareCaptureSession()
@@ -94,6 +129,7 @@ async function startVoiceRecorder(holdMode = false): Promise<void> {
   } catch (err) {
     voiceRecStarting = false
     voiceRecPendingStop = null
+    recordFor(null)
     syncIosAudioSession(Boolean(voice.channel || voice.call))
     reportError('voice_note_mic', err instanceof Error ? err.message : String(err))
     showNoticeToast(tr('Impossible d’accéder au microphone', 'Unable to access microphone'))
@@ -103,6 +139,7 @@ async function startVoiceRecorder(holdMode = false): Promise<void> {
     for (const trk of stream.getTracks()) trk.stop()
     voiceRecStarting = false
     voiceRecPendingStop = null
+    recordFor(null)
     syncIosAudioSession(Boolean(voice.channel || voice.call))
     return
   }
@@ -113,6 +150,7 @@ async function startVoiceRecorder(holdMode = false): Promise<void> {
   } catch (err) {
     for (const trk of stream.getTracks()) trk.stop()
     voiceRecStarting = false
+    recordFor(null)
     syncIosAudioSession(Boolean(voice.channel || voice.call))
     reportError('voice_note_recorder', err instanceof Error ? err.message : String(err))
     showNoticeToast(tr('Impossible de démarrer l’enregistrement vocal', 'Unable to start voice recording'))
@@ -140,11 +178,13 @@ async function startVoiceRecorder(holdMode = false): Promise<void> {
     const blob = new Blob(chunks, { type: mime || 'audio/webm' })
     if (blob.size < 64) return
     const file = new File([blob], voiceNoteFileName(new Date(), ext), { type: mime || 'audio/webm' })
-    stage([file])
-    sendStaged('')
+    // A room is on its server: gone to another one meanwhile, its number would mean nothing there.
+    if (where.channel && where.base !== net.base) { showNoticeToast(t.lineNotHere, 'warn'); return }
+    stage(where, [file])
+    sendStaged(where, '')
   }
 
-  const bar = $('#voicerecbar')
+  const bar = say.recording
   const dot = make('i', 'voicerec-dot')
   const timeEl = make('span', 'voicerec-time', '0:00')
   const maxEl = make('span', 'voicerec-max', '/ 2:00')
@@ -162,7 +202,7 @@ async function startVoiceRecorder(holdMode = false): Promise<void> {
     bar.replaceChildren(dot, timeEl, maxEl, spacer, cancelBtn, sendBtn)
   }
   bar.hidden = false
-  $('#say').classList.add('recording')
+  say.form.classList.add('recording')
 
   try {
     rec.start(250)
@@ -180,8 +220,9 @@ async function startVoiceRecorder(holdMode = false): Promise<void> {
   }, 250)
 }
 
-const voiceNoteBtn = document.getElementById('voicenotebtn') as HTMLButtonElement | null
-if (voiceNoteBtn) {
+/** Held, it records until let go (slid left, it is cancelled); pressed, until the next press. */
+export function wireVoiceNote(say: Composer): void {
+  const { mic: voiceNoteBtn } = say.bar
   voiceNoteBtn.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0 || voiceRec || voiceRecStarting) return
     voiceHoldPointerId = ev.pointerId
@@ -195,7 +236,7 @@ if (voiceNoteBtn) {
       if (voiceHoldPointerId !== ev.pointerId) return
       voiceHoldActive = true
       navigator.vibrate?.(12)
-      void startVoiceRecorder(true)
+      void startVoiceRecorder(say, true)
     }, HOLD_TO_RECORD_MS)
   })
 
@@ -207,9 +248,8 @@ if (voiceNoteBtn) {
       navigator.vibrate?.(10)
     }
     voiceHoldCancelled = cancel
-    const bar = $('#voicerecbar')
-    bar.classList.toggle('slide-cancel', cancel)
-    $('#say').classList.toggle('voice-hold-cancel', cancel)
+    say.recording.classList.toggle('slide-cancel', cancel)
+    say.form.classList.toggle('voice-hold-cancel', cancel)
     if (voiceHoldHintEl) {
       voiceHoldHintEl.textContent = cancel
         ? tr('Relâcher pour annuler', 'Release to cancel')
@@ -237,7 +277,8 @@ if (voiceNoteBtn) {
 
   voiceNoteBtn.addEventListener('click', () => {
     if (voiceSkipNextClick) { voiceSkipNextClick = false; return }
-    if (voiceRec) stopVoiceRecorder(true)
-    else void startVoiceRecorder(false)
+    // Being recorded in another conversation: this button has no say in it.
+    if (voiceRec) { if (!recordingElsewhere(say)) stopVoiceRecorder(true) }
+    else void startVoiceRecorder(say)
   })
 }

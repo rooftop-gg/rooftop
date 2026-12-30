@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Une image ouverte depuis une bulle répond maintenant au clavier : flèches, zoom et Échap.",
+      "en": "A picture opened from a chat bubble now follows the keyboard: arrows, zoom and Escape.",
+      "es": "Una imagen abierta desde una burbuja ya responde al teclado: flechas, zoom y Escape.",
+      "es-419": "Una imagen abierta desde una burbuja ya responde al teclado: flechas, zoom y Escape.",
+      "pt": "Uma imagem aberta a partir de uma bolha agora responde ao teclado: setas, zoom e Esc.",
+      "pt-PT": "Uma imagem aberta a partir de uma bolha já responde ao teclado: setas, zoom e Esc.",
+      "de": "Ein aus einer Sprechblase geöffnetes Bild reagiert jetzt auf die Tastatur: Pfeile, Zoom und Escape.",
+      "ja": "チャットバブルから開いた画像を、矢印、ズーム、Escのキーで操作できるようになりました。",
+      "zh-CN": "从聊天气泡打开的图片现在可以用键盘操作：方向键、缩放和 Esc。",
+      "zh-TW": "從聊天泡泡開啟的圖片現在可以用鍵盤操作：方向鍵、縮放和 Esc。",
+      "ar": "الصورة المفتوحة من فقاعة محادثة تستجيب الآن للوحة المفاتيح: الأسهم والتكبير وEsc."
+    }
+  ]
+}

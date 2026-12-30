@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Conversation chiffrée : un message envoyé pendant une coupure revient dans la barre au lieu d'attendre sans fin.",
+      "en": "Encrypted chat: a message sent during a network cut returns to the bar instead of waiting forever.",
+      "es": "Chat cifrado: un mensaje enviado durante un corte vuelve a la barra en vez de esperar sin fin.",
+      "es-419": "Chat cifrado: un mensaje enviado durante un corte vuelve a la barra en vez de esperar sin fin.",
+      "pt": "Conversa criptografada: uma mensagem enviada durante uma queda volta à barra em vez de esperar para sempre.",
+      "pt-PT": "Conversa encriptada: uma mensagem enviada durante uma falha volta à barra em vez de esperar para sempre.",
+      "de": "Verschlüsselter Chat: Bei einem Netzausfall kommt die Nachricht ins Feld zurück, statt ewig zu warten.",
+      "ja": "暗号化された会話：切断中に送ったメッセージは、待ち続けずに入力欄へ戻ります。",
+      "zh-CN": "加密会话：断网时发送的消息会回到输入栏，不再一直等待。",
+      "zh-TW": "加密對話：斷線時傳送的訊息會回到輸入列，不再一直等待。",
+      "ar": "محادثة مشفّرة: الرسالة المرسلة أثناء الانقطاع تعود إلى شريط الكتابة بدل الانتظار بلا نهاية."
+    }
+  ]
+}

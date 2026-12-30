@@ -2,7 +2,7 @@
 use super::*;
 use crate::ui::pieces::button::icon_button;
 
-pub(super) fn render_chat_drop_overlay(drag_count: usize, w: Words, t: ThemeTokens) -> gpui::Div {
+pub(in crate::ui) fn render_chat_drop_overlay(drag_count: usize, w: Words, t: ThemeTokens) -> gpui::Div {
     let subtitle = if drag_count > 1 {
         format!(
             "{drag_count} {} · {}",

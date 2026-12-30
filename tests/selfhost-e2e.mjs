@@ -164,7 +164,7 @@ try {
     }
     return {
       lootBtn: !isHidden('#spacerail .sr-loot'),
-      gifHidden: isHidden('#gifbutton'),
+      gifHidden: isHidden('#say .say-gif'),
       fbHidden: isHidden('#sbfeedback'),
     }
   })

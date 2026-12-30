@@ -18,11 +18,11 @@ import {
   closeDm, collapsedCategories, computeServerSettingsExtraSig, conversation, conversationSortSeg, copyInvite, dmCallTimerStart, face, faceOf, fold,
   friendSearchBar, friendsState, friendState, goToFriend, groupAvatarEl, groupDisplayName, hasSpaceRail, home,
   inboxState, inviteServerFacts, joiningState, LAST_ROOM, lastNoteWith, marksOn, myRoom, notesOpen,
-  openDm, openGroupModal, paint, paintStyleButton, readLastNotes, recentConversations, refreshInviteCards, renderRoomModal,
+  openDm, openGroupModal, paint, readLastNotes, recentConversations, refreshInviteCards, renderRoomModal,
   resolveAvatarUrl, rolesModal, roomIsNew, roomMembers, roomModalState, roomNotifyOf, rooms,
   serverMembers,
   searchState, serverSettings, settingsControlsState, sidebarState, spaceMenuState, stampVoiceTimer, statusLabel,
-  syncActiveProfileToServer, syncRoomPrefsFromHome, syncVoicePresence, tagCount, textOf, tr, voiceAway,
+  syncActiveProfileToServer, syncRoomPrefsFromHome, syncVoicePresence, tagCount, textOf, tr, voiceAway, paintStyle,
 } from '../index'
 
 /** The room the main area shows: the one being read, else the one one is in. */
@@ -215,7 +215,7 @@ export function cbFriendsPart(conv: string | null): HTMLElement {
       moodEl.textContent = sub
     }
     meta.append(name, moodEl)
-    if (last) meta.append(make('span', 'cb-f-last', `${last.from === home.me ? `${t.you} : ` : ''}${last.text}`))
+    if (last) meta.append(make('span', 'cb-f-last', `${last.from === home.owner ? `${t.you} : ` : ''}${last.text}`))
     go.append(ava, meta)
     const pill = groupRowPill(grp.unread, marksOn())
     if (pill) go.append(make('span', 'cb-pill cnt', pill))
@@ -262,7 +262,7 @@ export function cbFriendsPart(conv: string | null): HTMLElement {
     }
     if (!isTyping && moodEl.classList.contains('in-voice')) moodEl.insertAdjacentHTML('afterbegin', icon(calling ? 'phone' : 'volume-2'))
     meta.append(nameEl, moodEl)
-    if (last) meta.append(make('span', 'cb-f-last', `${last.from === home.me ? `${t.you} : ` : ''}${last.text}`))
+    if (last) meta.append(make('span', 'cb-f-last', `${last.from === home.owner ? `${t.you} : ` : ''}${last.text}`))
     go.append(ava, meta)
     const unread = unreadOf(person)
     if (unread) go.append(make('span', 'cb-pill cnt', unread > 99 ? '99+' : String(unread)))
@@ -387,4 +387,4 @@ function syncInviteFactsFromSpaces(): void {
   if (dirty) refreshInviteCards()
 }
 
-home.onChange(() => { syncRoomPrefsFromHome(); syncVoicePresence(); syncActiveProfileToServer(); syncInviteFactsFromSpaces(); paintStyleButton() })
+home.onChange(() => { syncRoomPrefsFromHome(); syncVoicePresence(); syncActiveProfileToServer(); syncInviteFactsFromSpaces(); paintStyle() })
