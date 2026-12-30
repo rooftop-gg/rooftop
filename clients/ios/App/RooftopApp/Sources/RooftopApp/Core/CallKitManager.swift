@@ -344,13 +344,13 @@ public final class CallKitManager: NSObject, ObservableObject {
         scheduleIncomingRingTimeout(for: uuid)
 
         // CallKit's « unknown » says nothing by itself: what was going on is told with it.
-        let context = "report_incoming push=\(fromVoipPush) bg=\(isBackgroundRestricted) in_call=\(isCallActive) other_call=\(hasOtherActiveCall(excluding: activeCallUUID))"
+        let state = "push=\(fromVoipPush) bg=\(isBackgroundRestricted) in_call=\(isCallActive) other_call=\(hasOtherActiveCall(excluding: activeCallUUID))"
         cx.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     _ = self?.removeIncomingTracking(for: uuid)
                     if Self.classifyIncomingCallReportError(error, isDuplicateAttempt: false) == .reportFailure {
-                        self?.onReportError?("ios_callkit", RooftopErrorScrubber.describeError(error, context: context))
+                        self?.onReportError?("ios_callkit", RooftopErrorScrubber.describeError(error, context: "report_incoming", state: state))
                         self?.onIncomingCallReportFailed?(callKey, cleanName)
                     }
                 }
@@ -655,7 +655,7 @@ public final class CallKitManager: NSObject, ObservableObject {
                     }
                     return
                 } else {
-                    onReportError?("ios_audio_session", RooftopErrorScrubber.describeError(error, context: "voip_active bg=\(isBg) other_call=\(hasOtherActiveCall(excluding: activeCallUUID))"))
+                    onReportError?("ios_audio_session", RooftopErrorScrubber.describeError(error, context: "voip_active", state: "bg=\(isBg) other_call=\(hasOtherActiveCall(excluding: activeCallUUID))"))
                 }
             }
             try? session.overrideOutputAudioPort(Self.voipOutputPortOverride(wantSpeaker: wantSpeaker, isPad: isPad))

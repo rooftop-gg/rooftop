@@ -173,4 +173,14 @@ final class CallKitAudioCoordinatorTests: XCTestCase {
         XCTAssertTrue(VoiceEngine.canApplyCameraToggleNow(nextEnabled: true, mayPublish: true, isConnected: true))
         XCTAssertTrue(VoiceEngine.canApplyCameraToggleNow(nextEnabled: false, mayPublish: false, isConnected: true))
     }
+
+    func testAReportBeginsWithItsErrorWhateverWasGoingOn() {
+        let state = "push=true bg=false in_call=false other_call=false"
+        let told = [0, 3].map {
+            RooftopErrorScrubber.describeError(NSError(domain: "com.apple.CallKit.error.incomingcall", code: $0), context: "report_incoming", state: state)
+        }
+        XCTAssertNotEqual(told[0].prefix(80), told[1].prefix(80))
+        XCTAssertTrue(told[0].hasPrefix("report_incoming | com.apple.CallKit.error.incomingcall(0)"))
+        XCTAssertTrue(told[0].hasSuffix(state))
+    }
 }

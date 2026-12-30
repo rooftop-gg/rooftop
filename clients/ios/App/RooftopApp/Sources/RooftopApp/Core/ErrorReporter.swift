@@ -137,7 +137,8 @@ public enum RooftopErrorScrubber {
         return transientFragments.contains { lower.contains($0) }
     }
 
-    public static func describeError(_ error: Error, context: String? = nil) -> String {
+    /// `state`, what was going on, comes after the error: a report is told from the others by how it begins.
+    public static func describeError(_ error: Error, context: String? = nil, state: String? = nil) -> String {
         let ns = error as NSError
         let base: String
         if let apiErr = error as? RooftopAPIError {
@@ -145,10 +146,8 @@ public enum RooftopErrorScrubber {
         } else {
             base = "\(ns.domain)(\(ns.code)): \(ns.localizedDescription)"
         }
-        if let context, !context.isEmpty {
-            return scrub("\(context) | \(base)")
-        }
-        return scrub(base)
+        let told = [context, base, state].compactMap { $0 }.filter { !$0.isEmpty }
+        return scrub(told.joined(separator: " | "))
     }
 }
 

@@ -3746,7 +3746,7 @@ public final class AppModel: ObservableObject {
                 )
             } catch {
                 if sendConnectedOps {
-                    api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine \(Self.e2eeStatesOnPhone())")
+                    api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine", state: Self.e2eeStatesOnPhone())
                 }
                 homeE2ee = nil
             }
@@ -3847,7 +3847,7 @@ public final class AppModel: ObservableObject {
                     placeE2ee = recovered
                 } else {
                     if sendConnectedOps {
-                        api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine \(Self.e2eeStatesOnPhone())")
+                        api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine", state: Self.e2eeStatesOnPhone())
                     }
                     placeE2ee = nil
                 }
