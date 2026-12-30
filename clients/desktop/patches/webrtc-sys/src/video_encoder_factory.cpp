@@ -895,8 +895,12 @@ std::unique_ptr<webrtc::VideoEncoder> VideoEncoderFactory::Create(
   }
 
   if (encoder && BackendFromFormat(format) != VideoEncoderBackend::PreEncoded) {
-    encoder = std::make_unique<VideoEncoderWrapper>(
-        MakeRestingEncoder(std::move(encoder)));
+#if defined(_WIN32)
+    // Only where it was tried. Closing an encoder away from the thread that feeds it is not known to be
+    // safe with VideoToolbox, nor with the encoders of a card on Linux.
+    encoder = MakeRestingEncoder(std::move(encoder));
+#endif
+    encoder = std::make_unique<VideoEncoderWrapper>(std::move(encoder));
   }
 
   return encoder;

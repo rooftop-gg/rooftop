@@ -12,6 +12,9 @@
 #include "api/video_codecs/video_codec.h"
 #include "modules/video_coding/include/video_error_codes.h"
 #include "rtc_base/logging.h"
+#if defined(USE_MF_VIDEO_CODEC)
+#include "mf/mf_common.h"
+#endif
 
 namespace livekit_ffi {
 namespace {
@@ -60,11 +63,13 @@ class RestingEncoder final : public webrtc::VideoEncoder {
     std::lock_guard<std::mutex> lock(mutex_);
     is_resting_ = false;
     rates_.reset();
-    is_open_ = codec != nullptr;
     if (codec) codec_ = *codec;
     settings_.emplace(settings);
     last_picture_ms_ = NowMs();
-    return encoder_->InitEncode(codec, settings);
+    const int result = encoder_->InitEncode(codec, settings);
+    // One that was refused holds no place, and must not be opened later by its next picture.
+    is_open_ = codec && result == WEBRTC_VIDEO_CODEC_OK;
+    return result;
   }
 
   int32_t RegisterEncodeCompleteCallback(
@@ -94,6 +99,14 @@ class RestingEncoder final : public webrtc::VideoEncoder {
       is_resting_ = false;
       encoder_->RegisterEncodeCompleteCallback(callback_);
       if (rates_) encoder_->SetRates(*rates_);
+      // Nothing before this picture can be built on: whoever watches needs a whole one, in every size.
+      const size_t sizes =
+          frame_types && !frame_types->empty()
+              ? frame_types->size()
+              : std::max<size_t>(1, codec_.numberOfSimulcastStreams);
+      const std::vector<webrtc::VideoFrameType> whole(
+          sizes, webrtc::VideoFrameType::kVideoFrameKey);
+      return encoder_->Encode(frame, &whole);
     }
     return encoder_->Encode(frame, frame_types);
   }
@@ -161,6 +174,10 @@ std::unique_ptr<webrtc::VideoEncoder> MakeRestingEncoder(
 }
 
 void RestIdleEncoders(const webrtc::VideoEncoder* except, int64_t idle_ms) {
+#if defined(USE_MF_VIDEO_CODEC)
+  // Closing an encoder calls COM, and this may run on a thread that never did.
+  const ScopedComInit com;
+#endif
   const int64_t now_ms = NowMs();
   std::lock_guard<std::mutex> lock(RegistryLock());
   for (RestingEncoder* one : Registry()) {
@@ -172,15 +189,16 @@ void RestIdleEncoders(const webrtc::VideoEncoder* except, int64_t idle_ms) {
 namespace {
 
 struct Seen {
-  int32_t opened = 0, closed = 0, pictures = 0, kbps = 0;
+  int32_t opened = 0, closed = 0, pictures = 0, kbps = 0, whole = 0;
 };
 
 class CountingEncoder final : public webrtc::VideoEncoder {
  public:
-  CountingEncoder(Seen* seen, bool on_the_card)
-      : seen_(seen), on_the_card_(on_the_card) {}
+  CountingEncoder(Seen* seen, bool on_the_card, bool is_refused = false)
+      : seen_(seen), on_the_card_(on_the_card), is_refused_(is_refused) {}
 
   int InitEncode(const webrtc::VideoCodec*, const Settings&) override {
+    if (is_refused_) return WEBRTC_VIDEO_CODEC_ERROR;
     ++seen_->opened;
     is_open_ = true;
     seen_->kbps = 0;
@@ -193,14 +211,20 @@ class CountingEncoder final : public webrtc::VideoEncoder {
     return WEBRTC_VIDEO_CODEC_OK;
   }
   int32_t Release() override {
-    if (is_open_) ++seen_->closed;
+    if (is_open_ || is_refused_) ++seen_->closed;
     is_open_ = false;
     return WEBRTC_VIDEO_CODEC_OK;
   }
   int32_t Encode(const webrtc::VideoFrame&,
-                 const std::vector<webrtc::VideoFrameType>*) override {
+                 const std::vector<webrtc::VideoFrameType>* types) override {
     if (!is_open_) return WEBRTC_VIDEO_CODEC_UNINITIALIZED;
     ++seen_->pictures;
+    if (types && !types->empty() &&
+        std::ranges::all_of(*types, [](webrtc::VideoFrameType type) {
+          return type == webrtc::VideoFrameType::kVideoFrameKey;
+        })) {
+      seen_->whole += static_cast<int32_t>(types->size());
+    }
     if (callback_) callback_->OnEncodedImage(webrtc::EncodedImage(), nullptr);
     return WEBRTC_VIDEO_CODEC_OK;
   }
@@ -216,6 +240,7 @@ class CountingEncoder final : public webrtc::VideoEncoder {
  private:
   Seen* seen_;
   bool on_the_card_;
+  bool is_refused_;
   bool is_open_ = false;
   webrtc::EncodedImageCallback* callback_ = nullptr;
 };
@@ -251,16 +276,32 @@ rust::Vec<int32_t> resting_encoder_for_test(bool on_the_card, int32_t idle_ms) {
       webrtc::VideoFrame::Builder()
           .set_video_frame_buffer(webrtc::I420Buffer::Create(2, 2))
           .build();
-  encoder->Encode(frame, nullptr);
+  // Two sizes, neither asked whole.
+  const std::vector<webrtc::VideoFrameType> usual(
+      2, webrtc::VideoFrameType::kVideoFrameDelta);
+  encoder->Encode(frame, &usual);
   RestIdleEncoders(nullptr, idle_ms);
   const int32_t closed = seen.closed;
-  encoder->Encode(frame, nullptr);
+  encoder->Encode(frame, &usual);
   rust::Vec<int32_t> result;
   for (int32_t value :
-       {seen.opened, closed, seen.pictures, seen.kbps, callback.received}) {
+       {seen.opened, closed, seen.pictures, seen.kbps, callback.received,
+        seen.whole}) {
     result.push_back(value);
   }
   return result;
+}
+
+int32_t refused_encoder_for_test() {
+  Seen seen;
+  auto encoder = MakeRestingEncoder(
+      std::make_unique<CountingEncoder>(&seen, true, /*is_refused=*/true));
+  const webrtc::VideoCodec codec;
+  encoder->InitEncode(&codec, webrtc::VideoEncoder::Settings(
+                                  webrtc::VideoEncoder::Capabilities(false), 1,
+                                  1200));
+  RestIdleEncoders(nullptr, 0);
+  return seen.closed;
 }
 #endif
 

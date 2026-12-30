@@ -198,6 +198,7 @@ mod tests {
 
             fn h264_for_e2ee_for_test(picture: &[u8], is_baseline: bool) -> Vec<u8>;
             fn resting_encoder_for_test(on_the_card: bool, idle_ms: i32) -> Vec<i32>;
+            fn refused_encoder_for_test() -> i32;
             fn keyframe_request_for_test(ignored: i32, delay: i32, pictures: i32) -> Vec<i32>;
 
             include!("livekit/video_track.h");
@@ -278,11 +279,16 @@ mod tests {
     /// its eight places.
     #[test]
     fn an_idle_encoder_gives_its_place_back_and_takes_one_again() {
-        // Opened, closed, pictures, kbps, pictures received.
-        assert_eq!(ffi_tests::resting_encoder_for_test(true, 0), [2, 1, 2, 500, 2]);
+        // Opened, closed, pictures, kbps, pictures received, sizes asked whole: all of them on its return.
+        assert_eq!(ffi_tests::resting_encoder_for_test(true, 0), [2, 1, 2, 500, 2, 2]);
         // Not for an encoder that was at work a moment ago, nor for one of the processor.
-        assert_eq!(ffi_tests::resting_encoder_for_test(true, 60_000), [1, 0, 2, 500, 2]);
-        assert_eq!(ffi_tests::resting_encoder_for_test(false, 0), [1, 0, 2, 500, 2]);
+        assert_eq!(ffi_tests::resting_encoder_for_test(true, 60_000), [1, 0, 2, 500, 2, 0]);
+        assert_eq!(ffi_tests::resting_encoder_for_test(false, 0), [1, 0, 2, 500, 2, 0]);
+    }
+
+    #[test]
+    fn an_encoder_the_card_refused_is_not_put_to_rest() {
+        assert_eq!(ffi_tests::refused_encoder_for_test(), 0);
     }
 
     /// Intel's encoder was let go without being told to stop, and stayed in memory for good.

@@ -26,8 +26,10 @@ inline constexpr int64_t kEncoderIdleMs = 3000;
 #ifdef LIVEKIT_TEST
 // One encoder has a picture, then all idle ones rest, then it has another. Returns the times it was opened,
 // the times it was closed before the end, the pictures it was given, the bitrate it had for the last one,
-// and whether what it encoded still reached who asked.
+// whether what it encoded still reached who asked, and the sizes asked as whole pictures.
 rust::Vec<int32_t> resting_encoder_for_test(bool on_the_card, int32_t idle_ms);
+// The times an encoder the card refused was put to rest: it holds no place.
+int32_t refused_encoder_for_test();
 #endif
 
 }  // namespace livekit_ffi

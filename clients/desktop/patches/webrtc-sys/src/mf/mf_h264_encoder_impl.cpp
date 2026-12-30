@@ -609,6 +609,7 @@ int32_t MfH264EncoderImpl::Release() {
   pending_meta_.clear();
   cached_sps_.clear();
   cached_pps_.clear();
+  is_baseline_ = false;
   return WEBRTC_VIDEO_CODEC_OK;
 }
 
