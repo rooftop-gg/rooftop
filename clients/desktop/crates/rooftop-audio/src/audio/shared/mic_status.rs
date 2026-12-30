@@ -87,6 +87,16 @@ impl AudioShared {
         self.mic_status.lock().notice.take()
     }
 
+    /// The words of a report on a microphone that failed. When none sends anything, which ones were tried,
+    /// by kind and never by name; what follows « more: » does not make another report.
+    pub fn describe_mic_failure(&self, detail: &str) -> String {
+        if detail == "no_callback" {
+            format!("mic_open_failed: {detail} more: {}", self.describe_mic_tries())
+        } else {
+            format!("mic_open_failed: {detail}")
+        }
+    }
+
     /// For a report: `mic_inputs=2 mic_tries=[headset:silent, usb:heard]`.
     pub fn describe_mic_tries(&self) -> String {
         let status = self.mic_status.lock();
