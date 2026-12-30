@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Le bouton de traduction (globe) apparaît aussi en haut à droite des salons de serveur sur ordinateur.",
+      "en": "The translate globe button now also shows in the top-right header of server rooms on desktop.",
+      "es": "El botón de traducción (globo) ahora también aparece arriba a la derecha en las salas de servidor en ordenador.",
+      "es-419": "El botón de traducción (globo) ahora también aparece arriba a la derecha en las salas de servidor en computadora.",
+      "pt": "O botão de tradução (globo) agora também aparece no topo direito das salas de servidor no computador.",
+      "pt-PT": "O botão de tradução (globo) agora também aparece no topo direito das salas de servidor no computador.",
+      "de": "Die Übersetzen-Schaltfläche (Globus) erscheint auf dem Desktop jetzt auch oben rechts in Serverräumen.",
+      "ja": "デスクトップ版のサーバールーム右上にも翻訳（地球儀）ボタンが表示されるようになりました。",
+      "zh-CN": "桌面端的服务器频道右上角现在也会显示翻译（地球）按钮。",
+      "zh-TW": "桌面端的伺服器頻道右上角現在也會顯示翻譯（地球）按鈕。",
+      "ar": "يظهر زر الترجمة (الكرة الأرضية) الآن أيضًا أعلى يمين غرف الخادم على الكمبيوتر."
+    }
+  ]
+}

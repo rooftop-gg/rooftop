@@ -75,6 +75,12 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
             !app.is_afk_channel(c) && (c.no_invite != Some(true) || app.can_manage_room(c))
         });
     let invite = can_invite.then(|| room_invite_button(t, w, target_id, title, narrow, cx));
+    let translate_btn = (!is_dm
+        && app.translate_available()
+        && current_channel.as_ref().is_none_or(|c| !app.is_afk_channel(c)))
+    .then(|| app.text_channel_for_room(target_id))
+    .flatten()
+    .map(|tr_ch| room_translate_button(app, t, w, tr_ch, cx));
     let rid_fav = target_id.clone();
     let is_fav = app.is_room_pinned(&target_id);
     let fav_btn = (!is_dm && current_channel.as_ref().is_some_and(|c| !app.is_afk_channel(c))).then(|| room_favorite_button(
@@ -289,6 +295,7 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
         )
         .children(watch_btn)
         .children(invite)
+        .children(translate_btn)
         .children(fav_btn)
         .children(notify_btn)
         .children(search_btn)
@@ -538,6 +545,47 @@ pub(super) fn room_invite_button(
         .child(track_anchor_bounds(inv_rect))
         .child(icon("user-plus", 14., t.c(t.t2)))
         .when(!narrow, |el| el.child(w.invite()))
+}
+
+/// The globe of the room head that toggles live translation for this room's text channel.
+pub(super) fn room_translate_button(
+    app: &RooftopApp,
+    t: ThemeTokens,
+    w: Words,
+    tr_channel: String,
+    cx: &mut Context<RooftopApp>,
+) -> gpui::Stateful<gpui::Div> {
+    let tr_on = app.is_scope_translate_on(false, &tr_channel);
+    let label = if tr_on {
+        w.t("Arrêter la traduction", "Stop translating")
+    } else {
+        w.t("Traduire ce salon", "Translate this room")
+    };
+    crate::ui::pieces::button::icon_button(
+        "room-head-translate",
+        30.,
+        icon("globe", 15., if tr_on { t.c(t.accent_soft) } else { t.c(t.t2) }),
+        if tr_on { t.ca(t.accent, 0x38) } else { t.c(t.s3) },
+    )
+    .flex_shrink_0()
+    .rounded(px(8.))
+    .bg(if tr_on {
+        gpui::Background::from(t.ca(t.accent, 0x26))
+    } else {
+        t.btn_soft_bg()
+    })
+    .border_1()
+    .border_color(if tr_on {
+        t.ca(t.accent, 0x88)
+    } else {
+        t.hairline_strong()
+    })
+    .transitions(motion::tr_btn)
+    .tip_button(label, t)
+    .on_click(cx.listener(move |this, _, _, cx| {
+        this.toggle_scope_translate(false, &tr_channel);
+        cx.notify();
+    }))
 }
 
 /// The star of the room head that adds the room to the favorites or takes it out.

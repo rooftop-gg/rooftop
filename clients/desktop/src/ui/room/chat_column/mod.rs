@@ -1316,6 +1316,14 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
         el.h(px(28.)).rounded(px(7.)).when(plain, |el| el.w(px(28.)).border_0().bg(gpui::transparent_black()))
     };
     let invite_btn = can_invite.then(|| flat(room_invite_button(t, w, target_id, title, narrow, cx), false));
+    let translate_btn = app
+        .translate_available()
+        .then(|| app.text_channel_for_room(target_id))
+        .flatten()
+        .map(|tr_ch| {
+            let tr_on = app.is_scope_translate_on(false, &tr_ch);
+            flat(room_translate_button(app, t, w, tr_ch, cx), !tr_on).w(px(28.))
+        });
     let fav_btn = flat(room_favorite_button(t, w, is_fav, target_id.clone(), cx), !is_fav).w(px(28.));
     let notify_open = matches!(&app.open_menu, Some(m) if matches!(&m.kind, MenuKind::RoomNotify(id) if id == target_id));
     let notify_highlight = app.default_room_notify_mode() == "mentions"
@@ -1565,6 +1573,7 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                 .items_center()
                 .gap(px(4.))
                 .children(invite_btn)
+                .children(translate_btn)
                 .child(fav_btn)
                 .child(notify_btn)
                 .child(search_btn)

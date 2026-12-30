@@ -2355,3 +2355,68 @@ fn global_search_everywhere_merges_attachments_and_jumps_across_servers() {
         });
     });
 }
+
+/// Regression test (`t_1c831382`): desktop server rooms expose the top-right translate globe button
+/// (parity with web and DMs), toggling room auto-translation on click, hidden when translate is off
+/// or on voice-only / AFK rooms without a text channel.
+#[test]
+fn room_header_translate_globe_toggles_room_translation_and_matches_locales() {
+    on_big_stack(|| {
+        let mut b = open_room_sized(4, 1280., 800.);
+        b.frame(|this| {
+            this.channels = vec![
+                serde_json::from_value(serde_json::json!({ "id": "t-gen", "name": "général", "kind": "text" })).unwrap(),
+                serde_json::from_value(serde_json::json!({ "id": "v-only", "name": "Vocal", "kind": "voice" })).unwrap(),
+                serde_json::from_value(serde_json::json!({ "id": "v-afk", "name": "AFK", "kind": "voice", "afk": true })).unwrap(),
+            ];
+            this.active_view = ActiveView::Room { channel_id: "t-gen".into(), read_only: false };
+            this.front_translate_available = false;
+            this.store.translate_enabled = true;
+            this.store.lang = crate::i18n::Lang::Fr;
+        });
+        assert!(
+            labelled_bounds(&mut b, "Traduire ce salon").is_empty(),
+            "hidden when server does not offer translation"
+        );
+
+        b.frame(|this| {
+            this.front_translate_available = true;
+        });
+        let hits = labelled_bounds(&mut b, "Traduire ce salon");
+        assert_eq!(hits.len(), 1, "translate globe must appear in server text room header");
+        let (_, rect) = hits[0];
+        assert!(rect.origin.x > px(640.) && rect.origin.y < px(120.), "globe sits in top-right room header: {rect:?}");
+
+        click_button(&mut b, "Traduire ce salon");
+        b.frame(|_| {});
+        assert!(b.window.read(|this, _| this.is_scope_translate_on(false, "t-gen")));
+        assert_eq!(labelled_bounds(&mut b, "Arrêter la traduction").len(), 1);
+
+        // English locale switches label cleanly.
+        b.frame(|this| {
+            this.store.lang = crate::i18n::Lang::En;
+        });
+        assert_eq!(labelled_bounds(&mut b, "Stop translating").len(), 1);
+        click_button(&mut b, "Stop translating");
+        b.frame(|_| {});
+        assert!(!b.window.read(|this, _| this.is_scope_translate_on(false, "t-gen")));
+        assert_eq!(labelled_bounds(&mut b, "Translate this room").len(), 1);
+
+        // Disabled by user in settings -> hidden.
+        b.frame(|this| {
+            this.store.translate_enabled = false;
+        });
+        assert!(labelled_bounds(&mut b, "Translate this room").is_empty());
+
+        // Voice-only / AFK rooms without a text channel -> hidden even when translate is on.
+        b.frame(|this| {
+            this.store.translate_enabled = true;
+            this.active_view = ActiveView::Room { channel_id: "v-only".into(), read_only: false };
+        });
+        assert!(labelled_bounds(&mut b, "Translate this room").is_empty());
+        b.frame(|this| {
+            this.active_view = ActiveView::Room { channel_id: "v-afk".into(), read_only: false };
+        });
+        assert!(labelled_bounds(&mut b, "Translate this room").is_empty());
+    });
+}
