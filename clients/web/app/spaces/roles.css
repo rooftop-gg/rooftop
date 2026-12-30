@@ -217,8 +217,21 @@
 .rl-row.on { background: color-mix(in oklab, var(--accent) 14%, var(--s2)); border-color: color-mix(in oklab, var(--accent) 42%, var(--hairline)); color: var(--t1); font-weight: 600; }
 .rl-row.over { border-top: 2px solid #6554FA; }
 .rl-row.dragging { opacity: 0.45; }
-.rl-grip { font-size: calc(11px * var(--font-scale, 1)); color: #6E6E80; letter-spacing: -1px; user-select: none; }
-.rl-row.locked .rl-grip { opacity: 0.22; }
+.rl-grip {
+  width: 10px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--t3);
+  opacity: 0;
+  user-select: none;
+  cursor: grab;
+  transition: opacity 110ms ease;
+}
+.rl-row:not(.locked):hover .rl-grip { opacity: 0.72; }
+.rl-row.locked .rl-grip { opacity: 0; cursor: default; }
 .rl-marker { display: inline-flex; align-items: center; justify-content: center; width: 14px; flex: none; }
 .rl-rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .rl-row-badge { margin-left: 0; }

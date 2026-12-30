@@ -624,7 +624,11 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
           deps.send({ t: 'role', op: 'reorder', ids: middle })
         })
       }
-      const grip = el('span', 'rl-grip', '⋮⋮')
+      const grip = el('span', 'rl-grip')
+      grip.setAttribute('aria-hidden', 'true')
+      if (!locked && !rq) {
+        grip.innerHTML = '<svg viewBox="0 0 10 14" width="10" height="14" fill="currentColor"><circle cx="2.5" cy="3" r="1.1"/><circle cx="7.5" cy="3" r="1.1"/><circle cx="2.5" cy="7" r="1.1"/><circle cx="7.5" cy="7" r="1.1"/><circle cx="2.5" cy="11" r="1.1"/><circle cx="7.5" cy="11" r="1.1"/></svg>'
+      }
       const marker = el('span', 'rl-marker')
       if (r.icon === 'crown' || r.icon === 'shield') {
         marker.style.color = r.color
