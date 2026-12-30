@@ -70,6 +70,27 @@ const SCREEN_ASKS_FORGOTTEN_MS = 300_000
 export const shouldAskFrozenScreen = (frozenMs: number, asked: number, keyTrouble: KeyTrouble | undefined): boolean =>
   asked < SCREEN_ASKS_MAX && keyTrouble !== 'missing' && keyTrouble !== 'invalid' && frozenMs >= FROZEN_ASK_AFTER_MS[asked]!
 
+export interface ScreenAsk {
+  /** Since when it waits for its first picture, or was last asked again; null: not counted now. */
+  since: number | null
+  asked: number
+  /** It had played when it was asked again: what comes next counts its pictures from zero, and still is no first try. */
+  played: boolean
+}
+
+/** Whether to ask again now, and remembers it. `frozenSince`: since when a screen that played gives nothing, null when it does. */
+export function askScreenNow(ask: ScreenAsk, now: number, decoded: number, frozenSince: number | null, keyTrouble: KeyTrouble | undefined): boolean {
+  ask.since ??= now
+  const due = decoded > 0
+    ? frozenSince !== null && shouldAskFrozenScreen(now - frozenSince, ask.asked, keyTrouble)
+    : ask.played ? shouldAskFrozenScreen(now - ask.since, ask.asked, keyTrouble) : shouldAskScreenAgain(decoded, now - ask.since, ask.asked)
+  if (!due) return false
+  ask.asked += 1
+  ask.since = now
+  if (decoded > 0) ask.played = true
+  return true
+}
+
 const VOICE_ASKS_MAX = 5
 const VOICE_ASK_AFTER_MS = 6_000
 
@@ -192,8 +213,8 @@ export const openHealth = (call: Call) => {
   let txFreezeSince: number | null = null
   let txFreezeReportedFor: string | null = null
   const healthRxMap = new Map<string, { at: number; decoded: number; received: number; dropped: number; bytes: number; zeroSince: number | null; sinceStuck: { received: number; dropped: number; bytes: number }; reported: boolean }>()
-  /** The screens watched, how long each has waited for its first picture (null: not counted now) and how many times it was asked again. */
-  const screenAsks = new Map<string, { since: number | null; asked: number }>()
+  /** The screens watched, and what was asked again of each. */
+  const screenAsks = new Map<string, ScreenAsk>()
 
   /** Left and taken again: a new way in, and a whole picture to start from. */
   const askScreenAgain = (id: string, publication: RemoteTrackPublication): void => {
@@ -420,14 +441,11 @@ export const openHealth = (call: Call) => {
             const reps = [...((await one.receiver.getStats().catch(() => new Map())).values() as Iterable<HealthRep>)]
             const ins = reps.filter((r) => r.type === 'inbound-rtp' && r.kind === 'video')
             const decoded = ins.reduce((sum, r) => sum + (r.framesDecoded ?? 0), 0)
-            const ask = screenAsks.get(one.key) ?? { since: null, asked: 0 }
+            const ask = screenAsks.get(one.key) ?? { since: null, asked: 0, played: false }
             screenAsks.set(one.key, ask)
-            ask.since ??= now
-            if (!document.hidden && shouldAskScreenAgain(decoded, now - ask.since, ask.asked)) {
-              ask.asked += 1
-              ask.since = now
-              askScreenAgain(one.id, one.publication)
-            }
+            const trouble = keyTroubles.get(one.id)
+            const keyTrouble = trouble && now - trouble.at < 60_000 ? trouble.kind : undefined
+            if (!document.hidden && askScreenNow(ask, now, decoded, null, keyTrouble)) askScreenAgain(one.id, one.publication)
             if (ins.length === 0) continue
             const received = ins.reduce((sum, r) => sum + (r.framesReceived ?? 0), 0)
             const dropped = ins.reduce((sum, r) => sum + (r.framesDropped ?? 0), 0)
@@ -440,8 +458,6 @@ export const openHealth = (call: Call) => {
                 prev.sinceStuck.received += grownBy(received, prev.received)
                 prev.sinceStuck.dropped += grownBy(dropped, prev.dropped)
                 const secs = Math.round((now - prev.zeroSince) / 1000)
-                const trouble = keyTroubles.get(one.id)
-                const keyTrouble = trouble && now - trouble.at < 60_000 ? trouble.kind : undefined
                 if (secs >= 8 && !prev.reported) {
                   prev.reported = true
                   emitError('stream_web', new Error(rxBlackWords({
@@ -450,9 +466,7 @@ export const openHealth = (call: Call) => {
                     e2ee: call.e2ee.status, keyTrouble, asked: ask.asked,
                   })))
                 }
-                if (decoded > 0 && shouldAskFrozenScreen(now - prev.zeroSince, ask.asked, keyTrouble)) {
-                  ask.asked += 1
-                  ask.since = now
+                if (decoded > 0 && askScreenNow(ask, now, decoded, prev.zeroSince, keyTrouble)) {
                   askScreenAgain(one.id, one.publication)
                   // What comes next counts from zero.
                   Object.assign(prev, { at: now, decoded: 0, received: 0, dropped: 0, bytes: 0, zeroSince: null })
@@ -461,7 +475,7 @@ export const openHealth = (call: Call) => {
               } else {
                 prev.zeroSince = null
                 prev.sinceStuck = { received: 0, dropped: 0, bytes: 0 }
-                if (decoded > prev.decoded && now - ask.since >= SCREEN_ASKS_FORGOTTEN_MS) ask.asked = 0
+                if (decoded > prev.decoded && ask.since !== null && now - ask.since >= SCREEN_ASKS_FORGOTTEN_MS) Object.assign(ask, { asked: 0, played: false })
               }
               prev.at = now
               prev.decoded = decoded
