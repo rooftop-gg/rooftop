@@ -71,7 +71,7 @@ export const SEND_WAIT = 15_000
  * What we come to the door with. A name makes a new member (or says who this device already
  * is); `passkey` or `code` come into an account that exists, and the name is then the account's.
  */
-export interface Credentials { name: string; password?: string; admin?: string; invite?: string; account?: string; /** Fails when a pass is due and could not be had; undefined for who has no account. */ refreshAccount?: () => Promise<string | undefined>; passkey?: boolean; code?: string; email?: string; emailCode?: string; rejoin?: boolean }
+export interface Credentials { name: string; password?: string; admin?: string; invite?: string; account?: string; /** Fails when a pass is due and could not be had; undefined for who has no account. */ refreshAccount?: () => Promise<string | undefined>; /** Nobody comes in there without an account. */ accountOnly?: boolean; passkey?: boolean; code?: string; email?: string; emailCode?: string; rejoin?: boolean }
 
 export interface Net {
   readonly status: Status
@@ -185,7 +185,8 @@ export const newNonce = (): string =>
 /** WebSocket liveness probe cadence & timeout: worst-case silent drop detection <= 16 s (< 20 s). */
 export const WS_PING_EVERY_MS = 10_000
 export const WS_PONG_TIMEOUT_MS = 6_000
-const PASS_TRIES = 30
+/** Where one may also come in without an account, how many times a pass is asked again first. */
+const PASS_TRIES = 3
 
 const PING_EVERY = WS_PING_EVERY_MS
 const PONG_TIMEOUT = WS_PONG_TIMEOUT_MS
@@ -734,8 +735,9 @@ export function createNet(identity: Identity): Net {
       }, () => {
         if (seq !== openSeq) return
         delete credentials.account
-        // Going in without it, someone signed in would be turned away for good: asked again first, for about half a minute.
-        if (passless < PASS_TRIES) {
+        // Going in without it, someone signed in may be turned away for good: asked again first. Where an account is
+        // needed anyway, for as long as it takes, less and less often (`comeBackIn`).
+        if (credentials.accountOnly || passless < PASS_TRIES) {
           passless += 1
           setStatus('offline')
           stopWaiting = whenBack(base, tries, () => open(true))
@@ -803,6 +805,7 @@ export function createNet(identity: Identity): Net {
     removePasskey(id) { send({ t: 'passkey', op: 'remove', id }) },
     askCode() { send({ t: 'device', op: 'code' }) },
     connect(nextBase, nextCredentials) {
+      passless = 0
       const target = nextBase.replace(/\/$/, '')
       // Already at this door: come in through it, with what it gave us to sign.
       if (target === base && knocking && nonce && socket?.readyState === WebSocket.OPEN) {
@@ -831,6 +834,7 @@ export function createNet(identity: Identity): Net {
       const target = nextBase.replace(/\/$/, '')
       if (target === base && knocking && socket && status !== 'refused') return
       turnTo(nextBase)
+      passless = 0
       credentials = { name: '' }
       knocking = true
       nonce = ''
@@ -887,6 +891,7 @@ export function createNet(identity: Identity): Net {
       }).catch(() => { if (offering === mine) offering = null })
     },
     disconnect() {
+      passless = 0
       openSeq += 1
       clearHeartbeat()
       stopWaiting()

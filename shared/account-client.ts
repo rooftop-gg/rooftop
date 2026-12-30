@@ -65,6 +65,20 @@ export function accountClient(ask: Ask, signedIn: () => Promise<void> | void = (
     } catch { return { down: true } }
   }
 
+  /** `down`: the service did not answer, or not for good. When it says no (signed out, no name yet), it is an answer. */
+  const askPass = async (address: string, purpose?: 'forget'): Promise<{ pass: string | null; down: boolean }> => {
+    if (!purpose) {
+      const kept = passes.get(address)
+      if (kept && kept.until > Date.now()) return { pass: kept.pass, down: false }
+    }
+    try {
+      const answer = await ask('/account/token', purpose ? { aud: address, purpose } : { aud: address })
+      const token = answer.ok ? (await answer.json() as { token?: string }).token ?? null : null
+      if (token && !purpose) passes.set(address, { pass: token, until: Date.now() + 240_000 })
+      return { pass: token, down: !token && ![400, 401, 403, 409].includes(answer.status) }
+    } catch { return { pass: null, down: true } }
+  }
+
   return {
     me,
 
@@ -172,18 +186,10 @@ export function accountClient(ask: Ask, signedIn: () => Promise<void> | void = (
     },
 
     /** A pass to one server; none when the service does not answer, and someone known needs none. Pass `purpose: 'forget'` for a fresh, non-cached account-erasure pass. */
-    pass: async (address: string, purpose?: 'forget'): Promise<string | null> => {
-      if (!purpose) {
-        const kept = passes.get(address)
-        if (kept && kept.until > Date.now()) return kept.pass
-      }
-      try {
-        const answer = await ask('/account/token', purpose ? { aud: address, purpose } : { aud: address })
-        const token = answer.ok ? (await answer.json() as { token?: string }).token ?? null : null
-        if (token && !purpose) passes.set(address, { pass: token, until: Date.now() + 240_000 })
-        return token
-      } catch { return null }
-    },
+    pass: async (address: string, purpose?: 'forget'): Promise<string | null> => (await askPass(address, purpose)).pass,
+
+    /** The same pass, and whether it is worth asking again when there is none. */
+    passOrDown: (address: string): Promise<{ pass: string | null; down: boolean }> => askPass(address),
 
     signOut: async (): Promise<void> => {
       passes.clear()
