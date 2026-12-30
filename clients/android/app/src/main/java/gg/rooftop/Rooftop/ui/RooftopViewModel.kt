@@ -4016,9 +4016,34 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }.getOrNull()
     }
 
+    private fun placeNeedsE2ee(
+        serverBase: String,
+        channels: List<Channel> = _ui.value.activeSpace.channels,
+    ): Boolean {
+        if (serverBase.isBlank()) return false
+        if (channels.any { it.encrypted }) return true
+        if (prefs.pinnedEncryptedChannels(serverBase).isNotEmpty()) return true
+        if (outbox.messages.any { !it.isDm && it.base == serverBase && it.encrypted }) return true
+        if (_ui.value.activeSpace.baseUrl == serverBase &&
+            _ui.value.activeSpace.messagesByChannel.values.any { msgs -> msgs.any { it.e2ee != null } }
+        ) {
+            return true
+        }
+        return false
+    }
+
     /** Opens the sealed local Place E2EE engine without requiring a live socket (for offline cache decryption). */
     private fun openPlaceE2eeOffline(serverBase: String, memberId: String) {
         if (serverBase.isBlank() || memberId.isBlank() || leavingAccount || !NativeE2eeEngine.isLoaded) return
+        if (!placeNeedsE2ee(serverBase)) {
+            if (placeE2eeBase != serverBase || placeE2ee?.ownerId != memberId) {
+                placeE2ee?.close()
+                revertEncryptingForPlaceSwitch()
+                placeE2ee = null
+                placeE2eeBase = ""
+            }
+            return
+        }
         if (placeE2eeBase == serverBase && placeE2ee?.ownerId == memberId && placeE2ee != null) return
         placeE2ee?.close()
         revertEncryptingForPlaceSwitch()
@@ -4070,8 +4095,22 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun initPlaceE2ee(serverBase: String, memberId: String) {
+    private fun initPlaceE2ee(
+        serverBase: String,
+        memberId: String,
+        channels: List<Channel> = _ui.value.activeSpace.channels,
+        force: Boolean = false,
+    ) {
         if (serverBase.isBlank() || memberId.isBlank() || leavingAccount) return
+        if (!force && !placeNeedsE2ee(serverBase, channels)) {
+            if (placeE2eeBase != serverBase || placeE2ee?.ownerId != memberId) {
+                placeE2ee?.close()
+                revertEncryptingForPlaceSwitch()
+                placeE2ee = null
+                placeE2eeBase = ""
+            }
+            return
+        }
         if (!NativeE2eeEngine.isLoaded) {
             AndroidErrorReporter.report("android_e2ee", NativeE2eeEngine.missingLibDetail())
             return
@@ -4160,7 +4199,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             AndroidErrorReporter.report("android_e2ee", "e2ee_home_blocked: ${it.code}")
             showToast(gg.rooftop.Rooftop.ui.i18n.localizeE2eeNotice(it.message, prefs.language))
         }
-        outcome.ktAlertCodes().forEach { tellKtAlert(it, "android_e2ee", "e2ee_kt_alert") }
+        outcome.ktAlertCodes().forEach { tellKtAlert(it, "android_e2ee", "e2ee_kt_alert", isPlace = false) }
         if (outcome.state_changed) {
             refreshE2eeVaultSnapshot()
             redecryptAllDmNotes()
@@ -4168,7 +4207,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Another device signing in is told to the person, but it is no error to report. */
-    private fun tellKtAlert(code: String, where: String, what: String) {
+    private fun tellKtAlert(code: String, where: String, what: String, isPlace: Boolean) {
+        if (!shouldToastKtAlert(code, isPlace = isPlace, hasHomeE2ee = homeE2ee != null)) return
         if (code != "new_device") AndroidErrorReporter.report(where, "$what: $code")
         showToast(stringsFor(prefs.language).ktAlert(code))
     }
@@ -4208,7 +4248,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             AndroidErrorReporter.report("android_e2ee", "e2ee_place_blocked: ${it.code}")
             showToast(gg.rooftop.Rooftop.ui.i18n.localizeE2eeNotice(it.message, prefs.language))
         }
-        outcome.ktAlertCodes().forEach { tellKtAlert(it, "android_e2ee_kt", "place_kt_alert") }
+        outcome.ktAlertCodes().forEach { tellKtAlert(it, "android_e2ee_kt", "place_kt_alert", isPlace = true) }
         if (outcome.state_changed) {
             _ui.update { it.copy(e2eeRevision = it.e2eeRevision + 1) }
             redecryptAllChannelMessages()
@@ -6961,7 +7001,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 )
                             )
                         }
-                        initPlaceE2ee(evt.serverBase, evt.me)
+                        initPlaceE2ee(evt.serverBase, evt.me, channels = evt.channels)
                         redecryptAllChannelMessages()
                         val asked = roomAsked?.takeIf { it.base.equals(evt.serverBase, ignoreCase = true) }
                         var message: Long? = null
@@ -7021,6 +7061,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 activeBase,
                                 evt.channels.filter { it.encrypted }.map { it.id },
                             )
+                            val myMember = _ui.value.activeSpace.meMemberId
+                            if (myMember.isNotBlank() && placeNeedsE2ee(activeBase, evt.channels) && (placeE2ee == null || placeE2eeBase != activeBase)) {
+                                initPlaceE2ee(activeBase, myMember, channels = evt.channels)
+                            }
                         }
                         _ui.update { st ->
                             st.copy(
@@ -7325,6 +7369,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         voiceEngine.handleMlsInbound(isDmCall = false, targetId = evt.channel, op = evt.op)
                     }
                     is PlaceEvent.E2eeInbound -> {
+                        val activeBase = _ui.value.activeSpace.baseUrl
+                        val myMember = _ui.value.activeSpace.meMemberId
+                        if (placeE2ee == null && activeBase.isNotBlank() && myMember.isNotBlank()) {
+                            initPlaceE2ee(activeBase, myMember, force = true)
+                        }
                         placeE2ee?.let { engine ->
                             runCatching { engine.handleServerOp(evt.op) }
                                 .onFailure { err -> AndroidErrorReporter.report("android_e2ee", "e2ee_place_op_failed", err) }
@@ -7692,3 +7741,11 @@ private fun extractFriendSegmentFromPath(trimmedPath: String): String? {
     }
     return null
 }
+
+/**
+ * Place servers register an independent per-origin device key on first visit; when a Home
+ * store is active, Home is the single account sign-in authority so Place `new_device`
+ * notices never spam duplicate "signed in to your account" toasts. Tamper alerts always show.
+ */
+internal fun shouldToastKtAlert(code: String, isPlace: Boolean, hasHomeE2ee: Boolean): Boolean =
+    !(code == "new_device" && isPlace && hasHomeE2ee)

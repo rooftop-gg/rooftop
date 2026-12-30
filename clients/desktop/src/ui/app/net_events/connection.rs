@@ -309,7 +309,6 @@ impl RooftopApp {
         let me_for_e2ee = me.clone();
         let e2ee_server_url = self.active_server_url.clone();
         self.me = Some(me);
-        self.init_place_e2ee(&e2ee_server_url, &me_for_e2ee);
         self.server_is_staff = staff;
         self.server_caps = caps;
         self.room_cfg_saving = None;
@@ -342,6 +341,7 @@ impl RooftopApp {
             self.push_toast(format!("{}: {shown}", w.t("Serveur ajouté", "Server added")));
         }
         let prev_channels = std::mem::replace(&mut self.channels, channels);
+        self.init_place_e2ee_if_needed(&e2ee_server_url, &me_for_e2ee);
         self.pin_encrypted_channels_from_list();
         self.ask_moved_pins(&prev_channels);
         self.categories = categories;

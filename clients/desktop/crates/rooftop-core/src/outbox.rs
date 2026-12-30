@@ -628,6 +628,12 @@ impl Outbox {
         self.dirty = false;
     }
 
+    /// True if any queued message for `place` requires E2EE sealing (used to wake lazy Place E2EE).
+    pub fn has_sealed_for_place(&self, place: &str) -> bool {
+        let norm = normalize_server_url(place);
+        !norm.is_empty() && self.items.iter().any(|item| !item.dm && item.sealed && item.place == norm)
+    }
+
     /// Remove any legacy plaintext `outbox.json` file (called on sign-out / session revocation).
     pub fn remove_legacy_disk_file() {
         let _ = std::fs::remove_file(legacy_outbox_path());

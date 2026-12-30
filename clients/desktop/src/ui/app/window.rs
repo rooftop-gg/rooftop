@@ -211,7 +211,7 @@ impl RooftopApp {
                 self.active_server_url.clone()
             };
             if !target_url.trim().is_empty() {
-                self.init_place_e2ee_offline(&target_url, &me);
+                self.init_place_e2ee_offline_if_needed(&target_url, &me);
                 self.pin_encrypted_channels_from_list();
             }
         }

@@ -5,7 +5,8 @@ use rooftop_core::e2ee::{
     E2eeAttachmentDescriptor, E2eeClientOp, E2eeServerOp, canonical_dm_conv_key, dm_mls_scope,
 };
 use rooftop_core::e2ee_store::{
-    E2eeStepOutcome, E2eeUnreadableReason, KT_BLOCKED, KtAlertCode, NativeE2eeManager, NativeSessionInfo, NativeVaultState,
+    E2eeStepOutcome, E2eeUnreadableReason, KT_BLOCKED, KtAlertCode, NativeE2eeManager,
+    NativeSessionInfo, NativeVaultState, kt_device_platforms_from_reason,
 };
 
 pub(in crate::ui) mod chat;
@@ -26,20 +27,65 @@ pub(in crate::ui) enum E2eeSendResult {
     Failed,
 }
 
-fn kt_alert_text(code: KtAlertCode, w: Words) -> &'static str {
+fn kt_alert_text(code: KtAlertCode, reason: &str, w: Words) -> String {
     match code {
-        KtAlertCode::NewDevice => w.t(
-            "Un nouvel appareil s'est connecté à ton compte. Si ce n'est pas toi, vérifie tes appareils.",
-            "A new device signed in to your account. If it wasn't you, check your devices.",
-        ),
-        KtAlertCode::Mismatch => w.t(
-            "Alerte Key Transparency : incohérence détectée sur le journal des clés !",
-            "Key Transparency alert: key log mismatch detected!",
-        ),
-        KtAlertCode::ProofRefused => w.t(
-            "Les clés de chiffrement n'ont pas pu être vérifiées.",
-            "Encryption keys could not be verified.",
-        ),
+        KtAlertCode::NewDevice => {
+            let base = w.t(
+                "Un nouvel appareil s'est connecté à ton compte. Si ce n'est pas toi, vérifie tes appareils.",
+                "A new device signed in to your account. If it wasn't you, check your devices.",
+            );
+            let platforms = kt_device_platforms_from_reason(reason);
+            if platforms.is_empty() {
+                base.into()
+            } else {
+                format!("{base} ({})", platforms.join(", "))
+            }
+        }
+        KtAlertCode::Mismatch => w
+            .t(
+                "Alerte Key Transparency : incohérence détectée sur le journal des clés !",
+                "Key Transparency alert: key log mismatch detected!",
+            )
+            .into(),
+        KtAlertCode::ProofRefused => w
+            .t(
+                "Les clés de chiffrement n'ont pas pu être vérifiées.",
+                "Encryption keys could not be verified.",
+            )
+            .into(),
+    }
+}
+
+/// Place servers register an independent per-origin device key on first visit; when a Home
+/// account store is active, Home is the single account sign-in authority so Place `NewDevice`
+/// notices never spam duplicate "signed in to your account" toasts. Tamper alerts (`Mismatch`,
+/// `ProofRefused`) always surface on both Home and Place.
+pub(super) fn should_toast_kt_alert(code: KtAlertCode, is_place: bool, has_home_e2ee: bool) -> bool {
+    !(code == KtAlertCode::NewDevice && is_place && has_home_e2ee)
+}
+
+#[cfg(test)]
+mod kt_alert_policy_tests {
+    use super::*;
+
+    #[test]
+    fn place_new_device_suppressed_when_home_exists_but_tamper_alerts_stay_loud() {
+        assert!(!should_toast_kt_alert(KtAlertCode::NewDevice, true, true));
+        assert!(should_toast_kt_alert(KtAlertCode::NewDevice, false, true));
+        assert!(should_toast_kt_alert(KtAlertCode::NewDevice, true, false));
+        assert!(should_toast_kt_alert(KtAlertCode::Mismatch, true, true));
+        assert!(should_toast_kt_alert(KtAlertCode::ProofRefused, true, true));
+    }
+
+    #[test]
+    fn home_new_device_text_names_platform_without_leaking_device_id() {
+        let msg = kt_alert_text(
+            KtAlertCode::NewDevice,
+            "new device on this account (web-594a0b5f50ca96c40ca22164)",
+            Words::new(crate::i18n::Lang::Fr),
+        );
+        assert!(msg.contains("(Web)"));
+        assert!(!msg.contains("594a0b5f"));
     }
 }
 
@@ -475,14 +521,28 @@ impl RooftopApp {
             }
             self.push_toast(blocked_send_text(err, Words::new(self.store.lang)));
         }
-        self.tell_kt_alerts(outcome.kt_alerts);
+        self.tell_kt_alerts_scoped(outcome.kt_alerts, false);
     }
 
     /// Says what a Key Transparency alert is about, never which account or device: those stay out of the log too.
-    pub(super) fn tell_kt_alerts(&mut self, alerts: Vec<(String, KtAlertCode, String)>) {
-        for (_owner, code, _reason) in alerts {
+    pub(super) fn tell_kt_alerts_scoped(
+        &mut self,
+        alerts: Vec<(String, KtAlertCode, String)>,
+        is_place: bool,
+    ) {
+        let has_home = self.home_e2ee.is_some();
+        let mut shown: Vec<KtAlertCode> = Vec::new();
+        for (_owner, code, reason) in alerts {
+            if !should_toast_kt_alert(code, is_place, has_home) {
+                crate::diag::log("e2ee/kt place notice: NewDevice");
+                continue;
+            }
+            if shown.contains(&code) {
+                continue;
+            }
+            shown.push(code);
             crate::diag::log(format!("e2ee/kt alert: {code:?}"));
-            let text = kt_alert_text(code, Words::new(self.store.lang));
+            let text = kt_alert_text(code, &reason, Words::new(self.store.lang));
             self.push_toast(text);
         }
     }
