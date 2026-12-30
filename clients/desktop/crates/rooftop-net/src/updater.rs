@@ -2144,7 +2144,7 @@ finish() {
   exit "$CODE"
 }
 trap finish EXIT
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/rooftop-update.XXXXXX")"
 while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
 STEP=checksum
 # Re-verify SHA-512 immediately before extraction (defeats same-user swap during process exit).
@@ -2661,6 +2661,8 @@ files:
             ("codesign", "exit 0"),
             ("PlistBuddy", "echo 3911.0.0"),
             ("zipinfo", "if [ \"$1\" = -1 ]; then echo Rooftop.app/which; else echo '-rw-r--r-- 1'; fi"),
+            // On a Mac it goes to a folder of its own unless told where, and may be refused there.
+            ("mktemp", "[ -n \"$2\" ] && exec /usr/bin/mktemp \"$@\"; exit 1"),
             ("ditto", "mkdir \"$3/Rooftop.app\" && printf new > \"$3/Rooftop.app/which\""),
             (
                 "mv",
