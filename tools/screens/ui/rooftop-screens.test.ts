@@ -15,8 +15,8 @@ const entries = SCREENS.map((one) => ({ on: Object.keys(one.at), find: plain(`${
 const shown = (ticked: string[], asked = "", holes = false): number => entries.filter((one) => keeps(one, ticked, plain(asked).split(/\s+/).filter(Boolean), holes)).length;
 
 test("the list on the left names every screen once, by category, with the counts", () => {
-  expect(SCREENS.length).toBe(70);
-  expect(side).toContain('<span id="count" role="status" aria-label="70 screens">70</span>');
+  expect(SCREENS.length).toBe(71);
+  expect(side).toContain('<span id="count" role="status" aria-label="71 screens">71</span>');
   expect([...side.matchAll(/<a href="#([a-z0-9-]+)"/g)].map((m) => m[1]!)).toEqual(SCREENS.map((one) => one.id));
   const said = [...side.matchAll(/<h2><button type="button" aria-expanded="true" aria-controls="group-\d+"><svg.+?<\/svg><span>(.+?)<\/span><span class="num">(\d+)<\/span>/g)].map((m) => [m[1]!, Number(m[2])] as const);
   expect(said.length).toBe(new Set(SCREENS.map((one) => one.group)).size);
@@ -24,7 +24,7 @@ test("the list on the left names every screen once, by category, with the counts
 });
 
 test("each platform has its box, ticked at first, with its count", () => {
-  expect(page).toMatch(/<input type="checkbox" id="every" checked>All <span class="num">70</);
+  expect(page).toMatch(/<input type="checkbox" id="every" checked>All <span class="num">71</);
   for (const p of APPS) expect(page).toMatch(new RegExp(`data-tick="${p}" checked>.*?${PLATFORMS[p]} <span class="num">${countOf(p)}<`));
   expect([...page.matchAll(/<figure data-app="(\w+)"/g)].length).toBe(PLACES.length);
 });
@@ -68,20 +68,20 @@ test("a row says its whole name when pointed at, since it holds on one line", ()
 test('"Missing" keeps the screens some platform lacks, within the search and the ticked platforms', () => {
   const holes = SCREENS.filter((one) => APPS.some((p) => !one.at[p]));
   expect(holes.length).toBeGreaterThan(0);
-  expect(holes.length).toBeLessThan(70);
+  expect(holes.length).toBeLessThan(71);
   expect(shown(APPS, "", true)).toBe(holes.length);
   expect(shown(["ios"], "", true)).toBe(holes.filter((one) => one.at.ios).length);
   expect(shown(APPS, "zzz", true)).toBe(0);
-  expect(side).toContain(`All <span class="num">70</span>`);
+  expect(side).toContain(`All <span class="num">71</span>`);
   expect(side).toContain(`Missing <span class="num">${holes.length}</span>`);
 });
 
 test("any mix of platforms keeps the screens that one of them has", () => {
-  expect(shown(APPS)).toBe(70);
+  expect(shown(APPS)).toBe(71);
   expect(shown([])).toBe(0);
   for (const p of APPS) expect(shown([p])).toBe(countOf(p));
   const phones = SCREENS.filter((one) => one.at.ios || one.at.android).length;
-  expect(phones).toBeLessThan(70);
+  expect(phones).toBeLessThan(71);
   expect(shown(["ios", "android"])).toBe(phones);
 });
 
@@ -91,7 +91,7 @@ test("the search minds neither accents nor capitals, reads the category, and sta
   expect(shown(["ios"], "rooftop team")).toBe(0);
   expect(shown(APPS, "zzz")).toBe(0);
   expect(plain("Café")).toBe("cafe");
-  expect(shown(APPS, "   ")).toBe(70);
+  expect(shown(APPS, "   ")).toBe(71);
 });
 
 test("completed batch controls stay hidden when no batches are listed, and render cleanly when present", () => {
