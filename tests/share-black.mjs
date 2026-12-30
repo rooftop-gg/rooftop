@@ -80,6 +80,10 @@ try {
   await bob.page.evaluate((id) => document.querySelector(`#screenview .tile[data-id="${id}"]`).requestFullscreen(), anaId)
   const pip = await bob.page.evaluate((id) => window.__rooftop.voice.screens.get(id).requestPictureInPicture().then(() => true, (error) => String(error)), anaId)
   const placed = await place()
+  await bob.page.evaluate((id) => {
+    window.kept = window.__rooftop.voice.screens.get(id); window.left = 0
+    new MutationObserver((all) => { for (const one of all) for (const node of one.removedNodes) if (node === window.kept || node.contains(window.kept)) window.left += 1 }).observe(document.body, { subtree: true, childList: true })
+  }, anaId)
   await bob.page.evaluate(() => { window.setStuck(true) })
   // The first time comes 5 to 10 s after, the second 20 s later, not 5.
   const again = await arrivalsIn(bob, 22_000)
@@ -88,6 +92,8 @@ try {
   check('and it plays', !!(await until(async () => (await covered(bob, anaId)) === false, 8000)))
   const replaced = await place()
   check('in the same place: full screen and picture-in-picture stay', placed.full && replaced.full && replaced.video && replaced.pip === placed.pip, JSON.stringify([pip, placed, replaced]))
+  const kept = await bob.page.evaluate((id) => ({ same: window.__rooftop.voice.screens.get(id) === window.kept, inPage: window.kept.isConnected, left: window.left }), anaId)
+  check('the same video, which never left the page', kept.same && kept.inPage && kept.left === 0, JSON.stringify(kept))
   await bob.page.evaluate(() => document.exitFullscreen())
   const before = await bob.page.evaluate(() => window.arrived)
   await ana.page.evaluate(() => window.freeze())

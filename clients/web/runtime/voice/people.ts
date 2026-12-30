@@ -89,7 +89,8 @@ export const openPeople = (call: Call) => {
     const { Track } = call.kit
     const peer = peers.get(who.identity)
     if (!peer) return
-    for (const element of track.detach()) drop(element)
+    // Held, the video stays on the page until the screen comes back into it, or its time is up.
+    for (const element of track.detach()) if (!peer.screenHeld || element !== peer.screen) drop(element)
     if (publication.source === Track.Source.ScreenShareAudio) { call.hearing.dropBoost(peer.screenBoost); peer.screenBoost = null; peer.screenAudio = null; peer.screenAudioTrack = null }
     else if (publication.source === Track.Source.ScreenShare) {
       const held = peer.screenHeld
