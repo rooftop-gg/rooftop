@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Avec une puce graphique Intel, tes amis voient de nouveau ton partage au lieu d'un chargement sans fin.",
+      "en": "With an Intel graphics chip, friends see your share again instead of loading forever.",
+      "es": "Con un chip gráfico Intel, tus amigos vuelven a ver lo que compartes en vez de una carga sin fin.",
+      "es-419": "Con un chip gráfico Intel, tus amigos vuelven a ver lo que compartes en vez de una carga sin fin.",
+      "pt": "Com um chip gráfico Intel, seus amigos voltam a ver o que você compartilha em vez de carregar sem fim.",
+      "pt-PT": "Com um chip gráfico Intel, os teus amigos voltam a ver a tua partilha em vez de carregar sem fim.",
+      "de": "Mit einem Intel-Grafikchip sehen deine Freunde deine Übertragung wieder, statt endlos zu laden.",
+      "ja": "Intel のグラフィックスでも、共有画面が読み込み中のままにならず、フレンドに表示されます。",
+      "zh-CN": "使用 Intel 显卡时，好友能重新看到你的共享画面，不再一直加载。",
+      "zh-TW": "使用 Intel 顯示卡時，好友能重新看到你的分享畫面，不再一直載入。",
+      "ar": "مع شريحة رسومات Intel، يرى أصدقاؤك مشاركتك من جديد بدل تحميل لا ينتهي."
+    }
+  ]
+}

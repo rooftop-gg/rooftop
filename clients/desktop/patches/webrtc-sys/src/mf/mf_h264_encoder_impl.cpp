@@ -12,6 +12,7 @@
 #include "api/video/i420_buffer.h"
 #include "common_video/h264/h264_common.h"
 #include "common_video/libyuv/include/webrtc_libyuv.h"
+#include "livekit/h264_e2ee.h"
 #include "modules/video_coding/include/video_codec_interface.h"
 #include "modules/video_coding/include/video_error_codes.h"
 #include "modules/video_coding/utility/simulcast_rate_allocator.h"
@@ -865,6 +866,8 @@ void MfH264EncoderImpl::CacheAndMaybePrependSpsPps(const uint8_t* data,
     if (nalu.start_offset + nalu_total > size) continue;
     if (type == H264::kSps) {
       has_sps = true;
+      // What the encoder really gives, not what it was asked for: 66 is Baseline.
+      is_baseline_ = nalu.payload_size > 1 && data[nalu.payload_start_offset + 1] == 66;
       cached_sps_.assign(data + nalu.start_offset,
                          data + nalu.start_offset + nalu_total);
     } else if (type == H264::kPps) {
@@ -879,17 +882,14 @@ void MfH264EncoderImpl::CacheAndMaybePrependSpsPps(const uint8_t* data,
   out->clear();
   if (*is_keyframe && (!has_sps || !has_pps) && !cached_sps_.empty() &&
       !cached_pps_.empty()) {
-    out->reserve(cached_sps_.size() + cached_pps_.size() + size);
     if (!has_sps) {
-      out->insert(out->end(), cached_sps_.begin(), cached_sps_.end());
+      livekit_ffi::AppendForE2ee(cached_sps_.data(), cached_sps_.size(), is_baseline_, out);
     }
     if (!has_pps) {
-      out->insert(out->end(), cached_pps_.begin(), cached_pps_.end());
+      livekit_ffi::AppendForE2ee(cached_pps_.data(), cached_pps_.size(), is_baseline_, out);
     }
-    out->insert(out->end(), data, data + size);
-  } else {
-    out->assign(data, data + size);
   }
+  livekit_ffi::AppendForE2ee(data, size, is_baseline_, out);
 }
 
 int32_t MfH264EncoderImpl::EmitEncodedSample(IMFSample* sample) {

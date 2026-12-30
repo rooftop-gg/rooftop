@@ -121,6 +121,7 @@ class MfH264EncoderImpl final : public VideoEncoder {
   int64_t next_sample_time_100ns_ = 0;
   std::deque<PendingFrameMeta> pending_meta_;
   std::vector<uint8_t> cached_sps_;
+  bool is_baseline_ = false;
   std::vector<uint8_t> cached_pps_;
   std::vector<uint8_t> packet_scratch_;
   int consecutive_timeouts_ = 0;
