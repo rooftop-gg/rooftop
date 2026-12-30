@@ -558,6 +558,8 @@ pub struct RooftopApp {
     pub space_voice_chat_open: bool,
     pub staged_files: Vec<StagedAttachment>,
     pub staged_for: Option<String>,
+    /// Currently expanded staged attachment card (click to preview/edit alt-text, HD/Original, spoiler).
+    pub editing_staged_id: Option<u64>,
     pub file_drag_over: bool,
     pub file_drag_count: usize,
     /// Active drag-and-drop insertion indicator for channel reordering: `(kind, target_channel_id, insert_before)`.

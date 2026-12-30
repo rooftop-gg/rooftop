@@ -17,9 +17,13 @@ import gg.rooftop.Rooftop.core.model.LinkPreview
 import gg.rooftop.Rooftop.core.model.PublicPlace
 import gg.rooftop.Rooftop.core.model.ReleaseNoteEntry
 import gg.rooftop.Rooftop.core.model.TranslateReply
+import gg.rooftop.Rooftop.core.model.UPLOAD_MULTIPART_THRESHOLD
+import gg.rooftop.Rooftop.core.model.UPLOAD_STANDARD_MAX_BYTES
 import gg.rooftop.Rooftop.core.model.createErrorCode
 import gg.rooftop.Rooftop.core.storage.AppPrefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -35,6 +39,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType
@@ -718,9 +723,311 @@ class RooftopHttp(
         }.getOrNull()
     }
 
+    private fun abortDirectMultipart(
+        origin: String,
+        endpoint: String,
+        encrypted: Boolean,
+        uploadToken: String,
+        id: String,
+        uploadId: String,
+        totalSize: Long,
+        contentType: String,
+        fileName: String,
+        width: Int,
+        height: Int,
+        expiresAt: Long,
+        confirmToken: String,
+    ) {
+        val suffix = if (encrypted) "?encrypted=1&abort=1" else "?abort=1"
+        val payload = buildJsonObject {
+            put("id", id)
+            put("uploadId", uploadId)
+            put("size", totalSize)
+            if (!encrypted) {
+                put("contentType", contentType)
+                put("name", fileName)
+                put("width", width)
+                put("height", height)
+            }
+            put("expiresAt", expiresAt)
+            put("confirmToken", confirmToken)
+        }.toString()
+        val req = Request.Builder()
+            .url("$origin$endpoint$suffix")
+            .header("Authorization", "Bearer $uploadToken")
+            .post(payload.toRequestBody(JSON_MEDIA))
+            .build()
+        runCatching { transferClient.newCall(req).execute().close() }
+    }
+
+    private suspend fun performDirectMultipart(
+        origin: String,
+        endpoint: String,
+        encrypted: Boolean,
+        uploadToken: String,
+        grant: JsonObject,
+        totalSize: Long,
+        fileName: String,
+        width: Int,
+        height: Int,
+        sourceFile: File?,
+        sourceBytes: ByteArray?,
+        onProgress: (Float) -> Unit,
+    ): Result<FileRef> {
+        val id = grant["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val uploadId = grant["uploadId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val confirmToken = grant["confirmToken"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val contentType = grant["contentType"]?.jsonPrimitive?.contentOrNull ?: "application/octet-stream"
+        val expiresAt = grant["expiresAt"]?.jsonPrimitive?.longOrNull ?: 0L
+        val partSize = grant["partSize"]?.jsonPrimitive?.longOrNull ?: 0L
+        val parts = grant["parts"]?.jsonArray.orEmpty()
+        if (id.isBlank() || uploadId.isBlank() || confirmToken.isBlank() || partSize <= 0L || parts.isEmpty()) {
+            return Result.failure(IOException("invalid_multipart_grant"))
+        }
+
+        val initLen = sourceFile?.length()
+        val initMod = sourceFile?.lastModified()
+        val raf = sourceFile?.let { java.io.RandomAccessFile(it, "r") }
+        try {
+            val completed = mutableListOf<JsonObject>()
+            var uploadedTotal = 0L
+            for (partEl in parts) {
+                currentCoroutineContext().ensureActive()
+                val pObj = partEl.jsonObject
+                val partNumber = pObj["partNumber"]?.jsonPrimitive?.intOrNull ?: continue
+                val expectedLen = (pObj["size"]?.jsonPrimitive?.longOrNull ?: partSize)
+                    .coerceAtMost((totalSize - (partNumber - 1).toLong() * partSize).coerceAtLeast(0L))
+                    .toInt()
+                val offset = (partNumber - 1).toLong() * partSize
+                val slice = ByteArray(expectedLen)
+                if (raf != null) {
+                    raf.seek(offset)
+                    raf.readFully(slice)
+                } else if (sourceBytes != null) {
+                    System.arraycopy(sourceBytes, offset.toInt(), slice, 0, expectedLen)
+                } else {
+                    throw IOException("missing_upload_source")
+                }
+
+                var putUrl = pObj["putUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                var etag: String? = null
+                var lastErr: Exception = IOException("part_${partNumber}_failed")
+                for (attempt in 0 until 3) {
+                    currentCoroutineContext().ensureActive()
+                    val putReq = Request.Builder()
+                        .url(putUrl)
+                        .put(slice.toRequestBody(null))
+                        .build()
+                    try {
+                        transferClient.newCall(putReq).execute().use { r ->
+                            if (r.isSuccessful) {
+                                val raw = r.header("ETag")?.trim().orEmpty()
+                                if (raw.isNotEmpty()) {
+                                    etag = raw
+                                } else {
+                                    lastErr = IOException("missing_part_etag")
+                                }
+                            } else if ((r.code == 400 || r.code == 403) && attempt < 2) {
+                                val renewSuffix = if (encrypted) "?encrypted=1&presign_part=1" else "?presign_part=1"
+                                val renewPayload = buildJsonObject {
+                                    put("id", id)
+                                    put("uploadId", uploadId)
+                                    put("size", totalSize)
+                                    if (!encrypted) {
+                                        put("contentType", contentType)
+                                        put("name", fileName)
+                                        put("width", width)
+                                        put("height", height)
+                                    }
+                                    put("expiresAt", expiresAt)
+                                    put("confirmToken", confirmToken)
+                                    put("partNumber", partNumber)
+                                }.toString()
+                                val renewReq = Request.Builder()
+                                    .url("$origin$endpoint$renewSuffix")
+                                    .header("Authorization", "Bearer $uploadToken")
+                                    .post(renewPayload.toRequestBody(JSON_MEDIA))
+                                    .build()
+                                runCatching {
+                                    transferClient.newCall(renewReq).execute().use { rr ->
+                                        if (rr.isSuccessful) {
+                                            val renewed = json.parseToJsonElement(rr.body?.string().orEmpty()).jsonObject
+                                            renewed["putUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+                                                putUrl = it
+                                            }
+                                        }
+                                    }
+                                }
+                                lastErr = IOException("part_${partNumber}_expired_${r.code}")
+                            } else {
+                                lastErr = IOException("part_${partNumber}_http_${r.code}")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        lastErr = e
+                    }
+                    if (etag != null) break
+                    if (attempt < 2) delay(600L * (attempt + 1))
+                }
+                val finalEtag = etag ?: throw lastErr
+                uploadedTotal += slice.size.toLong()
+                onProgress((uploadedTotal.toFloat() / totalSize.coerceAtLeast(1L).toFloat()).coerceIn(0f, 0.98f))
+                completed.add(buildJsonObject {
+                    put("partNumber", partNumber)
+                    put("etag", finalEtag)
+                })
+            }
+
+            if (sourceFile != null && (sourceFile.length() != initLen || sourceFile.lastModified() != initMod)) {
+                throw IOException("source_file_changed_during_upload")
+            }
+
+            val confirmSuffix = if (encrypted) "?encrypted=1&confirm=1" else "?confirm=1"
+            val confPayload = buildJsonObject {
+                put("id", id)
+                put("uploadId", uploadId)
+                put("size", totalSize)
+                if (!encrypted) {
+                    put("contentType", contentType)
+                    put("name", fileName)
+                    put("width", width)
+                    put("height", height)
+                }
+                put("expiresAt", expiresAt)
+                put("confirmToken", confirmToken)
+                put("parts", kotlinx.serialization.json.JsonArray(completed))
+            }.toString()
+            val confReq = Request.Builder()
+                .url("$origin$endpoint$confirmSuffix")
+                .header("Authorization", "Bearer $uploadToken")
+                .post(confPayload.toRequestBody(JSON_MEDIA))
+                .build()
+            transferClient.newCall(confReq).execute().use { res ->
+                val text = res.body?.string().orEmpty()
+                if (!res.isSuccessful) throw IOException("upload_http_${res.code}: $text")
+                onProgress(1f)
+                return Result.success(json.decodeFromString<FileRef>(text))
+            }
+        } catch (err: Exception) {
+            abortDirectMultipart(origin, endpoint, encrypted, uploadToken, id, uploadId, totalSize, contentType, fileName, width, height, expiresAt, confirmToken)
+            if (err is CancellationException) throw err
+            return Result.failure(err)
+        } finally {
+            runCatching { raf?.close() }
+        }
+    }
+
+    /**
+     * Streams a large public file straight from disk to R2 via presigned PUT / resumable 8 MiB multipart (up to 500 MiB),
+     * never loading 500 MiB into RAM. Falls back cleanly to disk-streamed POST on self-hosted servers (<= 100 MiB).
+     */
+    suspend fun uploadFileFromFile(
+        baseUrl: String,
+        isHome: Boolean,
+        uploadToken: String,
+        file: File,
+        fileName: String,
+        mimeType: String,
+        width: Int = 0,
+        height: Int = 0,
+        again: Boolean = true,
+        onProgress: (Float) -> Unit = {},
+    ): Result<FileRef> = withContext(Dispatchers.IO) {
+        runCatching {
+            val totalSize = file.length()
+            if (totalSize <= 0L) return@runCatching Result.failure(IOException("upload_http_400: {\"code\":\"file_empty\"}"))
+            val origin = baseUrl.trimEnd('/')
+            val endpoint = if (isHome) "/api/home/files" else "/api/files"
+            val isImage = mimeType.startsWith("image/")
+            if (!isImage && totalSize >= 256L * 1024L) {
+                val wantsMultipart = totalSize >= UPLOAD_MULTIPART_THRESHOLD
+                val prePayload = buildJsonObject {
+                    put("size", totalSize)
+                    put("name", fileName)
+                    put("contentType", mimeType)
+                    put("width", width)
+                    put("height", height)
+                    put("multipart", wantsMultipart)
+                }.toString()
+                val preReq = Request.Builder()
+                    .url("$origin$endpoint?presign=1")
+                    .header("Authorization", "Bearer $uploadToken")
+                    .post(prePayload.toRequestBody(JSON_MEDIA))
+                    .build()
+                val preOutcome = runCatching {
+                    transferClient.newCall(preReq).execute().use { res -> res.code to res.body?.string().orEmpty() }
+                }.getOrNull()
+                if (preOutcome != null) {
+                    val (code, bodyStr) = preOutcome
+                    if (code in listOf(401, 403, 413, 429, 507)) {
+                        return@runCatching Result.failure(IOException("upload_http_$code: $bodyStr"))
+                    }
+                    if (code in 200..299) {
+                        val grant = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+                        if (grant != null) {
+                            val direct = grant["direct"]?.jsonPrimitive?.booleanOrNull == true
+                            val multipart = grant["multipart"]?.jsonPrimitive?.booleanOrNull == true
+                            if (direct && multipart) {
+                                return@runCatching performDirectMultipart(
+                                    origin, endpoint, false, uploadToken, grant, totalSize, fileName, width, height, file, null, onProgress
+                                )
+                            }
+                            if (direct) {
+                                val putUrl = grant["putUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val id = grant["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val confirmToken = grant["confirmToken"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val ct = grant["contentType"]?.jsonPrimitive?.contentOrNull ?: mimeType
+                                val expiresAt = grant["expiresAt"]?.jsonPrimitive?.longOrNull ?: 0L
+                                if (putUrl.isNotBlank() && id.isNotBlank() && confirmToken.isNotBlank()) {
+                                    val mt = runCatching { ct.toMediaType() }.getOrElse { "application/octet-stream".toMediaType() }
+                                    val putReq = Request.Builder().url(putUrl).put(ProgressFileRequestBody(file, mt, onProgress)).build()
+                                    val putOk = transferClient.newCall(putReq).execute().use { it.isSuccessful }
+                                    if (putOk) {
+                                        val confPayload = buildJsonObject {
+                                            put("id", id)
+                                            put("size", totalSize)
+                                            put("contentType", ct)
+                                            put("name", fileName)
+                                            put("width", width)
+                                            put("height", height)
+                                            put("expiresAt", expiresAt)
+                                            put("confirmToken", confirmToken)
+                                        }.toString()
+                                        val confReq = Request.Builder()
+                                            .url("$origin$endpoint?confirm=1")
+                                            .header("Authorization", "Bearer $uploadToken")
+                                            .post(confPayload.toRequestBody(JSON_MEDIA))
+                                            .build()
+                                        return@runCatching sendOnce(confReq, onProgress)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (totalSize > UPLOAD_STANDARD_MAX_BYTES) {
+                return@runCatching Result.failure(IOException("upload_http_413: {\"code\":\"file_too_large\"}"))
+            }
+            val httpUrl = "$origin$endpoint".toHttpUrlOrNull()?.newBuilder()?.apply {
+                if (fileName.isNotBlank()) addQueryParameter("name", fileName)
+                if (width > 0) addQueryParameter("w", width.toString())
+                if (height > 0) addQueryParameter("h", height.toString())
+            }?.build() ?: return@runCatching Result.failure(IOException("bad_url"))
+            val mediaType = runCatching { mimeType.toMediaType() }.getOrElse { "application/octet-stream".toMediaType() }
+            val req = Request.Builder()
+                .url(httpUrl)
+                .header("Authorization", "Bearer $uploadToken")
+                .post(ProgressFileRequestBody(file, mediaType, onProgress))
+                .build()
+            sendFile(req, again, onProgress)
+        }.getOrElse { Result.failure(it) }
+    }
+
     /**
      * Stream an image, video, or arbitrary document to `/api/files` (place) or `/api/home/files` (DM/group).
-     * Posts raw bytes directly with real progress updates (no WebView `<input type="file">` limitations).
+     * Negotiates direct-to-R2 presigned PUT (>= 256 KiB non-image) or resumable multipart (>= 16 MiB),
+     * falling back cleanly to POST on self-hosted servers.
      */
     suspend fun uploadFile(
         baseUrl: String,
@@ -736,8 +1043,77 @@ class RooftopHttp(
         onProgress: (Float) -> Unit = {},
     ): Result<FileRef> = withContext(Dispatchers.IO) {
         runCatching {
+            val origin = baseUrl.trimEnd('/')
             val endpoint = if (isHome) "/api/home/files" else "/api/files"
-            val httpUrl = "${baseUrl.trimEnd('/')}$endpoint".toHttpUrlOrNull()?.newBuilder()?.apply {
+            val isImage = mimeType.startsWith("image/")
+            if (!isImage && bytes.size >= 256 * 1024) {
+                val wantsMultipart = bytes.size.toLong() >= UPLOAD_MULTIPART_THRESHOLD
+                val prePayload = buildJsonObject {
+                    put("size", bytes.size)
+                    put("name", fileName)
+                    put("contentType", mimeType)
+                    put("width", width)
+                    put("height", height)
+                    put("multipart", wantsMultipart)
+                }.toString()
+                val preReq = Request.Builder()
+                    .url("$origin$endpoint?presign=1")
+                    .header("Authorization", "Bearer $uploadToken")
+                    .post(prePayload.toRequestBody(JSON_MEDIA))
+                    .build()
+                val preOutcome = runCatching {
+                    transferClient.newCall(preReq).execute().use { res -> res.code to res.body?.string().orEmpty() }
+                }.getOrNull()
+                if (preOutcome != null) {
+                    val (code, bodyStr) = preOutcome
+                    if (code in listOf(401, 403, 413, 429, 507)) {
+                        return@runCatching Result.failure(IOException("upload_http_$code: $bodyStr"))
+                    }
+                    if (code in 200..299) {
+                        val grant = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+                        if (grant != null) {
+                            val direct = grant["direct"]?.jsonPrimitive?.booleanOrNull == true
+                            val multipart = grant["multipart"]?.jsonPrimitive?.booleanOrNull == true
+                            if (direct && multipart) {
+                                return@runCatching performDirectMultipart(
+                                    origin, endpoint, false, uploadToken, grant, bytes.size.toLong(), fileName, width, height, null, bytes, onProgress
+                                )
+                            }
+                            if (direct) {
+                                val putUrl = grant["putUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val id = grant["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val confirmToken = grant["confirmToken"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val ct = grant["contentType"]?.jsonPrimitive?.contentOrNull ?: mimeType
+                                val expiresAt = grant["expiresAt"]?.jsonPrimitive?.longOrNull ?: 0L
+                                if (putUrl.isNotBlank() && id.isNotBlank() && confirmToken.isNotBlank()) {
+                                    val mt = runCatching { ct.toMediaType() }.getOrElse { "application/octet-stream".toMediaType() }
+                                    val putReq = Request.Builder().url(putUrl).put(ProgressByteRequestBody(bytes, mt, onProgress)).build()
+                                    val putOk = transferClient.newCall(putReq).execute().use { it.isSuccessful }
+                                    if (putOk) {
+                                        val confPayload = buildJsonObject {
+                                            put("id", id)
+                                            put("size", bytes.size)
+                                            put("contentType", ct)
+                                            put("name", fileName)
+                                            put("width", width)
+                                            put("height", height)
+                                            put("expiresAt", expiresAt)
+                                            put("confirmToken", confirmToken)
+                                        }.toString()
+                                        val confReq = Request.Builder()
+                                            .url("$origin$endpoint?confirm=1")
+                                            .header("Authorization", "Bearer $uploadToken")
+                                            .post(confPayload.toRequestBody(JSON_MEDIA))
+                                            .build()
+                                        return@runCatching sendOnce(confReq, onProgress)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val httpUrl = "$origin$endpoint".toHttpUrlOrNull()?.newBuilder()?.apply {
                 if (fileName.isNotBlank()) addQueryParameter("name", fileName)
                 if (width > 0) addQueryParameter("w", width.toString())
                 if (height > 0) addQueryParameter("h", height.toString())
@@ -783,8 +1159,69 @@ class RooftopHttp(
         onProgress: (Float) -> Unit = {},
     ): Result<FileRef> = withContext(Dispatchers.IO) {
         runCatching {
+            val origin = baseUrl.trimEnd('/')
             val endpoint = if (isHome) "/api/home/files" else "/api/files"
-            val httpUrl = "${baseUrl.trimEnd('/')}$endpoint".toHttpUrlOrNull()?.newBuilder()
+            if (ciphertext.size >= 64 * 1024) {
+                val wantsMultipart = ciphertext.size.toLong() >= UPLOAD_MULTIPART_THRESHOLD
+                val prePayload = buildJsonObject {
+                    put("size", ciphertext.size)
+                    put("multipart", wantsMultipart)
+                }.toString()
+                val preReq = Request.Builder()
+                    .url("$origin$endpoint?encrypted=1&presign=1")
+                    .header("Authorization", "Bearer $uploadToken")
+                    .post(prePayload.toRequestBody(JSON_MEDIA))
+                    .build()
+                val preOutcome = runCatching {
+                    transferClient.newCall(preReq).execute().use { res -> res.code to res.body?.string().orEmpty() }
+                }.getOrNull()
+                if (preOutcome != null) {
+                    val (code, bodyStr) = preOutcome
+                    if (code in listOf(401, 403, 413, 429, 507)) {
+                        return@runCatching Result.failure(IOException("upload_http_$code: $bodyStr"))
+                    }
+                    if (code in 200..299) {
+                        val grant = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+                        if (grant != null) {
+                            val direct = grant["direct"]?.jsonPrimitive?.booleanOrNull == true
+                            val multipart = grant["multipart"]?.jsonPrimitive?.booleanOrNull == true
+                            if (direct && multipart) {
+                                return@runCatching performDirectMultipart(
+                                    origin, endpoint, true, uploadToken, grant, ciphertext.size.toLong(), "", 0, 0, null, ciphertext, onProgress
+                                )
+                            }
+                            if (direct) {
+                                val putUrl = grant["putUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val id = grant["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val confirmToken = grant["confirmToken"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                val expiresAt = grant["expiresAt"]?.jsonPrimitive?.longOrNull ?: 0L
+                                if (putUrl.isNotBlank() && id.isNotBlank() && confirmToken.isNotBlank()) {
+                                    val putReq = Request.Builder()
+                                        .url(putUrl)
+                                        .put(ProgressByteRequestBody(ciphertext, "application/octet-stream".toMediaType(), onProgress))
+                                        .build()
+                                    val putOk = transferClient.newCall(putReq).execute().use { it.isSuccessful }
+                                    if (putOk) {
+                                        val confPayload = buildJsonObject {
+                                            put("id", id)
+                                            put("size", ciphertext.size)
+                                            put("expiresAt", expiresAt)
+                                            put("confirmToken", confirmToken)
+                                        }.toString()
+                                        val confReq = Request.Builder()
+                                            .url("$origin$endpoint?encrypted=1&confirm=1")
+                                            .header("Authorization", "Bearer $uploadToken")
+                                            .post(confPayload.toRequestBody(JSON_MEDIA))
+                                            .build()
+                                        return@runCatching sendOnce(confReq, onProgress)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val httpUrl = "$origin$endpoint".toHttpUrlOrNull()?.newBuilder()
                 ?.addQueryParameter("encrypted", "1")
                 ?.build() ?: return@runCatching Result.failure(IOException("bad_url"))
             val body = ProgressByteRequestBody(ciphertext, "application/octet-stream".toMediaType(), onProgress)
@@ -1053,6 +1490,29 @@ class RooftopHttp(
         fun audienceOf(raw: String): String =
             runCatching { URI(raw).host?.lowercase()?.takeIf { it.isNotBlank() } }.getOrNull()
                 ?: raw.removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':').lowercase()
+    }
+}
+
+private class ProgressFileRequestBody(
+    private val file: File,
+    private val mediaType: MediaType,
+    private val onProgress: (Float) -> Unit,
+) : RequestBody() {
+    override fun contentType(): MediaType = mediaType
+    override fun contentLength(): Long = file.length()
+    override fun writeTo(sink: BufferedSink) {
+        val total = file.length().coerceAtLeast(1L)
+        var sent = 0L
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                sink.write(buf, 0, n)
+                sent += n
+                onProgress((sent.toFloat() / total.toFloat()).coerceIn(0f, 0.99f))
+            }
+        }
     }
 }
 

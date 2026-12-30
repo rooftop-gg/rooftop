@@ -41,7 +41,7 @@ test("no desktop window, page or tab is left out", () => {
 /** A last question before something is done, not a screen. */
 const QUESTIONS = ["DeleteAccountDialog", "DeleteDialog"];
 /** Pieces of a screen, not screens: the box where one line of the server settings is written is one, as are the self-hosted VPS sub-tabs of ServerSettings (tabs inside server-settings on web/desktop). */
-const PIECES = ["RooftopRootView", "RooftopMessageTextView", "AnimatedRemoteImageView", "RooftopAvatarView", "LinkCardView", "WebhookEmbedCardView", "ChatLoadingSkeletonView", "InlineAudioPlayerView", "EncryptedAttachmentView", "WritingSheet", "WritingDialog", "ConfirmDialog", "HostingAuthSettingsView", "HostingAccountsSettingsView", "HostingHealthSettingsView", "HostingSettingsSubScreen"];
+const PIECES = ["RooftopRootView", "RooftopMessageTextView", "AnimatedRemoteImageView", "RooftopAvatarView", "LinkCardView", "WebhookEmbedCardView", "ChatLoadingSkeletonView", "InlineAudioPlayerView", "EncryptedAttachmentView", "WritingSheet", "WritingDialog", "AttachmentPickerSheet", "StagedAttachmentEditSheet", "ConfirmDialog", "HostingAuthSettingsView", "HostingAccountsSettingsView", "HostingHealthSettingsView", "HostingSettingsSubScreen"];
 const files = (root: string, end: string): string[] => readdirSync(join(repo, root), { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(end)).sort();
 
 test("no iPhone screen or sheet is left out", () => {

@@ -1,14 +1,21 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { stripImageMetadata } from '../../shared/image-meta'
-import { cleanFileName, fileExt, isAudioType, isImageType, isVideoType, UPLOAD_MAX, type FileRef } from '../../shared/protocol'
-import { mediaExtension, type BlobStore } from './blob'
+import {
+  cleanFileName, fileExt, isAudioType, isImageType, isVideoType,
+  maxUploadBytesFor, UPLOAD_MAX, UPLOAD_PART_SIZE, UPLOAD_STANDARD_MAX,
+  type FileRef,
+} from '../../shared/protocol'
+import { mediaExtension, type BlobStore, type CompletedPart } from './blob'
 import { attachmentType, pictureType } from './kinds'
 import { extractVideoPoster } from './poster'
 import { probeVideoDimensions } from './range'
-import { scanUpload } from './scan'
+import { scanUpload, scanUploadStream, verifyLargeVideoContainer } from './scan'
 import type { StorageCapGuard, UploadQuotaReservation, UploadQuotaTracker } from './upload-quota'
 
-const PRESIGN_TTL_SEC = 120
+const PRESIGN_TTL_SEC = 900
+/** Resumable multipart sessions stay alive for 4 hours while individual signed part URLs renew in 15-min windows. */
+const MULTIPART_SESSION_TTL_SEC = 4 * 3600
+const MAX_MULTIPART_PARTS = Math.ceil(UPLOAD_MAX / UPLOAD_PART_SIZE) + 2
 const MAX_CLIENT_POSTER_BYTES = 64 * 1024
 const STAGING_PREFIX = '_staging'
 const CONSUMED_CONFIRM_MAX = 4096
@@ -35,6 +42,8 @@ function claimConfirmOnce(confirmKey: string, expiresAt: number): boolean {
   return true
 }
 const MAGIC_INSPECT_BYTES = 65_536
+/** Tail inspection covers maximum ZIP EOCD + 65,535-byte comment (65,557 bytes) with headroom. */
+const TAIL_INSPECT_BYTES = 70 * 1024
 const MAX_PENDING_PRESIGNS = 2048
 
 interface PendingPresign {
@@ -48,7 +57,8 @@ interface PendingPresign {
   expiresAt: number
   lease: UploadQuotaReservation
   blob: BlobStore
-  confirming?: boolean
+  uploadId?: string
+  state: 'pending' | 'confirming' | 'aborted'
 }
 
 /** Tracks in-flight presigned PUT grants so quota, storage cap, and orphan cleanup stay enforced across presign -> confirm. */
@@ -75,9 +85,13 @@ function pendingBytesFor(namespace: string): number {
 
 export function sweepExpiredPresigns(now = Date.now()): void {
   for (const [key, entry] of pendingPresigns) {
-    if (entry.confirming || entry.expiresAt + 15_000 > now) continue
+    if (entry.state === 'confirming' || entry.expiresAt + 15_000 > now) continue
     pendingPresigns.delete(key)
+    entry.state = 'aborted'
     entry.lease.release()
+    if (entry.uploadId && entry.blob.abortMultipartUpload) {
+      void entry.blob.abortMultipartUpload(entry.stagingNamespace, entry.fileStub, entry.uploadId).catch(() => undefined)
+    }
     void entry.blob.remove(entry.stagingNamespace, entry.fileStub, entry.localPath).catch(() => undefined)
   }
   for (const [key, entry] of postConfirmCleanups) {
@@ -176,17 +190,23 @@ export interface DirectUploadCtx {
   answer: (status: number, body: unknown) => Response
   /** Optional guard invoked before allowing `?encrypted=1` uploads (e.g. room E2EE access check). */
   canEncrypt?: () => boolean
+  /** Optional account trust check (verified email + age >= 7 days) controlling 25 MiB vs 100/500 MiB limits. */
+  isTrusted?: () => boolean
+  /** Optional client IP key for per-network daily quota enforcement. */
+  clientIp?: string
 }
 
 /**
- * Handles direct-to-object-storage presigned uploads (`?presign=1` -> `PUT` -> `?confirm=1`)
- * for BOTH encrypted blobs (`?encrypted=1`) and large public files/video clips.
+ * Handles direct-to-object-storage presigned uploads (`?presign=1` -> `PUT` or multipart -> `?confirm=1`,
+ * plus `?presign_part=1` for resumable retries and `?abort=1` for clean cancellation)
+ * for BOTH encrypted blobs (`?encrypted=1`) and public files/video clips up to 500 MiB.
  *
  * Security invariants (fail-closed):
  * - Self-hosted servers without S3/R2 return `{ direct: false }` and fall back to local POST.
  * - Images always return `{ direct: false }` so server-side EXIF stripping is never bypassed.
- * - On `confirm=1`, public objects are verified by HEAD size, real magic bytes (`attachmentType`),
- *   and security scan (`scanUpload`); any mismatch or threat deletes the object immediately.
+ * - Untrusted accounts (< 7 days or unverified email) are strictly capped at 25 MiB.
+ * - Non-video public files are capped at 100 MiB with full deep scanning; trusted videos up to 500 MiB
+ *   undergo magic-byte, container-header, and head/tail ClamAV verification before server-side promotion.
  */
 export async function handleDirectUpload(
   request: Request,
@@ -194,8 +214,10 @@ export async function handleDirectUpload(
   ctx: DirectUploadCtx,
 ): Promise<Response | null> {
   const isPresign = url.searchParams.get('presign') === '1'
+  const isPresignPart = url.searchParams.get('presign_part') === '1'
+  const isAbort = url.searchParams.get('abort') === '1'
   const isConfirm = url.searchParams.get('confirm') === '1'
-  if (!isPresign && !isConfirm) return null
+  if (!isPresign && !isPresignPart && !isAbort && !isConfirm) return null
 
   const encrypted = url.searchParams.get('encrypted') === '1'
   if (encrypted && ctx.canEncrypt && !ctx.canEncrypt()) {
@@ -205,13 +227,15 @@ export async function handleDirectUpload(
   let payload: Record<string, unknown>
   try {
     const raw = await request.text()
-    // Confirm may include a small base64 JPEG video poster (<= 64 KB raw => ~90 KB base64).
-    const maxPayload = isConfirm && !encrypted ? 110_000 : 4096
+    // Confirm may include a small base64 JPEG video poster (<= 64 KB raw => ~90 KB base64) + multipart ETag list.
+    const maxPayload = isConfirm ? 130_000 : 4096
     if (raw.length > maxPayload) return ctx.answer(400, { error: 'payload too large' })
     payload = JSON.parse(raw) as Record<string, unknown>
   } catch {
     return ctx.answer(400, { error: 'invalid json' })
   }
+
+  const trusted = ctx.isTrusted ? ctx.isTrusted() : true
 
   if (isPresign) {
     sweepExpiredPresigns()
@@ -220,9 +244,23 @@ export async function handleDirectUpload(
     if (!Number.isFinite(size) || size < minSize) {
       return ctx.answer(400, { error: encrypted ? 'encrypted payload too short' : 'empty file', ...(encrypted ? {} : { code: 'file_empty' }) })
     }
-    if (size > UPLOAD_MAX) return ctx.answer(413, { error: 'too large', code: 'file_too_large', max: UPLOAD_MAX })
     if (pendingPresigns.size >= MAX_PENDING_PRESIGNS) {
       return ctx.answer(429, { error: 'Too many uploads in progress' })
+    }
+
+    const expectedType = encrypted
+      ? 'application/octet-stream'
+      : resolvePublicDirectType(payload.contentType, payload.name)
+    const isVidCandidate = !encrypted && !!expectedType && isVideoType(expectedType)
+    const directEnabled = ctx.blob.enabled && (encrypted || ctx.blob.signedUrlsEnabled !== false)
+    const effectiveMax = maxUploadBytesFor({
+      trusted,
+      encrypted,
+      isVideo: isVidCandidate,
+      direct: directEnabled && !!expectedType,
+    })
+    if (size > effectiveMax) {
+      return ctx.answer(413, { error: 'too large', code: 'file_too_large', max: effectiveMax, trusted })
     }
 
     const capCheck = ctx.storageCap.check(size + pendingBytesFor(ctx.namespace))
@@ -230,22 +268,13 @@ export async function handleDirectUpload(
 
     // Refuse unencrypted presigned direct uploads into an unsigned public bucket (`signedUrlsEnabled === false`),
     // where `_staging/` objects would be directly downloadable before server inspection and promotion.
-    if (!ctx.blob.enabled || (!encrypted && ctx.blob.signedUrlsEnabled === false)) {
-      const quotaCheck = ctx.quota.canReserve(ctx.member, size)
+    if (!directEnabled || !expectedType) {
+      const quotaCheck = ctx.quota.canReserve(ctx.member, size, ctx.clientIp)
       if (!quotaCheck.ok) return ctx.answer(429, { error: quotaCheck.error })
       return ctx.answer(200, { direct: false })
     }
 
-    const expectedType = encrypted
-      ? 'application/octet-stream'
-      : resolvePublicDirectType(payload.contentType, payload.name)
-    if (!expectedType) {
-      const quotaCheck = ctx.quota.canReserve(ctx.member, size)
-      if (!quotaCheck.ok) return ctx.answer(429, { error: quotaCheck.error })
-      return ctx.answer(200, { direct: false })
-    }
-
-    const reserved = ctx.quota.reserve(ctx.member, size)
+    const reserved = ctx.quota.reserve(ctx.member, size, ctx.clientIp)
     if (!reserved.ok) return ctx.answer(429, { error: reserved.error })
 
     const cleanName = encrypted ? '' : cleanFileName(typeof payload.name === 'string' ? payload.name : '')
@@ -256,6 +285,92 @@ export async function handleDirectUpload(
     // Presign strictly into an unexposed `_staging/` prefix so clients can never overwrite
     // the immutable serving object after `?confirm=1` inspects and promotes it.
     const stagingNs = stagingNamespaceOf(ctx.namespace)
+
+    const wantsMultipart = payload.multipart === true
+      && size > UPLOAD_PART_SIZE
+      && Boolean(ctx.blob.createMultipartUpload && ctx.blob.presignUploadPart && ctx.blob.completeMultipartUpload)
+
+    if (wantsMultipart) {
+      const partSize = UPLOAD_PART_SIZE
+      const partCount = Math.ceil(size / partSize)
+      if (partCount < 2 || partCount > MAX_MULTIPART_PARTS) {
+        reserved.lease.release()
+        return ctx.answer(400, { error: 'invalid multipart size' })
+      }
+      let started: Awaited<ReturnType<NonNullable<BlobStore['createMultipartUpload']>>>
+      try {
+        started = await ctx.blob.createMultipartUpload!(stagingNs, { id, type: expectedType }, baseContentType)
+      } catch (err) {
+        reserved.lease.release()
+        throw err
+      }
+      if (!started) {
+        reserved.lease.release()
+        return ctx.answer(200, { direct: false })
+      }
+      const now = new Date()
+      const parts: Array<{ partNumber: number; size: number; putUrl: string; headers: Record<string, string> }> = []
+      const sessionExpiresAt = now.getTime() + MULTIPART_SESSION_TTL_SEC * 1000
+      for (let partNumber = 1; partNumber <= partCount; partNumber += 1) {
+        const len = partNumber === partCount ? size - (partCount - 1) * partSize : partSize
+        const signed = ctx.blob.presignUploadPart!(
+          stagingNs,
+          { id, type: expectedType },
+          { uploadId: started.uploadId, partNumber, contentLength: len, expiresSec: PRESIGN_TTL_SEC, now },
+        )
+        if (!signed) {
+          reserved.lease.release()
+          if (ctx.blob.abortMultipartUpload) {
+            await ctx.blob.abortMultipartUpload(stagingNs, { id, type: expectedType }, started.uploadId).catch(() => undefined)
+          }
+          return ctx.answer(200, { direct: false })
+        }
+        parts.push({ partNumber, size: len, putUrl: signed.url, headers: signed.headers })
+      }
+
+      pendingPresigns.set(`${ctx.namespace}:${id}`, {
+        id,
+        namespace: ctx.namespace,
+        stagingNamespace: stagingNs,
+        member: ctx.member,
+        fileStub: { id, type: expectedType },
+        localPath: `${ctx.localPathOf(id)}.staging`,
+        size,
+        expiresAt: sessionExpiresAt,
+        lease: reserved.lease,
+        blob: ctx.blob,
+        uploadId: started.uploadId,
+        state: 'pending',
+      })
+
+      const confirmToken = signConfirmToken(ctx.secret, [
+        ctx.namespace,
+        ctx.member,
+        encrypted ? 'enc' : 'pub',
+        id,
+        size,
+        expectedType,
+        cleanName,
+        width,
+        height,
+        sessionExpiresAt,
+        started.uploadId,
+      ])
+      return ctx.answer(200, {
+        direct: true,
+        multipart: true,
+        id,
+        uploadId: started.uploadId,
+        contentType: expectedType,
+        partSize,
+        partCount,
+        parts,
+        expiresAt: sessionExpiresAt,
+        partExpiresAt: now.getTime() + PRESIGN_TTL_SEC * 1000,
+        confirmToken,
+      })
+    }
+
     let presigned: ReturnType<BlobStore['presignPut']>
     try {
       presigned = ctx.blob.presignPut(
@@ -283,6 +398,7 @@ export async function handleDirectUpload(
       expiresAt: presigned.expiresAt,
       lease: reserved.lease,
       blob: ctx.blob,
+      state: 'pending',
     })
 
     const confirmToken = signConfirmToken(ctx.secret, [
@@ -308,12 +424,13 @@ export async function handleDirectUpload(
     })
   }
 
-  // Confirm phase: verify HMAC grant, verify object exists with exact size, inspect/scan public bytes, then commit.
+  // Shared token verification for `?presign_part=1`, `?abort=1`, and `?confirm=1`.
   sweepExpiredPresigns()
   const id = typeof payload.id === 'string' ? payload.id.trim() : ''
   const size = Math.floor(Number(payload.size ?? 0))
   const expiresAt = Math.floor(Number(payload.expiresAt ?? 0))
   const confirmToken = typeof payload.confirmToken === 'string' ? payload.confirmToken.trim() : ''
+  const uploadId = typeof payload.uploadId === 'string' ? payload.uploadId.trim() : ''
   const expectedType = encrypted
     ? 'application/octet-stream'
     : (typeof payload.contentType === 'string' ? payload.contentType.trim() : '')
@@ -323,25 +440,9 @@ export async function handleDirectUpload(
   const minSize = encrypted ? 17 : 1
 
   if (!/^[a-f0-9]{32}$/.test(id) || !Number.isFinite(size) || size < minSize || size > UPLOAD_MAX || !expectedType) {
-    return ctx.answer(400, { error: 'invalid confirm request' })
+    return ctx.answer(400, { error: 'invalid upload request' })
   }
-  const stagingNs = stagingNamespaceOf(ctx.namespace)
-  const stagingLocalPath = `${ctx.localPathOf(id)}.staging`
-  const fileStub = { id, type: expectedType }
-  const cleanupStaging = async (): Promise<void> => {
-    await ctx.blob.remove(stagingNs, fileStub, stagingLocalPath).catch(() => undefined)
-  }
-  const pendingKey = `${ctx.namespace}:${id}`
-  const pending = pendingPresigns.get(pendingKey)
-  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
-    if (pending && pending.member === ctx.member) {
-      pendingPresigns.delete(pendingKey)
-      pending.lease.release()
-      await cleanupStaging()
-    }
-    return ctx.answer(410, { error: 'upload grant expired' })
-  }
-  if (!verifyConfirmToken(ctx.secret, [
+  const tokenParts: (string | number)[] = [
     ctx.namespace,
     ctx.member,
     encrypted ? 'enc' : 'pub',
@@ -352,36 +453,147 @@ export async function handleDirectUpload(
     width,
     height,
     expiresAt,
-  ], confirmToken)) {
+    ...(uploadId ? [uploadId] : []),
+  ]
+  const stagingNs = stagingNamespaceOf(ctx.namespace)
+  const stagingLocalPath = `${ctx.localPathOf(id)}.staging`
+  const fileStub = { id, type: expectedType }
+  const cleanupStaging = async (): Promise<void> => {
+    await ctx.blob.remove(stagingNs, fileStub, stagingLocalPath).catch(() => undefined)
+  }
+  const pendingKey = `${ctx.namespace}:${id}`
+  const pending = pendingPresigns.get(pendingKey)
+
+  if (isAbort) {
+    if (!verifyConfirmToken(ctx.secret, tokenParts, confirmToken)) {
+      return ctx.answer(403, { error: 'invalid confirm token' })
+    }
+    if (pending && pending.member === ctx.member) {
+      if (pending.state === 'confirming') {
+        return ctx.answer(409, { error: 'upload is already confirming' })
+      }
+      pending.state = 'aborted'
+      pendingPresigns.delete(pendingKey)
+      pending.lease.release()
+    }
+    if (uploadId && ctx.blob.abortMultipartUpload) {
+      await ctx.blob.abortMultipartUpload(stagingNs, fileStub, uploadId).catch(() => undefined)
+    }
+    await cleanupStaging()
+    return ctx.answer(200, { aborted: true })
+  }
+
+  if (isPresignPart) {
+    if (!uploadId || !ctx.blob.presignUploadPart) return ctx.answer(400, { error: 'multipart unavailable' })
+    if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) return ctx.answer(410, { error: 'upload grant expired' })
+    if (!verifyConfirmToken(ctx.secret, tokenParts, confirmToken)) {
+      return ctx.answer(403, { error: 'invalid confirm token' })
+    }
+    if (pending && pending.member === ctx.member && pending.state !== 'pending') {
+      return ctx.answer(409, { error: 'upload no longer accepting parts' })
+    }
+    const partNumber = Math.floor(Number(payload.partNumber ?? 0))
+    const partCount = Math.ceil(size / UPLOAD_PART_SIZE)
+    if (!Number.isFinite(partNumber) || partNumber < 1 || partNumber > partCount) {
+      return ctx.answer(400, { error: 'invalid part number' })
+    }
+    const partLen = partNumber === partCount ? size - (partCount - 1) * UPLOAD_PART_SIZE : UPLOAD_PART_SIZE
+    const remainSec = Math.max(30, Math.min(PRESIGN_TTL_SEC, Math.ceil((expiresAt - Date.now()) / 1000)))
+    const signed = ctx.blob.presignUploadPart(stagingNs, fileStub, {
+      uploadId,
+      partNumber,
+      contentLength: partLen,
+      expiresSec: remainSec,
+    })
+    if (!signed) return ctx.answer(400, { error: 'multipart unavailable' })
+    return ctx.answer(200, { partNumber, size: partLen, putUrl: signed.url, headers: signed.headers, expiresAt: signed.expiresAt })
+  }
+
+  // Confirm phase: verify HMAC grant, lock state before any R2 call, assemble multipart (if any), verify HEAD + scan, commit.
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) {
+    if (pending && pending.member === ctx.member && pending.state === 'pending') {
+      pending.state = 'aborted'
+      pendingPresigns.delete(pendingKey)
+      pending.lease.release()
+      if (pending.uploadId && ctx.blob.abortMultipartUpload) {
+        await ctx.blob.abortMultipartUpload(stagingNs, fileStub, pending.uploadId).catch(() => undefined)
+      }
+      await cleanupStaging()
+    }
+    return ctx.answer(410, { error: 'upload grant expired' })
+  }
+  if (!verifyConfirmToken(ctx.secret, tokenParts, confirmToken)) {
     return ctx.answer(403, { error: 'invalid confirm token' })
   }
 
   const confirmKey = `${ctx.namespace}:${id}`
+  if (pending && pending.member === ctx.member && pending.state !== 'pending') {
+    return ctx.answer(409, { error: 'upload already confirming or aborted' })
+  }
   if (!claimConfirmOnce(confirmKey, expiresAt)) {
     return ctx.answer(409, { error: 'upload already confirmed' })
   }
 
+  // Transition `pending -> confirming` BEFORE any R2 call so concurrent abort/sweep/confirm cannot race.
+  let heldPending: PendingPresign | null = null
+  if (pending && pending.member === ctx.member) {
+    heldPending = pending
+    heldPending.state = 'confirming'
+  }
+
+  // If this was a multipart upload, assemble parts in `_staging/` before HEAD inspection.
+  if (uploadId) {
+    if (!ctx.blob.completeMultipartUpload) {
+      consumedConfirms.delete(confirmKey)
+      if (heldPending) heldPending.state = 'pending'
+      return ctx.answer(400, { error: 'multipart unavailable' })
+    }
+    const rawParts = Array.isArray(payload.parts) ? payload.parts : []
+    const expectedCount = Math.ceil(size / UPLOAD_PART_SIZE)
+    if (rawParts.length !== expectedCount || expectedCount > MAX_MULTIPART_PARTS) {
+      consumedConfirms.delete(confirmKey)
+      if (heldPending) heldPending.state = 'pending'
+      return ctx.answer(400, { error: 'incomplete multipart upload' })
+    }
+    const parts: CompletedPart[] = []
+    const seenNums = new Set<number>()
+    for (const item of rawParts) {
+      const pn = Math.floor(Number((item as { partNumber?: unknown })?.partNumber ?? 0))
+      const etag = typeof (item as { etag?: unknown })?.etag === 'string' ? (item as { etag: string }).etag.trim() : ''
+      if (!Number.isFinite(pn) || pn < 1 || pn > expectedCount || seenNums.has(pn) || !etag || etag.length > 128) {
+        consumedConfirms.delete(confirmKey)
+        if (heldPending) heldPending.state = 'pending'
+        return ctx.answer(400, { error: 'invalid multipart part list' })
+      }
+      seenNums.add(pn)
+      parts.push({ partNumber: pn, etag })
+    }
+    try {
+      await ctx.blob.completeMultipartUpload(stagingNs, fileStub, uploadId, parts)
+    } catch {
+      consumedConfirms.delete(confirmKey)
+      if (heldPending) heldPending.state = 'pending'
+      return ctx.answer(400, { error: 'failed to assemble multipart upload' })
+    }
+  }
+
   // Inspect staged object BEFORE popping `pendingPresigns` so calling `?confirm=1` early
   // (before the client PUT finishes) can NEVER release the quota/storageCap reservation while
-  // the presigned PUT URL remains valid for the rest of its 120s window.
+  // the presigned PUT URL remains valid for the rest of its window.
   const head = await ctx.blob.head(stagingNs, fileStub, stagingLocalPath)
   if (!head.exists || head.size !== size) {
     consumedConfirms.delete(confirmKey)
+    if (heldPending) heldPending.state = 'pending'
     if (head.exists) await cleanupStaging()
     return ctx.answer(400, { error: 'uploaded object missing or size mismatch' })
   }
   const pinnedEtag = head.etag
 
   let lease: UploadQuotaReservation
-  let heldPending: PendingPresign | null = null
-  if (pending && pending.member === ctx.member) {
-    // Keep `pending` in `pendingPresigns` until confirmation SUCCEEDS; on a rejected confirm (415/422/etc.),
-    // the presigned PUT URL stays valid until `expiresAt`, so its quota/cap lease and expiry sweep must stay active.
-    heldPending = pending
-    heldPending.confirming = true
-    lease = pending.lease
+  if (heldPending) {
+    lease = heldPending.lease
   } else {
-    const reserved = ctx.quota.reserve(ctx.member, size)
+    const reserved = ctx.quota.reserve(ctx.member, size, ctx.clientIp)
     if (!reserved.ok) {
       consumedConfirms.delete(confirmKey)
       await cleanupStaging()
@@ -394,7 +606,7 @@ export async function handleDirectUpload(
   const capCheck = ctx.storageCap.check((heldPending ? 0 : size) + pendingBytesFor(ctx.namespace))
   if (!capCheck.ok) {
     consumedConfirms.delete(confirmKey)
-    if (heldPending) heldPending.confirming = false
+    if (heldPending) heldPending.state = 'pending'
     else lease.release()
     await cleanupStaging()
     return ctx.answer(507, { error: capCheck.error, code: 'storage_cap_reached' })
@@ -419,6 +631,11 @@ export async function handleDirectUpload(
   try {
 
     if (encrypted) {
+      const encMax = maxUploadBytesFor({ trusted, encrypted: true, direct: true })
+      if (size > encMax) {
+        await cleanupStaging()
+        return ctx.answer(413, { error: 'too large', code: 'file_too_large', max: encMax, trusted })
+      }
       const ref: FileRef = { id, type: 'application/octet-stream', width: 0, height: 0, size, encrypted: true }
       if (ctx.blob.promoteStaged) {
         await ctx.blob.promoteStaged(stagingNs, ctx.namespace, ref, ctx.localPathOf(id), pinnedEtag ? { ifMatchEtag: pinnedEtag } : undefined)
@@ -455,19 +672,78 @@ export async function handleDirectUpload(
       return ctx.answer(415, { error: 'unsupported file type', code: 'file_type_unsupported' })
     }
 
-    // Always pull and scan full bytes when ClamAV is enabled OR for any non-audio/non-video file
-    // (documents, archives, text, 3D models) so embedded threats past 64 KiB can never bypass scanUpload.
+    // Re-enforce type-specific cap after magic-byte inspection so a non-video disguised as video/mp4 can never exceed 100 MiB.
+    const realMax = maxUploadBytesFor({ trusted, encrypted: false, isVideo: isVideoType(detectedType), direct: true })
+    if (size > realMax) {
+      await cleanupStaging()
+      return ctx.answer(413, { error: 'too large', code: 'file_too_large', max: realMax, trusted })
+    }
+
     const isMediaStream = isVideoType(detectedType) || isAudioType(detectedType)
-    const needsDeepScan = Boolean(process.env.ROOFTOP_CLAMD?.trim()) || !isMediaStream
+    const isLargeVideo = isVideoType(detectedType) && size > UPLOAD_STANDARD_MAX
+    const clamdEnabled = Boolean(process.env.ROOFTOP_CLAMD?.trim())
+    const needsStructuralBuffer = detectedType === 'application/pdf'
+      || (headBytes.length >= 4 && headBytes[0] === 0x50 && headBytes[1] === 0x4b && (headBytes[2] === 0x03 || headBytes[2] === 0x05))
 
     let fullBytes: Uint8Array | null = null
-    if (needsDeepScan) {
+    if (isLargeVideo) {
+      // Trusted video > 100 MiB (up to 500 MiB): validate container headers + 70 KiB tail (ZIP EOCD polyglot guard) + scan head & tail.
+      let tailBytes: Uint8Array | null = null
+      if (ctx.blob.readRange) {
+        const tailStart = Math.max(MAGIC_INSPECT_BYTES, size - TAIL_INSPECT_BYTES)
+        tailBytes = await ctx.blob.readRange(stagingNs, fileStub, stagingLocalPath, tailStart, size - 1, pinnedEtag)
+        if (!tailBytes || !tailBytes.length) {
+          await cleanupStaging()
+          return ctx.answer(400, { error: 'uploaded object unreadable' })
+        }
+      }
+      const containerCheck = verifyLargeVideoContainer(headBytes, detectedType, tailBytes)
+      if (!containerCheck.ok) {
+        await cleanupStaging()
+        return ctx.answer(422, { error: 'file blocked by security scan', code: containerCheck.code })
+      }
+      const headScan = await scanUpload(headBytes, detectedType)
+      if (!headScan.ok) {
+        await cleanupStaging()
+        if (headScan.code === 'unavailable') {
+          releaseConfirmOnFail = true
+          return ctx.answer(503, { error: 'antivirus unavailable', code: 'scan_unavailable' })
+        }
+        return ctx.answer(422, { error: 'file blocked by security scan', code: headScan.code })
+      }
+      if (tailBytes) {
+        const tailScan = await scanUpload(tailBytes, detectedType)
+        if (!tailScan.ok) {
+          await cleanupStaging()
+          if (tailScan.code === 'unavailable') {
+            releaseConfirmOnFail = true
+            return ctx.answer(503, { error: 'antivirus unavailable', code: 'scan_unavailable' })
+          }
+          return ctx.answer(422, { error: 'file blocked by security scan', code: tailScan.code })
+        }
+      }
+    } else if (needsStructuralBuffer || (!ctx.blob.readStream && (clamdEnabled || !isMediaStream))) {
+      // PDFs & ZIP/Office archives (<= 100 MiB) require full-buffer structural parsing before ClamAV.
       fullBytes = await ctx.blob.readBytes(stagingNs, fileStub, stagingLocalPath, pinnedEtag)
       if (!fullBytes || fullBytes.length !== size) {
         await cleanupStaging()
         return ctx.answer(400, { error: 'uploaded object unreadable' })
       }
       const scan = await scanUpload(fullBytes, detectedType)
+      if (!scan.ok) {
+        await cleanupStaging()
+        if (scan.code === 'unavailable') {
+          releaseConfirmOnFail = true
+          return ctx.answer(503, { error: 'antivirus unavailable', code: 'scan_unavailable' })
+        }
+        return ctx.answer(422, { error: 'file blocked by security scan', code: scan.code })
+      }
+    } else if (clamdEnabled || !isMediaStream) {
+      // Open R2 stream lazily inside the concurrency-1 ClamAV FIFO so queued scans never idle-timeout R2!
+      const scan = await scanUploadStream(
+        () => ctx.blob.readStream!(stagingNs, fileStub, stagingLocalPath, pinnedEtag),
+        detectedType,
+      )
       if (!scan.ok) {
         await cleanupStaging()
         if (scan.code === 'unavailable') {
@@ -487,7 +763,7 @@ export async function handleDirectUpload(
         return ctx.answer(422, { error: 'file blocked by security scan', code: quickScan.code })
       }
       if (size > MAGIC_INSPECT_BYTES && ctx.blob.readRange) {
-        const tailStart = Math.max(MAGIC_INSPECT_BYTES, size - MAGIC_INSPECT_BYTES)
+        const tailStart = Math.max(MAGIC_INSPECT_BYTES, size - TAIL_INSPECT_BYTES)
         const tailBytes = await ctx.blob.readRange(stagingNs, fileStub, stagingLocalPath, tailStart, size - 1, pinnedEtag)
         if (!tailBytes || !tailBytes.length) {
           await cleanupStaging()
@@ -608,7 +884,7 @@ export async function handleDirectUpload(
     finalizeCommitted()
     return ctx.answer(200, ref)
   } finally {
-    if (heldPending) heldPending.confirming = false
+    if (heldPending && heldPending.state === 'confirming') heldPending.state = 'pending'
     if (!committed) {
       await cleanupStaging()
       if (releaseConfirmOnFail) consumedConfirms.delete(confirmKey)
@@ -626,6 +902,8 @@ export async function handleDirectUpload(
           expiresAt,
           lease,
           blob: ctx.blob,
+          ...(uploadId ? { uploadId } : {}),
+          state: 'pending',
         })
       }
     } else {

@@ -71,6 +71,9 @@ pub struct OutFile {
     pub name: String,
     pub mime: String,
     pub bytes: Arc<Vec<u8>>,
+    /// For large files (>= 16 MiB, up to 500 MiB), stream straight from disk instead of holding bytes in RAM.
+    pub disk_path: Option<std::path::PathBuf>,
+    pub size_hint: u64,
     pub width: u32,
     pub height: u32,
     pub spoiler: bool,
@@ -86,11 +89,14 @@ pub struct OutFile {
 
 impl OutFile {
     pub fn new(name: String, mime: String, bytes: Arc<Vec<u8>>) -> Self {
+        let size_hint = bytes.len() as u64;
         Self {
             key: new_nonce(),
             name,
             mime,
             bytes,
+            disk_path: None,
+            size_hint,
             width: 0,
             height: 0,
             spoiler: false,

@@ -110,14 +110,21 @@ fn net_loopback_a_file_of_the_last_account_never_leaves_under_the_next() {
                     name: "plan.pdf".into(),
                     mime: "application/pdf",
                     bytes: Arc::new(vec![1, 2, 3]),
+                    disk_path: None,
                     size: 3,
                     is_image: false,
                     is_video: false,
                     thumb: None,
                     width: 0,
                     height: 0,
+                    duration_sec: None,
                     spoiler: false,
                     alt: None,
+                    hd: false,
+                    orig_bytes: None,
+                    orig_name: None,
+                    orig_mime: None,
+                    orig_size: 3,
                 }];
                 this.staged_for = key;
                 this.chat_input.update(cx, |s, cx| s.emplace("mot d'Ada", cx));

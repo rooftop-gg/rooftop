@@ -145,6 +145,8 @@ import gg.rooftop.Rooftop.core.model.OFFICIAL_SLUG
 import gg.rooftop.Rooftop.core.model.SUPPORT_BOT_ID
 import gg.rooftop.Rooftop.core.media.VideoFitter
 import gg.rooftop.Rooftop.core.model.UPLOAD_MAX_BYTES
+import gg.rooftop.Rooftop.core.model.UPLOAD_MULTIPART_THRESHOLD
+import gg.rooftop.Rooftop.core.model.UPLOAD_STANDARD_MAX_BYTES
 import gg.rooftop.Rooftop.core.model.FILES_MAX
 import gg.rooftop.Rooftop.core.model.FILE_ALT_MAX
 import gg.rooftop.Rooftop.core.model.SendPlace
@@ -3502,8 +3504,14 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         // Most other devices cannot show HEIC: it leaves as a JPEG.
         val meta = if (picked.mime.lowercase() in PHONE_ONLY_PHOTOS) picked.copy(name = picked.name.substringBeforeLast('.') + ".jpg", mime = "image/jpeg") else picked
         val isCompressibleImage = meta.mime.startsWith("image/") && meta.mime != "image/svg+xml" && meta.mime != "image/gif"
-        val limit = if (isCompressibleImage) 64L * 1024L * 1024L else UPLOAD_MAX_BYTES
-        val tooHeavy = meta.sizeBytes > limit && !meta.mime.startsWith("video/")
+        val isVideo = meta.mime.startsWith("video/")
+        val limit = when {
+            to.encrypt -> UPLOAD_STANDARD_MAX_BYTES
+            isVideo -> UPLOAD_MAX_BYTES
+            isCompressibleImage -> 64L * 1024L * 1024L
+            else -> UPLOAD_STANDARD_MAX_BYTES
+        }
+        val tooHeavy = meta.sizeBytes > limit && !(isVideo && !to.encrypt)
         return OutgoingFile(uri = uri.toString(), fileName = meta.name, mimeType = meta.mime, sizeBytes = meta.sizeBytes, to = to, error = FILE_TOO_LARGE.takeIf { tooHeavy }, fresh = !tooHeavy)
     }
 
@@ -3513,12 +3521,114 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun sendFile(localId: String, encrypt: Boolean): Boolean {
         val work = filesInHand[localId] ?: viewModelScope.async(start = CoroutineStart.LAZY) {
             // Two at a time: ten videos read at once would not fit in a small phone's memory.
-            uploadLanes.withPermit { fileOf(localId)?.let { prepared(it) }?.let { (item, bytes) -> sendPrepared(item, bytes, encrypt) } ?: false }
+            uploadLanes.withPermit {
+                val cur = fileOf(localId) ?: return@withPermit false
+                val willEncrypt = encrypt || cur.to.encrypt || encryptedAt(cur.to)
+                if (!willEncrypt && (cur.keptRaw || (!cur.kept && !cur.mimeType.startsWith("image/") && cur.sizeBytes >= UPLOAD_MULTIPART_THRESHOLD))) {
+                    preparedDiskFile(cur)?.let { (item, diskFile) -> sendPreparedDiskFile(item, diskFile) } ?: false
+                } else {
+                    fileOf(localId)?.let { prepared(it) }?.let { (item, bytes) -> sendPrepared(item, bytes, willEncrypt) } ?: false
+                }
+            }
         }.also { job ->
             filesInHand[localId] = job
             job.invokeOnCompletion { filesInHand.remove(localId, job) }
         }
         return runCatching { work.await() }.getOrElse { if (it is CancellationException) currentCoroutineContext().ensureActive(); false }
+    }
+
+    /** Disk-backed preparation for large public files (>= 16 MiB, up to 500 MiB): zero 500 MiB RAM allocation. */
+    private suspend fun preparedDiskFile(item: OutgoingFile): Pair<OutgoingFile, File>? {
+        val account = _ui.value.meAccountId
+        val resolver = getApplication<Application>().contentResolver
+        fun gone() = fileOf(item.localId) == null
+        fun never(why: String): Pair<OutgoingFile, File>? {
+            updateAttachment(item.localId) { it.copy(error = why) }
+            return null
+        }
+        if (item.keptRaw) return outboxStore.rawFile(account, item.localId)?.let { item to it } ?: never(FILE_UNREADABLE)
+        val uri = Uri.parse(item.uri)
+        var name = item.fileName
+        var mime = item.mimeType
+        val isVideo = mime.startsWith("video/")
+        val maxCap = if (isVideo) UPLOAD_MAX_BYTES else UPLOAD_STANDARD_MAX_BYTES
+        val keptFile: File? = if (isVideo && item.sizeBytes > maxCap) {
+            val lighter = lighterCopy(item.localId)
+            try {
+                updateAttachment(item.localId) { it.copy(step = FileStep.PREPARING) }
+                VideoFitter.fit(getApplication(), uri, lighter, maxCap - 4096, wanted = { !gone() }) { p ->
+                    updateAttachment(item.localId) { it.copy(progress = p) }
+                }
+                name = name.substringBeforeLast('.') + ".mp4"
+                mime = "video/mp4"
+                outboxStore.keepRawFile(account, item.localId) { dest ->
+                    lighter.inputStream().use { input -> dest.outputStream().use { output -> input.copyTo(output, 64 * 1024) } }
+                }
+            } catch (_: VideoFitter.NotWanted) {
+                return null
+            } catch (_: VideoFitter.TooLong) {
+                return never(FILE_VIDEO_TOO_LONG)
+            } catch (_: VideoFitter.Unreadable) {
+                return never(FILE_UNREADABLE)
+            } catch (_: IOException) {
+                return never(FILE_UNREADABLE)
+            } finally {
+                lighter.delete()
+            }
+        } else {
+            outboxStore.keepRawFile(account, item.localId) { dest ->
+                resolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output ->
+                        val buf = ByteArray(64 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            copied += n
+                            if (copied > maxCap) throw IOException("too_large")
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } ?: throw IOException("unreadable")
+            }
+        }
+        if (keptFile == null) return never(if (item.sizeBytes > maxCap) FILE_TOO_LARGE else FILE_UNREADABLE)
+        val finalSize = keptFile.length()
+        if (finalSize <= 0L) return never(UploadRefusal.EMPTY.name)
+        if (finalSize > maxCap) return never(FILE_TOO_LARGE)
+        if (gone()) return null
+        updateAttachment(item.localId) { it.copy(fileName = name, mimeType = mime, sizeBytes = finalSize, kept = true, keptRaw = true) }
+        return fileOf(item.localId)?.let { it to keptFile }
+    }
+
+    private suspend fun sendPreparedDiskFile(item: OutgoingFile, file: File): Boolean {
+        val to = item.to
+        if (item.uploaded != null || !network.online || !serverTold(to.isHome, to.baseUrl, to.target)) return item.uploaded != null
+        // Never upload a raw plaintext disk file if the conversation switched to E2EE after staging.
+        if (to.encrypt || encryptedAt(to)) {
+            if (file.length() > UPLOAD_STANDARD_MAX_BYTES) {
+                updateAttachment(item.localId) { it.copy(progress = 0f, step = FileStep.WAITING, error = FILE_TOO_LARGE) }
+                return false
+            }
+            val plainBytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() } ?: run {
+                updateAttachment(item.localId) { it.copy(progress = 0f, step = FileStep.WAITING, error = FILE_UNREADABLE) }
+                return false
+            }
+            return sendPrepared(item, plainBytes, encrypt = true)
+        }
+        updateAttachment(item.localId) { it.copy(step = FileStep.SENDING, progress = 0f) }
+        val onProgress = { p: Float -> updateAttachment(item.localId) { it.copy(progress = p) } }
+        val sent = http.uploadFileFromFile(to.baseUrl, to.isHome, uploadTokenFor(to), file, item.fileName, item.mimeType, item.width, item.height, again = false, onProgress = onProgress)
+        sent.onSuccess { ref ->
+            if (fileOf(item.localId)?.variantGen != item.variantGen) return@onSuccess
+            JustSent.keep(ref.id, item.localId)
+            updateAttachment(item.localId) { it.copy(progress = 1f, uploaded = ref, keys = null) }
+        }.onFailure { err ->
+            if (fileOf(item.localId)?.variantGen != item.variantGen) return@onFailure
+            val refusal = uploadRefusal(err.message)
+            updateAttachment(item.localId) { it.copy(progress = 0f, step = FileStep.WAITING, error = refusal?.takeIf { why -> why != UploadRefusal.UNCHECKED }?.name) }
+        }
+        return sent.isSuccess
     }
 
     /** Above the composer, or in its message since. */
@@ -3534,22 +3644,28 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             updateAttachment(item.localId) { it.copy(error = why) }
             return null
         }
-        if (item.kept) return outboxStore.bytes(account, item.localId)?.let { item to it } ?: never(FILE_UNREADABLE)
+        if (item.kept) {
+            if (item.hd) {
+                val hdBytes = outboxStore.hdOrigBytes(account, item.localId)
+                if (hdBytes != null) return item to hdBytes
+            }
+            return outboxStore.bytes(account, item.localId)?.let { item to it } ?: never(FILE_UNREADABLE)
+        }
         val uri = Uri.parse(item.uri)
         var name = item.fileName
         var mime = item.mimeType
         val isVideo = mime.startsWith("video/")
         val isCompressibleImage = mime.startsWith("image/") && mime != "image/svg+xml" && mime != "image/gif"
-        val readCap = if (isCompressibleImage) 64L * 1024L * 1024L else UPLOAD_MAX_BYTES
+        val readCap = if (isCompressibleImage) 64L * 1024L * 1024L else UPLOAD_STANDARD_MAX_BYTES
         val asPicked = when {
             runCatching { resolver.getType(uri) }.getOrNull()?.lowercase() in PHONE_ONLY_PHOTOS -> withContext(Dispatchers.IO) { encodePhotoAsJpeg(resolver, uri) }
-            isVideo && item.sizeBytes > UPLOAD_MAX_BYTES -> null
+            isVideo && item.sizeBytes > UPLOAD_STANDARD_MAX_BYTES -> null
             else -> withContext(Dispatchers.IO) { readBoundedBytes(resolver, uri, readCap) }
         }
         val lighter = lighterCopy(item.localId)
         val rawBytes = asPicked ?: if (!isVideo) null else try {
             updateAttachment(item.localId) { it.copy(step = FileStep.PREPARING) }
-            VideoFitter.fit(getApplication(), uri, lighter, UPLOAD_MAX_BYTES - 1024, wanted = { !gone() }) { p ->
+            VideoFitter.fit(getApplication(), uri, lighter, UPLOAD_STANDARD_MAX_BYTES - 1024, wanted = { !gone() }) { p ->
                 updateAttachment(item.localId) { it.copy(progress = p) }
             }
             name = name.substringBeforeLast('.') + ".mp4"
@@ -3573,21 +3689,37 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }
         if (rawBytes.isEmpty()) return never(UploadRefusal.EMPTY.name)
         // Strip GPS/EXIF/camera metadata and smartly compress oversized/heavy static images before upload.
-        val (bytes, finalName, finalMime) = withContext(Dispatchers.Default) {
+        val (bytes, finalName, finalMime, hdOrig) = withContext(Dispatchers.Default) {
             if (mime.startsWith("image/") && mime != "image/svg+xml") {
-                smartCompressImageForUpload(rawBytes, name, mime)
+                val (comp, cName, cMime) = smartCompressImageForUpload(rawBytes, name, mime)
+                val cleanOrig = if (rawBytes.size > comp.size + 32_768 && rawBytes.size <= 16 * 1024 * 1024 && mime in setOf("image/jpeg", "image/png", "image/webp")) {
+                    stripImageMetadata(rawBytes, mime).takeIf { it.size > comp.size }
+                } else null
+                Quad(comp, cName, cMime, cleanOrig)
             } else {
-                Triple(stripImageMetadata(rawBytes, mime), name, mime)
+                Quad(stripImageMetadata(rawBytes, mime), name, mime, null)
             }
         }
         name = finalName
         mime = finalMime
-        if (bytes.size.toLong() > UPLOAD_MAX_BYTES) return never(FILE_TOO_LARGE)
+        if (bytes.size.toLong() > UPLOAD_STANDARD_MAX_BYTES) return never(FILE_TOO_LARGE)
         val dims = if (mime.startsWith("image/")) probeImageSize(bytes) else (0 to 0)
         if (gone()) return null
         outboxStore.keep(account, item.localId, bytes)
-        updateAttachment(item.localId) { it.copy(fileName = name, mimeType = mime, sizeBytes = bytes.size.toLong(), width = dims.first, height = dims.second, kept = true) }
-        return fileOf(item.localId)?.let { it to bytes }
+        if (hdOrig != null) outboxStore.keepHdOrig(account, item.localId, hdOrig)
+        updateAttachment(item.localId) {
+            it.copy(
+                fileName = name,
+                mimeType = mime,
+                sizeBytes = if (it.hd && hdOrig != null) hdOrig.size.toLong() else bytes.size.toLong(),
+                width = dims.first,
+                height = dims.second,
+                kept = true,
+                canHd = hdOrig != null,
+            )
+        }
+        val activeBytes = if (item.hd && hdOrig != null) hdOrig else bytes
+        return fileOf(item.localId)?.let { it to activeBytes }
     }
 
     /** It never looks at the conversation open now, only at the one the file was picked for. */
@@ -3625,9 +3757,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             http.uploadFile(to.baseUrl, to.isHome, uploadTokenFor(to), bytes, item.fileName, item.mimeType, item.width, item.height, again = false, onProgress = onProgress).map { it to null }
         }
         sent.onSuccess { (ref, desc) ->
+            if (fileOf(item.localId)?.variantGen != item.variantGen) return@onSuccess
             JustSent.keep(ref.id, item.localId)
             updateAttachment(item.localId) { it.copy(progress = 1f, uploaded = ref, keys = desc) }
         }.onFailure { err ->
+            if (fileOf(item.localId)?.variantGen != item.variantGen) return@onFailure
             val refusal = uploadRefusal(err.message)
             updateAttachment(item.localId) { it.copy(progress = 0f, step = FileStep.WAITING, error = refusal?.takeIf { why -> why != UploadRefusal.UNCHECKED }?.name) }
         }
@@ -3658,6 +3792,36 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     /** What is said of a picture before it leaves: described, or covered. */
     fun describeFile(localId: String, alt: String) = updateAttachment(localId) { it.copy(alt = alt.take(FILE_ALT_MAX)) }
     fun coverFile(localId: String, on: Boolean) = updateAttachment(localId) { it.copy(spoiler = on) }
+    fun toggleHdFile(localId: String) {
+        val current = _ui.value.stagedAttachments.firstOrNull { it.localId == localId } ?: return
+        if (!current.canHd) return
+        // Cancel any in-flight upload for the previous variant and bump variantGen so stale completions are ignored.
+        filesInHand.remove(localId)?.cancel()
+        val nextHd = !current.hd
+        val account = _ui.value.meAccountId
+        viewModelScope.launch {
+            val nextSize = if (nextHd) {
+                outboxStore.hdOrigBytes(account, localId)?.size?.toLong() ?: current.sizeBytes
+            } else {
+                outboxStore.bytes(account, localId)?.size?.toLong() ?: current.sizeBytes
+            }
+            updateAttachment(localId) {
+                it.copy(
+                    hd = nextHd,
+                    variantGen = it.variantGen + 1,
+                    sizeBytes = nextSize,
+                    uploaded = null,
+                    keys = null,
+                    step = FileStep.WAITING,
+                    progress = 0f,
+                    error = null,
+                )
+            }
+            sendFile(localId, current.to.encrypt)
+        }
+    }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     /** Above the composer, or in its message since. How far it is comes from another thread. */
     private fun updateAttachment(localId: String, transform: (OutgoingFile) -> OutgoingFile) {

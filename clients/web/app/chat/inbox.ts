@@ -450,7 +450,7 @@ window.addEventListener('drop', (event) => {
   if (!carriesFiles(event)) return
   event.preventDefault()
   clearDrop()
-  if (canDropChat()) stage(filesIn(event.dataTransfer))
+  if (canDropChat()) stage(filesIn(event.dataTransfer), { spoiler: event.shiftKey })
 })
 
 /** The community rules, on the site, in the language of the app. */

@@ -168,8 +168,50 @@ async function decodeImage(file: Blob): Promise<{ source: ImageBitmap | HTMLImag
   }
 }
 
-/** A picture for a message: as it is when it is reasonable, smartly compressed when oversized or heavy. */
-export async function prepare(file: Blob): Promise<Picture> {
+/** True when a JPEG carries an EXIF Orientation tag != 1 (2..8), meaning raw EXIF stripping would rotate pixels sideways. */
+function jpegHasRotatedExif(bytes: Uint8Array): boolean {
+  if (bytes.length < 16 || bytes[0] !== 0xFF || bytes[1] !== 0xD8) return false
+  let i = 2
+  while (i + 4 <= bytes.length && bytes[i] === 0xFF) {
+    const marker = bytes[i + 1]!
+    if (marker === 0xDA || marker === 0xD9) break
+    const segLen = (bytes[i + 2]! << 8) | bytes[i + 3]!
+    if (segLen < 2 || i + 2 + segLen > bytes.length) break
+    if (marker === 0xE1 && segLen >= 16
+      && bytes[i + 4] === 0x45 && bytes[i + 5] === 0x78 && bytes[i + 6] === 0x69
+      && bytes[i + 7] === 0x66 && bytes[i + 8] === 0x00 && bytes[i + 9] === 0x00) {
+      const base = i + 10
+      const end = i + 2 + segLen
+      const le = bytes[base] === 0x49 && bytes[base + 1] === 0x49
+      const be = bytes[base] === 0x4D && bytes[base + 1] === 0x4D
+      if (le || be) {
+        const u16 = (o: number): number => le ? (bytes[o]! | (bytes[o + 1]! << 8)) : ((bytes[o]! << 8) | bytes[o + 1]!)
+        const u32 = (o: number): number => le
+          ? ((bytes[o]! | (bytes[o + 1]! << 8) | (bytes[o + 2]! << 16) | (bytes[o + 3]! << 24)) >>> 0)
+          : (((bytes[o]! << 24) | (bytes[o + 1]! << 16) | (bytes[o + 2]! << 8) | bytes[o + 3]!) >>> 0)
+        if (base + 8 <= end) {
+          const ifd = base + u32(base + 4)
+          if (ifd + 2 <= end) {
+            const count = Math.min(64, u16(ifd))
+            for (let idx = 0; idx < count; idx += 1) {
+              const entry = ifd + 2 + idx * 12
+              if (entry + 12 > end) break
+              if (u16(entry) === 0x0112) {
+                const orient = u16(entry + 8)
+                return orient >= 2 && orient <= 8
+              }
+            }
+          }
+        }
+      }
+    }
+    i += 2 + segLen
+  }
+  return false
+}
+
+/** A picture for a message: as it is when it is reasonable or HD/Original was chosen, smartly compressed otherwise. */
+export async function prepare(file: Blob, opts?: { hd?: boolean }): Promise<Picture> {
   // An iPhone photo (HEIC) outside Safari: refused for good, and never sent as it is, which would give its place away.
   const bitmap = await createImageBitmap(file).catch((error: unknown) => { throw Object.assign(new Error('could not decode the picture', { cause: error }), { status: 415 }) })
   const { width, height } = bitmap
@@ -179,9 +221,24 @@ export async function prepare(file: Blob): Promise<Picture> {
     const gifBlob = file.type === 'image/gif' ? file : new Blob([raw.buffer as ArrayBuffer], { type: 'image/gif' })
     return { blob: gifBlob, width, height, url: URL.createObjectURL(gifBlob) }
   }
+  const rotatedJpeg = (file.type === 'image/jpeg' || file.type === 'image/jpg') && jpegHasRotatedExif(raw)
   const clean = stripImageMetadata(raw, file.type || undefined)
   const cleanBlob = clean === raw ? file : new Blob([clean.buffer as ArrayBuffer], { type: file.type || 'application/octet-stream' })
   const animated = isAnimatedWebp(raw) || isAnimatedPng(raw)
+  const webSafeOriginal = file.type === 'image/png' || file.type === 'image/jpeg' || file.type === 'image/webp'
+  if (opts?.hd && webSafeOriginal && cleanBlob.size <= 100 * 1024 * 1024) {
+    if (rotatedJpeg) {
+      // Bake EXIF orientation into upright full-resolution pixels at q95 with zero metadata.
+      try {
+        const upright = await drawn(bitmap, width, height, { checkAlpha: false })
+        return { blob: upright, width, height, url: URL.createObjectURL(upright) }
+      } finally {
+        bitmap.close()
+      }
+    }
+    bitmap.close()
+    return { blob: cleanBlob, width, height, url: URL.createObjectURL(cleanBlob) }
+  }
   const target = computeSmartTargetDims(width, height)
   const needsResize = target.width !== width || target.height !== height
   if (animated || (cleanBlob.size <= HEAVY && !needsResize)) {

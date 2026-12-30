@@ -431,9 +431,12 @@ pub(super) fn composer_say_box(
         cx,
     );
 
-    let attach_btn = icon_button("chat-attach-btn", btn_sz, icon("paperclip", ico_sz, t.c(t.t2)).group_hover("chat-attach-btn", |s| s.text_color(t.c(t.t1))), t.c(t.s3))
+    let attach_btn = icon_button("chat-attach-btn", btn_sz, icon("plus", ico_sz, t.c(t.t1)), t.c(t.s3))
         .group("chat-attach-btn")
         .flex_shrink_0()
+        .bg(t.c(t.s2))
+        .border_1()
+        .border_color(t.hairline_strong())
         .rounded(px(8.))
         .active(|s| s.bg(t.c(t.s4)))
         .transitions(motion::tr_btn)
@@ -608,6 +611,26 @@ pub(super) fn composer_say_box(
             this.start_voice_note(cx);
         }));
 
+    let has_text = !app.chat_input.read(cx).as_str().trim().is_empty();
+    let can_send_now = has_staged_files || has_text;
+    let send_target = target_id.clone();
+    let send_btn = crate::ui::pieces::button::sign_button(
+        "chat-send-btn",
+        crate::ui::pieces::button::Kind::Accent,
+        icon("arrow-right", 13.5, crate::ui::pieces::button::on_fill()),
+        w.t("Envoyer", "Send"),
+        t,
+    )
+    .flex_shrink_0()
+    .h(px(btn_sz))
+    .px(px(11.))
+    .gap(px(5.))
+    .text_size(crate::theme::fsz(12.5))
+    .font_weight(FontWeight::BOLD)
+    .on_click(cx.listener(move |this, _, _, cx| {
+        this.send_active_chat(&send_target, is_dm, cx);
+    }));
+
     if let Some(ref rec) = app.voice_note_rec {
         box_div = voice_note_recording_box(target_id, t, w, is_dm, box_div, rec, cx);
     } else if stacked_composer {
@@ -636,7 +659,14 @@ pub(super) fn composer_say_box(
                             .child(vn_btn)
                             .child(style_btn),
                     )
-                    .child(media_row),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(media_row)
+                            .when(can_send_now, |el| el.child(send_btn)),
+                    ),
             );
     } else {
         let icon_row = div()
@@ -647,11 +677,13 @@ pub(super) fn composer_say_box(
             .child(style_btn)
             .child(media_row)
             .child(vn_btn)
-            .child(attach_btn);
+            .when(can_send_now, |el| el.child(send_btn));
         box_div = box_div
+            .pl(px(6.))
             .flex()
             .items_end()
-            .gap(px(4.))
+            .gap(px(6.))
+            .child(attach_btn)
             .child(div().flex_1().min_w_0().child(app.chat_input_view.clone()))
             .child(icon_row);
     }

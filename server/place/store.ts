@@ -114,7 +114,7 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
   const { setTextId, atOnce, textIdOf, separateVoiceText } = separationPart(db, hub, {
     mirrorAccess, newRoomInviteCode, modLog, deleteChannel,
   })
-  const { file, addFile, shownFile, letGoFile, totalFileBytes } = filesPart(db)
+  const { file, addFile, shownFile, letGoFile, totalFileBytes, memberFileBytesSince } = filesPart(db)
   const { reactionsOf, toMessages, read, message, write, react } = messagesPart(db)
   const {
     webhook, webhooks, webhookAvatarsFor, moveRoomWebhooks, webhookCount, createWebhook, updateWebhook,
@@ -182,7 +182,7 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
     categories, category, createCategory, renameCategory, deleteCategory, reorderCategories, seedIn,
     setEphemeral, setTopic, setRoomTags,
     setReadonly, setNoInvite, setAccess, rotateRoomKey, grantRoomKey, revokeRoomKey, transferRoomKeys, roomKeys, roomKeyAt, setMuteOnJoin, setMicLocked, setModKickOnly, setBitrate, setTag, setImage, setRoomBg, setRoomBanner, setStylePolicy, addModLog, modLog, modLogAll, roomReportsToday, lastRoomReportAt, hasOpenRoomReport, addRoomReport, roomReports, roomReport, openReportCounts, closeRoomReports, setPause, clearPause, pauseOf, pauses, addPin, removePin, atOnce, setTextId, textIdOf, separateVoiceText, setRoomOwner, roomMods, setRoomMod, isRoomMod, roomBans, setRoomBanned, roomBanBy, roomBanners, isRoomBanned, recordRoomVisitor, roomVisitorIds, allRoomVisitors,
-    file, addFile, letGoFile, totalFileBytes,
+    file, addFile, letGoFile, totalFileBytes, memberFileBytesSince,
     message, write, latestChannelCandidates, sentAs, edit, history, historyAround, historyAfter, threadsFor, search, latestIn, latestAtOrBefore, readsPostJoinAt: () => readsPostJoinAt, readUpTo, setReadUpTo, writtenAfter, writtenByOthers, writtenIn, react, reactionsOf, unsay, recordUnsaid, recentUnsaid, saidSince, lastSaid, messagesByAuthor, seen, setSeen, forgetMember, anonymizeMember,
     webhook, webhooks, webhookAvatarsFor, moveRoomWebhooks, webhookCount, createWebhook, updateWebhook, rotateWebhook, deleteWebhook, webhookGithubSecret, writeWebhookMessage, editWebhookMessage, deleteWebhookMessage,
     customEmojis, customEmojiByName, customEmojiCount, addCustomEmoji, deleteCustomEmoji,

@@ -39,7 +39,11 @@ export function filesPart(db: Database) {
     const row = db.query('SELECT COALESCE(SUM(size), 0) AS total FROM files').get() as { total: number } | null
     return row?.total ?? 0
   }
-  return { file, addFile, shownFile, letGoFile, totalFileBytes }
+  const memberFileBytesSince = (author: string, sinceMs: number): number => {
+    const row = db.query('SELECT COALESCE(SUM(size), 0) AS total FROM files WHERE author = ? AND at >= ?').get(author, sinceMs) as { total: number } | null
+    return row?.total ?? 0
+  }
+  return { file, addFile, shownFile, letGoFile, totalFileBytes, memberFileBytesSince }
 }
 
 export type FilesPart = ReturnType<typeof filesPart>

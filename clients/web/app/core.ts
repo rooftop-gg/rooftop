@@ -285,7 +285,7 @@ export function toggleLobbyGuide(): void {
   paint()
 }
 /** Files waiting above the text to go out with it (the tray, under « files pasted, dropped or chosen »). */
-export interface StagedFile { file: File; url: string; image: boolean; video: boolean; width?: number; height?: number; duration?: number; poster?: string; spoiler?: boolean; alt?: string }
+export interface StagedFile { file: File; url: string; image: boolean; video: boolean; width?: number; height?: number; duration?: number; poster?: string; spoiler?: boolean; alt?: string; hd?: boolean }
 coreState.staged = []
 /** The conversation the files were put in: another one on screen leaves them behind. */
 coreState.stagedFor = ''

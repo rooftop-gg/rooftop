@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from 'bun'
-import { UPLOAD_MAX } from '../../shared/protocol'
+import { UPLOAD_POST_MAX } from '../../shared/protocol'
 import { isAdminSpaPath, isRootAdminSpaPath } from '../../shared/routes'
 import { wellKnownResponse } from '../../shared/well-known'
 import { ROOFTOP_FAVICON_SVG } from '../../shared/brand-svg'
@@ -63,7 +63,7 @@ export const listen = (host: Host, port: number) => {
   const server = Bun.serve<Session | Pipe | HomeSession>({
     port,
     hostname: process.env.HOST ?? '0.0.0.0',
-    maxRequestBodySize: UPLOAD_MAX + 4096,
+    maxRequestBodySize: UPLOAD_POST_MAX + 4096,
     idleTimeout: 120,
     ...(cert && key ? { tls: { cert: Bun.file(cert), key: Bun.file(key) } } : {}),
     async fetch(request, bun) {

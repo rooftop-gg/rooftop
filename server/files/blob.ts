@@ -38,6 +38,16 @@ export interface BlobHead {
   etag?: string
 }
 
+export interface MultipartStart {
+  uploadId: string
+  key: string
+}
+
+export interface CompletedPart {
+  partNumber: number
+  etag: string
+}
+
 export interface BlobStore {
   readonly enabled: boolean
   /** True when media URLs are signed via a private Edge Worker (`ROOFTOP_MEDIA_SIGNING_KEY`); false means public unsigned bucket. */
@@ -45,11 +55,18 @@ export interface BlobStore {
   keyOf(namespace: string, file: Pick<FileRef, 'id' | 'type'>): string
   put(namespace: string, file: Pick<FileRef, 'id' | 'type' | 'name'>, bytes: Uint8Array, localPath: string, options?: { allowInlineWav?: boolean }): Promise<void>
   presignPut(namespace: string, file: Pick<FileRef, 'id' | 'type'>, opts: { contentLength: number; contentType: string; expiresSec?: number; now?: Date }): PresignedPut | null
+  /** S3/R2 resumable multipart upload primitives for large (> 16 MiB) direct-to-object-storage uploads. */
+  createMultipartUpload?(namespace: string, file: Pick<FileRef, 'id' | 'type'>, contentType: string): Promise<MultipartStart | null>
+  presignUploadPart?(namespace: string, file: Pick<FileRef, 'id' | 'type'>, opts: { uploadId: string; partNumber: number; contentLength: number; expiresSec?: number; now?: Date }): PresignedPut | null
+  completeMultipartUpload?(namespace: string, file: Pick<FileRef, 'id' | 'type'>, uploadId: string, parts: readonly CompletedPart[]): Promise<{ etag?: string }>
+  abortMultipartUpload?(namespace: string, file: Pick<FileRef, 'id' | 'type'>, uploadId: string): Promise<void>
   /** Copy a verified staged object to its immutable serving key server-side without re-uploading through origin. */
   promoteStaged?(stagingNamespace: string, targetNamespace: string, file: Pick<FileRef, 'id' | 'type' | 'name'>, localPath: string, options?: { allowInlineWav?: boolean; ifMatchEtag?: string }): Promise<void>
   head(namespace: string, file: Pick<FileRef, 'id' | 'type'>, localPath: string): Promise<BlobHead>
   serve(request: Request, namespace: string, file: Pick<FileRef, 'id' | 'type' | 'name'>, localPath: string, options?: { allowInlineWav?: boolean }): Promise<Response> | Response
   readBytes(namespace: string, file: Pick<FileRef, 'id' | 'type'>, localPath: string, ifMatchEtag?: string): Promise<Uint8Array | null>
+  /** Stream an object from R2 or local disk without buffering the full payload in RAM. */
+  readStream?(namespace: string, file: Pick<FileRef, 'id' | 'type'>, localPath: string, ifMatchEtag?: string): Promise<ReadableStream<Uint8Array> | null>
   /** Read a bounded inclusive byte range `[start, end]` from object storage or local disk (used for magic-byte inspection). */
   readRange?(namespace: string, file: Pick<FileRef, 'id' | 'type'>, localPath: string, start: number, end: number, ifMatchEtag?: string): Promise<Uint8Array | null>
   remove(namespace: string, file: Pick<FileRef, 'id' | 'type'>, localPath: string): Promise<void>
@@ -136,7 +153,7 @@ export function buildPresignedPutUrl(
   opts: { contentLength: number; contentType: string; expiresSec?: number; now?: Date },
 ): PresignedPut {
   const now = opts.now ?? new Date()
-  const expiresSec = Math.max(30, Math.min(300, Math.round(opts.expiresSec ?? 120)))
+  const expiresSec = Math.max(30, Math.min(900, Math.round(opts.expiresSec ?? 120)))
   const url = new URL(`${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}/${encodePath(key)}`)
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
   const dateStamp = amzDate.slice(0, 8)
@@ -182,14 +199,65 @@ export function buildPresignedPutUrl(
   }
 }
 
-/** Minimal AWS SigV4 request signer for S3/R2 PUT/GET/HEAD/DELETE with custom Cache-Control & Content-Disposition headers. */
+/** Generates an AWS SigV4 presigned PUT URL for a single S3/R2 multipart UploadPart request. */
+export function buildPresignedPartUrl(
+  cfg: BlobConfig,
+  key: string,
+  opts: { uploadId: string; partNumber: number; contentLength: number; expiresSec?: number; now?: Date },
+): PresignedPut {
+  const now = opts.now ?? new Date()
+  const expiresSec = Math.max(30, Math.min(900, Math.round(opts.expiresSec ?? 900)))
+  const url = new URL(`${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}/${encodePath(key)}`)
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
+  const dateStamp = amzDate.slice(0, 8)
+  const scope = `${dateStamp}/auto/s3/aws4_request`
+
+  const contentLength = String(Math.max(1, Math.floor(opts.contentLength)))
+  const headers: Record<string, string> = {
+    'content-length': contentLength,
+    host: url.host,
+  }
+  const sortedHeaderKeys = Object.keys(headers).sort()
+  const canonicalHeaders = sortedHeaderKeys.map((k) => `${k}:${headers[k]}\n`).join('')
+  const signedHeaders = sortedHeaderKeys.join(';')
+
+  const queryParams: [string, string][] = [
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', `${cfg.accessKeyId}/${scope}`],
+    ['X-Amz-Date', amzDate],
+    ['X-Amz-Expires', String(expiresSec)],
+    ['X-Amz-SignedHeaders', signedHeaders],
+    ['partNumber', String(Math.max(1, Math.floor(opts.partNumber)))],
+    ['uploadId', opts.uploadId],
+  ]
+  queryParams.sort(([a, av], [b, bv]) => (a < b ? -1 : a > b ? 1 : av < bv ? -1 : av > bv ? 1 : 0))
+  const canonicalQuery = queryParams.map(([k, v]) => `${awsEncode(k)}=${awsEncode(v)}`).join('&')
+  const canonicalRequest = ['PUT', url.pathname, canonicalQuery, canonicalHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n')
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n')
+
+  const kDate = hmac(`AWS4${cfg.secretAccessKey}`, dateStamp)
+  const kRegion = hmac(kDate, 'auto')
+  const kService = hmac(kRegion, 's3')
+  const kSigning = hmac(kService, 'aws4_request')
+  const signature = createHmac('sha256', kSigning).update(stringToSign).digest('hex')
+
+  return {
+    url: `${url.origin}${url.pathname}?${canonicalQuery}&X-Amz-Signature=${signature}`,
+    key,
+    headers: { 'content-length': contentLength },
+    expiresAt: now.getTime() + expiresSec * 1000,
+  }
+}
+
+/** Minimal AWS SigV4 request signer for S3/R2 PUT/POST/GET/HEAD/DELETE with optional canonical query params. */
 async function signedRequest(
   cfg: BlobConfig,
-  method: 'PUT' | 'GET' | 'HEAD' | 'DELETE',
+  method: 'PUT' | 'POST' | 'GET' | 'HEAD' | 'DELETE',
   key: string,
   extraHeaders: Record<string, string> = {},
   body?: Uint8Array,
   signal?: AbortSignal,
+  queryParams: readonly [string, string][] = [],
 ): Promise<Response> {
   const url = new URL(`${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}/${encodePath(key)}`)
   const now = new Date()
@@ -206,10 +274,12 @@ async function signedRequest(
     if (v) headers[k.toLowerCase()] = v.trim()
   }
 
+  const sortedQuery = [...queryParams].sort(([a, av], [b, bv]) => (a < b ? -1 : a > b ? 1 : av < bv ? -1 : av > bv ? 1 : 0))
+  const canonicalQuery = sortedQuery.map(([k, v]) => `${awsEncode(k)}=${awsEncode(v)}`).join('&')
   const sortedKeys = Object.keys(headers).sort()
   const canonicalHeaders = sortedKeys.map((k) => `${k}:${headers[k]}\n`).join('')
   const signedHeaders = sortedKeys.join(';')
-  const canonicalRequest = [method, url.pathname, '', canonicalHeaders, signedHeaders, payloadHash].join('\n')
+  const canonicalRequest = [method, url.pathname, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n')
   const scope = `${dateStamp}/auto/s3/aws4_request`
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n')
 
@@ -223,7 +293,8 @@ async function signedRequest(
   for (const k of sortedKeys) if (k !== 'host') fetchHeaders[k] = headers[k]!
   fetchHeaders.authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
 
-  return fetch(url.toString(), {
+  const fullUrl = canonicalQuery ? `${url.origin}${url.pathname}?${canonicalQuery}` : url.toString()
+  return fetch(fullUrl, {
     method,
     headers: fetchHeaders,
     ...(body ? { body: Buffer.from(body) } : {}),
@@ -276,6 +347,62 @@ export function openBlobStore(config: BlobConfig | null = blobConfigFromEnv()): 
     presignPut(namespace, file, opts) {
       if (!config) return null
       return buildPresignedPutUrl(config, keyOf(namespace, file), opts)
+    },
+
+    async createMultipartUpload(namespace, file, contentType) {
+      if (!config) return null
+      const key = keyOf(namespace, file)
+      const res = await signedRequest(
+        config,
+        'POST',
+        key,
+        { 'content-type': (contentType || 'application/octet-stream').trim() },
+        new Uint8Array(0),
+        undefined,
+        [['uploads', '']],
+      )
+      const xml = await res.text().catch(() => '')
+      if (!res.ok) throw new Error(`multipart create failed (${res.status}): ${xml.slice(0, 160)}`)
+      const match = /<UploadId>([^<]+)<\/UploadId>/i.exec(xml)
+      if (!match?.[1]) throw new Error('multipart create missing UploadId')
+      return { uploadId: match[1].trim(), key }
+    },
+
+    presignUploadPart(namespace, file, opts) {
+      if (!config) return null
+      return buildPresignedPartUrl(config, keyOf(namespace, file), opts)
+    },
+
+    async completeMultipartUpload(namespace, file, uploadId, parts) {
+      if (!config) throw new Error('object storage disabled')
+      const key = keyOf(namespace, file)
+      const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber)
+      const escapeXml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      const bodyXml = `<CompleteMultipartUpload>${ordered.map((p) => `<Part><PartNumber>${Math.floor(p.partNumber)}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`).join('')}</CompleteMultipartUpload>`
+      const body = new TextEncoder().encode(bodyXml)
+      const res = await signedRequest(
+        config,
+        'POST',
+        key,
+        { 'content-type': 'application/xml' },
+        body,
+        undefined,
+        [['uploadId', uploadId]],
+      )
+      const xml = await res.text().catch(() => '')
+      if (!res.ok) throw new Error(`multipart complete failed (${res.status}): ${xml.slice(0, 160)}`)
+      const etagMatch = /<ETag>([^<]+)<\/ETag>/i.exec(xml)
+      const etag = etagMatch?.[1]?.replace(/&quot;/g, '"').trim()
+      return etag ? { etag } : {}
+    },
+
+    async abortMultipartUpload(namespace, file, uploadId) {
+      if (!config) return
+      try {
+        await signedRequest(config, 'DELETE', keyOf(namespace, file), {}, undefined, undefined, [['uploadId', uploadId]])
+      } catch {
+        // Best-effort abort so orphan multipart cleanup never throws.
+      }
     },
 
     async promoteStaged(stagingNamespace, targetNamespace, file, localPath, options) {
@@ -474,6 +601,30 @@ export function openBlobStore(config: BlobConfig | null = blobConfigFromEnv()): 
         const res = await signedRequest(config, 'GET', keyOf(namespace, file), ifMatchEtag ? { 'if-match': ifMatchEtag } : {})
         if (!res.ok) return null
         return new Uint8Array(await res.arrayBuffer())
+      } catch {
+        return null
+      }
+    },
+
+    async readStream(namespace, file, localPath, ifMatchEtag) {
+      if (existsSync(localPath)) {
+        return Bun.file(localPath).stream()
+      }
+      if (!config) return null
+      try {
+        const res = await signedRequest(
+          config,
+          'GET',
+          keyOf(namespace, file),
+          ifMatchEtag ? { 'if-match': ifMatchEtag } : {},
+          undefined,
+          AbortSignal.timeout(180_000),
+        )
+        if (!res.ok || !res.body) {
+          void res.body?.cancel().catch(() => {})
+          return null
+        }
+        return res.body
       } catch {
         return null
       }

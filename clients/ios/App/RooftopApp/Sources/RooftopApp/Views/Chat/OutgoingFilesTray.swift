@@ -1,149 +1,337 @@
 import SwiftUI
 
-/// The files about to leave with the message: how far each one is, one tap to try again, one to take it off.
+/// Compact SOTA 2026 horizontal thumbnail tray (`68 pt` square tiles) above the composer.
+/// Tapping any staged item opens a clean preview/editor sheet (HD · Original, Spoiler, Alt-text, Remove).
 struct OutgoingFilesTray: View {
     @ObservedObject var files: OutgoingFiles
+    var onAddMore: (() -> Void)? = nil
     @EnvironmentObject private var app: AppModel
     @Environment(\.rooftopPalette) private var palette
-    @FocusState private var describing: UUID?
+    @State private var editingItemID: UUID? = nil
 
     var body: some View {
-        Group {
-            // One takes the width; several show that there is another.
-            if files.items.count == 1 {
-                row.frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) { row }
+        VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(files.items) { item in
+                        if item.isRefused {
+                            errorChip(item)
+                        } else {
+                            compactTile(item)
+                        }
+                    }
+                    if let onAddMore, files.room > 0 {
+                        Button(action: onAddMore) {
+                            VStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.icon(size: 18, weight: .semibold))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                            .frame(width: 56, height: 68)
+                            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(palette.border, style: StrokeStyle(lineWidth: 1, dash: [4]))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(app.l10n.t("Ajouter", "Add"))
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+
+            if files.anyHDEligible {
+                HStack(spacing: 8) {
+                    Button {
+                        files.toggleAllHD()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(files.allHDEnabled ? "HD · \(app.l10n.t("Original", "Original"))" : "HD")
+                                .font(.ui(.caption2, .bold))
+                        }
+                        .foregroundColor(files.allHDEnabled ? .white : palette.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            files.allHDEnabled ? palette.accent : palette.surfaceElevated,
+                            in: Capsule()
+                        )
+                        .overlay(Capsule().stroke(files.allHDEnabled ? palette.accent : palette.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    Text(app.l10n.t("Touche une miniature pour modifier", "Tap a thumbnail to edit"))
+                        .font(.ui(.caption2))
+                        .foregroundColor(palette.textMuted)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
             }
         }
         .padding(.top, 8)
-    }
-
-    private var row: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            ForEach(files.items) { item in
-                if item.isImage, !item.isRefused { picture(item) } else { chip(item) }
+        .sheet(isPresented: Binding(
+            get: { editingItemID != nil && files.items.contains(where: { $0.id == editingItemID }) },
+            set: { if !$0 { editingItemID = nil } }
+        )) {
+            if let id = editingItemID, let item = files.items.first(where: { $0.id == id }) {
+                StagedAttachmentEditSheet(files: files, item: item)
             }
         }
-        .padding(.horizontal, 8)
     }
 
-    /// A picture, with what one says of it beside it, and whether it is hidden until touched.
-    private func picture(_ item: OutgoingFiles.Item) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Group {
-                if let thumbnail = item.thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFill()
-                } else {
-                    Image(systemName: item.symbol).font(.icon(.title3)).foregroundColor(palette.textSecondary)
+    private func compactTile(_ item: OutgoingFiles.Item) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button {
+                editingItemID = item.id
+            } label: {
+                ZStack {
+                    if let thumbnail = item.thumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        VStack(spacing: 3) {
+                            Image(systemName: item.symbol)
+                                .font(.icon(size: 20, weight: .medium))
+                                .foregroundColor(palette.textSecondary)
+                            Text(fileExtBadge(item.name))
+                                .font(.ui(size: 9, weight: .bold))
+                                .foregroundColor(palette.textMuted)
+                                .lineLimit(1)
+                        }
+                    }
+                    if item.spoiler {
+                        SpoilerCover()
+                    }
                 }
-            }
-            .frame(width: 76, height: 76)
-            .background(palette.surface)
-            .overlay { if item.spoiler { SpoilerCover() } }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(alignment: .bottom) {
-                if item.step != .ready { ProgressView(value: item.progress).tint(palette.accent).padding(5).accessibilityLabel(label(item)) }
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 0) {
-                    Text(item.name).font(.ui(.footnote, .semibold)).foregroundColor(palette.textPrimary).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 6)
-                    sign(item.spoiler ? "eye.slash.fill" : "eye.slash", item.spoiler ? palette.accentText : palette.textSecondary,
-                         item.spoiler ? app.l10n.t("Retirer le spoiler", "Remove spoiler") : app.l10n.t("Marquer comme spoiler", "Mark as spoiler")) { files.hide(item.id, !item.spoiler) }
-                        .accessibilityAddTraits(item.spoiler ? .isSelected : [])
-                    sign("xmark", palette.textSecondary, app.l10n.t("Retirer", "Remove")) { files.remove(item.id) }
-                }
-                .frame(height: 28)
-                SheetField(
-                    label: app.l10n.t("Décrire l'image", "Describe the image"),
-                    text: Binding(get: { item.alt }, set: { files.describe(item.id, $0) }),
-                    max: FileNote.altMax, lines: 3, focused: describing == item.id
+                .frame(width: 68, height: 68)
+                .background(palette.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
                 )
-                .focused($describing, equals: item.id)
-                .accessibilityIdentifier("file-alt")
-            }
-            .frame(width: files.items.count > 1 ? 200 : nil)
-        }
-        .padding(10)
-        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(palette.border, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-    }
-
-    private func sign(_ symbol: String, _ color: Color, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.icon(.subheadline, .medium)).foregroundColor(color).frame(width: 36, height: 40).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
-    private func chip(_ item: OutgoingFiles.Item) -> some View {
-        var problem: String?
-        if case .failed(let why) = item.step { problem = why }
-        return HStack(spacing: 8) {
-            Group {
-                if let thumbnail = item.thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFill()
-                } else {
-                    Image(systemName: item.symbol).font(.icon(.body)).foregroundColor(palette.textSecondary)
+                .overlay(alignment: .topLeading) {
+                    if item.hd {
+                        Text("HD")
+                            .font(.ui(size: 9, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(palette.accent, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .padding(4)
+                    }
                 }
-            }
-            .frame(width: 40, height: 40)
-            .background(palette.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.name)
-                    .font(.ui(.caption))
-                    .foregroundColor(palette.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let problem {
-                    Text(problem).font(.ui(.caption2)).foregroundColor(palette.dangerText).lineLimit(6).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(label(item)).font(.ui(.caption2)).foregroundColor(palette.textMuted).lineLimit(1)
+                .overlay(alignment: .bottomLeading) {
+                    if let dur = item.durationSec {
+                        Text(formatClock(dur))
+                            .font(.ui(size: 9, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .padding(4)
+                    } else if !item.alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("ALT")
+                            .font(.ui(size: 9, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .padding(4)
+                    }
+                }
+                .overlay(alignment: .bottom) {
                     if item.step != .ready {
-                        ProgressView(value: item.progress).tint(palette.accent)
+                        ProgressView(value: item.progress)
+                            .tint(palette.accent)
+                            .padding(4)
+                            .background(Color.black.opacity(0.45))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .padding(4)
                     }
                 }
             }
-            .frame(width: (problem?.count ?? 0) > 40 ? 200 : 118, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(item.name) · \(app.l10n.t("Toucher pour modifier", "Tap to edit"))")
 
-            if problem != nil {
-                Button { files.retry(item.id) } label: {
-                    Image(systemName: "arrow.clockwise.circle.fill").font(.icon(size: 22)).foregroundColor(palette.accent)
-                        .frame(width: 32, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(app.l10n.t("Réessayer", "Retry"))
+            Button {
+                files.remove(item.id)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.icon(size: 18))
+                    .foregroundColor(.white)
+                    .background(Color.black.opacity(0.65), in: Circle())
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .offset(x: 4, y: -4)
+            .accessibilityLabel(app.l10n.t("Retirer", "Remove"))
+        }
+        .padding(.top, 4)
+        .padding(.trailing, 4)
+    }
+
+    private func errorChip(_ item: OutgoingFiles.Item) -> some View {
+        var problem = ""
+        if case .failed(let why) = item.step { problem = why }
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .font(.ui(.caption, .semibold))
+                    .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
+                Text(problem)
+                    .font(.ui(.caption2))
+                    .foregroundColor(palette.dangerText)
+                    .lineLimit(3)
+            }
+            .frame(maxWidth: 180, alignment: .leading)
+            Button { files.retry(item.id) } label: {
+                Image(systemName: "arrow.clockwise.circle.fill")
+                    .font(.icon(size: 22))
+                    .foregroundColor(palette.accent)
+                    .frame(width: 34, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(app.l10n.t("Réessayer", "Retry"))
             Button { files.remove(item.id) } label: {
-                Image(systemName: "xmark.circle.fill").font(.icon(size: 18)).foregroundColor(palette.textMuted)
+                Image(systemName: "xmark.circle.fill")
+                    .font(.icon(size: 18))
+                    .foregroundColor(palette.textMuted)
                     .frame(width: 32, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(app.l10n.t("Retirer", "Remove"))
         }
-        .padding(.leading, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(problem == nil ? palette.border : palette.danger, lineWidth: 1)
-        )
-        .accessibilityElement(children: .contain)
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.danger, lineWidth: 1))
     }
 
-    private func label(_ item: OutgoingFiles.Item) -> String {
-        let percent = "\(Int((item.progress * 100).rounded())) %"
-        switch item.step {
-        case .waiting: return app.l10n.t("En attente", "Waiting")
-        case .preparing: return "\(app.l10n.t("Préparation", "Preparing")) \(percent)"
-        case .ready: return app.l10n.t("Prêt", "Ready")
-        case .failed(let why): return why
+    private func fileExtBadge(_ name: String) -> String {
+        let ext = (name as NSString).pathExtension.uppercased()
+        return ext.isEmpty ? "FILE" : String(ext.prefix(5))
+    }
+
+    private func formatClock(_ sec: Int) -> String {
+        String(format: "%d:%02d", sec / 60, sec % 60)
+    }
+}
+
+/// On-demand preview & metadata editor opened by tapping a staged thumbnail in `OutgoingFilesTray`.
+private struct StagedAttachmentEditSheet: View {
+    @ObservedObject var files: OutgoingFiles
+    let item: OutgoingFiles.Item
+    @EnvironmentObject private var app: AppModel
+    @Environment(\.rooftopPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let preview = fullPreviewImage ?? item.thumbnail {
+                        Image(uiImage: preview)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 240)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay {
+                                if item.spoiler {
+                                    SpoilerCover().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                            }
+                    } else {
+                        VStack(spacing: 8) {
+                            Image(systemName: item.symbol)
+                                .font(.icon(size: 36))
+                                .foregroundColor(palette.textSecondary)
+                            Text(item.name)
+                                .font(.ui(.subheadline, .semibold))
+                                .foregroundColor(palette.textPrimary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 28)
+                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
+                    Text("\(item.name) · \(ByteCountFormatter.string(fromByteCount: item.activeSizeBytes, countStyle: .file))")
+                        .font(.ui(.caption))
+                        .foregroundColor(palette.textMuted)
+
+                    VStack(spacing: 10) {
+                        if item.canToggleHD {
+                            Toggle(isOn: Binding(
+                                get: { item.hd },
+                                set: { files.setHD(item.id, $0) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.l10n.t("Envoyer en HD · Original", "Send in HD · Original"))
+                                        .font(.ui(.subheadline, .semibold))
+                                        .foregroundColor(palette.textPrimary)
+                                    Text(ByteCountFormatter.string(fromByteCount: item.origSizeBytes, countStyle: .file))
+                                        .font(.ui(.caption))
+                                        .foregroundColor(palette.textMuted)
+                                }
+                            }
+                            .tint(palette.accent)
+                            .padding(12)
+                            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
+                        Toggle(isOn: Binding(
+                            get: { item.spoiler },
+                            set: { files.hide(item.id, $0) }
+                        )) {
+                            Text(app.l10n.t("Marquer comme spoiler", "Mark as spoiler"))
+                                .font(.ui(.subheadline, .semibold))
+                                .foregroundColor(palette.textPrimary)
+                        }
+                        .tint(palette.accent)
+                        .padding(12)
+                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        if item.isImage {
+                            SheetField(
+                                label: app.l10n.t("Description (alt-text, optionnel)", "Description (alt-text, optional)"),
+                                text: Binding(get: { item.alt }, set: { files.describe(item.id, $0) }),
+                                max: FileNote.altMax,
+                                lines: 3,
+                                focused: false
+                            )
+                            .accessibilityIdentifier("file-alt")
+                        }
+                    }
+
+                    Button(role: .destructive) {
+                        files.remove(item.id)
+                        dismiss()
+                    } label: {
+                        Text(app.l10n.t("Retirer ce fichier", "Remove this file"))
+                            .font(.ui(.subheadline, .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(16)
+            }
+            .background(palette.surface)
+            .navigationTitle(app.l10n.t("Modifier la pièce jointe", "Edit attachment"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(app.l10n.t("Terminer", "Done")) { dismiss() }
+                }
+            }
         }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var fullPreviewImage: UIImage? {
+        guard item.isImage, let url = item.previewURL else { return nil }
+        return UIImage(contentsOfFile: url.path)
     }
 }

@@ -165,6 +165,7 @@ export interface AccountService {
   listNamedAccounts(): NamedAccountSummary[]
   pendingSignupCount(): number
   hasAccount(id: string): boolean
+  isUploadTrusted(id: string, minAgeMs?: number, now?: number): boolean
   totalUserCount(): number
   isSidRevoked(account: string, sid?: string): boolean
   authMethods(): AuthMethodsInfo
@@ -2835,6 +2836,15 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
 
   const hasAccount = (id: string): boolean => hasUser(id)
 
+  /** Whether an account has a verified email and is at least `minAgeMs` old (unlocks > 25 MiB uploads). */
+  const isUploadTrusted = (id: string, minAgeMs = 7 * 24 * 3600 * 1000, now = Date.now()): boolean => {
+    const row = db
+      .query('SELECT created_at, email_verified_at FROM account_users WHERE id = ? LIMIT 1')
+      .get(id) as { created_at: number | null; email_verified_at: number | null } | null
+    if (!row || row.email_verified_at === null || row.created_at === null) return false
+    return now - row.created_at >= minAgeMs
+  }
+
   const totalUserCount = (): number =>
     Number((db.query('SELECT COUNT(*) AS n FROM account_users').get() as { n: number } | null)?.n ?? 0)
 
@@ -2849,6 +2859,7 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
     listNamedAccounts,
     pendingSignupCount,
     hasAccount,
+    isUploadTrusted,
     totalUserCount,
     isSidRevoked,
     authMethods,

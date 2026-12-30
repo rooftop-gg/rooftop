@@ -150,13 +150,14 @@ fn with_file_drop_listeners(root: gpui::Div, cx: &mut Context<RooftopApp>) -> gp
         // pressed: a drag from the file manager sends no mouse move to tell it the mouse is back, so after typing a word,
         // a dropped file showed the drop hint and then was lost.
         .on_drop_alt({
-            let dropped = cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+            let dropped = cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                 if this.active_modal == Some(ModalKind::Feedback) {
                     this.file_drag_over = false;
                     this.file_drag_count = 0;
                     this.add_feedback_image_paths(paths.paths().to_vec(), cx);
                 } else {
-                    this.handle_chat_file_drop(paths.paths(), cx);
+                    let spoiler = window.modifiers().shift;
+                    this.handle_chat_file_drop_with_spoiler(paths.paths(), spoiler, cx);
                 }
             });
             gpui::DropListener::<gpui::ExternalPaths>::default()

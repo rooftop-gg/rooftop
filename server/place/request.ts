@@ -48,8 +48,7 @@ export const trustedForwardedProto = (request: Request, peerIp?: string): 'http'
   return scheme === 'https' || scheme === 'http' ? scheme : ''
 }
 
-export const trustedClientIp = (request: Request, bun: Server<Session | Pipe | HomeSession>, fallback = ''): string => {
-  const peerIp = bun.requestIP(request)?.address ?? ''
+const resolveTrustedClientIp = (request: Request, peerIp: string, fallback = ''): string => {
   if (isTrustedProxyIp(peerIp)) {
     // Prefer X-Forwarded-For set by the local reverse proxy (e.g. Caddy/nginx) over CF-Connecting-IP
     // so self-hosted servers behind non-Cloudflare proxies cannot be spoofed via a forged CF-Connecting-IP header.
@@ -67,6 +66,13 @@ export const trustedClientIp = (request: Request, bun: Server<Session | Pipe | H
   }
   return peerIp || fallback
 }
+
+export const trustedClientIp = (request: Request, bun: Server<Session | Pipe | HomeSession>, fallback = ''): string =>
+  resolveTrustedClientIp(request, bun.requestIP(request)?.address ?? '', fallback)
+
+/** Resolve the authoritative client IP using the peer IP recorded on ingress by `recordPeerIp`. */
+export const trustedRecordedClientIp = (request: Request, fallback = ''): string =>
+  resolveTrustedClientIp(request, recordedPeerIp(request), fallback)
 
 /**
  * Trusted ISO-3166 alpha-2 country code from the reverse proxy (Cloudflare `CF-IPCountry` or

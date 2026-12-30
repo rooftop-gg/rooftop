@@ -2,7 +2,8 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { stripImageMetadata } from '../../shared/image-meta'
 import {
-  cleanFileName, fileExt, isImageType, isSpoilerFileName, isVideoType, UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, type FileRef,
+  cleanFileName, fileExt, isImageType, isSpoilerFileName, isVideoType,
+  maxUploadBytesFor, UPLOAD_INFLIGHT_MAX, type FileRef,
 } from '../../shared/protocol'
 import { acquireUploadSlot, mediaExtension } from '../files/blob'
 import { handleDirectUpload } from '../files/direct-upload'
@@ -12,13 +13,16 @@ import { probeVideoDimensions } from '../files/range'
 import { scanUpload } from '../files/scan'
 import { StorageCapGuard, UploadQuotaTracker, storageCapBytesFromEnv } from '../files/upload-quota'
 import { serverError } from '../services/zenhook'
+import { trustedRecordedClientIp } from './request'
 import type { Place } from './types'
 
 /** The files posted here: taken in, checked, kept, and served. */
 export const openFiles = (place: Place) => {
   const { given, store, filesDir, uploads } = place
 
-  const quota = new UploadQuotaTracker()
+  const quota = new UploadQuotaTracker({
+    readUsed30d: (author, sinceMs) => store.memberFileBytesSince(author, sinceMs),
+  })
   const storageCap = new StorageCapGuard({
     limitBytes: storageCapBytesFromEnv('ROOFTOP_PLACE_STORAGE_CAP_BYTES') || storageCapBytesFromEnv('ROOFTOP_STORAGE_CAP_BYTES'),
     readTotalBytes: () => store.totalFileBytes(),
@@ -40,7 +44,14 @@ export const openFiles = (place: Place) => {
     if (request.method !== 'POST') return answer(405, { error: 'POST a file' })
     const member = uploads.get((request.headers.get('authorization') ?? '').replace(/^Bearer /, ''))
     if (!member) return answer(401, { error: 'not connected' })
-    if (url.searchParams.get('presign') === '1' || url.searchParams.get('confirm') === '1') {
+    const clientIp = trustedRecordedClientIp(request)
+    const memberAccount = store.member(member)?.account ?? ''
+    const trusted = given.uploadTrusted ? (memberAccount ? given.uploadTrusted(memberAccount) : false) : true
+    const isDirectOp = url.searchParams.get('presign') === '1'
+      || url.searchParams.get('presign_part') === '1'
+      || url.searchParams.get('abort') === '1'
+      || url.searchParams.get('confirm') === '1'
+    if (isDirectOp) {
       const directRes = await handleDirectUpload(request, url, {
         blob: given.blob,
         namespace: given.blobNamespace,
@@ -49,6 +60,8 @@ export const openFiles = (place: Place) => {
         member,
         quota,
         storageCap,
+        isTrusted: () => trusted,
+        ...(clientIp ? { clientIp } : {}),
         canEncrypt: () => store.channels().some((ch) => ch.kind === 'text' && ch.encrypted && place.rights.mayIn(member, ch.id)),
         commitFile: (ref, size, author) => store.addFile(ref, size, author),
         answer,
@@ -56,14 +69,15 @@ export const openFiles = (place: Place) => {
       if (directRes) return directRes
     }
     // Atomic reservation BEFORE reading body prevents concurrent-upload quota races.
+    const postMax = maxUploadBytesFor({ trusted, direct: false })
     const declaredLen = Number(request.headers.get('content-length') ?? 0)
-    if (declaredLen > UPLOAD_MAX) return answer(413, { error: 'too large', code: 'file_too_large', max: UPLOAD_MAX })
+    if (declaredLen > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
     const capCheck = storageCap.check(declaredLen > 0 ? declaredLen : 0)
     if (!capCheck.ok) return answer(507, { error: capCheck.error, code: 'storage_cap_reached' })
-    const reserved = quota.reserve(member, declaredLen > 0 ? declaredLen : UPLOAD_MAX)
+    const reserved = quota.reserve(member, declaredLen > 0 ? declaredLen : postMax, clientIp)
     if (!reserved.ok) return answer(429, { error: reserved.error })
     const lease = reserved.lease
-    const releaseSlot = acquireUploadSlot(declaredLen > 0 ? declaredLen : UPLOAD_MAX, UPLOAD_INFLIGHT_MAX)
+    const releaseSlot = acquireUploadSlot(declaredLen > 0 ? declaredLen : postMax, UPLOAD_INFLIGHT_MAX)
     if (!releaseSlot) {
       lease.release()
       return answer(503, { error: 'server busy, retry shortly' })
@@ -71,7 +85,7 @@ export const openFiles = (place: Place) => {
     try {
       const bytes = new Uint8Array(await request.arrayBuffer())
       if (!bytes.length) return answer(400, { error: 'empty file', code: 'file_empty' })
-      if (bytes.length > UPLOAD_MAX) return answer(413, { error: 'too large', code: 'file_too_large', max: UPLOAD_MAX })
+      if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
       const actualCheck = lease.checkActual(bytes.length)
       if (!actualCheck.ok) return answer(429, { error: actualCheck.error })
       if (url.searchParams.get('encrypted') === '1') {

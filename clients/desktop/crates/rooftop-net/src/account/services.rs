@@ -217,35 +217,174 @@ impl RooftopHttp {
 
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "camelCase")]
+        struct EncPartSpec {
+            part_number: u32,
+            size: u64,
+            put_url: String,
+        }
+
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
         struct PresignReply {
+            #[serde(default)]
             direct: bool,
             #[serde(default)]
+            multipart: bool,
+            #[serde(default)]
             id: String,
+            #[serde(default)]
+            upload_id: String,
             #[serde(default)]
             put_url: String,
             #[serde(default)]
             headers: std::collections::HashMap<String, String>,
+            #[serde(default)]
+            part_size: u64,
+            #[serde(default)]
+            parts: Vec<EncPartSpec>,
             #[serde(default)]
             expires_at: u64,
             #[serde(default)]
             confirm_token: String,
         }
 
-        // Only negotiate direct-to-R2 presigned PUT for meaningful payloads (>= 64 KB) to avoid
-        // adding an extra RTT for tiny thumbnails while keeping all video/clip bytes off the VPS.
+        // Only negotiate direct-to-R2 presigned PUT (or multipart >= 16 MiB) for meaningful payloads (>= 64 KB)
+        // so encrypted video/clip bytes stay off the VPS.
+        const MULTIPART_THRESHOLD: usize = 16 * 1024 * 1024;
         if ciphertext.len() >= 64 * 1024 {
+            let wants_mp = ciphertext.len() >= MULTIPART_THRESHOLD;
             let presign_url = format!("{origin}{base_path}?encrypted=1&presign=1");
             if let Ok(pre_res) = self
                 .transfer_client
                 .post(&presign_url)
                 .timeout(Duration::from_secs(20))
                 .header("authorization", format!("Bearer {upload_token}"))
-                .json(&serde_json::json!({ "size": ciphertext.len() }))
+                .json(&serde_json::json!({ "size": ciphertext.len(), "multipart": wants_mp }))
                 .send()
                 .await
             {
                 if pre_res.status().is_success() {
                     if let Ok(grant) = pre_res.json::<PresignReply>().await {
+                        if grant.direct && grant.multipart && !grant.upload_id.is_empty() && !grant.parts.is_empty() && grant.part_size > 0 {
+                            let abort_enc = || {
+                                let abort_url = format!("{origin}{base_path}?encrypted=1&abort=1");
+                                let client = self.transfer_client.clone();
+                                let tok = upload_token.to_string();
+                                let body = serde_json::json!({
+                                    "id": grant.id,
+                                    "uploadId": grant.upload_id,
+                                    "size": ciphertext.len(),
+                                    "expiresAt": grant.expires_at,
+                                    "confirmToken": grant.confirm_token,
+                                });
+                                async move {
+                                    let _ = client
+                                        .post(&abort_url)
+                                        .timeout(Duration::from_secs(15))
+                                        .header("authorization", format!("Bearer {tok}"))
+                                        .json(&body)
+                                        .send()
+                                        .await;
+                                }
+                            };
+                            let mut completed: Vec<serde_json::Value> = Vec::with_capacity(grant.parts.len());
+                            let mut mp_err: Option<anyhow::Error> = None;
+                            for part in &grant.parts {
+                                let start = (u64::from(part.part_number - 1) * grant.part_size) as usize;
+                                let end = (start + part.size as usize).min(ciphertext.len());
+                                let slice = ciphertext[start..end].to_vec();
+                                let mut put_url = part.put_url.clone();
+                                let mut part_etag: Option<String> = None;
+                                for attempt in 0..3u32 {
+                                    let res = self
+                                        .transfer_client
+                                        .put(&put_url)
+                                        .timeout(Duration::from_secs(180))
+                                        .header(reqwest::header::CONTENT_LENGTH, slice.len() as u64)
+                                        .body(slice.clone())
+                                        .send()
+                                        .await;
+                                    match res {
+                                        Ok(r) if r.status().is_success() => {
+                                            if let Some(et) = r.headers().get("etag").and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                                                part_etag = Some(et);
+                                                break;
+                                            }
+                                            mp_err = Some(anyhow!("missing encrypted part etag"));
+                                        }
+                                        Ok(r) if matches!(r.status().as_u16(), 400 | 403) && attempt < 2 => {
+                                            let renew_url = format!("{origin}{base_path}?encrypted=1&presign_part=1");
+                                            if let Ok(rr) = self
+                                                .transfer_client
+                                                .post(&renew_url)
+                                                .timeout(Duration::from_secs(20))
+                                                .header("authorization", format!("Bearer {upload_token}"))
+                                                .json(&serde_json::json!({
+                                                    "id": grant.id,
+                                                    "uploadId": grant.upload_id,
+                                                    "size": ciphertext.len(),
+                                                    "expiresAt": grant.expires_at,
+                                                    "confirmToken": grant.confirm_token,
+                                                    "partNumber": part.part_number,
+                                                }))
+                                                .send()
+                                                .await
+                                            {
+                                                if let Ok(v) = rr.json::<serde_json::Value>().await {
+                                                    if let Some(u) = v.get("putUrl").and_then(|s| s.as_str()) {
+                                                        put_url = u.to_string();
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Ok(r) => mp_err = Some(anyhow!("encrypted part {} failed ({})", part.part_number, r.status())),
+                                        Err(e) => mp_err = Some(anyhow!("encrypted part {} network error: {e}", part.part_number)),
+                                    }
+                                    if attempt < 2 {
+                                        tokio::time::sleep(Duration::from_millis(600 * u64::from(attempt + 1))).await;
+                                    }
+                                }
+                                if let Some(etag) = part_etag {
+                                    mp_err = None;
+                                    completed.push(serde_json::json!({ "partNumber": part.part_number, "etag": etag }));
+                                } else {
+                                    break;
+                                }
+                            }
+                            if let Some(err) = mp_err {
+                                abort_enc().await;
+                                return Err(err);
+                            }
+                            let confirm_url = format!("{origin}{base_path}?encrypted=1&confirm=1");
+                            let conf_res = self
+                                .transfer_client
+                                .post(&confirm_url)
+                                .timeout(Duration::from_secs(60))
+                                .header("authorization", format!("Bearer {upload_token}"))
+                                .json(&serde_json::json!({
+                                    "id": grant.id,
+                                    "uploadId": grant.upload_id,
+                                    "size": ciphertext.len(),
+                                    "expiresAt": grant.expires_at,
+                                    "confirmToken": grant.confirm_token,
+                                    "parts": completed,
+                                }))
+                                .send()
+                                .await;
+                            match conf_res {
+                                Ok(r) if r.status().is_success() => return Ok(r.json().await?),
+                                Ok(r) => {
+                                    let status = r.status();
+                                    let text = r.text().await.unwrap_or_default();
+                                    abort_enc().await;
+                                    return Err(anyhow!("confirm encrypted multipart failed ({status}): {text}"));
+                                }
+                                Err(e) => {
+                                    abort_enc().await;
+                                    return Err(anyhow!("confirm encrypted multipart: {e}"));
+                                }
+                            }
+                        }
                         if grant.direct && !grant.put_url.is_empty() && !grant.id.is_empty() {
                             let mut put = self
                                 .transfer_client

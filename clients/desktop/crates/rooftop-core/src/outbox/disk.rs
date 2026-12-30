@@ -32,6 +32,10 @@ struct KeptFile {
     alt: Option<String>,
     up: Option<Up>,
     refused: Option<String>,
+    #[serde(default)]
+    disk_path: Option<String>,
+    #[serde(default)]
+    size_hint: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -171,9 +175,14 @@ impl Disk {
             room -= size;
             kept.push(one);
         }
-        let files: HashSet<String> = kept.iter().flat_map(|one| &one.files).map(|file| file.key.clone()).collect();
+        let files: HashSet<String> = kept
+            .iter()
+            .flat_map(|one| &one.files)
+            .filter(|file| file.disk_path.is_none())
+            .map(|file| file.key.clone())
+            .collect();
         self.given.retain(|key| files.contains(key));
-        for file in kept.iter().flat_map(|one| &one.files) {
+        for file in kept.iter().flat_map(|one| &one.files).filter(|file| file.disk_path.is_none()) {
             if self.given.insert(file.key.clone()) {
                 let _ = self.orders.send(Order::File { owner: owner.into(), key: file.key.clone(), bytes: file.bytes.clone() });
             }
@@ -200,6 +209,8 @@ impl Disk {
                         alt: file.alt.clone(),
                         up: file.up.clone(),
                         refused: file.refused.clone(),
+                        disk_path: file.disk_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                        size_hint: file.size_hint,
                     })
                     .collect(),
                 reply: one.reply,
@@ -245,6 +256,26 @@ fn read(root: &Path, owner: &str, now_ms: u64) -> Result<Vec<Pending>> {
     let cipher = cipher(root)?;
     let kept: Vec<Kept> = serde_json::from_slice(&open(&cipher, &format!("{owner}/queue"), &raw)?)?;
     let back = |file: KeptFile| -> Option<OutFile> {
+        if let Some(ref dp) = file.disk_path {
+            let p = PathBuf::from(dp);
+            let meta = std::fs::metadata(&p).ok()?;
+            if file.size_hint > 0 && meta.len() != file.size_hint {
+                return None;
+            }
+            return Some(OutFile {
+                key: file.key,
+                percent: if file.up.is_some() { 100 } else { 0 },
+                up: file.up,
+                refused: file.refused,
+                width: file.width,
+                height: file.height,
+                spoiler: file.spoiler,
+                alt: file.alt,
+                disk_path: Some(p),
+                size_hint: meta.len(),
+                ..OutFile::new(file.name, file.mime, Arc::new(Vec::new()))
+            });
+        }
         let name = file_name(&file.key)?;
         let bytes = open(&cipher, &format!("{owner}/{name}"), &std::fs::read(here.join(&name)).ok()?).ok()?;
         Some(OutFile {

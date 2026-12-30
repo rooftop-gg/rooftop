@@ -43,7 +43,7 @@ $<HTMLTextAreaElement>('#sayinput').placeholder = t.write
 $('#lines').setAttribute('aria-label', t.chatLog)
 iconButton($('#composerplus'), 'plus', tr('Plus d’actions', 'More actions'))
 iconButton($('#voicenotebtn'), 'mic', tr('Message vocal', 'Voice message'))
-iconButton($('#attach'), 'paperclip', t.addFile)
+iconButton($('#attach'), 'plus', t.addFile)
 iconButton($('#sendbutton'), 'send', tr('Envoyer', 'Send'))
 syncSendButton()
 iconButton($('#wizz'), 'zap', t.wizzSend)

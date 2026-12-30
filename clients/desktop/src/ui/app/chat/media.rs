@@ -68,13 +68,20 @@ impl RooftopApp {
             mime: "audio/wav",
             size: wav.len() as u64,
             bytes: Arc::new(wav),
+            disk_path: None,
             is_image: false,
             is_video: false,
             thumb: None,
             width: 0,
             height: 0,
+            duration_sec: None,
             spoiler: false,
             alt: None,
+            hd: false,
+            orig_bytes: None,
+            orig_name: None,
+            orig_mime: None,
+            orig_size: 0,
         });
         self.staged_for = Some(key);
         self.send_active_chat(target, is_dm, cx);

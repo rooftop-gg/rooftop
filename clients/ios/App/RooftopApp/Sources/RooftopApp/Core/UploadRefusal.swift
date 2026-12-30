@@ -51,7 +51,7 @@ public enum UploadRefusal: String, CaseIterable, Sendable {
         case .blocked:
             return l10n.t("Fichier bloqué par le filtre de sécurité.", "File blocked by security scan.")
         case .tooLarge:
-            return l10n.t("Fichier trop lourd (max 25 Mo)", "File too large (max 25 MB)")
+            return l10n.t("Fichier trop lourd pour la limite autorisée.", "File too large for the allowed limit.")
         case .empty:
             return l10n.t("Ce fichier est vide : il n'a pas été envoyé.", "This file is empty: it was not sent.")
         case .lost:

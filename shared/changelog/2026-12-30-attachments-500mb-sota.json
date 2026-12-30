@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "new",
+      "fr": "Pièces jointes jusqu'à 500 Mo pour les vidéos (100 Mo autres fichiers) avec envoi direct et mode HD.",
+      "en": "Attachments up to 500 MB for videos (100 MB other files) with direct upload and HD mode.",
+      "es": "Adjuntos de hasta 500 MB para vídeos (100 MB otros archivos) con subida directa y modo HD.",
+      "es-419": "Adjuntos de hasta 500 MB para videos (100 MB otros archivos) con carga directa y modo HD.",
+      "pt": "Anexos de até 500 MB para vídeos (100 MB outros arquivos) com envio direto e modo HD.",
+      "pt-PT": "Anexos até 500 MB para vídeos (100 MB outros ficheiros) com envio direto e modo HD.",
+      "de": "Anhänge bis 500 MB für Videos (100 MB andere Dateien) mit Direkt-Upload und HD-Modus.",
+      "ja": "動画は最大500 MB（その他は100 MB）まで対応し、ダイレクト送信とHDモードを追加しました。",
+      "zh-CN": "视频附件提升至 500 MB（其他文件 100 MB），支持直传与高清模式。",
+      "zh-TW": "影片附件提升至 500 MB（其他檔案 100 MB），支援直傳與高畫質模式。",
+      "ar": "مرفقات حتى 500 ميجابايت للفيديو (100 ميجابايت لبقية الملفات) مع رفع مباشر ووضع HD."
+    },
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Barre d'envoi compacte sur toutes les apps : photos récentes intégrées sur iOS et édition au clic.",
+      "en": "Compact attachment tray across all apps: inline recent photos on iOS and tap-to-edit.",
+      "es": "Bandeja de adjuntos compacta en todas las apps: fotos recientes en iOS y edición al tocar.",
+      "es-419": "Bandeja de adjuntos compacta en todas las apps: fotos recientes en iOS y edición al tocar.",
+      "pt": "Bandeja de anexos compacta em todos os apps: fotos recentes no iOS e edição ao tocar.",
+      "pt-PT": "Bandeja de anexos compacta em todas as apps: fotos recentes no iOS e edição ao tocar.",
+      "de": "Kompakte Anhangsleiste in allen Apps: integrierte Fotos unter iOS und Bearbeiten per Tippen.",
+      "ja": "全アプリで添付トレイを刷新：iOSのインライン写真選択とタップ編集に対応しました。",
+      "zh-CN": "全平台升级紧凑附件栏：iOS 内置最近照片网格，支持点击编辑。",
+      "zh-TW": "全平台升級精簡附件列：iOS 內建最近照片格線，支援點擊編輯。",
+      "ar": "شريط مرفقات مدمج في كل التطبيقات: صور حديثة مدمجة على iOS وتعديل بلمسة واحدة."
+    }
+  ]
+}

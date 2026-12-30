@@ -380,3 +380,265 @@ test('direct public upload rejects spoofed EXE/HTML and active-JS PDFs fail-clos
     if (prevClamd === undefined) delete process.env.ROOFTOP_CLAMD; else process.env.ROOFTOP_CLAMD = prevClamd
   }
 })
+
+test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abort', async () => {
+  const { createServer } = await import('node:net')
+  const { scanStreamWithClamd, verifyLargeVideoContainer } = await import('./scan')
+  const { UPLOAD_MAX, UPLOAD_PART_SIZE, UPLOAD_STANDARD_MAX, UPLOAD_UNTRUSTED_MAX } = await import('../../shared/protocol')
+
+  // Multipart-capable in-memory blob store
+  const objects = new Map<string, Uint8Array>()
+  const multiparts = new Map<string, { key: string; parts: Map<number, Uint8Array> }>()
+  const abortedIds: string[] = []
+  let nextUpId = 1
+  const keyOf = (ns: string, file: Pick<FileRef, 'id' | 'type'>) => `${ns}/${file.id}${mediaExtension(file.type)}`
+  const mpStore: BlobStore = {
+    enabled: true,
+    signedUrlsEnabled: true,
+    keyOf,
+    async put(ns, file, bytes) { objects.set(keyOf(ns, file), new Uint8Array(bytes)) },
+    presignPut(ns, file, opts) {
+      const key = keyOf(ns, file)
+      return { url: `https://r2.test/${key}`, key, headers: { 'content-type': opts.contentType, 'content-length': String(opts.contentLength) }, expiresAt: Date.now() + 900_000 }
+    },
+    async createMultipartUpload(ns, file) {
+      const uploadId = `mp-${nextUpId++}`
+      const key = keyOf(ns, file)
+      multiparts.set(uploadId, { key, parts: new Map() })
+      return { uploadId, key }
+    },
+    presignUploadPart(ns, file, opts) {
+      const key = keyOf(ns, file)
+      return { url: `https://r2.test/${key}?uploadId=${opts.uploadId}&partNumber=${opts.partNumber}`, key, headers: { 'content-length': String(opts.contentLength) }, expiresAt: Date.now() + 900_000 }
+    },
+    async completeMultipartUpload(_ns, _file, uploadId, parts) {
+      const mp = multiparts.get(uploadId)
+      if (!mp) throw new Error('missing multipart')
+      const sorted = [...parts].sort((a, b) => a.partNumber - b.partNumber)
+      const chunks = sorted.map((p) => {
+        const b = mp.parts.get(p.partNumber)
+        if (!b) throw new Error(`missing part ${p.partNumber}`)
+        return b
+      })
+      const total = chunks.reduce((a, b) => a + b.length, 0)
+      const merged = new Uint8Array(total)
+      let off = 0
+      for (const c of chunks) { merged.set(c, off); off += c.length }
+      objects.set(mp.key, merged)
+      multiparts.delete(uploadId)
+      return { etag: `"mp-${total}"` }
+    },
+    async abortMultipartUpload(_ns, _file, uploadId) {
+      abortedIds.push(uploadId)
+      multiparts.delete(uploadId)
+    },
+    async promoteStaged(stagingNs, targetNs, file) {
+      const src = objects.get(keyOf(stagingNs, file))
+      if (!src) throw new Error('missing staged')
+      objects.set(keyOf(targetNs, file), new Uint8Array(src))
+    },
+    async head(ns, file) {
+      const found = objects.get(keyOf(ns, file))
+      return found ? { exists: true, size: found.length, etag: `"sz-${found.length}"` } : { exists: false, size: 0 }
+    },
+    serve() { return new Response('ok') },
+    async readBytes(ns, file) { return objects.get(keyOf(ns, file)) ?? null },
+    async readStream(ns, file) {
+      const found = objects.get(keyOf(ns, file))
+      if (!found) return null
+      return new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          for (let i = 0; i < found.length; i += 65_536) ctrl.enqueue(found.subarray(i, Math.min(found.length, i + 65_536)))
+          ctrl.close()
+        },
+      })
+    },
+    async readRange(ns, file, _local, start, end) {
+      const found = objects.get(keyOf(ns, file))
+      return found ? found.subarray(start, end + 1) : null
+    },
+    async remove(ns, file) { objects.delete(keyOf(ns, file)) },
+  }
+
+  const preUrl = new URL('https://hub.rooftop.gg/files?presign=1')
+  const partUrl = new URL('https://hub.rooftop.gg/files?presign_part=1')
+  const abortUrl = new URL('https://hub.rooftop.gg/files?abort=1')
+  const confUrl = new URL('https://hub.rooftop.gg/files?confirm=1')
+  const committed: FileRef[] = []
+  const baseCtx = {
+    blob: mpStore,
+    namespace: 'places/mp-guild',
+    localPathOf: (id: string) => join('/tmp', id),
+    secret: 'test-mp-secret',
+    member: 'member-1',
+    quota: new UploadQuotaTracker(),
+    storageCap: new StorageCapGuard({ limitBytes: 0, readTotalBytes: () => 0 }),
+    commitFile: (ref: FileRef) => committed.push(ref),
+    answer: (status: number, body: unknown) => Response.json(body, { status }),
+  }
+
+  // 1. Untrusted account (< 7 days or unverified) is strictly capped at 25 MiB.
+  const untrustedRes = await handleDirectUpload(new Request(preUrl.toString(), {
+    method: 'POST',
+    body: JSON.stringify({ size: UPLOAD_UNTRUSTED_MAX + 1, name: 'clip.mp4', contentType: 'video/mp4' }),
+  }), preUrl, { ...baseCtx, isTrusted: () => false })
+  expect(untrustedRes?.status).toBe(413)
+  expect(await untrustedRes!.json()).toMatchObject({ code: 'file_too_large', max: UPLOAD_UNTRUSTED_MAX, trusted: false })
+
+  // 2. Trusted account: PDF/ZIP capped at 100 MiB, videos allowed up to 500 MiB.
+  const bigZip = await handleDirectUpload(new Request(preUrl.toString(), {
+    method: 'POST',
+    body: JSON.stringify({ size: UPLOAD_STANDARD_MAX + 1, name: 'pack.zip', contentType: 'application/zip' }),
+  }), preUrl, { ...baseCtx, isTrusted: () => true })
+  expect(bigZip?.status).toBe(413)
+  expect(await bigZip!.json()).toMatchObject({ code: 'file_too_large', max: UPLOAD_STANDARD_MAX, trusted: true })
+
+  const hugeVid = await handleDirectUpload(new Request(preUrl.toString(), {
+    method: 'POST',
+    body: JSON.stringify({ size: UPLOAD_MAX + 1, name: 'too-big.mp4', contentType: 'video/mp4' }),
+  }), preUrl, { ...baseCtx, isTrusted: () => true })
+  expect(hugeVid?.status).toBe(413)
+
+  // 3. Resumable multipart upload (10 MiB = 2 parts: 8 MiB + 2 MiB) -> presign_part -> confirm -> promoted!
+  const prevClamd = process.env.ROOFTOP_CLAMD
+  delete process.env.ROOFTOP_CLAMD
+  try {
+    const mpSize = UPLOAD_PART_SIZE + 2 * 1024 * 1024
+    const mpPre = await handleDirectUpload(new Request(preUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({ size: mpSize, name: 'clutch.mp4', contentType: 'video/mp4', width: 1920, height: 1080, multipart: true }),
+    }), preUrl, { ...baseCtx, isTrusted: () => true })
+    expect(mpPre?.status).toBe(200)
+    const grant = await mpPre!.json() as {
+      direct: boolean; multipart: boolean; id: string; uploadId: string; partSize: number; partCount: number
+      parts: Array<{ partNumber: number; size: number; putUrl: string }>; contentType: string; expiresAt: number; confirmToken: string
+    }
+    expect(grant.direct).toBe(true)
+    expect(grant.multipart).toBe(true)
+    expect(grant.partCount).toBe(2)
+    expect(grant.parts[0]!.size).toBe(UPLOAD_PART_SIZE)
+    expect(grant.parts[1]!.size).toBe(2 * 1024 * 1024)
+
+    // Re-sign part 2 mid-upload (resume path)
+    const rePart = await handleDirectUpload(new Request(partUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({
+        id: grant.id, size: mpSize, uploadId: grant.uploadId, contentType: grant.contentType,
+        name: 'clutch.mp4', width: 1920, height: 1080, expiresAt: grant.expiresAt, confirmToken: grant.confirmToken, partNumber: 2,
+      }),
+    }), partUrl, { ...baseCtx, isTrusted: () => true })
+    expect(rePart?.status).toBe(200)
+    expect((await rePart!.json() as { partNumber: number; size: number }).size).toBe(2 * 1024 * 1024)
+
+    // Upload the 2 parts (part 1 starts with valid MP4 ftyp header)
+    const p1 = new Uint8Array(UPLOAD_PART_SIZE)
+    p1.set([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d], 0)
+    const p2 = new Uint8Array(2 * 1024 * 1024)
+    multiparts.get(grant.uploadId)!.parts.set(1, p1)
+    multiparts.get(grant.uploadId)!.parts.set(2, p2)
+
+    const mpConf = await handleDirectUpload(new Request(confUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({
+        id: grant.id, size: mpSize, uploadId: grant.uploadId, contentType: grant.contentType,
+        name: 'clutch.mp4', width: 1920, height: 1080, expiresAt: grant.expiresAt, confirmToken: grant.confirmToken,
+        parts: [{ partNumber: 1, etag: '"e1"' }, { partNumber: 2, etag: '"e2"' }],
+      }),
+    }), confUrl, { ...baseCtx, isTrusted: () => true })
+    expect(mpConf?.status).toBe(200)
+    expect(objects.has(`places/mp-guild/${grant.id}.mp4`)).toBe(true)
+    expect(objects.has(`_staging/places/mp-guild/${grant.id}.mp4`)).toBe(false)
+
+    // 4. Abort cleans up multipart upload & releases quota immediately.
+    const abPre = await handleDirectUpload(new Request(preUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({ size: mpSize, name: 'cancel.mp4', contentType: 'video/mp4', multipart: true }),
+    }), preUrl, { ...baseCtx, isTrusted: () => true })
+    const abGrant = await abPre!.json() as typeof grant
+    const abRes = await handleDirectUpload(new Request(abortUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({
+        id: abGrant.id, size: mpSize, uploadId: abGrant.uploadId, contentType: abGrant.contentType,
+        name: 'cancel.mp4', width: 0, height: 0, expiresAt: abGrant.expiresAt, confirmToken: abGrant.confirmToken,
+      }),
+    }), abortUrl, { ...baseCtx, isTrusted: () => true })
+    expect(abRes?.status).toBe(200)
+    expect(abortedIds).toContain(abGrant.uploadId)
+  } finally {
+    if (prevClamd === undefined) delete process.env.ROOFTOP_CLAMD; else process.env.ROOFTOP_CLAMD = prevClamd
+  }
+
+  // 5. verifyLargeVideoContainer accepts valid MP4/WebM/Ogg headers and rejects forged headers or ZIP EOCD polyglots.
+  const okMp4 = new Uint8Array(24)
+  okMp4.set([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d], 0)
+  expect(verifyLargeVideoContainer(okMp4, 'video/mp4').ok).toBe(true)
+  expect(verifyLargeVideoContainer(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 'video/mp4').ok).toBe(false)
+  const polyglotTail = new Uint8Array(32)
+  polyglotTail.set([0x50, 0x4b, 0x05, 0x06], 4)
+  expect(verifyLargeVideoContainer(okMp4, 'video/mp4', polyglotTail).ok).toBe(false)
+
+  // 6. 30-day persistent quota + per-IP daily quota enforcement.
+  const q = new UploadQuotaTracker({
+    maxBytes10m: 1000,
+    maxBytes24h: 2000,
+    maxBytes30d: 3000,
+    maxIpBytes24h: 1500,
+    readUsed30d: () => 2600,
+  })
+  expect(q.reserve('u1', 500).ok).toBe(false) // 2600 + 500 > 3000 monthly
+  const qIp = new UploadQuotaTracker({ maxBytes10m: 5000, maxBytes24h: 5000, maxBytes30d: 10000, maxIpBytes24h: 1000 })
+  const r1 = qIp.reserve('u1', 700, '203.0.113.9')
+  expect(r1.ok).toBe(true)
+  if (r1.ok) r1.lease.commit(700)
+  expect(qIp.reserve('u2', 400, '203.0.113.9').ok).toBe(false) // different account, same IP -> blocked
+
+  // 7. Streamed ClamAV INSTREAM + concurrency-1 serialization proof over local mock TCP clamd.
+  let active = 0
+  let maxConcurrent = 0
+  const clamdServer = createServer({ allowHalfOpen: true }, (socket) => {
+    active += 1
+    maxConcurrent = Math.max(maxConcurrent, active)
+    let buf = Buffer.alloc(0)
+    let sawCmd = false
+    let receivedBytes = 0
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, typeof chunk === 'string' ? Buffer.from(chunk) : chunk])
+      if (!sawCmd) {
+        const z = buf.indexOf(0)
+        if (z < 0) return
+        sawCmd = true
+        buf = buf.subarray(z + 1)
+      }
+      while (buf.length >= 4) {
+        const len = buf.readUInt32BE(0)
+        if (len === 0) {
+          setTimeout(() => {
+            socket.end(receivedBytes > 0 ? 'stream: OK\0' : 'stream: Empty FOUND\0')
+          }, 25)
+          return
+        }
+        if (buf.length < 4 + len) return
+        receivedBytes += len
+        buf = buf.subarray(4 + len)
+      }
+    })
+    socket.on('close', () => { active -= 1 })
+  })
+  await new Promise<void>((resolve) => clamdServer.listen(0, '127.0.0.1', resolve))
+  const clamdPort = (clamdServer.address() as { port: number }).port
+  try {
+    async function* makeStream() {
+      yield new Uint8Array(40_000).fill(0x41)
+      yield new Uint8Array(40_000).fill(0x42)
+    }
+    const [s1, s2] = await Promise.all([
+      scanStreamWithClamd(async () => makeStream(), `127.0.0.1:${clamdPort}`, 5000),
+      scanStreamWithClamd(async () => makeStream(), `127.0.0.1:${clamdPort}`, 5000),
+    ])
+    expect(s1.ok).toBe(true)
+    expect(s2.ok).toBe(true)
+    expect(maxConcurrent).toBe(1)
+  } finally {
+    clamdServer.close()
+  }
+})

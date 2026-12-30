@@ -1179,34 +1179,206 @@ export async function pingClamd(endpoint: string, timeoutMs = 3000): Promise<{ o
   return said.reply === 'PONG' ? { ok: true } : { ok: false, failure: 'bad_reply', detail: said.reply || 'empty clamd response' }
 }
 
-/** Stream bytes to a ClamAV daemon (`clamd`) via INSTREAM over TCP (`host:port`) or Unix socket (`/path`). */
-export async function scanWithClamd(bytes: Uint8Array, endpoint: string, timeoutMs = CLAMD_TIMEOUT_MS): Promise<ScanResult> {
-  const said = await askClamd(endpoint, 'INSTREAM', timeoutMs, (socket, settled) => {
-    const header = Buffer.allocUnsafe(4)
-    let offset = 0
-    const pump = (): void => {
-      if (settled()) return
-      while (offset < bytes.length) {
-        const slice = bytes.subarray(offset, Math.min(bytes.length, offset + CLAMD_CHUNK))
-        offset += slice.length
-        header.writeUInt32BE(slice.length, 0)
-        const frame = Buffer.allocUnsafe(4 + slice.length)
-        header.copy(frame, 0)
-        frame.set(slice, 4)
-        if (!socket.write(frame)) {
-          socket.once('drain', pump)
-          return
-        }
-      }
-      socket.end(Buffer.alloc(4))
-    }
-    pump()
-  })
+/**
+ * Serialize ClamAV INSTREAM scans to concurrency = 1 so a 2 vCPU VPS never saturates
+ * voice/WebSocket threads when multiple large uploads confirm simultaneously.
+ */
+let clamdTail: Promise<void> = Promise.resolve()
+function serializeClamd<T>(task: () => Promise<T>): Promise<T> {
+  const prev = clamdTail
+  let release!: () => void
+  clamdTail = new Promise<void>((resolve) => { release = resolve })
+  return prev.then(task).finally(() => release())
+}
+
+function parseClamdReply(said: { reply: string } | { failure: ScanFailure; detail: string }): ScanResult {
   if ('failure' in said) return { ok: false, code: 'unavailable', ...said }
   if (/^stream:\s*OK$/i.test(said.reply)) return { ok: true }
   const found = /^stream:\s*(.+?)\s+FOUND$/i.exec(said.reply)
-  if (found) return { ok: false, code: 'malware', detail: found[1]!.trim() }
+  if (found) {
+    const sig = found[1]!.trim()
+    // ClamAV `AlertExceedsMax yes` emits `Heuristics.Limits.Exceeded.*` when a benign archive/file exceeds scan caps.
+    if (/^Heuristics\.Limits\.Exceeded\b/i.test(sig)) {
+      return { ok: false, code: 'archive_threat', detail: sig }
+    }
+    return { ok: false, code: 'malware', detail: sig }
+  }
   return { ok: false, code: 'unavailable', failure: 'bad_reply', detail: said.reply || 'empty clamd response' }
+}
+
+/** Stream bytes to a ClamAV daemon (`clamd`) via INSTREAM over TCP (`host:port`) or Unix socket (`/path`). */
+export async function scanWithClamd(bytes: Uint8Array, endpoint: string, timeoutMs = CLAMD_TIMEOUT_MS): Promise<ScanResult> {
+  return serializeClamd(async () => {
+    const said = await askClamd(endpoint, 'INSTREAM', timeoutMs, (socket, settled) => {
+      const header = Buffer.allocUnsafe(4)
+      let offset = 0
+      const pump = (): void => {
+        if (settled()) return
+        while (offset < bytes.length) {
+          const slice = bytes.subarray(offset, Math.min(bytes.length, offset + CLAMD_CHUNK))
+          offset += slice.length
+          header.writeUInt32BE(slice.length, 0)
+          const frame = Buffer.allocUnsafe(4 + slice.length)
+          header.copy(frame, 0)
+          frame.set(slice, 4)
+          if (!socket.write(frame)) {
+            socket.once('drain', pump)
+            return
+          }
+        }
+        socket.end(Buffer.alloc(4))
+      }
+      pump()
+    })
+    return parseClamdReply(said)
+  })
+}
+
+/**
+ * Stream an AsyncIterable (opened lazily AFTER acquiring the concurrency-1 ClamAV FIFO lock so R2
+ * GET connections never idle-timeout while queued behind another scan) directly to `clamd INSTREAM`
+ * in 64 KiB framed chunks with backpressure. Constant < 2 MiB RAM even on 100 MiB files.
+ */
+export async function scanStreamWithClamd(
+  openStream: () => Promise<AsyncIterable<Uint8Array> | null>,
+  endpoint: string,
+  timeoutMs = CLAMD_TIMEOUT_MS,
+): Promise<ScanResult> {
+  return serializeClamd(async () => {
+    const stream = await openStream()
+    if (!stream) return { ok: false, code: 'unavailable', failure: 'unreachable', detail: 'object stream unavailable' }
+    let eicarHit = false
+    const said = await askClamd(endpoint, 'INSTREAM', timeoutMs, (socket, settled) => {
+      void (async () => {
+        const header = Buffer.allocUnsafe(4)
+        const headChunks: Uint8Array[] = []
+        let headBytes = 0
+        try {
+          for await (const raw of stream) {
+            if (settled()) return
+            const chunk = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
+            if (headBytes < 256 * 1024 && chunk.length > 0) {
+              const take = chunk.subarray(0, Math.min(chunk.length, 256 * 1024 - headBytes))
+              headChunks.push(take)
+              headBytes += take.length
+              if (headBytes >= EICAR.length) {
+                const sample = Buffer.concat(headChunks).toString('latin1')
+                if (sample.includes(EICAR)) {
+                  eicarHit = true
+                  socket.destroy()
+                  return
+                }
+              }
+            }
+            let offset = 0
+            while (offset < chunk.length) {
+              if (settled()) return
+              const slice = chunk.subarray(offset, Math.min(chunk.length, offset + CLAMD_CHUNK))
+              offset += slice.length
+              header.writeUInt32BE(slice.length, 0)
+              const frame = Buffer.allocUnsafe(4 + slice.length)
+              header.copy(frame, 0)
+              frame.set(slice, 4)
+              if (!socket.write(frame)) {
+                await new Promise<void>((resolve) => {
+                  const done = (): void => {
+                    socket.off('drain', done)
+                    socket.off('close', done)
+                    socket.off('error', done)
+                    resolve()
+                  }
+                  socket.once('drain', done)
+                  socket.once('close', done)
+                  socket.once('error', done)
+                })
+              }
+            }
+          }
+          if (!settled()) socket.write(Buffer.alloc(4))
+        } catch {
+          if (!settled()) socket.destroy()
+        }
+      })()
+    })
+    if (eicarHit) return { ok: false, code: 'malware', detail: 'EICAR-Test-File' }
+    return parseClamdReply(said)
+  })
+}
+
+/**
+ * Validate structural container markers for large (> 100 MiB) trusted video uploads so disguised
+ * executables, ZIP polyglots (checked across a 70 KiB tail covering max 65,557-byte EOCD comments),
+ * or scripts cannot bypass ClamAV's 100 MiB scan ceiling.
+ */
+export function verifyLargeVideoContainer(
+  headBytes: Uint8Array,
+  detectedType: string,
+  tailBytes?: Uint8Array | null,
+): ScanResult {
+  if (headBytes.length < 16) return { ok: false, code: 'archive_threat', detail: 'truncated video header' }
+  if (tailBytes && tailBytes.length >= 22) {
+    // Reject ZIP EOCD (`PK\x05\x06`) appended as a video/ZIP polyglot in the tail.
+    for (let i = tailBytes.length - 22; i >= 0; i -= 1) {
+      if (tailBytes[i] === 0x50 && tailBytes[i + 1] === 0x4b && tailBytes[i + 2] === 0x05 && tailBytes[i + 3] === 0x06) {
+        return { ok: false, code: 'archive_threat', detail: 'polyglot ZIP EOCD in large video tail' }
+      }
+    }
+  }
+  if (detectedType === 'video/mp4' || detectedType === 'video/quicktime') {
+    // Valid ISO BMFF starts with an `ftyp` box (size >= 12, box type at offset 4..8).
+    const boxSize = new DataView(headBytes.buffer, headBytes.byteOffset, headBytes.byteLength).getUint32(0, false)
+    const boxType = Buffer.from(headBytes.subarray(4, 8)).toString('ascii')
+    if (boxType !== 'ftyp' || boxSize < 12 || boxSize > 4096) {
+      return { ok: false, code: 'archive_threat', detail: 'invalid MP4 container header' }
+    }
+    return { ok: true }
+  }
+  if (detectedType === 'video/webm') {
+    if (headBytes[0] !== 0x1a || headBytes[1] !== 0x45 || headBytes[2] !== 0xdf || headBytes[3] !== 0xa3) {
+      return { ok: false, code: 'archive_threat', detail: 'invalid WebM EBML header' }
+    }
+    return { ok: true }
+  }
+  if (detectedType === 'video/ogg') {
+    if (Buffer.from(headBytes.subarray(0, 4)).toString('ascii') !== 'OggS') {
+      return { ok: false, code: 'archive_threat', detail: 'invalid Ogg container header' }
+    }
+    return { ok: true }
+  }
+  return { ok: false, code: 'archive_threat', detail: 'unsupported large video container' }
+}
+
+/**
+ * Streamed upload screening for non-PDF/non-ZIP direct-to-R2 uploads (constant < 2 MiB RAM).
+ * Always fails closed when `ROOFTOP_CLAMD` is set and unreachable; stream is opened lazily inside the FIFO queue.
+ */
+export async function scanUploadStream(
+  openStream: () => Promise<AsyncIterable<Uint8Array> | null>,
+  _type: string,
+  clamd = process.env.ROOFTOP_CLAMD?.trim() || '',
+): Promise<ScanResult> {
+  if (!clamd) {
+    const stream = await openStream()
+    if (!stream) return { ok: false, code: 'unavailable', failure: 'unreachable', detail: 'object stream unavailable' }
+    const headChunks: Uint8Array[] = []
+    let headBytes = 0
+    for await (const raw of stream) {
+      const chunk = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
+      if (headBytes < 256 * 1024 && chunk.length > 0) {
+        const take = chunk.subarray(0, Math.min(chunk.length, 256 * 1024 - headBytes))
+        headChunks.push(take)
+        headBytes += take.length
+      } else {
+        break
+      }
+    }
+    const sample = Buffer.concat(headChunks).toString('latin1')
+    if (sample.includes(EICAR)) return { ok: false, code: 'malware', detail: 'EICAR-Test-File' }
+    return { ok: true }
+  }
+  const result = await scanStreamWithClamd(openStream, clamd)
+  if (!result.ok && result.code === 'unavailable') scanRefused(clamd, result)
+  return result
 }
 
 /**

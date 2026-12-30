@@ -334,7 +334,7 @@ function settleErrors(one: Outgoing, errors: Array<{ file: OutFile | undefined; 
 /** A picture made lighter, and anything measured. Once: what is kept is what leaves. */
 async function ready(file: OutFile): Promise<void> {
   if (file.image && !file.width) {
-    const picture = await prepare(file.file).catch(() => { throw Object.assign(new Error('not a picture'), { code: 'bad_picture' }) })
+    const picture = await prepare(file.file, { hd: file.hd }).catch(() => { throw Object.assign(new Error('not a picture'), { code: 'bad_picture' }) })
     const outType = picture.blob.type || file.file.type
     const outName = replaceFileExtensionForMime(file.file.name, outType)
     file.file = new File([picture.blob], outName, { type: outType })

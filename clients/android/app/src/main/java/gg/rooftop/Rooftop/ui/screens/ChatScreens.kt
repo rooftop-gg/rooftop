@@ -120,6 +120,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -190,6 +191,7 @@ import gg.rooftop.Rooftop.core.media.createCameraCaptureFile
 import gg.rooftop.Rooftop.core.model.ChatMessage
 import gg.rooftop.Rooftop.core.model.DirectNote
 import gg.rooftop.Rooftop.core.model.FileRef
+import gg.rooftop.Rooftop.core.model.FILES_MAX
 import gg.rooftop.Rooftop.core.model.FileStep
 import gg.rooftop.Rooftop.core.model.GifItem
 import gg.rooftop.Rooftop.core.model.GifParser
@@ -735,6 +737,7 @@ fun ChannelChatScreen(
         onRemoveStaged = viewModel::removeStagedAttachment,
         onDescribeStaged = viewModel::describeFile,
         onCoverStaged = viewModel::coverFile,
+        onToggleHdStaged = viewModel::toggleHdFile,
         onSearchGifs = viewModel::searchGifs,
         onTranslate = { key, text -> viewModel.translateMessage(key, text) },
         onClearTranslation = viewModel::clearTranslation,
@@ -1121,6 +1124,9 @@ fun DmChatScreen(
         onRemoveStaged = viewModel::removeStagedAttachment,
         onDescribeStaged = viewModel::describeFile,
         onCoverStaged = viewModel::coverFile,
+        onToggleHdStaged = viewModel::toggleHdFile,
+        onSendWizz = { viewModel.wizzDm(withId) },
+        canSendWizz = viewModel.dmWizzBlockNow(withId) == null,
         onSearchGifs = viewModel::searchGifs,
         onTranslate = { key, text -> viewModel.translateMessage(key, text) },
         onClearTranslation = viewModel::clearTranslation,
@@ -1499,6 +1505,9 @@ private fun ChatScaffoldBody(
     onRemoveStaged: (String) -> Unit,
     onDescribeStaged: (String, String) -> Unit,
     onCoverStaged: (String, Boolean) -> Unit,
+    onToggleHdStaged: (String) -> Unit = {},
+    onSendWizz: (() -> Unit)? = null,
+    canSendWizz: Boolean = false,
     onSearchGifs: (String) -> Unit,
     onTranslate: (String, String) -> Unit,
     onClearTranslation: (String) -> Unit,
@@ -1575,6 +1584,7 @@ private fun ChatScaffoldBody(
     var actionTarget by remember(conversationKey) { mutableStateOf<DisplayMessage?>(null) }
     var reportTarget by remember(conversationKey) { mutableStateOf<DisplayMessage?>(null) }
     var showAttachMenu by remember(conversationKey) { mutableStateOf(false) }
+    var editingStagedId by remember(conversationKey) { mutableStateOf<String?>(null) }
     var showGifPicker by remember(conversationKey) { mutableStateOf(false) }
     var lastTypingSentMs by remember(conversationKey) { mutableStateOf(0L) }
 
@@ -2121,21 +2131,55 @@ private fun ChatScaffoldBody(
                 }
             }
 
-            // Staged Attachments Strip (images, videos, files with real upload progress!)
+            // Compact SOTA 2026 Staged Attachments Strip (68 dp square tiles, tap to preview/edit HD/Spoiler/Alt-text)
             if (ui.stagedAttachments.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().background(p.s1).padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                val isFr = ui.language.startsWith("fr", ignoreCase = true)
+                Column(
+                    modifier = Modifier.fillMaxWidth().background(p.s1).padding(top = 8.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(ui.stagedAttachments, key = { it.localId }) { att ->
-                        if (att.mimeType.startsWith("image/") && att.error == null) StagedPicture(
-                            att, strings,
-                            modifier = if (ui.stagedAttachments.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(320.dp),
-                            onDescribe = { onDescribeStaged(att.localId, it) },
-                            onCover = { onCoverStaged(att.localId, it) },
-                            onRemove = { onRemoveStaged(att.localId) },
-                        ) else StagedAttachmentChip(att = att, s = strings, onRemove = { onRemoveStaged(att.localId) })
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(ui.stagedAttachments, key = { it.localId }) { att ->
+                            if (att.error != null) {
+                                StagedAttachmentChip(att = att, s = strings, onRemove = { onRemoveStaged(att.localId) })
+                            } else {
+                                StagedCompactTile(
+                                    att = att,
+                                    s = strings,
+                                    onTap = { editingStagedId = att.localId },
+                                    onRemove = { onRemoveStaged(att.localId) },
+                                )
+                            }
+                        }
+                        if (ui.stagedAttachments.size < FILES_MAX) {
+                            item(key = "staged-add-more") {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 56.dp, height = 68.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(p.s2)
+                                        .border(1.dp, p.hairlineStrong, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            dismissIme()
+                                            showAttachMenu = true
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = strings.anyFile, tint = p.t2, modifier = Modifier.size(22.dp))
+                                }
+                            }
+                        }
                     }
+                    Text(
+                        text = if (isFr) "Touche une miniature pour modifier (HD, Spoiler, Alt-text)" else "Tap a thumbnail to edit (HD, Spoiler, Alt-text)",
+                        color = p.t3,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
                 }
             }
 
@@ -2247,8 +2291,10 @@ private fun ChatScaffoldBody(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(p.s2)
+                        .border(1.dp, p.hairlineStrong, CircleShape)
                         .clickable(role = SemanticsRole.Button, onClickLabel = strings.anyFile) {
                             dismissIme()
                             showAttachMenu = true
@@ -2258,8 +2304,8 @@ private fun ChatScaffoldBody(
                     Icon(
                         Icons.Rounded.Add,
                         contentDescription = strings.anyFile,
-                        tint = p.t2,
-                        modifier = Modifier.size(20.dp),
+                        tint = p.t1,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 if (composerText.isEmpty() && (isDm || ui.activeSpace.info.gifs)) {
@@ -2387,7 +2433,7 @@ private fun ChatScaffoldBody(
                     },
                     enabled = canSend,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(if (canSend) p.accent else p.s2),
                 ) {
@@ -2395,7 +2441,7 @@ private fun ChatScaffoldBody(
                         Icons.AutoMirrored.Rounded.Send,
                         contentDescription = strings.send,
                         tint = if (canSend) p.accentInk else p.t3,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -2420,8 +2466,9 @@ private fun ChatScaffoldBody(
         }
     }
 
-    // Native Attachment Picker Bottom Sheet (Photos & Videos + Any File)
+    // SOTA 2026 Unified Attachment Picker Bottom Sheet (zero READ_MEDIA_* permissions: uses Android Photo Picker)
     if (showAttachMenu) {
+        val isFr = ui.language.startsWith("fr", ignoreCase = true)
         val attachSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showAttachMenu = false },
@@ -2433,51 +2480,208 @@ private fun ChatScaffoldBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
                     color = p.s2,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().clickable {
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, p.hairlineStrong, RoundedCornerShape(16.dp))
+                        .clickable {
+                            showAttachMenu = false
+                            mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(p.accent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null, tint = p.accentSoft, modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(strings.photosAndVideos, color = p.t1, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                text = if (isFr) "Jusqu'à 10 médias · Vidéos jusqu'à 500 Mo" else "Up to 10 items · Videos up to 500 MB",
+                                color = p.t3,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+
+                // Thumb-zone bottom action dock: Camera · Files · GIF · Wizz (DM-only last), >= 64 dp touch height.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AttachDockButton(
+                        label = strings.takePhoto,
+                        icon = Icons.Rounded.PhotoCamera,
+                        tint = p.accentSoft,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         showAttachMenu = false
                         requestAndLaunchCamera()
-                    },
-                ) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = p.accent)
-                        Spacer(Modifier.width(14.dp))
-                        Text(strings.takePhoto, color = p.t1, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
-                }
-                Surface(
-                    color = p.s2,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        showAttachMenu = false
-                        mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                    },
-                ) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Image, contentDescription = null, tint = p.accentSoft)
-                        Spacer(Modifier.width(14.dp))
-                        Text(strings.photosAndVideos, color = p.t1, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    }
-                }
-                Surface(
-                    color = p.s2,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().clickable {
+                    AttachDockButton(
+                        label = if (isFr) "Fichiers" else "Files",
+                        icon = Icons.Rounded.AttachFile,
+                        tint = p.green,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         showAttachMenu = false
                         filePicker.launch(arrayOf("*/*"))
-                    },
+                    }
+                    if (isDm || ui.activeSpace.info.gifs) {
+                        AttachDockButton(
+                            label = "GIF",
+                            icon = Icons.Rounded.GifBox,
+                            tint = p.amber,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            showAttachMenu = false
+                            showGifPicker = true
+                        }
+                    }
+                    if (isDm && onSendWizz != null) {
+                        AttachDockButton(
+                            label = strings.wizz,
+                            icon = Icons.Rounded.Bolt,
+                            tint = if (canSendWizz) p.amber else p.t3,
+                            enabled = canSendWizz,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            showAttachMenu = false
+                            onSendWizz()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // On-demand preview & metadata editor opened by tapping a staged thumbnail in the compact tray.
+    editingStagedId?.let { editId ->
+        val targetAtt = ui.stagedAttachments.firstOrNull { it.localId == editId }
+        if (targetAtt == null) {
+            editingStagedId = null
+        } else {
+            val isFr = ui.language.startsWith("fr", ignoreCase = true)
+            val words = smallWordsFor(strings)
+            val editSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { editingStagedId = null },
+                sheetState = editSheetState,
+                containerColor = p.s1,
+                contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = p.green)
-                        Spacer(Modifier.width(14.dp))
-                        Text(strings.anyFile, color = p.t1, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    if (targetAtt.mimeType.startsWith("image/")) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(p.s2),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AsyncImage(
+                                model = rememberBoundedImageRequest(targetAtt.uri, maxPx = 720),
+                                contentDescription = targetAtt.alt.ifBlank { targetAtt.fileName },
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().alpha(if (targetAtt.spoiler) 0.25f else 1f),
+                            )
+                            if (targetAtt.spoiler) {
+                                Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = p.t1, modifier = Modifier.size(32.dp))
+                            }
+                        }
+                    }
+                    Text(
+                        text = "${targetAtt.fileName} · ${formatFileSize(targetAtt.sizeBytes)}",
+                        color = p.t2,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (targetAtt.canHd) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(p.s2)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (isFr) "Envoyer en HD · Original" else "Send in HD · Original",
+                                color = p.t1,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(checked = targetAtt.hd, onCheckedChange = { onToggleHdStaged(targetAtt.localId) })
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(p.s2)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (targetAtt.spoiler) words.uncover else words.cover,
+                            color = p.t1,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = targetAtt.spoiler, onCheckedChange = { onCoverStaged(targetAtt.localId, it) })
+                    }
+                    if (targetAtt.mimeType.startsWith("image/")) {
+                        SheetField(
+                            value = targetAtt.alt,
+                            label = if (isFr) "Description (alt-text, optionnel)" else "Description (alt-text, optional)",
+                            onChange = { onDescribeStaged(targetAtt.localId, it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            lines = 3,
+                            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        )
+                    }
+                    Surface(
+                        color = p.red.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            editingStagedId = null
+                            onRemoveStaged(targetAtt.localId)
+                        },
+                    ) {
+                        Text(
+                            text = if (isFr) "Retirer ce fichier" else "Remove this file",
+                            color = p.redHi,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                        )
                     }
                 }
             }
@@ -3260,29 +3464,129 @@ private fun PictureWords(alt: String?) {
     Text(alt, color = LocalRooftopPalette.current.t2, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {})
 }
 
-/** A picture above the composer: its description and its spoiler are set beside it. */
 @Composable
-private fun StagedPicture(att: OutgoingFile, s: UiStrings, modifier: Modifier, onDescribe: (String) -> Unit, onCover: (Boolean) -> Unit, onRemove: () -> Unit) {
+private fun AttachDockButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val p = LocalRooftopPalette.current
-    val words = smallWordsFor(s)
-    val shape = RoundedCornerShape(14.dp)
-    Row(modifier.clip(shape).background(p.s2).border(1.dp, p.hairlineStrong, shape).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(p.s3), contentAlignment = Alignment.Center) {
-            AsyncImage(rememberBoundedImageRequest(att.uri, maxPx = 256), contentDescription = att.alt.ifBlank { att.fileName }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (att.spoiler) 0.25f else 1f))
-            if (att.spoiler) Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = p.t1, modifier = Modifier.size(22.dp))
+    Surface(
+        color = p.s2,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .border(1.dp, p.hairlineStrong, RoundedCornerShape(14.dp))
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+            Text(label, color = p.t1, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(att.fileName, color = p.t1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onCover(!att.spoiler) }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.VisibilityOff, contentDescription = if (att.spoiler) words.uncover else words.cover, tint = if (att.spoiler) p.accent else p.t2, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = s.fileRemove, tint = p.t2, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Compact 68 dp square thumbnail tile above the composer; tapping opens the preview/HD/Spoiler/Alt-text sheet. */
+@Composable
+private fun StagedCompactTile(
+    att: OutgoingFile,
+    s: UiStrings,
+    onTap: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val p = LocalRooftopPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier = Modifier.padding(top = 4.dp, end = 4.dp)) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(shape)
+                .background(p.s2)
+                .border(1.dp, p.hairlineStrong, shape)
+                .clickable(onClick = onTap),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (att.mimeType.startsWith("image/")) {
+                AsyncImage(
+                    model = rememberBoundedImageRequest(att.uri, maxPx = 220),
+                    contentDescription = att.alt.ifBlank { att.fileName },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().alpha(if (att.spoiler) 0.25f else 1f),
+                )
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Icon(
+                        imageVector = if (att.mimeType.startsWith("video/")) Icons.Rounded.PlayArrow else Icons.Rounded.AttachFile,
+                        contentDescription = null,
+                        tint = p.t2,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        text = att.fileName.substringAfterLast('.', "FILE").uppercase().take(5),
+                        color = p.t3,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
             }
-            SheetField(att.alt, words.describe, onDescribe, modifier = Modifier.fillMaxWidth(), lines = 3, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-            if (att.uploaded == null && att.step != FileStep.WAITING) LinearProgressIndicator(progress = { att.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp), color = p.accent)
+            if (att.spoiler) {
+                Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            if (att.hd) {
+                Text(
+                    text = "HD",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(p.accent)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+            if (att.alt.isNotBlank()) {
+                Text(
+                    text = "ALT",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+            if (att.uploaded == null && att.step != FileStep.WAITING) {
+                LinearProgressIndicator(
+                    progress = { att.progress },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                    color = p.accent,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = s.fileRemove, tint = Color.White, modifier = Modifier.size(13.dp))
         }
     }
 }

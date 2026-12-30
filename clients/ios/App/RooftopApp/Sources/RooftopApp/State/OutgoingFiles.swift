@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UIKit
 
@@ -14,10 +15,25 @@ final class OutgoingFiles: ObservableObject {
 
     /// The bytes as they will leave, on disk since ten videos do not fit in a phone's memory. Gone with its last user.
     final class Kept: Sendable {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rooftop-out-\(UUID().uuidString)")
+        let url: URL
+        let byteCount: Int64
 
         init(_ data: Data) throws {
-            try data.write(to: url, options: .completeFileProtectionUnlessOpen)
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent("rooftop-out-\(UUID().uuidString)")
+            try data.write(to: dest, options: .completeFileProtectionUnlessOpen)
+            self.url = dest
+            self.byteCount = Int64(data.count)
+        }
+
+        /// Copies a file on disk without loading up to 500 MiB into RAM.
+        init(copyingFileAt sourceURL: URL, ext: String = "") throws {
+            let suffix = ext.isEmpty ? "" : ".\(ext)"
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent("rooftop-out-\(UUID().uuidString)\(suffix)")
+            try FileManager.default.copyItem(at: sourceURL, to: dest)
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: dest.path)
+            let attrs = try FileManager.default.attributesOfItem(atPath: dest.path)
+            self.url = dest
+            self.byteCount = (attrs[.size] as? NSNumber)?.int64Value ?? 0
         }
 
         deinit { try? FileManager.default.removeItem(at: url) }
@@ -29,9 +45,14 @@ final class OutgoingFiles: ObservableObject {
         let mime: String
         var width = 0
         var height = 0
+        /// Optional metadata-stripped HD/Original image kept on disk so toggling HD is instant.
+        var origFile: Kept? = nil
+        var origName: String? = nil
+        var origMime: String? = nil
         /// Written above the message, while it waited.
         var alt: String?
         var spoiler = false
+        var hd = false
     }
 
     typealias Progress = @Sendable (Double) -> Void
@@ -44,11 +65,22 @@ final class OutgoingFiles: ObservableObject {
         fileprivate(set) var step: Step = .waiting
         fileprivate(set) var progress = 0.0
         fileprivate(set) var thumbnail: UIImage?
+        fileprivate(set) var durationSec: Int?
         fileprivate(set) var alt = ""
         fileprivate(set) var spoiler = false
+        fileprivate(set) var hd = false
         /// Only a picture is described or hidden.
         var isImage: Bool { prepared.map { $0.mime.hasPrefix("image/") } ?? (symbol == "photo") }
+        var isVideo: Bool { prepared.map { $0.mime.hasPrefix("video/") } ?? (symbol == "film") }
         var isRefused: Bool { if case .failed = step { return true }; return false }
+        var canToggleHD: Bool { isImage && prepared?.origFile != nil }
+        var activeSizeBytes: Int64 {
+            guard let p = prepared else { return 0 }
+            if hd, let orig = p.origFile { return orig.byteCount }
+            return p.file.byteCount
+        }
+        var origSizeBytes: Int64 { prepared?.origFile?.byteCount ?? prepared?.file.byteCount ?? 0 }
+        var previewURL: URL? { prepared?.file.url }
         fileprivate var prepared: Prepared?
         fileprivate let prepare: Prepare
     }
@@ -73,9 +105,18 @@ final class OutgoingFiles: ObservableObject {
 
     var hasReady: Bool { items.contains { $0.step == .ready } }
 
-    func add(name: String, symbol: String, prepare: @escaping Prepare) {
+    var anyHDEligible: Bool { items.contains { $0.canToggleHD } }
+
+    var allHDEnabled: Bool {
+        let eligible = items.filter { $0.canToggleHD }
+        return !eligible.isEmpty && eligible.allSatisfy { $0.hd }
+    }
+
+    func add(name: String, symbol: String, hd: Bool = false, prepare: @escaping Prepare) {
         guard room > 0 else { return }
-        items.append(Item(name: name, symbol: symbol, prepare: prepare))
+        var item = Item(name: name, symbol: symbol, prepare: prepare)
+        item.hd = hd
+        items.append(item)
         startNext()
     }
 
@@ -99,6 +140,19 @@ final class OutgoingFiles: ObservableObject {
         change(id) { $0.spoiler = on }
     }
 
+    func setHD(_ id: UUID, _ on: Bool) {
+        change(id) {
+            if $0.canToggleHD { $0.hd = on }
+        }
+    }
+
+    func toggleAllHD() {
+        let target = !allHDEnabled
+        for idx in items.indices where items[idx].canToggleHD {
+            items[idx].hd = target
+        }
+    }
+
     func clear() {
         for item in items { remove(item.id) }
     }
@@ -109,7 +163,20 @@ final class OutgoingFiles: ObservableObject {
         for item in ready { remove(item.id) }
         return ready.compactMap { item in
             guard var one = item.prepared else { return nil }
+            if item.hd, let origFile = one.origFile {
+                one = Prepared(
+                    file: origFile,
+                    name: one.origName ?? one.name,
+                    mime: one.origMime ?? one.mime,
+                    width: one.width,
+                    height: one.height,
+                    alt: one.alt,
+                    spoiler: one.spoiler,
+                    hd: true
+                )
+            }
             if item.isImage { (one.alt, one.spoiler) = (FileNote.cleanAlt(item.alt), item.spoiler) }
+            else { one.spoiler = item.spoiler }
             return one
         }
     }
@@ -134,13 +201,39 @@ final class OutgoingFiles: ObservableObject {
             }
             guard !Task.isCancelled else { return }
             if ready.mime.hasPrefix("image/"),
-               let small = await UIImage(contentsOfFile: ready.file.url.path)?.byPreparingThumbnail(ofSize: CGSize(width: 120, height: 120)) {
+               let small = await UIImage(contentsOfFile: ready.file.url.path)?.byPreparingThumbnail(ofSize: CGSize(width: 140, height: 140)) {
                 change { $0.thumbnail = small }
+            } else if ready.mime.hasPrefix("video/") {
+                let (thumb, dur) = await extractVideoPreview(url: ready.file.url)
+                change {
+                    $0.thumbnail = thumb
+                    $0.durationSec = dur
+                }
             }
-            change { $0.prepared = ready; $0.step = .ready; $0.progress = 1 }
+            change {
+                $0.prepared = ready
+                if !$0.canToggleHD { $0.hd = false }
+                $0.step = .ready
+                $0.progress = 1
+            }
         } catch {
             change { $0.step = .failed(error.localizedDescription) }
         }
+    }
+
+    private nonisolated static func extractVideoPreview(url: URL) async -> (UIImage?, Int?) {
+        let asset = AVURLAsset(url: url)
+        let durSec: Int? = await {
+            guard let dur = try? await asset.load(.duration) else { return nil }
+            let sec = CMTimeGetSeconds(dur)
+            return sec.isFinite && sec > 0 ? Int(sec.rounded()) : nil
+        }()
+        let gen = AVAssetImageGenerator(asset: asset)
+        gen.appliesPreferredTrackTransform = true
+        gen.maximumSize = CGSize(width: 240, height: 240)
+        let t = CMTime(seconds: 0.4, preferredTimescale: 600)
+        let thumb: UIImage? = (try? gen.copyCGImage(at: t, actualTime: nil)).map { UIImage(cgImage: $0) }
+        return (thumb, durSec)
     }
 
     private func change(_ id: UUID, _ edit: (inout Item) -> Void) {

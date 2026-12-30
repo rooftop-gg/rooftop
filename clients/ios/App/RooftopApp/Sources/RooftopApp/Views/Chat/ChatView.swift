@@ -18,9 +18,8 @@ public struct ChatView: View {
     @State private var editingItem: ChatItem?
     @State private var lastTypingSent = Date.distantPast
     @StateObject private var outgoing = OutgoingFiles()
-    @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State private var showAttachSheet = false
     @State private var showCameraCapture = false
-    @State private var showPhotoPicker = false
     @State private var showFileImporter = false
     @State private var showGifPicker = false
     @State private var showPins = false
@@ -680,24 +679,43 @@ public struct ChatView: View {
         }
         .fullScreenCover(isPresented: $showCameraCapture) {
             CameraCaptureSheet(
-                onCapture: { image in
+                onCapturePhoto: { image in
                     showCameraCapture = false
                     attachCapturedPhoto(image)
+                },
+                onCaptureVideo: { videoURL in
+                    showCameraCapture = false
+                    attachCapturedVideo(videoURL)
                 },
                 onCancel: { showCameraCapture = false }
             )
             .ignoresSafeArea()
         }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItems, maxSelectionCount: max(1, outgoing.room), matching: .any(of: [.images, .videos]))
-        .onChange(of: selectedPhotoItems) { items in
-            guard !items.isEmpty else { return }
-            attachPhotos(items)
+        .sheet(isPresented: $showAttachSheet) {
+            AttachmentPickerSheet(
+                maxSelection: max(1, outgoing.room),
+                showGif: isHome || app.serverInfo.gifs != false,
+                showWizz: isHome && app.friends.first(where: { $0.id == targetKey })?.official != true,
+                canSendWizz: app.canSendDmWizz(targetKey),
+                onCommitPhotos: { items, hd, caption in
+                    if !caption.isEmpty {
+                        draft = draft.isEmpty ? caption : "\(draft)\n\(caption)"
+                    }
+                    attachPhotos(items, hd: hd)
+                },
+                onOpenCamera: { openCamera() },
+                onOpenFiles: { showFileImporter = true },
+                onOpenGif: { showGifPicker = true },
+                onSendWizz: { app.sendWizz(in: destination) }
+            )
         }
         // A file picked for one conversation never leaves in another.
         .onChange(of: targetKey) { _ in outgoing.clear() }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data, .pdf, .image, .movie, .audio, .plainText, .zip], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                attachFile(url)
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data, .pdf, .image, .movie, .audio, .plainText, .zip], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result {
+                for url in urls.prefix(max(0, outgoing.room)) {
+                    attachFile(url)
+                }
             }
         }
         .navigationDestination(isPresented: $showRoomSettings) {
@@ -894,7 +912,10 @@ public struct ChatView: View {
             }
 
             if !outgoing.items.isEmpty {
-                OutgoingFilesTray(files: outgoing)
+                OutgoingFilesTray(files: outgoing) {
+                    composerFocused = false
+                    showAttachSheet = true
+                }
             }
 
             if MessageLength.isOver(draft) {
@@ -907,33 +928,19 @@ public struct ChatView: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    Button { openCamera() } label: {
-                        Label(app.l10n.t("Appareil photo", "Camera"), systemImage: "camera")
-                    }
-                    Button { showPhotoPicker = true } label: {
-                        Label(app.l10n.t("Photos et vidéos", "Photos & Videos"), systemImage: "photo.on.rectangle")
-                    }
-                    Button { showFileImporter = true } label: {
-                        Label(app.l10n.t("Fichier", "File"), systemImage: "doc")
-                    }
-                    if isHome || app.serverInfo.gifs != false {
-                        Button { showGifPicker = true } label: {
-                            Label("GIF", systemImage: "face.smiling")
-                        }
-                    }
-                    if isHome, app.friends.first(where: { $0.id == targetKey })?.official != true {
-                        Button { app.sendWizz(in: destination) } label: {
-                            Label("\(app.l10n.wizz) ⚡", systemImage: "bolt.fill")
-                        }
-                        .disabled(!app.canSendDmWizz(targetKey))
-                    }
+                Button {
+                    composerFocused = false
+                    showAttachSheet = true
                 } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.icon(size: 28))
-                        .foregroundColor(palette.textSecondary)
+                    Image(systemName: "plus")
+                        .font(.icon(size: 19, weight: .bold))
+                        .foregroundColor(palette.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .background(palette.surfaceElevated, in: Circle())
+                        .overlay(Circle().stroke(palette.border, lineWidth: 1))
                 }
-                .padding(.bottom, 4)
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.l10n.t("Joindre", "Attach"))
 
                 let composerSurfaces = RooftopMessageTextView.chatSurfaces(for: palette)
                 let composerResolved = RooftopChatStyleEngine.resolveStyleForView(
@@ -1031,16 +1038,18 @@ public struct ChatView: View {
                 }
 
                 let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                let canSend = editingItem != nil ? hasText : !outgoing.busy && (hasText || outgoing.hasReady)
+                // Never allow sending while a picked video/file is still preparing, or the caption would leave without it.
+                let canSend = editingItem != nil ? hasText : (!outgoing.busy && (hasText || outgoing.hasReady))
                 Button {
                     submitDraft(proxy: proxy)
                 } label: {
                     Image(systemName: editingItem != nil ? "checkmark.circle.fill" : "arrow.up.circle.fill")
-                        .font(.icon(size: 30))
+                        .font(.icon(size: 32))
                         .foregroundColor(canSend ? palette.accent : palette.textMuted.opacity(0.45))
+                        .frame(width: 44, height: 44)
                 }
+                .buttonStyle(.plain)
                 .disabled(!canSend)
-                .padding(.bottom, 3)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -1936,12 +1945,12 @@ public struct ChatView: View {
         return data
     }
 
-    private func attach(name: String, symbol: String, prepare: @escaping OutgoingFiles.Prepare) {
+    private func attach(name: String, symbol: String, hd: Bool = false, prepare: @escaping OutgoingFiles.Prepare) {
         guard outgoing.room > 0 else {
             app.showToast(app.l10n.t("10 fichiers maximum par message", "Up to 10 files per message"))
             return
         }
-        outgoing.add(name: name, symbol: symbol, prepare: prepare)
+        outgoing.add(name: name, symbol: symbol, hd: hd, prepare: prepare)
     }
 
     private static func keep(_ data: Data, name: String, mime: String, width: Int = 0, height: Int = 0) throws -> OutgoingFiles.Prepared {
@@ -1975,6 +1984,16 @@ public struct ChatView: View {
         let base = "ios-camera-\(Int(Date().timeIntervalSince1970))"
         attach(name: "\(base).jpg", symbol: "photo") { _ in
             try CameraPhotoNormalizer.prepare(image, base: base)
+        }
+    }
+
+    private func attachCapturedVideo(_ videoURL: URL) {
+        let base = "ios-video-\(Int(Date().timeIntervalSince1970))"
+        let ext = videoURL.pathExtension.isEmpty ? "mov" : videoURL.pathExtension.lowercased()
+        let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "video/quicktime"
+        attach(name: "\(base).\(ext)", symbol: "film") { [app] progress in
+            let ready = try await app.sendableFile(videoURL, name: "\(base).\(ext)", mimeType: mime, progress: progress)
+            return OutgoingFiles.Prepared(file: ready.kept, name: ready.name, mime: ready.mimeType)
         }
     }
 
@@ -2033,8 +2052,7 @@ public struct ChatView: View {
         }
     }
 
-    private func attachPhotos(_ items: [PhotosPickerItem]) {
-        selectedPhotoItems = []
+    private func attachPhotos(_ items: [PhotosPickerItem], hd: Bool = false) {
         let stamp = Int(Date().timeIntervalSince1970)
         for (index, item) in items.enumerated() {
             let base = items.count > 1 ? "\(AppModel.namelessPicture)\(stamp)-\(index + 1)" : "\(AppModel.namelessPicture)\(stamp)"
@@ -2047,15 +2065,15 @@ public struct ChatView: View {
                     defer { try? FileManager.default.removeItem(at: movie.url) }
                     let ext = movie.url.pathExtension.lowercased()
                     let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "video/mp4"
-                    let ready = try await app.sendable(movie.url, name: "\(base).\(ext)", mimeType: mime, progress: progress)
-                    return try Self.keep(ready.data, name: ready.name, mime: ready.mimeType)
+                    let ready = try await app.sendableFile(movie.url, name: "\(base).\(ext)", mimeType: mime, progress: progress)
+                    return OutgoingFiles.Prepared(file: ready.kept, name: ready.name, mime: ready.mimeType)
                 }
             } else {
-                attach(name: base + ".jpg", symbol: "photo") { [app] _ in
+                attach(name: base + ".jpg", symbol: "photo", hd: hd) { [app] _ in
                     guard let raw = try? await item.loadTransferable(type: Data.self), !raw.isEmpty else {
                         throw RooftopAPIError.serverError(app.l10n.t("Impossible de charger la photo", "Could not load photo"))
                     }
-                    return try Self.photo(raw, base: base)
+                    return try Self.photo(raw, base: base, hd: hd)
                 }
             }
         }
@@ -2332,22 +2350,60 @@ public struct ChatView: View {
         return (raw, "\(base).jpg", "image/jpeg", 0, 0)
     }
 
-    /// A picked photo as it leaves: metadata-stripped and smartly bounded in size/dimensions.
-    private static func photo(_ raw: Data, base: String) throws -> OutgoingFiles.Prepared {
+    /// A picked photo as it leaves: metadata-stripped and smartly bounded in size/dimensions, with an optional
+    /// upright metadata-stripped HD/Original copy on disk when compression reduced its size.
+    private static func photo(_ raw: Data, base: String, hd: Bool = false) throws -> OutgoingFiles.Prepared {
         let prepared = prepareImageForUpload(raw, base: base)
-        return try keep(prepared.data, name: prepared.name, mime: prepared.mime, width: prepared.width, height: prepared.height)
+        var origFile: OutgoingFiles.Kept? = nil
+        var origName: String? = nil
+        var origMime: String? = nil
+        // Keep an upright, EXIF/GPS-stripped HD copy (up to 16 MiB, preserving PNG alpha) when smart compression shrank the photo.
+        if raw.count > prepared.data.count + 32_768 && raw.count <= 16 * 1024 * 1024,
+           let ui = UIImage(data: raw) {
+            let upright = CameraPhotoNormalizer.upright(ui)
+            let hasAlpha = upright.cgImage.map { cgImageHasMeaningfulAlpha($0) } ?? false
+            if hasAlpha {
+                if let hdPng = upright.pngData() {
+                    let cleanHD = stripImageMetadata(hdPng, isPNG: true)
+                    if cleanHD.count > prepared.data.count && cleanHD.count <= 16 * 1024 * 1024 {
+                        origFile = try? OutgoingFiles.Kept(cleanHD)
+                        origName = "\(base).png"
+                        origMime = "image/png"
+                    }
+                }
+            } else if let hdJpeg = upright.jpegData(compressionQuality: 0.96) {
+                let cleanHD = stripImageMetadata(hdJpeg, isPNG: false)
+                if cleanHD.count > prepared.data.count {
+                    origFile = try? OutgoingFiles.Kept(cleanHD)
+                    origName = "\(base).jpg"
+                    origMime = "image/jpeg"
+                }
+            }
+        }
+        return OutgoingFiles.Prepared(
+            file: try OutgoingFiles.Kept(prepared.data),
+            name: prepared.name,
+            mime: prepared.mime,
+            width: prepared.width,
+            height: prepared.height,
+            origFile: origFile,
+            origName: origName,
+            origMime: origMime,
+            hd: hd && origFile != nil
+        )
     }
 
     private func attachFile(_ url: URL) {
         let mime = UTType(filenameExtension: url.pathExtension.lowercased())?.preferredMIMEType ?? "application/octet-stream"
         let isCompressibleImage = mime.hasPrefix("image/") && mime != "image/svg+xml" && mime != "image/gif"
-        let symbol = mime.hasPrefix("image/") ? "photo" : mime.hasPrefix("video/") ? "film" : mime.hasPrefix("audio/") ? "waveform" : "doc"
+        let isVideo = mime.hasPrefix("video/")
+        let symbol = mime.hasPrefix("image/") ? "photo" : isVideo ? "film" : mime.hasPrefix("audio/") ? "waveform" : "doc"
         let secured = url.startAccessingSecurityScopedResource()
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if secured { url.stopAccessingSecurityScopedResource() }
-        // Videos and compressible static images can be made lighter before upload; cap raw image reads at 64 MB.
-        if size > RooftopConfig.uploadMaxBytes, !mime.hasPrefix("video/"), !(isCompressibleImage && size <= 64 * 1024 * 1024) {
-            app.showToast(app.l10n.t("Fichier trop lourd (max 25 Mo)", "File too large (max 25 MB)"))
+        let limit = isVideo ? RooftopConfig.uploadMaxBytes : RooftopConfig.uploadStandardMaxBytes
+        if size > limit, !isVideo, !(isCompressibleImage && size <= 64 * 1024 * 1024) {
+            app.showToast(app.l10n.t("Fichier trop lourd (max 100 Mo)", "File too large (max 100 MB)"))
             return
         }
         attach(name: url.lastPathComponent, symbol: symbol) { [app] progress in
@@ -2358,10 +2414,8 @@ public struct ChatView: View {
                 let stem = url.deletingPathExtension().lastPathComponent
                 return try Self.photo(raw, base: stem.isEmpty ? "image" : stem)
             }
-            let ready = try await app.sendable(url, name: url.lastPathComponent, mimeType: mime, progress: progress)
-            let isPNG = mime == "image/png"
-            let data = mime == "image/jpeg" || isPNG ? Self.stripImageMetadata(ready.data, isPNG: isPNG) : ready.data
-            return try Self.keep(data, name: ready.name, mime: ready.mimeType)
+            let ready = try await app.sendableFile(url, name: url.lastPathComponent, mimeType: mime, progress: progress)
+            return OutgoingFiles.Prepared(file: ready.kept, name: ready.name, mime: ready.mimeType)
         }
     }
 

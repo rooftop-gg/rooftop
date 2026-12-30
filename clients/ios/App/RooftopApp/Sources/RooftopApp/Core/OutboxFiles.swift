@@ -48,12 +48,44 @@ final class OutboxFiles {
         return key
     }
 
+    private static let rawPrefix = "raw-"
+
     func keep(_ data: Data, as id: String) {
         guard let folder, let key = sealingKey(), let sealed = try? AES.GCM.seal(data, using: key, authenticating: Data(id.utf8)).combined,
               (try? sealed.write(to: folder.appendingPathComponent(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else {
             memory[id] = data
             return
         }
+    }
+
+    /// Keeps a large public file (>= 16 MiB, up to 500 MiB) on disk without loading it into RAM.
+    /// Uses atomic `moveItem` first (zero double disk copy), falling back to `copyItem`.
+    func keepFile(from sourceURL: URL, as id: String) -> Bool {
+        guard let folder else { return false }
+        let dest = folder.appendingPathComponent(Self.rawPrefix + id)
+        try? FileManager.default.removeItem(at: dest)
+        do {
+            do {
+                try FileManager.default.moveItem(at: sourceURL, to: dest)
+            } catch {
+                try FileManager.default.copyItem(at: sourceURL, to: dest)
+            }
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: dest.path)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var mutableDest = dest
+            try? mutableDest.setResourceValues(values)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Disk URL for a large public file stored with `keepFile(from:as:)`, streamed in 8 MiB slices.
+    func rawFileURL(_ id: String) -> URL? {
+        guard let folder else { return nil }
+        let dest = folder.appendingPathComponent(Self.rawPrefix + id)
+        return FileManager.default.fileExists(atPath: dest.path) ? dest : nil
     }
 
     func read(_ id: String) -> Data? {
@@ -67,14 +99,18 @@ final class OutboxFiles {
         memory[id] = nil
         guard let folder else { return }
         try? FileManager.default.removeItem(at: folder.appendingPathComponent(id))
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.rawPrefix + id))
     }
 
     /// Whatever no message carries any more: the app closed between the two.
     func forgetAll(but kept: Set<String>) {
         memory = memory.filter { kept.contains($0.key) }
         guard let folder else { return }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !kept.contains(name) {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            let baseID = name.hasPrefix(Self.rawPrefix) ? String(name.dropFirst(Self.rawPrefix.count)) : name
+            if !kept.contains(baseID) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
         }
     }
 

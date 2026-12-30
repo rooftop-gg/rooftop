@@ -48,6 +48,8 @@ final class OutboxCourier: ObservableObject {
         var connected: @MainActor (HeldSend) -> Bool
         var sealed: @MainActor (HeldSend) -> Bool
         var upload: @MainActor (HeldSend, HeldFile, Data, @escaping @Sendable (Double) -> Void) async throws -> Arrived
+        /// Streams a large public file (>= 16 MiB) straight from disk without loading 500 MiB into RAM.
+        var uploadFileURL: (@MainActor (HeldSend, HeldFile, URL, @escaping @Sendable (Double) -> Void) async throws -> Arrived)? = nil
         var deliver: @MainActor (HeldSend) -> Delivery
         /// Nil once it left after a trouble that was told.
         var tell: @MainActor (HeldSend, SendPhase?) -> Void = { _, _ in }
@@ -370,19 +372,33 @@ final class OutboxCourier: ObservableObject {
 
     private func uploadOne(_ file: HeldFile, of item: HeldSend) async -> Failure? {
         guard let hooks else { return .link }
-        guard let data = files.read(file.id) else {
+        let rawURL = files.rawFileURL(file.id)
+        let data: Data? = rawURL == nil ? files.read(file.id) : nil
+        if rawURL == nil && data == nil {
             change(file.id, of: item.nonce) { $0.refused = UploadRefusal.lost.rawValue }
             return .refused(.lost)
         }
         progress[file.id] = 0
         do {
-            let arrived = try await hooks.upload(item, file, data) { value in
+            let onProg: @Sendable (Double) -> Void = { value in
                 Task { @MainActor [weak self] in
                     guard let self, self.progress[file.id] != nil else { return }
                     guard value > self.progress[file.id] ?? 0 else { return }
                     self.progress[file.id] = value
                     self.movedAt[item.nonce] = self.clock()
                 }
+            }
+            let arrived: Arrived
+            if let rawURL, let uploadFromURL = hooks.uploadFileURL {
+                arrived = try await uploadFromURL(item, file, rawURL, onProg)
+            } else if let rawURL {
+                guard let loaded = try? Data(contentsOf: rawURL) else {
+                    change(file.id, of: item.nonce) { $0.refused = UploadRefusal.lost.rawValue }
+                    return .refused(.lost)
+                }
+                arrived = try await hooks.upload(item, file, loaded, onProg)
+            } else {
+                arrived = try await hooks.upload(item, file, data!, onProg)
             }
             change(file.id, of: item.nonce) { $0.sent = arrived.id; $0.sealed = arrived.sealed; $0.descriptor = arrived.descriptor }
             movedAt[item.nonce] = clock()

@@ -165,14 +165,21 @@ fn enter_in_fullscreen_sends_no_file_waiting_in_the_composer() {
                 name: "plan.pdf".into(),
                 mime: "application/pdf",
                 bytes: std::sync::Arc::new(vec![0; 4]),
+                disk_path: None,
                 size: 4,
                 is_image: false,
                 is_video: false,
                 thumb: None,
                 width: 0,
                 height: 0,
+                duration_sec: None,
                 spoiler: false,
                 alt: None,
+                hd: false,
+                orig_bytes: None,
+                orig_name: None,
+                orig_mime: None,
+                orig_size: 4,
             });
             window.blur(cx);
         });

@@ -1,9 +1,17 @@
-import { UPLOAD_MAX, UPLOAD_MEMBER_BYTES_10M } from '../../shared/protocol'
+import {
+  UPLOAD_MAX,
+  UPLOAD_MEMBER_BYTES_10M,
+  UPLOAD_MEMBER_BYTES_24H as PROTOCOL_MEMBER_BYTES_24H,
+  UPLOAD_MEMBER_BYTES_30D as PROTOCOL_MEMBER_BYTES_30D,
+} from '../../shared/protocol'
 
 export const UPLOAD_MEMBER_FILES_10M = 30
 export const UPLOAD_WINDOW_10M_MS = 600_000
-export const UPLOAD_MEMBER_BYTES_24H = 500 * 1024 * 1024
+export const UPLOAD_MEMBER_BYTES_24H = PROTOCOL_MEMBER_BYTES_24H
 export const UPLOAD_WINDOW_24H_MS = 24 * 3600 * 1000
+export const UPLOAD_MEMBER_BYTES_30D = PROTOCOL_MEMBER_BYTES_30D
+export const UPLOAD_WINDOW_30D_MS = 30 * 24 * 3600 * 1000
+export const UPLOAD_IP_BYTES_24H = 10 * 1024 * 1024 * 1024
 
 export interface UploadQuotaReservation {
   /** Finalize the actual stored byte count once upload completes. */
@@ -18,6 +26,10 @@ export interface UploadQuotaOptions {
   maxFiles10m?: number
   maxBytes10m?: number
   maxBytes24h?: number
+  maxBytes30d?: number
+  maxIpBytes24h?: number
+  /** Optional persistent reader returning bytes uploaded by `member` in the last 30 days (survives restarts). */
+  readUsed30d?: (member: string, sinceMs: number) => number
   now?: () => number
 }
 
@@ -28,75 +40,110 @@ interface MemberBucket {
 }
 
 /**
- * Atomic per-member upload quota tracker with synchronous in-flight reservation.
+ * Atomic per-member (and optional per-IP) upload quota tracker with synchronous in-flight reservation.
  *
  * Prevents concurrent-request TOCTOU races where N parallel uploads all observe zero
  * prior bytes before `request.arrayBuffer()` resolves and overwrite each other's history.
  */
 export class UploadQuotaTracker {
   private readonly buckets = new Map<string, MemberBucket>()
+  private readonly ipBuckets = new Map<string, MemberBucket>()
   private readonly maxFiles10m: number
   private readonly maxBytes10m: number
   private readonly maxBytes24h: number
+  private readonly maxBytes30d: number
+  private readonly maxIpBytes24h: number
+  private readonly readUsed30d?: (member: string, sinceMs: number) => number
   private readonly clock: () => number
 
   constructor(opts: UploadQuotaOptions = {}) {
     this.maxFiles10m = opts.maxFiles10m ?? UPLOAD_MEMBER_FILES_10M
     this.maxBytes10m = opts.maxBytes10m ?? UPLOAD_MEMBER_BYTES_10M
     this.maxBytes24h = opts.maxBytes24h ?? UPLOAD_MEMBER_BYTES_24H
+    this.maxBytes30d = opts.maxBytes30d ?? UPLOAD_MEMBER_BYTES_30D
+    this.maxIpBytes24h = opts.maxIpBytes24h ?? UPLOAD_IP_BYTES_24H
+    this.readUsed30d = opts.readUsed30d
     this.clock = opts.now ?? Date.now
   }
 
-  private getOrCreate(member: string, now: number): MemberBucket {
-    let b = this.buckets.get(member)
+  private getOrCreate(map: Map<string, MemberBucket>, key: string, now: number, windowMs: number): MemberBucket {
+    let b = map.get(key)
     if (!b) {
       b = { entries: [], inflightFiles: 0, inflightBytes: 0 }
-      this.buckets.set(member, b)
+      map.set(key, b)
     } else {
-      b.entries = b.entries.filter((e) => now - e.at < UPLOAD_WINDOW_24H_MS)
+      b.entries = b.entries.filter((e) => now - e.at < windowMs)
     }
-    if (this.buckets.size > 5000) {
-      for (const [k, v] of this.buckets) {
-        if (k === member || v.inflightFiles > 0) continue
-        const fresh = v.entries.filter((e) => now - e.at < UPLOAD_WINDOW_24H_MS)
-        if (!fresh.length) this.buckets.delete(k)
+    if (map.size > 5000) {
+      for (const [k, v] of map) {
+        if (k === key || v.inflightFiles > 0) continue
+        const fresh = v.entries.filter((e) => now - e.at < windowMs)
+        if (!fresh.length) map.delete(k)
         else v.entries = fresh
       }
     }
     return b
   }
 
-  private totals(b: MemberBucket, now: number): { files10m: number; bytes10m: number; bytes24h: number } {
+  private totals(b: MemberBucket, member: string, now: number): { files10m: number; bytes10m: number; bytes24h: number; bytes30d: number } {
     let files10m = b.inflightFiles
     let bytes10m = b.inflightBytes
     let bytes24h = b.inflightBytes
+    let mem30d = 0
     for (const e of b.entries) {
       const age = now - e.at
-      if (age < UPLOAD_WINDOW_24H_MS) {
-        bytes24h += e.bytes
-        if (age < UPLOAD_WINDOW_10M_MS) {
-          files10m += 1
-          bytes10m += e.bytes
+      if (age < UPLOAD_WINDOW_30D_MS) {
+        mem30d += e.bytes
+        if (age < UPLOAD_WINDOW_24H_MS) {
+          bytes24h += e.bytes
+          if (age < UPLOAD_WINDOW_10M_MS) {
+            files10m += 1
+            bytes10m += e.bytes
+          }
         }
       }
     }
-    return { files10m, bytes10m, bytes24h }
+    const persisted30d = this.readUsed30d ? Math.max(0, this.readUsed30d(member, now - UPLOAD_WINDOW_30D_MS)) : 0
+    const bytes30d = Math.max(mem30d, persisted30d) + b.inflightBytes
+    return { files10m, bytes10m, bytes24h, bytes30d }
+  }
+
+  private ipBytes24h(ipBucket: MemberBucket, now: number): number {
+    let bytes = ipBucket.inflightBytes
+    for (const e of ipBucket.entries) {
+      if (now - e.at < UPLOAD_WINDOW_24H_MS) bytes += e.bytes
+    }
+    return bytes
   }
 
   /**
    * Synchronously reserve upload budget BEFORE reading request body bytes.
    */
-  reserve(member: string, declaredBytes: number): { ok: true; lease: UploadQuotaReservation } | { ok: false; error: string } {
+  reserve(
+    member: string,
+    declaredBytes: number,
+    ipKey?: string,
+  ): { ok: true; lease: UploadQuotaReservation } | { ok: false; error: string } {
     const now = this.clock()
-    const b = this.getOrCreate(member, now)
+    const b = this.getOrCreate(this.buckets, member, now, UPLOAD_WINDOW_30D_MS)
+    const cleanIp = ipKey?.trim() || ''
+    const ipB = cleanIp ? this.getOrCreate(this.ipBuckets, cleanIp, now, UPLOAD_WINDOW_24H_MS) : null
     const reserved = declaredBytes > 0 ? Math.min(declaredBytes, UPLOAD_MAX) : UPLOAD_MAX
-    const { files10m, bytes10m, bytes24h } = this.totals(b, now)
+    const { files10m, bytes10m, bytes24h, bytes30d } = this.totals(b, member, now)
     if (files10m >= this.maxFiles10m) return { ok: false, error: 'too many files, wait a little' }
     if (bytes10m + reserved > this.maxBytes10m) return { ok: false, error: 'upload quota reached, wait a little' }
     if (bytes24h + reserved > this.maxBytes24h) return { ok: false, error: 'daily upload quota reached, try again later' }
+    if (bytes30d + reserved > this.maxBytes30d) return { ok: false, error: 'monthly upload quota reached, try again later' }
+    if (ipB && this.ipBytes24h(ipB, now) + reserved > this.maxIpBytes24h) {
+      return { ok: false, error: 'network daily upload quota reached, try again later' }
+    }
 
     b.inflightFiles += 1
     b.inflightBytes += reserved
+    if (ipB) {
+      ipB.inflightFiles += 1
+      ipB.inflightBytes += reserved
+    }
     let held = reserved
     let settled = false
 
@@ -108,13 +155,19 @@ export class UploadQuotaTracker {
         if (delta <= 0) {
           // Shrink reservation immediately when actual body is smaller than worst-case estimate.
           b.inflightBytes = Math.max(0, b.inflightBytes + delta)
+          if (ipB) ipB.inflightBytes = Math.max(0, ipB.inflightBytes + delta)
           held = actualBytes
           return { ok: true }
         }
-        const cur = this.totals(b, checkNow)
+        const cur = this.totals(b, member, checkNow)
         if (cur.bytes10m + delta > this.maxBytes10m) return { ok: false, error: 'upload quota reached, wait a little' }
         if (cur.bytes24h + delta > this.maxBytes24h) return { ok: false, error: 'daily upload quota reached, try again later' }
+        if (cur.bytes30d + delta > this.maxBytes30d) return { ok: false, error: 'monthly upload quota reached, try again later' }
+        if (ipB && this.ipBytes24h(ipB, checkNow) + delta > this.maxIpBytes24h) {
+          return { ok: false, error: 'network daily upload quota reached, try again later' }
+        }
         b.inflightBytes += delta
+        if (ipB) ipB.inflightBytes += delta
         held = actualBytes
         return { ok: true }
       },
@@ -122,10 +175,17 @@ export class UploadQuotaTracker {
         if (settled) return
         settled = true
         const commitNow = this.clock()
+        const committed = Math.max(0, actualBytes)
         b.inflightFiles = Math.max(0, b.inflightFiles - 1)
         b.inflightBytes = Math.max(0, b.inflightBytes - held)
-        b.entries = b.entries.filter((e) => commitNow - e.at < UPLOAD_WINDOW_24H_MS)
-        b.entries.push({ at: commitNow, bytes: Math.max(0, actualBytes) })
+        b.entries = b.entries.filter((e) => commitNow - e.at < UPLOAD_WINDOW_30D_MS)
+        b.entries.push({ at: commitNow, bytes: committed })
+        if (ipB) {
+          ipB.inflightFiles = Math.max(0, ipB.inflightFiles - 1)
+          ipB.inflightBytes = Math.max(0, ipB.inflightBytes - held)
+          ipB.entries = ipB.entries.filter((e) => commitNow - e.at < UPLOAD_WINDOW_24H_MS)
+          ipB.entries.push({ at: commitNow, bytes: committed })
+        }
       },
       release: () => {
         if (settled) return
@@ -133,6 +193,11 @@ export class UploadQuotaTracker {
         b.inflightFiles = Math.max(0, b.inflightFiles - 1)
         b.inflightBytes = Math.max(0, b.inflightBytes - held)
         if (b.inflightFiles === 0 && b.entries.length === 0) this.buckets.delete(member)
+        if (ipB) {
+          ipB.inflightFiles = Math.max(0, ipB.inflightFiles - 1)
+          ipB.inflightBytes = Math.max(0, ipB.inflightBytes - held)
+          if (ipB.inflightFiles === 0 && ipB.entries.length === 0) this.ipBuckets.delete(cleanIp)
+        }
       },
     }
 
@@ -140,8 +205,8 @@ export class UploadQuotaTracker {
   }
 
   /** Non-reserving preflight check used before minting a presigned direct-to-R2 PUT URL. */
-  canReserve(member: string, declaredBytes: number): { ok: true } | { ok: false; error: string } {
-    const res = this.reserve(member, declaredBytes)
+  canReserve(member: string, declaredBytes: number, ipKey?: string): { ok: true } | { ok: false; error: string } {
+    const res = this.reserve(member, declaredBytes, ipKey)
     if (!res.ok) return res
     res.lease.release()
     return { ok: true }

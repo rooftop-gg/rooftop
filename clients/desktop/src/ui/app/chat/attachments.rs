@@ -97,6 +97,9 @@ impl RooftopApp {
 
     pub fn remove_staged_file(&mut self, id: u64, cx: &mut Context<Self>) {
         self.staged_files.retain(|f| f.id != id);
+        if self.editing_staged_id == Some(id) {
+            self.editing_staged_id = None;
+        }
         if self.staged_files.is_empty() {
             self.staged_for = None;
         }
@@ -107,6 +110,7 @@ impl RooftopApp {
     pub fn clear_staged_files(&mut self, cx: &mut Context<Self>) {
         self.staged_files.clear();
         self.staged_for = None;
+        self.editing_staged_id = None;
         self.auto_focus_chat = true;
         cx.notify();
     }
@@ -116,6 +120,35 @@ impl RooftopApp {
             item.spoiler = !item.spoiler;
             cx.notify();
         }
+    }
+
+    pub fn toggle_staged_hd(&mut self, id: u64, cx: &mut Context<Self>) {
+        if let Some(item) = self.staged_files.iter_mut().find(|f| f.id == id) {
+            if item.can_toggle_hd() {
+                item.hd = !item.hd;
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn toggle_all_staged_hd(&mut self, cx: &mut Context<Self>) {
+        let all_hd = self
+            .staged_files
+            .iter()
+            .filter(|f| f.can_toggle_hd())
+            .all(|f| f.hd);
+        let next = !all_hd;
+        for item in &mut self.staged_files {
+            if item.can_toggle_hd() {
+                item.hd = next;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_editing_staged(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.editing_staged_id = if self.editing_staged_id == Some(id) { None } else { Some(id) };
+        cx.notify();
     }
 
     /// Each file about to be sent has its own field for its description, over the composer; the field of a file that
@@ -180,6 +213,15 @@ impl RooftopApp {
     }
 
     pub fn stage_paths_for_chat(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        self.stage_paths_for_chat_with_spoiler(paths, false, cx);
+    }
+
+    pub fn stage_paths_for_chat_with_spoiler(
+        &mut self,
+        paths: Vec<std::path::PathBuf>,
+        force_spoiler: bool,
+        cx: &mut Context<Self>,
+    ) {
         if paths.is_empty() {
             return;
         }
@@ -203,7 +245,13 @@ impl RooftopApp {
         let start_id = self.alloc_staged_ids(paths.len());
         let adding = self.files_adding(target_key, start_id);
         tokio::runtime::Handle::current().spawn_blocking(move || {
-            adding.done(prepare_staged_attachments_from_paths(&paths, start_id, slots));
+            let mut batch = prepare_staged_attachments_from_paths(&paths, start_id, slots);
+            if force_spoiler {
+                for item in &mut batch.items {
+                    item.spoiler = true;
+                }
+            }
+            adding.done(batch);
         });
     }
 
@@ -242,6 +290,12 @@ impl RooftopApp {
         let lang = self.store.lang;
         let adding = self.files_adding(target_key, id);
         tokio::runtime::Handle::current().spawn_blocking(move || {
+            let orig_len = bytes.len() as u64;
+            let orig_backup = if orig_len > 600_000 && orig_len <= 25 * 1024 * 1024 && mime != "image/gif" {
+                Some((Arc::new(bytes.clone()), name.clone(), mime))
+            } else {
+                None
+            };
             let (bytes, name, mime) =
                 match crate::assets::normalize_image_for_upload(bytes, name, mime) {
                     Ok(norm) => norm,
@@ -258,7 +312,7 @@ impl RooftopApp {
                         return;
                     }
                 };
-            if bytes.len() as u64 > MAX_UPLOAD_BYTES {
+            if bytes.len() as u64 > MAX_STANDARD_UPLOAD_BYTES {
                 adding.done(StagedBatch { skipped_too_big: 1, ..Default::default() });
                 return;
             }
@@ -269,19 +323,27 @@ impl RooftopApp {
                 };
             let size = bytes.len() as u64;
             let spoiler = crate::protocol::is_spoiler_filename(&name);
+            let keep_orig = orig_backup.filter(|(b, _, _)| (b.len() as u64) > size);
             let item = StagedAttachment {
                 id,
                 name,
                 mime,
                 bytes: Arc::new(bytes),
+                disk_path: None,
                 size,
                 is_image: true,
                 is_video: false,
                 thumb,
                 width,
                 height,
+                duration_sec: None,
                 spoiler,
                 alt: None,
+                hd: false,
+                orig_bytes: keep_orig.as_ref().map(|(b, _, _)| b.clone()),
+                orig_name: keep_orig.as_ref().map(|(_, n, _)| n.clone()),
+                orig_mime: keep_orig.as_ref().map(|(_, _, m)| *m),
+                orig_size: orig_len,
             };
             adding.done(StagedBatch { items: vec![item], ..Default::default() });
         });
@@ -352,10 +414,15 @@ impl RooftopApp {
         window.dispatch_action(Box::new(edit_actions::Paste), cx);
     }
 
-    pub fn handle_chat_file_drop(&mut self, paths: &[std::path::PathBuf], cx: &mut Context<Self>) {
+    pub fn handle_chat_file_drop_with_spoiler(
+        &mut self,
+        paths: &[std::path::PathBuf],
+        force_spoiler: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.file_drag_over = false;
         self.file_drag_count = 0;
-        self.stage_paths_for_chat(paths.to_vec(), cx);
+        self.stage_paths_for_chat_with_spoiler(paths.to_vec(), force_spoiler, cx);
         cx.notify();
     }
 

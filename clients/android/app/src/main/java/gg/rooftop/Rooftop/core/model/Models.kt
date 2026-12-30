@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonObject
 const val ROOFTOP_PROTOCOL = 2
 const val SUPPORT_BOT_ID = "sys-rooftop-support"
 const val MESSAGE_MAX_LEN = 4000
-const val UPLOAD_MAX_BYTES = 25L * 1024L * 1024L
+const val UPLOAD_MAX_BYTES = 500L * 1024L * 1024L
+const val UPLOAD_STANDARD_MAX_BYTES = 100L * 1024L * 1024L
+const val UPLOAD_MULTIPART_THRESHOLD = 16L * 1024L * 1024L
 
 /** Files per message, as the server keeps them (`shared/protocol/files.ts` `FILES_MAX`). */
 const val FILES_MAX = 10

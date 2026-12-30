@@ -2,19 +2,21 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Native UIKit camera capture wrapped for SwiftUI `.fullScreenCover`.
+/// Native UIKit camera capture (photo + video) wrapped for SwiftUI `.fullScreenCover`.
 internal struct CameraCaptureSheet: UIViewControllerRepresentable {
-    let onCapture: (UIImage) -> Void
+    let onCapturePhoto: (UIImage) -> Void
+    let onCaptureVideo: (URL) -> Void
     let onCancel: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCapture: onCapture, onCancel: onCancel)
+        Coordinator(onCapturePhoto: onCapturePhoto, onCaptureVideo: onCaptureVideo, onCancel: onCancel)
     }
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
-        picker.mediaTypes = [UTType.image.identifier]
+        picker.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+        picker.videoQuality = .typeHigh
         picker.allowsEditing = false
         picker.delegate = context.coordinator
         return picker
@@ -23,11 +25,13 @@ internal struct CameraCaptureSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
 
     final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        private let onCapture: (UIImage) -> Void
+        private let onCapturePhoto: (UIImage) -> Void
+        private let onCaptureVideo: (URL) -> Void
         private let onCancel: () -> Void
 
-        init(onCapture: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
-            self.onCapture = onCapture
+        init(onCapturePhoto: @escaping (UIImage) -> Void, onCaptureVideo: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+            self.onCapturePhoto = onCapturePhoto
+            self.onCaptureVideo = onCaptureVideo
             self.onCancel = onCancel
         }
 
@@ -36,7 +40,9 @@ internal struct CameraCaptureSheet: UIViewControllerRepresentable {
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
             if let image = info[.originalImage] as? UIImage {
-                onCapture(image)
+                onCapturePhoto(image)
+            } else if let videoURL = info[.mediaURL] as? URL {
+                onCaptureVideo(videoURL)
             } else {
                 onCancel()
             }

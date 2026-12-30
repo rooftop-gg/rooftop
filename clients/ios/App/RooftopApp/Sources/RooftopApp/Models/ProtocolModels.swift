@@ -25,7 +25,10 @@ public enum RooftopConfig {
     public static let voiceMlsSuite = "mls-xwing-sframe-v1"
     public static let sframeRatchetSalt = "LKFrameEncryptionKey"
     public static let sframeKeyRingSize: UInt32 = 16
-    public static let uploadMaxBytes = 25 * 1024 * 1024
+    public static let uploadMaxBytes = 500 * 1024 * 1024
+    public static let uploadStandardMaxBytes = 100 * 1024 * 1024
+    public static let uploadMultipartThreshold = 16 * 1024 * 1024
+    public static let uploadPartSize = 8 * 1024 * 1024
     public static let filesMax = 10
     public static let messageMaxChars = 4000
 

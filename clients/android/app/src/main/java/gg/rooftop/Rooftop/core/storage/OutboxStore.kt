@@ -45,10 +45,45 @@ class OutboxStore(private val root: File, private val keyOf: (account: String) -
         inMemory[localId] ?: runCatching { read(account, localId) }.getOrNull()
     }
 
+    /** Keeps a large public file (>= 16 MiB, up to 500 MiB) on disk without loading it into RAM. */
+    suspend fun keepRawFile(account: String, localId: String, populate: (File) -> Unit): File? = io {
+        runCatching {
+            val dir = folder(account).apply { mkdirs() }
+            val part = File(dir, localId + RAW + PART)
+            val dest = File(dir, localId + RAW)
+            part.delete()
+            populate(part)
+            if (part.isFile && part.length() > 0L) {
+                dest.delete()
+                if (part.renameTo(dest)) dest else null
+            } else {
+                part.delete()
+                null
+            }
+        }.getOrNull()
+    }
+
+    suspend fun rawFile(account: String, localId: String): File? = io {
+        File(folder(account), localId + RAW).takeIf { it.isFile && it.length() > 0L }
+    }
+
+    suspend fun keepHdOrig(account: String, localId: String, bytes: ByteArray) = io {
+        val key = localId + HD
+        if (!write(account, key, bytes)) inMemory[key] = bytes
+    }
+
+    suspend fun hdOrigBytes(account: String, localId: String): ByteArray? = io {
+        val key = localId + HD
+        inMemory[key] ?: runCatching { read(account, key) }.getOrNull()
+    }
+
     /** Files of messages written, taken off or never sent go. */
     suspend fun keepOnly(account: String, localIds: Set<String>) = io {
-        inMemory.keys.retainAll(localIds)
-        folder(account).listFiles()?.filter { it.name != QUEUE && it.name.removeSuffix(PART) !in localIds }?.forEach { it.delete() }
+        inMemory.keys.retainAll { k -> k.removeSuffix(HD) in localIds }
+        folder(account).listFiles()?.filter { f ->
+            val base = f.name.removeSuffix(PART).removeSuffix(RAW).removeSuffix(HD)
+            f.name != QUEUE && base !in localIds
+        }?.forEach { it.delete() }
         Unit
     }
 
@@ -84,6 +119,8 @@ class OutboxStore(private val root: File, private val keyOf: (account: String) -
         const val FOLDER = "outbox"
         private const val QUEUE = "queue"
         private const val PART = ".part"
+        private const val RAW = ".raw"
+        private const val HD = ".hd"
         private const val CIPHER = "AES/GCM/NoPadding"
         private const val IV = 12
     }

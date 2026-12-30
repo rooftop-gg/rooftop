@@ -48,6 +48,8 @@ data class OutgoingFile(
     val height: Int = 0,
     /** Its bytes, ready to leave, are kept: what it was picked from is not needed any more. */
     val kept: Boolean = false,
+    /** Large public file (>= 16 MiB) kept as a raw disk file in OutboxStore to avoid 500 MiB RAM allocation. */
+    val keptRaw: Boolean = false,
     val uploaded: FileRef? = null,
     /** What opens it, when it went up encrypted. */
     val keys: E2eeAttachmentDescriptorDto? = null,
@@ -56,6 +58,10 @@ data class OutgoingFile(
     /** Covered until it is tapped, and what it shows in words: both written above the composer. */
     val spoiler: Boolean = false,
     val alt: String = "",
+    /** User opted into sending the metadata-stripped original/HD image instead of smart-compressed. */
+    val hd: Boolean = false,
+    val canHd: Boolean = false,
+    @Transient val variantGen: Int = 0,
     @Transient val step: FileStep = FileStep.WAITING,
     @Transient val progress: Float = 0f,
     /** Picked since the app opened: [uri] can still be read. */

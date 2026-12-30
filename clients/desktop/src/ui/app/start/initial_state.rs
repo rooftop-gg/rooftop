@@ -474,6 +474,7 @@ impl RooftopApp {
             space_voice_chat_open: false,
             staged_files: Vec::new(),
             staged_for: None,
+            editing_staged_id: None,
             file_drag_over: false,
             file_drag_count: 0,
             channel_drag_target: None,

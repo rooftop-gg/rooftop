@@ -445,15 +445,356 @@ impl RooftopHttp {
     where
         F: FnMut(u64, u64) + Send + 'static,
     {
+        self.upload_file_source_with_progress(
+            base_url,
+            is_home,
+            upload_token,
+            Some(bytes),
+            None,
+            filename,
+            content_type,
+            width,
+            height,
+            on_progress,
+        )
+        .await
+    }
+
+    /// Upload a public file from either in-memory `bytes` or a `disk_path` (streaming 8 MiB slices straight
+    /// from disk without buffering 500 MiB in RAM). Negotiates direct-to-R2 presigned PUT (>= 256 KiB non-image)
+    /// and resumable S3/R2 multipart (>= 16 MiB), falling back cleanly to POST on self-hosted servers.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn upload_file_source_with_progress<F>(
+        &self,
+        base_url: &str,
+        is_home: bool,
+        upload_token: &str,
+        bytes: Option<Vec<u8>>,
+        disk_path: Option<std::path::PathBuf>,
+        filename: &str,
+        content_type: &str,
+        width: u32,
+        height: u32,
+        on_progress: F,
+    ) -> Result<FileRef>
+    where
+        F: FnMut(u64, u64) + Send + 'static,
+    {
+        let origin = base_url.trim_end_matches('/');
         let path = if is_home { "/api/home/files" } else { "/api/files" };
-        let mut url = url::Url::parse(&format!("{}{path}", base_url.trim_end_matches('/')))?;
+        let total_len: u64 = if let Some(ref p) = disk_path {
+            tokio::fs::metadata(p).await.context("stat upload file")?.len()
+        } else {
+            bytes.as_ref().map(|b| b.len() as u64).unwrap_or(0)
+        };
+        let on_progress = Arc::new(Mutex::new(on_progress));
+
+        const DIRECT_THRESHOLD: u64 = 256 * 1024;
+        const MULTIPART_THRESHOLD: u64 = 16 * 1024 * 1024;
+        let is_image = content_type.starts_with("image/");
+
+        if total_len >= DIRECT_THRESHOLD && !is_image {
+            #[derive(serde::Deserialize)]
+            struct PartSpec {
+                #[serde(rename = "partNumber")]
+                part_number: u32,
+                size: u64,
+                #[serde(rename = "putUrl")]
+                put_url: String,
+            }
+            #[derive(serde::Deserialize)]
+            struct PresignGrant {
+                #[serde(default)]
+                direct: bool,
+                #[serde(default)]
+                multipart: bool,
+                #[serde(default)]
+                id: String,
+                #[serde(rename = "uploadId", default)]
+                upload_id: String,
+                #[serde(rename = "contentType", default)]
+                content_type: String,
+                #[serde(rename = "putUrl", default)]
+                put_url: String,
+                #[serde(rename = "partSize", default)]
+                part_size: u64,
+                #[serde(default)]
+                parts: Vec<PartSpec>,
+                #[serde(rename = "expiresAt", default)]
+                expires_at: u64,
+                #[serde(rename = "confirmToken", default)]
+                confirm_token: String,
+            }
+
+            let presign_url = format!("{origin}{path}?presign=1");
+            let wants_mp = total_len >= MULTIPART_THRESHOLD;
+            if let Ok(pre_res) = self
+                .transfer_client
+                .post(&presign_url)
+                .timeout(Duration::from_secs(30))
+                .header("authorization", format!("Bearer {upload_token}"))
+                .json(&serde_json::json!({
+                    "size": total_len,
+                    "name": filename,
+                    "contentType": content_type,
+                    "width": width,
+                    "height": height,
+                    "multipart": wants_mp,
+                }))
+                .send()
+                .await
+            {
+                let status = pre_res.status();
+                if matches!(status.as_u16(), 401 | 403 | 413 | 429 | 507) {
+                    let text = pre_res.text().await.unwrap_or_default();
+                    return Err(anyhow!("upload failed ({status}): {text}"));
+                }
+                if status.is_success() {
+                    if let Ok(grant) = pre_res.json::<PresignGrant>().await {
+                        if grant.direct && grant.multipart && !grant.upload_id.is_empty() && !grant.parts.is_empty() && grant.part_size > 0 {
+                            let abort_mp = || {
+                                let abort_url = format!("{origin}{path}?abort=1");
+                                let client = self.transfer_client.clone();
+                                let tok = upload_token.to_string();
+                                let body = serde_json::json!({
+                                    "id": grant.id,
+                                    "uploadId": grant.upload_id,
+                                    "size": total_len,
+                                    "contentType": grant.content_type,
+                                    "name": filename,
+                                    "width": width,
+                                    "height": height,
+                                    "expiresAt": grant.expires_at,
+                                    "confirmToken": grant.confirm_token,
+                                });
+                                async move {
+                                    let _ = client
+                                        .post(&abort_url)
+                                        .timeout(Duration::from_secs(15))
+                                        .header("authorization", format!("Bearer {tok}"))
+                                        .json(&body)
+                                        .send()
+                                        .await;
+                                }
+                            };
+                            let mut open_disk = if let Some(ref p) = disk_path {
+                                let f = tokio::fs::File::open(p).await.context("open upload file")?;
+                                let meta = f.metadata().await.context("stat open upload file")?;
+                                Some((f, meta.len(), meta.modified().ok()))
+                            } else {
+                                None
+                            };
+                            let mut completed: Vec<serde_json::Value> = Vec::with_capacity(grant.parts.len());
+                            let mut uploaded_total: u64 = 0;
+                            let mut mp_err: Option<anyhow::Error> = None;
+                            for part in &grant.parts {
+                                let offset = u64::from(part.part_number - 1) * grant.part_size;
+                                let len = part.size.min(total_len.saturating_sub(offset)) as usize;
+                                let slice_bytes = if let Some((ref mut f, _, _)) = open_disk {
+                                    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+                                    if let Err(e) = f.seek(std::io::SeekFrom::Start(offset)).await {
+                                        mp_err = Some(anyhow!("seek upload file: {e}"));
+                                        break;
+                                    }
+                                    let mut buf = vec![0u8; len];
+                                    if let Err(e) = f.read_exact(&mut buf).await {
+                                        mp_err = Some(anyhow!("read upload part: {e}"));
+                                        break;
+                                    }
+                                    buf
+                                } else if let Some(ref b) = bytes {
+                                    let s = offset as usize;
+                                    let e = (s + len).min(b.len());
+                                    b[s..e].to_vec()
+                                } else {
+                                    mp_err = Some(anyhow!("missing upload payload"));
+                                    break;
+                                };
+                                let mut put_url = part.put_url.clone();
+                                let mut part_etag: Option<String> = None;
+                                for attempt in 0..3u32 {
+                                    let res = self
+                                        .transfer_client
+                                        .put(&put_url)
+                                        .timeout(Duration::from_secs(180))
+                                        .header(reqwest::header::CONTENT_LENGTH, slice_bytes.len() as u64)
+                                        .body(slice_bytes.clone())
+                                        .send()
+                                        .await;
+                                    match res {
+                                        Ok(r) if r.status().is_success() => {
+                                            if let Some(et) = r.headers().get("etag").and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                                                part_etag = Some(et);
+                                                break;
+                                            }
+                                            mp_err = Some(anyhow!("missing part etag"));
+                                        }
+                                        Ok(r) if matches!(r.status().as_u16(), 400 | 403) && attempt < 2 => {
+                                            let renew_url = format!("{origin}{path}?presign_part=1");
+                                            if let Ok(rr) = self
+                                                .transfer_client
+                                                .post(&renew_url)
+                                                .timeout(Duration::from_secs(20))
+                                                .header("authorization", format!("Bearer {upload_token}"))
+                                                .json(&serde_json::json!({
+                                                    "id": grant.id,
+                                                    "uploadId": grant.upload_id,
+                                                    "size": total_len,
+                                                    "contentType": grant.content_type,
+                                                    "name": filename,
+                                                    "width": width,
+                                                    "height": height,
+                                                    "expiresAt": grant.expires_at,
+                                                    "confirmToken": grant.confirm_token,
+                                                    "partNumber": part.part_number,
+                                                }))
+                                                .send()
+                                                .await
+                                            {
+                                                if let Ok(v) = rr.json::<serde_json::Value>().await {
+                                                    if let Some(u) = v.get("putUrl").and_then(|s| s.as_str()) {
+                                                        put_url = u.to_string();
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Ok(r) => {
+                                            mp_err = Some(anyhow!("part {} failed ({})", part.part_number, r.status()));
+                                        }
+                                        Err(e) => {
+                                            mp_err = Some(anyhow!("part {} network error: {e}", part.part_number));
+                                        }
+                                    }
+                                    if attempt < 2 {
+                                        tokio::time::sleep(Duration::from_millis(600 * u64::from(attempt + 1))).await;
+                                    }
+                                }
+                                if let Some(etag) = part_etag {
+                                    mp_err = None;
+                                    uploaded_total = uploaded_total.saturating_add(slice_bytes.len() as u64);
+                                    (on_progress.lock())(uploaded_total, total_len);
+                                    completed.push(serde_json::json!({ "partNumber": part.part_number, "etag": etag }));
+                                } else {
+                                    break;
+                                }
+                            }
+                            // Detect file mutation mid-upload before confirming so a modified local file never produces a corrupt hybrid object.
+                            if mp_err.is_none() {
+                                if let Some((ref f, init_len, init_mtime)) = open_disk {
+                                    if let Ok(now_meta) = f.metadata().await {
+                                        if now_meta.len() != init_len || (init_mtime.is_some() && now_meta.modified().ok() != init_mtime) {
+                                            mp_err = Some(anyhow!("source file changed during upload"));
+                                        }
+                                    }
+                                }
+                            }
+                            if let Some(err) = mp_err {
+                                abort_mp().await;
+                                return Err(err);
+                            }
+                            let confirm_url = format!("{origin}{path}?confirm=1");
+                            let conf_res = self
+                                .transfer_client
+                                .post(&confirm_url)
+                                .timeout(Duration::from_secs(180))
+                                .header("authorization", format!("Bearer {upload_token}"))
+                                .json(&serde_json::json!({
+                                    "id": grant.id,
+                                    "uploadId": grant.upload_id,
+                                    "size": total_len,
+                                    "contentType": grant.content_type,
+                                    "name": filename,
+                                    "width": width,
+                                    "height": height,
+                                    "expiresAt": grant.expires_at,
+                                    "confirmToken": grant.confirm_token,
+                                    "parts": completed,
+                                }))
+                                .send()
+                                .await;
+                            match conf_res {
+                                Ok(r) if r.status().is_success() => return Ok(r.json().await?),
+                                Ok(r) => {
+                                    let st = r.status();
+                                    let txt = r.text().await.unwrap_or_default();
+                                    abort_mp().await;
+                                    return Err(anyhow!("upload failed ({st}): {txt}"));
+                                }
+                                Err(e) => {
+                                    abort_mp().await;
+                                    return Err(anyhow!("confirm multipart upload: {e}"));
+                                }
+                            }
+                        } else if grant.direct && !grant.put_url.is_empty() && !grant.id.is_empty() {
+                            let put_bytes = if let Some(ref p) = disk_path {
+                                tokio::fs::read(p).await.context("read direct upload file")?
+                            } else {
+                                bytes.clone().unwrap_or_default()
+                            };
+                            let data = bytes::Bytes::from(put_bytes);
+                            let body = ProgressByteBody {
+                                data,
+                                offset: 0,
+                                chunk_size: UPLOAD_CHUNK_SIZE,
+                                on_progress: Arc::clone(&on_progress),
+                            };
+                            let put_res = self
+                                .transfer_client
+                                .put(&grant.put_url)
+                                .timeout(Duration::from_secs(900))
+                                .header("content-type", if grant.content_type.is_empty() { content_type } else { grant.content_type.as_str() })
+                                .header(reqwest::header::CONTENT_LENGTH, total_len)
+                                .body(reqwest::Body::wrap(body))
+                                .send()
+                                .await
+                                .context("direct R2 put")?;
+                            if put_res.status().is_success() {
+                                let confirm_url = format!("{origin}{path}?confirm=1");
+                                let conf_res = self
+                                    .transfer_client
+                                    .post(&confirm_url)
+                                    .timeout(Duration::from_secs(180))
+                                    .header("authorization", format!("Bearer {upload_token}"))
+                                    .json(&serde_json::json!({
+                                        "id": grant.id,
+                                        "size": total_len,
+                                        "contentType": grant.content_type,
+                                        "name": filename,
+                                        "width": width,
+                                        "height": height,
+                                        "expiresAt": grant.expires_at,
+                                        "confirmToken": grant.confirm_token,
+                                    }))
+                                    .send()
+                                    .await
+                                    .context("confirm direct upload")?;
+                                if conf_res.status().is_success() {
+                                    return Ok(conf_res.json().await?);
+                                }
+                                let st = conf_res.status();
+                                let txt = conf_res.text().await.unwrap_or_default();
+                                return Err(anyhow!("upload failed ({st}): {txt}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback: standard HTTP POST to origin (images, small files, or self-hosted servers without R2).
+        let raw_bytes = if let Some(b) = bytes {
+            b
+        } else if let Some(ref p) = disk_path {
+            tokio::fs::read(p).await.context("read fallback upload file")?
+        } else {
+            return Err(anyhow!("missing upload payload"));
+        };
+        let mut url = url::Url::parse(&format!("{origin}{path}"))?;
         url.query_pairs_mut()
             .append_pair("name", filename)
             .append_pair("w", &width.to_string())
             .append_pair("h", &height.to_string());
-        let total_len = bytes.len() as u64;
-        let data = bytes::Bytes::from(bytes);
-        let on_progress = Arc::new(Mutex::new(on_progress));
+        let data = bytes::Bytes::from(raw_bytes);
         let mut waits = UNCHECKED_WAITS.iter();
         loop {
             let body = ProgressByteBody {

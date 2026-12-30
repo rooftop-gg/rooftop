@@ -115,7 +115,7 @@ fn attachment_limits_are_the_servers() {
     let en = Words::new(Lang::En);
     assert_eq!(
         friendly_upload_error("upload failed (413 Payload Too Large)", en),
-        "File too large (25 MB max)."
+        "File too large for the allowed limit."
     );
 }
 
@@ -136,7 +136,7 @@ fn friendly_upload_error_hides_raw_http_and_json() {
     );
     assert_eq!(
         friendly_upload_error("upload failed (413 Payload Too Large)", en),
-        "File too large (25 MB max)."
+        "File too large for the allowed limit."
     );
     let chained = anyhow::anyhow!("operation timed out").context("upload file");
     assert_eq!(

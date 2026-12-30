@@ -2,7 +2,8 @@ import { createHmac } from 'node:crypto'
 import { join } from 'node:path'
 import { stripImageMetadata } from '../../shared/image-meta'
 import {
-  cleanFileName, fileExt, isImageType, isSpoilerFileName, isVideoType, UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, type FileRef,
+  cleanFileName, fileExt, isImageType, isSpoilerFileName, isVideoType,
+  maxUploadBytesFor, UPLOAD_INFLIGHT_MAX, type FileRef,
 } from '../../shared/protocol'
 import { SOUND_BYTES, SOUND_SECONDS, SOUNDS_MAX, wavSeconds } from '../../shared/soundbox'
 import { acquireUploadSlot, mediaExtension } from '../files/blob'
@@ -11,6 +12,7 @@ import { extractVideoPoster } from '../files/poster'
 import { probeVideoDimensions } from '../files/range'
 import { scanUpload } from '../files/scan'
 import { StorageCapGuard, UploadQuotaTracker, storageCapBytesFromEnv } from '../files/upload-quota'
+import { trustedRecordedClientIp } from '../place/request'
 import { serverError } from '../services/zenhook'
 import type { Home } from './types'
 
@@ -48,7 +50,12 @@ export const openFiles = (home: Home) => {
 export const filesOf = (home: Home) => {
   const { blob, filesDir, db, homeFileSalt, uploads } = home
   const { pictureType, fileType } = home.given
-  const quota = new UploadQuotaTracker()
+  const quota = new UploadQuotaTracker({
+    readUsed30d: (author, sinceMs) => {
+      const row = db.query('SELECT COALESCE(SUM(size), 0) AS total FROM files WHERE author = ? AND at >= ?').get(author, sinceMs) as { total: number } | null
+      return row?.total ?? 0
+    },
+  })
   const storageCap = new StorageCapGuard({
     limitBytes: storageCapBytesFromEnv('ROOFTOP_HOME_STORAGE_CAP_BYTES') || storageCapBytesFromEnv('ROOFTOP_STORAGE_CAP_BYTES'),
     readTotalBytes: () => {
@@ -70,7 +77,13 @@ export const filesOf = (home: Home) => {
         console.warn('[rooftop] refused upload (home, 401: not connected)')
         return answer(401, { error: 'not connected' })
       }
-      if (!url.searchParams.has('sound') && (url.searchParams.get('presign') === '1' || url.searchParams.get('confirm') === '1')) {
+      const clientIp = trustedRecordedClientIp(request)
+      const trusted = home.given.uploadTrusted ? home.given.uploadTrusted(member) : true
+      const isDirectOp = url.searchParams.get('presign') === '1'
+        || url.searchParams.get('presign_part') === '1'
+        || url.searchParams.get('abort') === '1'
+        || url.searchParams.get('confirm') === '1'
+      if (!url.searchParams.has('sound') && isDirectOp) {
         const directRes = await handleDirectUpload(request, url, {
           blob,
           namespace: 'home',
@@ -79,6 +92,8 @@ export const filesOf = (home: Home) => {
           member,
           quota,
           storageCap,
+          isTrusted: () => trusted,
+          ...(clientIp ? { clientIp } : {}),
           commitFile: (ref, bytesLen, author) => {
             if (ref.encrypted) {
               db.query('INSERT OR IGNORE INTO files (id, type, width, height, name, size, poster, author, at, encrypted) VALUES (?, ?, 0, 0, NULL, ?, NULL, ?, ?, 1)').run(ref.id, ref.type, bytesLen, author, Date.now())
@@ -92,14 +107,15 @@ export const filesOf = (home: Home) => {
       }
       // Atomic reservation BEFORE reading body prevents concurrent-upload quota races.
       const now = Date.now()
+      const postMax = maxUploadBytesFor({ trusted, direct: false })
       const declaredLen = Number(request.headers.get('content-length') ?? 0)
-      if (declaredLen > UPLOAD_MAX) return answer(413, { error: 'too large', code: 'file_too_large', max: UPLOAD_MAX })
+      if (declaredLen > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
       const capCheck = storageCap.check(declaredLen > 0 ? declaredLen : 0)
       if (!capCheck.ok) return answer(507, { error: capCheck.error, code: 'storage_cap_reached' })
-      const reserved = quota.reserve(member, declaredLen > 0 ? declaredLen : UPLOAD_MAX)
+      const reserved = quota.reserve(member, declaredLen > 0 ? declaredLen : postMax, clientIp)
       if (!reserved.ok) return answer(429, { error: reserved.error })
       const lease = reserved.lease
-      const releaseSlot = acquireUploadSlot(declaredLen > 0 ? declaredLen : UPLOAD_MAX, UPLOAD_INFLIGHT_MAX)
+      const releaseSlot = acquireUploadSlot(declaredLen > 0 ? declaredLen : postMax, UPLOAD_INFLIGHT_MAX)
       if (!releaseSlot) {
         lease.release()
         return answer(503, { error: 'server busy, retry shortly' })
@@ -107,7 +123,7 @@ export const filesOf = (home: Home) => {
       try {
         const bytes = new Uint8Array(await request.arrayBuffer())
         if (!bytes.length) return answer(400, { error: 'empty file', code: 'file_empty' })
-        if (bytes.length > UPLOAD_MAX) return answer(413, { error: 'too large', code: 'file_too_large', max: UPLOAD_MAX })
+        if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
         const actualCheck = lease.checkActual(bytes.length)
         if (!actualCheck.ok) return answer(429, { error: actualCheck.error })
         // A sound of the soundbox: a WAV the app made, five seconds at most.

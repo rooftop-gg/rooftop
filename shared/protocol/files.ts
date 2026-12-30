@@ -1,17 +1,56 @@
 /** Files sent in a message: what may be sent, how big, how it is named and shown. */
 
 /** A file in a message or as someone's photo: its largest size, and how many one message carries. */
-export const UPLOAD_MAX = 25 * 1024 * 1024
+export const UPLOAD_MAX = 500 * 1024 * 1024
 
-export const UPLOAD_MEMBER_BYTES_10M = 100 * 1024 * 1024
+/** Standard cap for synchronous POST uploads and non-video public files (images, PDFs, archives, docs, audio, 3D). */
+export const UPLOAD_STANDARD_MAX = 100 * 1024 * 1024
 
-export const UPLOAD_INFLIGHT_MAX = 75 * 1024 * 1024
+/** Maximum HTTP body accepted on the origin POST fallback (kept at 100 MiB for Cloudflare proxy compatibility). */
+export const UPLOAD_POST_MAX = 100 * 1024 * 1024
+
+/** Anti-abuse cap for accounts younger than 7 days or without a verified email. */
+export const UPLOAD_UNTRUSTED_MAX = 25 * 1024 * 1024
+
+/** Minimum account age (with verified email) required to unlock > 25 MiB uploads. */
+export const UPLOAD_TRUST_AGE_MS = 7 * 24 * 3600 * 1000
+
+/** Direct-to-R2 files above this size can negotiate resumable S3 multipart upload. */
+export const UPLOAD_MULTIPART_THRESHOLD = 16 * 1024 * 1024
+
+/** Resumable multipart part size (8 MiB >= S3/R2 5 MiB minimum; 500 MiB = 63 parts). */
+export const UPLOAD_PART_SIZE = 8 * 1024 * 1024
+
+export const UPLOAD_MEMBER_BYTES_10M = 600 * 1024 * 1024
+
+export const UPLOAD_MEMBER_BYTES_24H = 2 * 1024 * 1024 * 1024
+
+export const UPLOAD_MEMBER_BYTES_30D = 10 * 1024 * 1024 * 1024
+
+export const UPLOAD_INFLIGHT_MAX = 128 * 1024 * 1024
 
 export const FILES_MAX = 10
 
 export const FILE_NAME_MAX = 120
 
 export const FILE_ALT_MAX = 1000
+
+/** Effective per-file byte limit enforced by both server and clients.
+ * E2EE currently uses one-shot AES-256-GCM (100 MiB ceiling in rooftop-crypto & WebCrypto to prevent OOM).
+ * Trusted public videos unlock up to 500 MiB via direct-to-R2 resumable multipart upload.
+ */
+export function maxUploadBytesFor(opts: {
+  trusted?: boolean
+  encrypted?: boolean
+  isVideo?: boolean
+  direct?: boolean
+} = {}): number {
+  if (opts.trusted === false) return UPLOAD_UNTRUSTED_MAX
+  if (opts.direct === false) return UPLOAD_POST_MAX
+  if (opts.encrypted) return UPLOAD_STANDARD_MAX
+  if (opts.isVideo) return UPLOAD_MAX
+  return UPLOAD_STANDARD_MAX
+}
 
 /** Clean optional attachment alt-text description, clamped to FILE_ALT_MAX. */
 export const cleanFileAlt = (raw: unknown): string | undefined => {

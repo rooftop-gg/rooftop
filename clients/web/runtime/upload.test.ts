@@ -181,3 +181,97 @@ test('large public video files (>= 256 KB) use direct-to-R2 presigned PUT and fa
     'POST /api/files?confirm=1',
   ])
 })
+
+test('resumable multipart upload (>= 16 MiB) renews expired part URLs and confirms, or aborts on failure', async () => {
+  const bigVideo = new Blob([new Uint8Array(17 * 1024 * 1024)], { type: 'video/mp4' })
+  const seen: string[] = []
+  let part2Attempts = 0
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const u = String(url)
+    seen.push(`${init.method ?? 'GET'} ${u.includes('r2.example') ? u.slice(u.indexOf('part=')) : u.slice(u.indexOf('/api/'))}`)
+    if (u.includes('presign=1')) {
+      return Response.json({
+        direct: true,
+        multipart: true,
+        id: 'e'.repeat(32),
+        uploadId: 'mp-up-1',
+        contentType: 'video/mp4',
+        partSize: 8 * 1024 * 1024,
+        partCount: 3,
+        parts: [
+          { partNumber: 1, size: 8 * 1024 * 1024, putUrl: 'https://r2.example/up?part=1' },
+          { partNumber: 2, size: 8 * 1024 * 1024, putUrl: 'https://r2.example/up?part=2' },
+          { partNumber: 3, size: 1 * 1024 * 1024, putUrl: 'https://r2.example/up?part=3' },
+        ],
+        expiresAt: Date.now() + 60_000,
+        confirmToken: 'f'.repeat(64),
+      })
+    }
+    if (u === 'https://r2.example/up?part=2') {
+      part2Attempts += 1
+      return new Response('', { status: 403 })
+    }
+    if (u.includes('presign_part=1')) {
+      return Response.json({ partNumber: 2, putUrl: 'https://r2.example/up?part=2&renewed=1' })
+    }
+    if (u.startsWith('https://r2.example/up?part=')) {
+      const n = new URL(u).searchParams.get('part')
+      return new Response('', { status: 200, headers: { etag: `"etag-${n}"` } })
+    }
+    if (u.includes('confirm=1')) {
+      const body = JSON.parse(String(init.body)) as { parts: { partNumber: number; etag: string }[] }
+      expect(body.parts).toEqual([
+        { partNumber: 1, etag: '"etag-1"' },
+        { partNumber: 2, etag: '"etag-2"' },
+        { partNumber: 3, etag: '"etag-3"' },
+      ])
+      return Response.json({ id: 'e'.repeat(32), type: 'video/mp4', width: 1920, height: 1080, name: 'big.mp4', size: bigVideo.size })
+    }
+    return new Response('unexpected', { status: 500 })
+  }) as unknown as typeof fetch
+
+  const res = await place.uploadFile(bigVideo, 'big.mp4', 1920, 1080)
+  expect(res.id).toBe('e'.repeat(32))
+  expect(part2Attempts).toBe(1)
+  expect(seen.some((s) => s.includes('presign_part=1'))).toBe(true)
+  expect(seen.at(-1)).toBe('POST /api/files?confirm=1')
+})
+
+test('multipart failure (e.g. missing ETag CORS) aborts cleanly and never falls back to origin POST', async () => {
+  const bigVideo = new Blob([new Uint8Array(17 * 1024 * 1024)], { type: 'video/mp4' })
+  const seen: string[] = []
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const u = String(url)
+    seen.push(`${init.method ?? 'GET'} ${u.includes('r2.example') ? 'R2' : u.slice(u.indexOf('/api/'))}`)
+    if (u.includes('presign=1')) {
+      return Response.json({
+        direct: true,
+        multipart: true,
+        id: 'a'.repeat(32),
+        uploadId: 'mp-fail-1',
+        contentType: 'video/mp4',
+        partSize: 8 * 1024 * 1024,
+        partCount: 3,
+        parts: [
+          { partNumber: 1, size: 8 * 1024 * 1024, putUrl: 'https://r2.example/up?part=1' },
+          { partNumber: 2, size: 8 * 1024 * 1024, putUrl: 'https://r2.example/up?part=2' },
+          { partNumber: 3, size: 1 * 1024 * 1024, putUrl: 'https://r2.example/up?part=3' },
+        ],
+        expiresAt: Date.now() + 60_000,
+        confirmToken: 'b'.repeat(64),
+      })
+    }
+    if (u.startsWith('https://r2.example/')) {
+      // Simulate missing Access-Control-Expose-Headers: ETag
+      return new Response('', { status: 200 })
+    }
+    if (u.includes('abort=1')) {
+      return Response.json({ ok: true })
+    }
+    return new Response('should-not-post', { status: 500 })
+  }) as unknown as typeof fetch
+
+  await expect(place.uploadFile(bigVideo, 'big.mp4', 1920, 1080)).rejects.toThrow('missing part etag')
+  expect(seen.some((s) => s.includes('abort=1'))).toBe(true)
+  expect(seen.some((s) => s.startsWith('POST /api/files?name='))).toBe(false)
+})

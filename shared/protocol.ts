@@ -31,7 +31,10 @@ export {
   VOICE_BITRATE_DEFAULT, VOICE_BITRATE_PRESETS, type VoiceRegion, cleanVoiceRegion,
 } from './protocol/voice'
 export {
-  UPLOAD_MAX, UPLOAD_MEMBER_BYTES_10M, UPLOAD_INFLIGHT_MAX, FILES_MAX, FILE_NAME_MAX, FILE_ALT_MAX, cleanFileAlt,
+  UPLOAD_MAX, UPLOAD_STANDARD_MAX, UPLOAD_POST_MAX, UPLOAD_UNTRUSTED_MAX, UPLOAD_TRUST_AGE_MS,
+  UPLOAD_MULTIPART_THRESHOLD, UPLOAD_PART_SIZE,
+  UPLOAD_MEMBER_BYTES_10M, UPLOAD_MEMBER_BYTES_24H, UPLOAD_MEMBER_BYTES_30D, UPLOAD_INFLIGHT_MAX,
+  maxUploadBytesFor, FILES_MAX, FILE_NAME_MAX, FILE_ALT_MAX, cleanFileAlt,
   isSpoilerFileName, isImageType, isVideoType, isAudioType, isModel3dType, ATTACHMENT_EXTENSIONS, ATTACHMENT_ACCEPT,
   cleanFileName, pictureName, fileExt, canAttachFile, fileBadge, formatFileSize, downloadDisposition, type FileRef,
   type FileAttachmentMeta, cleanFileMeta,

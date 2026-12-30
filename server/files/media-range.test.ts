@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { probeVideoDimensions, serveStoredFile } from './range'
 import { attachmentType } from './kinds'
-import { canAttachFile, downloadDisposition, fileBadge, isModel3dType, isVideoType, UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, UPLOAD_MEMBER_BYTES_10M } from '../../shared/protocol'
+import {
+  canAttachFile, downloadDisposition, fileBadge, isModel3dType, isVideoType,
+  UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, UPLOAD_MEMBER_BYTES_10M, UPLOAD_STANDARD_MAX, UPLOAD_UNTRUSTED_MAX,
+} from '../../shared/protocol'
 import { acquireUploadSlot } from './blob'
 import { buildRecordingFilename, formatClock, formatSavedText, hasSavedText, isVideoClip, pickRecorderMime } from '../../shared/recorder'
 
@@ -109,21 +112,21 @@ describe('HTTP Range / 206 media serving (inline clips & iOS Safari seeking)', (
     expect(canAttachFile({ name: 'voice.opus', type: '' })).toBe(true)
     expect(canAttachFile({ name: 'synth.aiff', type: '' })).toBe(true)
 
-    expect(UPLOAD_MAX).toBe(25 * 1024 * 1024)
-    expect(UPLOAD_MEMBER_BYTES_10M).toBe(100 * 1024 * 1024)
-    expect(UPLOAD_INFLIGHT_MAX).toBe(75 * 1024 * 1024)
-    const s1 = acquireUploadSlot(25 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
-    const s2 = acquireUploadSlot(25 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
-    const s3 = acquireUploadSlot(25 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
-    const s4 = acquireUploadSlot(1024, UPLOAD_INFLIGHT_MAX)
+    expect(UPLOAD_MAX).toBe(500 * 1024 * 1024)
+    expect(UPLOAD_STANDARD_MAX).toBe(100 * 1024 * 1024)
+    expect(UPLOAD_UNTRUSTED_MAX).toBe(25 * 1024 * 1024)
+    expect(UPLOAD_MEMBER_BYTES_10M).toBe(600 * 1024 * 1024)
+    expect(UPLOAD_INFLIGHT_MAX).toBe(128 * 1024 * 1024)
+    const s1 = acquireUploadSlot(64 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
+    const s2 = acquireUploadSlot(64 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
+    const s3 = acquireUploadSlot(1024, UPLOAD_INFLIGHT_MAX)
     expect(s1).not.toBeNull()
     expect(s2).not.toBeNull()
-    expect(s3).not.toBeNull()
-    expect(s4).toBeNull()
+    expect(s3).toBeNull()
     s1!(); s1!()
-    const s5 = acquireUploadSlot(20 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
-    expect(s5).not.toBeNull()
-    s2!(); s3!(); s5!()
+    const s4 = acquireUploadSlot(40 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)
+    expect(s4).not.toBeNull()
+    s2!(); s4!()
     expect(isVideoType('video/mp4')).toBe(true)
     expect(isVideoType('video/webm')).toBe(true)
     expect(isVideoType('video/ogg')).toBe(true)

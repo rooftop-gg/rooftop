@@ -4,8 +4,14 @@ use super::*;
 /// Files per message, as the server keeps them (`shared/protocol/files.ts` `FILES_MAX`).
 pub const MAX_STAGED_FILES: usize = 10;
 
-/// Server upload limit matching `shared/protocol/files.ts` (`MAX_UPLOAD_BYTES = 25 MB`).
-pub const MAX_UPLOAD_BYTES: u64 = 25 * 1024 * 1024;
+/// Server upload limit matching `shared/protocol/files.ts` (`UPLOAD_MAX = 500 MiB` for trusted videos/E2EE).
+pub const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024;
+
+/// Standard non-video public upload limit matching `shared/protocol/files.ts` (`UPLOAD_STANDARD_MAX = 100 MiB`).
+pub const MAX_STANDARD_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
+
+/// Above this size, keep files on disk and stream 8 MiB slices straight to R2 instead of holding 500 MiB in RAM.
+pub const DISK_STREAM_THRESHOLD_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct StagedAttachment {
@@ -13,14 +19,36 @@ pub struct StagedAttachment {
     pub name: String,
     pub mime: &'static str,
     pub bytes: Arc<Vec<u8>>,
+    /// Disk path for large files (>= 16 MiB) streamed without loading full bytes into RAM.
+    pub disk_path: Option<std::path::PathBuf>,
     pub size: u64,
     pub is_image: bool,
     pub is_video: bool,
     pub thumb: Option<Arc<RenderImage>>,
     pub width: u32,
     pub height: u32,
+    pub duration_sec: Option<u32>,
     pub spoiler: bool,
     pub alt: Option<String>,
+    /// True when the user opts into sending the lossless/original image instead of the smart-compressed variant.
+    pub hd: bool,
+    /// Original unresized/uncompressed image bytes (kept when smart compression reduced size so HD toggle is instant).
+    pub orig_bytes: Option<Arc<Vec<u8>>>,
+    pub orig_name: Option<String>,
+    pub orig_mime: Option<&'static str>,
+    pub orig_size: u64,
+}
+
+impl StagedAttachment {
+    /// True when this staged image was smart-compressed and can be toggled to HD / Original.
+    pub fn can_toggle_hd(&self) -> bool {
+        self.is_image && self.orig_bytes.is_some() && self.orig_size <= MAX_STANDARD_UPLOAD_BYTES
+    }
+
+    /// Size shown in the UI reflecting the active HD / Standard mode.
+    pub fn active_size(&self) -> u64 {
+        if self.hd && self.orig_bytes.is_some() { self.orig_size } else { self.size }
+    }
 }
 
 #[derive(Default)]
@@ -30,6 +58,132 @@ pub struct StagedBatch {
     pub skipped_too_big: usize,
     pub skipped_empty: usize,
     pub truncated: usize,
+}
+
+/// Pure-Rust ISO-BMFF (`moov` -> `mvhd`) duration reader for MP4/MOV/M4V files.
+/// Zero external C media decoders spawned (strictly honors `zero-click-media-guard`).
+fn read_mp4_duration_sec(path: &std::path::Path) -> Option<u32> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let mut pos = 0u64;
+    let mut hdr = [0u8; 16];
+    for _ in 0..64 {
+        if pos + 8 > file_len {
+            break;
+        }
+        f.seek(SeekFrom::Start(pos)).ok()?;
+        f.read_exact(&mut hdr[..8]).ok()?;
+        let raw_size = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
+        let kind = [hdr[4], hdr[5], hdr[6], hdr[7]];
+        let (box_size, header_len) = if raw_size == 1 {
+            if pos + 16 > file_len {
+                break;
+            }
+            f.read_exact(&mut hdr[8..16]).ok()?;
+            (u64::from_be_bytes([hdr[8], hdr[9], hdr[10], hdr[11], hdr[12], hdr[13], hdr[14], hdr[15]]), 16u64)
+        } else if raw_size == 0 {
+            (file_len.saturating_sub(pos), 8u64)
+        } else {
+            (raw_size, 8u64)
+        };
+        if box_size < header_len || pos + box_size > file_len {
+            break;
+        }
+        if &kind == b"moov" {
+            let mut inner = pos + header_len;
+            let end = pos + box_size;
+            for _ in 0..64 {
+                if inner + 8 > end {
+                    break;
+                }
+                f.seek(SeekFrom::Start(inner)).ok()?;
+                f.read_exact(&mut hdr[..8]).ok()?;
+                let sub_size = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
+                let sub_kind = [hdr[4], hdr[5], hdr[6], hdr[7]];
+                if sub_size < 8 || inner + sub_size > end {
+                    break;
+                }
+                if &sub_kind == b"mvhd" && sub_size >= 28 {
+                    let mut body = [0u8; 32];
+                    let to_read = (sub_size - 8).min(32) as usize;
+                    f.read_exact(&mut body[..to_read]).ok()?;
+                    let version = body[0];
+                    if version == 0 && to_read >= 20 {
+                        let timescale = u32::from_be_bytes([body[12], body[13], body[14], body[15]]) as u64;
+                        let duration = u32::from_be_bytes([body[16], body[17], body[18], body[19]]) as u64;
+                        if timescale > 0 && duration > 0 {
+                            return Some(((duration as f64) / (timescale as f64)).round() as u32);
+                        }
+                    } else if version == 1 && to_read >= 32 {
+                        let timescale = u32::from_be_bytes([body[20], body[21], body[22], body[23]]) as u64;
+                        let duration = u64::from_be_bytes([body[24], body[25], body[26], body[27], body[28], body[29], body[30], body[31]]);
+                        if timescale > 0 && duration > 0 {
+                            return Some(((duration as f64) / (timescale as f64)).round() as u32);
+                        }
+                    }
+                    return None;
+                }
+                inner += sub_size;
+            }
+            return None;
+        }
+        pos += box_size;
+    }
+    None
+}
+
+/// True when a JPEG carries an EXIF Orientation tag != 1 (rotated/mirrored phone photo).
+fn jpeg_has_rotated_exif(bytes: &[u8]) -> bool {
+    if bytes.len() < 16 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return false;
+    }
+    let mut i = 2usize;
+    while i + 4 <= bytes.len() && bytes[i] == 0xFF {
+        let marker = bytes[i + 1];
+        if marker == 0xDA || marker == 0xD9 {
+            break;
+        }
+        let seg_len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+        if seg_len < 2 || i + 2 + seg_len > bytes.len() {
+            break;
+        }
+        if marker == 0xE1 && seg_len >= 16 && &bytes[i + 4..i + 10] == b"Exif\0\0" {
+            let tiff = &bytes[i + 10..i + 2 + seg_len];
+            if tiff.len() >= 8 {
+                let le = &tiff[0..2] == b"II";
+                let be = &tiff[0..2] == b"MM";
+                if le || be {
+                    let u16_at = |o: usize| -> Option<u16> {
+                        let s = tiff.get(o..o + 2)?;
+                        Some(if le { u16::from_le_bytes([s[0], s[1]]) } else { u16::from_be_bytes([s[0], s[1]]) })
+                    };
+                    let u32_at = |o: usize| -> Option<u32> {
+                        let s = tiff.get(o..o + 4)?;
+                        Some(if le { u32::from_le_bytes([s[0], s[1], s[2], s[3]]) } else { u32::from_be_bytes([s[0], s[1], s[2], s[3]]) })
+                    };
+                    if let Some(ifd) = u32_at(4).map(|v| v as usize) {
+                        if let Some(count) = u16_at(ifd) {
+                            for idx in 0..usize::from(count).min(64) {
+                                let entry = ifd + 2 + idx * 12;
+                                if u16_at(entry) == Some(0x0112) {
+                                    return u16_at(entry + 8).is_some_and(|v| v >= 2 && v <= 8);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i += 2 + seg_len;
+    }
+    false
+}
+
+/// Safe 0-click local video metadata probe (pure Rust header inspection; never spawns external decoders).
+/// Server-side sandboxed poster extraction generates the video thumbnail on upload.
+fn probe_local_video_thumb(path: &std::path::Path) -> (Option<Arc<RenderImage>>, u32, u32, Option<u32>) {
+    (None, 0, 0, read_mp4_duration_sec(path))
 }
 
 pub fn prepare_staged_attachments_from_paths(
@@ -44,6 +198,9 @@ pub fn prepare_staged_attachments_from_paths(
         skipped_empty: 0,
         truncated: 0,
     };
+    const MAX_HD_ORIG_SINGLE_BYTES: u64 = 16 * 1024 * 1024;
+    const MAX_HD_ORIG_BATCH_BYTES: u64 = 64 * 1024 * 1024;
+    let mut hd_orig_budget_used: u64 = 0;
     let mut next_id = start_id;
     for path in paths {
         if path.is_dir() {
@@ -58,7 +215,24 @@ pub fn prepare_staged_attachments_from_paths(
             batch.skipped_empty += 1;
             continue;
         }
-        if len > MAX_UPLOAD_BYTES {
+        let raw_name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "file.bin".into());
+        let raw_mime = os_shell::guess_mime(&raw_name);
+        let is_image = raw_mime.starts_with("image/") && raw_mime != "image/svg+xml";
+        let is_compressible_image = is_image && raw_mime != "image/gif";
+        let is_video = raw_mime.starts_with("video/");
+        // Choose the exact per-type cap BEFORE rejecting by file length (fixes dead-code bug on compressible images!).
+        let pre_cap = if is_video {
+            MAX_UPLOAD_BYTES
+        } else if is_compressible_image {
+            MAX_STANDARD_UPLOAD_BYTES
+        } else {
+            MAX_STANDARD_UPLOAD_BYTES
+        };
+        if len > pre_cap {
             batch.skipped_too_big += 1;
             continue;
         }
@@ -66,79 +240,115 @@ pub fn prepare_staged_attachments_from_paths(
             batch.truncated += 1;
             continue;
         }
-        let Ok(bytes) = std::fs::read(path) else {
+        let spoiler = crate::protocol::is_spoiler_filename(&raw_name);
+        // Large non-image files (>= 16 MiB, up to 500 MiB) stay disk-backed and stream directly to R2.
+        if !is_image && len >= DISK_STREAM_THRESHOLD_BYTES {
+            let (thumb, width, height, duration_sec) = if is_video {
+                probe_local_video_thumb(path)
+            } else {
+                (None, 0, 0, None)
+            };
+            batch.items.push(StagedAttachment {
+                id: next_id,
+                name: raw_name,
+                mime: raw_mime,
+                bytes: Arc::new(Vec::new()),
+                disk_path: Some(path.clone()),
+                size: len,
+                is_image: false,
+                is_video,
+                thumb,
+                width,
+                height,
+                duration_sec,
+                spoiler,
+                alt: None,
+                hd: false,
+                orig_bytes: None,
+                orig_name: None,
+                orig_mime: None,
+                orig_size: len,
+            });
+            next_id = next_id.wrapping_add(1);
+            continue;
+        }
+        let Ok(raw_bytes) = std::fs::read(path) else {
             continue;
         };
-        if bytes.is_empty() {
+        if raw_bytes.is_empty() {
             batch.skipped_empty += 1;
             continue;
         }
-        let name = path
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "file.bin".into());
-        let mime = os_shell::guess_mime(&name);
-        let is_image = mime.starts_with("image/") && mime != "image/svg+xml";
-        let is_compressible_image = is_image && mime != "image/gif";
-        let raw_cap = if is_compressible_image {
-            64 * 1024 * 1024
+        let orig_len = raw_bytes.len() as u64;
+        // Strip EXIF/GPS/camera metadata on the HD original copy too so toggling HD never leaks location.
+        // Skip raw-strip HD when a JPEG has rotated EXIF orientation (so portrait photos are never sent sideways),
+        // and bound total in-memory HD original backups to 64 MiB per batch.
+        let hd_safe_mime = matches!(raw_mime, "image/png" | "image/jpeg" | "image/webp");
+        let rotated_jpeg = raw_mime == "image/jpeg" && jpeg_has_rotated_exif(&raw_bytes);
+        let orig_clone = if is_compressible_image
+            && hd_safe_mime
+            && !rotated_jpeg
+            && orig_len > 600_000
+            && orig_len <= MAX_HD_ORIG_SINGLE_BYTES
+            && hd_orig_budget_used.saturating_add(orig_len) <= MAX_HD_ORIG_BATCH_BYTES
+        {
+            let cleaned_orig = crate::assets::strip_image_metadata(raw_bytes.clone(), raw_mime);
+            hd_orig_budget_used = hd_orig_budget_used.saturating_add(cleaned_orig.len() as u64);
+            Some(Arc::new(cleaned_orig))
         } else {
-            MAX_UPLOAD_BYTES
+            None
         };
-        if bytes.len() as u64 > raw_cap {
-            batch.skipped_too_big += 1;
-            continue;
-        }
-        let is_video = mime.starts_with("video/");
         let (bytes, name, mime) = if is_image {
-            match crate::assets::normalize_image_for_upload(bytes, name, mime) {
+            match crate::assets::normalize_image_for_upload(raw_bytes, raw_name.clone(), raw_mime) {
                 Ok(norm) => norm,
                 Err(_) => {
-                    // Re-read untouched bytes only if transcode failed; keep original upload attempt
-                    // so server rejection surfaces a clean localized toast.
                     let Ok(orig) = std::fs::read(path) else {
                         continue;
                     };
-                    let orig_name = path
-                        .file_name()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| "file.bin".into());
-                    let orig_mime = os_shell::guess_mime(&orig_name);
-                    (orig, orig_name, orig_mime)
+                    (crate::assets::strip_image_metadata(orig, raw_mime), raw_name.clone(), raw_mime)
                 }
             }
         } else {
-            (bytes, name, mime)
+            (raw_bytes, raw_name.clone(), raw_mime)
         };
-        if bytes.len() as u64 > MAX_UPLOAD_BYTES {
+        let final_cap = if is_video { MAX_UPLOAD_BYTES } else { MAX_STANDARD_UPLOAD_BYTES };
+        if bytes.len() as u64 > final_cap {
             batch.skipped_too_big += 1;
             continue;
         }
-        let (thumb, width, height) = if is_image {
+        let (thumb, width, height, duration_sec) = if is_image {
             match crate::assets::decode_thumbnail_to_render_image(&bytes) {
-                Some((im, w, h)) => (Some(im), w, h),
-                None => (None, 0, 0),
+                Some((im, w, h)) => (Some(im), w, h, None),
+                None => (None, 0, 0, None),
             }
+        } else if is_video {
+            probe_local_video_thumb(path)
         } else {
-            (None, 0, 0)
+            (None, 0, 0, None)
         };
         let size = bytes.len() as u64;
-        let spoiler = crate::protocol::is_spoiler_filename(&name);
+        let keep_orig = orig_clone.filter(|orig| (orig.len() as u64) > size);
+        let kept_orig_len = keep_orig.as_ref().map(|o| o.len() as u64).unwrap_or(size);
         batch.items.push(StagedAttachment {
             id: next_id,
             name,
             mime,
             bytes: Arc::new(bytes),
+            disk_path: None,
             size,
             is_image,
             is_video,
             thumb,
             width,
             height,
+            duration_sec,
             spoiler,
             alt: None,
+            hd: false,
+            orig_bytes: keep_orig.clone(),
+            orig_name: keep_orig.as_ref().map(|_| raw_name),
+            orig_mime: keep_orig.as_ref().map(|_| raw_mime),
+            orig_size: kept_orig_len,
         });
         next_id = next_id.wrapping_add(1);
     }
@@ -200,7 +410,7 @@ pub(super) fn friendly_upload_error(raw: &str, w: Words) -> &'static str {
             "This file type is not accepted. Allowed: images, videos, audio, PDF, Office documents, text, ZIP and 3D models.",
         )
     } else if low.contains("(413") || low.contains("too large") {
-        w.t("Fichier trop lourd (25 Mo max).", "File too large (25 MB max).")
+        w.t("Fichier trop lourd pour la limite autorisée.", "File too large for the allowed limit.")
     } else if low.contains("(429") || low.contains("too many") || low.contains("rate limit") {
         w.t(
             "Trop d'envois, réessaie dans un instant.",

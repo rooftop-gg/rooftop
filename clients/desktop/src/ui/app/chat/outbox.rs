@@ -8,7 +8,13 @@ use rooftop_net::account::{UploadFate, compute_upload_percent, upload_fate};
 const PREVIEW: u32 = 1040;
 
 pub(in crate::ui) fn outbox_file(item: StagedAttachment) -> OutFile {
-    let mut file = OutFile::new(item.name, item.mime.to_string(), item.bytes);
+    let use_hd = item.hd && item.orig_bytes.is_some();
+    let bytes = if use_hd { item.orig_bytes.unwrap() } else { item.bytes };
+    let name = if use_hd { item.orig_name.unwrap_or(item.name) } else { item.name };
+    let mime = if use_hd { item.orig_mime.unwrap_or(item.mime) } else { item.mime };
+    let mut file = OutFile::new(name, mime.to_string(), bytes);
+    file.disk_path = item.disk_path;
+    file.size_hint = if use_hd { item.orig_size } else { item.size };
     (file.width, file.height, file.spoiler, file.alt, file.thumb) = (item.width, item.height, item.spoiler, item.alt, item.thumb);
     file
 }
@@ -174,7 +180,8 @@ impl RooftopApp {
                 } else {
                     let (moves, name, of) = (tx.clone(), nonce.clone(), key.clone());
                     let mut last = 0;
-                    http.upload_file_with_progress(&base, is_dm, &token, (*file.bytes).clone(), &file.name, &file.mime, file.width, file.height, move |done, total| {
+                    let payload_bytes = if file.disk_path.is_some() { None } else { Some((*file.bytes).clone()) };
+                    http.upload_file_source_with_progress(&base, is_dm, &token, payload_bytes, file.disk_path.clone(), &file.name, &file.mime, file.width, file.height, move |done, total| {
                         let percent = compute_upload_percent(done, total, false);
                         if percent > last {
                             last = percent;
@@ -348,7 +355,24 @@ impl RooftopApp {
 }
 
 async fn upload_sealed(http: &RooftopHttp, base: &str, is_dm: bool, token: &str, file: &OutFile) -> anyhow::Result<Up> {
-    let sealed = rooftop_crypto::attachment::encrypt_attachment(&file.bytes).map_err(|error| anyhow::anyhow!("E2EE encrypt failed: {error}"))?;
+    let plaintext: std::borrow::Cow<'_, [u8]> = if let Some(ref disk_path) = file.disk_path {
+        let meta = tokio::fs::metadata(disk_path)
+            .await
+            .map_err(|e| anyhow::anyhow!("E2EE file missing: {e}"))?;
+        if meta.len() as usize > rooftop_crypto::attachment::MAX_ATTACHMENT_BYTES {
+            return Err(anyhow::anyhow!(
+                "upload failed (413): {{\"error\":\"file too large\",\"code\":\"file_too_large\",\"max\":{}}}",
+                rooftop_crypto::attachment::MAX_ATTACHMENT_BYTES
+            ));
+        }
+        let raw = tokio::fs::read(disk_path)
+            .await
+            .map_err(|e| anyhow::anyhow!("E2EE file read failed: {e}"))?;
+        std::borrow::Cow::Owned(raw)
+    } else {
+        std::borrow::Cow::Borrowed(file.bytes.as_slice())
+    };
+    let sealed = rooftop_crypto::attachment::encrypt_attachment(&plaintext).map_err(|error| anyhow::anyhow!("E2EE encrypt failed: {error}"))?;
     let sent = http.upload_encrypted_blob(base, is_dm, token, sealed.ciphertext).await?;
     let encrypted = rooftop_core::e2ee::E2eeAttachmentDescriptor {
         id: sent.id.clone(),

@@ -2719,8 +2719,13 @@ public final class AppModel: ObservableObject {
         item.fileNotes = fileNotes
         if !media.isEmpty {
             let keptMedia: [HeldFile] = media.compactMap { one in
-                guard let data = try? Data(contentsOf: one.file.url) else { return nil }
                 let id = UUID().uuidString
+                let fileSize = Int(one.file.byteCount)
+                if !item.encrypted && one.file.byteCount >= Int64(RooftopConfig.uploadMultipartThreshold) {
+                    guard courier.files.keepFile(from: one.file.url, as: id) else { return nil }
+                    return HeldFile(id: id, name: one.name, mime: one.mime, width: one.width, height: one.height, size: fileSize, alt: one.alt, spoiler: one.spoiler ? true : nil)
+                }
+                guard let data = try? Data(contentsOf: one.file.url) else { return nil }
                 courier.files.keep(data, as: id)
                 return HeldFile(id: id, name: one.name, mime: one.mime, width: one.width, height: one.height, size: data.count, alt: one.alt, spoiler: one.spoiler ? true : nil)
             }
@@ -2763,6 +2768,10 @@ public final class AppModel: ObservableObject {
             upload: { [weak self] item, file, data, progress in
                 guard let self else { throw OutboxCourier.Failure.link }
                 return try await self.upload(file, of: item, data: data, progress: progress)
+            },
+            uploadFileURL: { [weak self] item, file, fileURL, progress in
+                guard let self else { throw OutboxCourier.Failure.link }
+                return try await self.uploadFileURL(file, of: item, fileURL: fileURL, progress: progress)
             },
             deliver: { [weak self] in self?.deliver($0) ?? .noConnection },
             tell: { [weak self] in self?.tellSend($0, $1) },
@@ -2822,6 +2831,50 @@ public final class AppModel: ObservableObject {
             if let refusal, refusal.isFinal { throw OutboxCourier.Failure.refused(refusal) }
             if refusal == .unchecked || status >= 500 || status == 408 || status == 429 { throw OutboxCourier.Failure.server }
             // 401: the server no longer has our connection, and the next one brings a new ticket.
+            throw status == 0 || status == 401 ? OutboxCourier.Failure.link : .forbidden
+        }
+    }
+
+    private func uploadFileURL(_ file: HeldFile, of item: HeldSend, fileURL: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> OutboxCourier.Arrived {
+        guard item.mayLeave(as: myAccountID) == true else { throw OutboxCourier.Failure.link }
+        let sealed = isSealed(item)
+        if sealed {
+            let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+            guard size <= RooftopConfig.uploadStandardMaxBytes else {
+                throw OutboxCourier.Failure.refused(.tooLarge)
+            }
+            guard let data = try? Data(contentsOf: fileURL) else { throw OutboxCourier.Failure.refused(.lost) }
+            return try await upload(file, of: item, data: data, progress: progress)
+        }
+        let isHome = item.serverURL == nil
+        let baseURL: String
+        let token: String
+        if let serverURL = item.serverURL {
+            guard isWelcomed(serverURL: serverURL), let tok = serverUploadToken else { throw OutboxCourier.Failure.link }
+            baseURL = serverURL
+            token = tok
+        } else {
+            guard isWelcomed(serverURL: nil), let tok = homeUploadToken else { throw OutboxCourier.Failure.link }
+            baseURL = api.frontURL
+            token = tok
+        }
+        do {
+            let ref = try await api.uploadFile(
+                baseURL: baseURL,
+                isHome: isHome,
+                uploadToken: token,
+                fileURL: fileURL,
+                filename: file.name,
+                mimeType: file.mime,
+                width: file.width,
+                height: file.height,
+                patient: false,
+                progress: progress
+            )
+            return .init(id: ref.id, sealed: false, descriptor: nil)
+        } catch RooftopAPIError.upload(_, let refusal, let status) {
+            if let refusal, refusal.isFinal { throw OutboxCourier.Failure.refused(refusal) }
+            if refusal == .unchecked || status >= 500 || status == 408 || status == 429 { throw OutboxCourier.Failure.server }
             throw status == 0 || status == 401 ? OutboxCourier.Failure.link : .forbidden
         }
     }
@@ -3367,21 +3420,45 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// A file of the phone as it can leave: the video too heavy for the server made lighter, anything else as it is.
-    func sendable(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (data: Data, name: String, mimeType: String) {
-        let limit = RooftopConfig.uploadMaxBytes
+    /// Disk-backed file preparation (up to 500 MiB for videos, 100 MiB for other files): never buffers 500 MiB in RAM.
+    func sendableFile(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (kept: OutgoingFiles.Kept, name: String, mimeType: String) {
+        let isVideo = mimeType.hasPrefix("video/")
+        let limit = isVideo ? RooftopConfig.uploadMaxBytes : RooftopConfig.uploadStandardMaxBytes
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
-        guard size > limit else { return (try Data(contentsOf: url), name, mimeType) }
-        guard mimeType.hasPrefix("video/") else {
-            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max 25 Mo)", "File too large (max 25 MB)"))
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard size > limit else {
+            return (try OutgoingFiles.Kept(copyingFileAt: url, ext: ext), name, mimeType)
+        }
+        guard isVideo else {
+            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max 100 Mo)", "File too large (max 100 MB)"))
         }
         do {
-            // Encrypted, it leaves a little heavier than it is.
+            let lighter = try await VideoFitter.fit(url, limit: limit - 4096, progress: progress)
+            defer { try? FileManager.default.removeItem(at: lighter) }
+            let mp4Name = (name as NSString).deletingPathExtension + ".mp4"
+            return (try OutgoingFiles.Kept(copyingFileAt: lighter, ext: "mp4"), mp4Name, "video/mp4")
+        } catch VideoFitter.Failure.tooLong {
+            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour 500 Mo", "Video too long for 500 MB"))
+        } catch VideoFitter.Failure.unreadable {
+            throw RooftopAPIError.serverError(l10n.t("Impossible de lire la vidéo", "Could not read video"))
+        }
+    }
+
+    /// A file of the phone as it can leave: the video too heavy for the server made lighter, anything else as it is.
+    func sendable(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (data: Data, name: String, mimeType: String) {
+        let isVideo = mimeType.hasPrefix("video/")
+        let limit = isVideo ? RooftopConfig.uploadMaxBytes : RooftopConfig.uploadStandardMaxBytes
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        guard size > limit else { return (try Data(contentsOf: url), name, mimeType) }
+        guard isVideo else {
+            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max 100 Mo)", "File too large (max 100 MB)"))
+        }
+        do {
             let lighter = try await VideoFitter.fit(url, limit: limit - 4096, progress: progress)
             defer { try? FileManager.default.removeItem(at: lighter) }
             return (try Data(contentsOf: lighter), (name as NSString).deletingPathExtension + ".mp4", "video/mp4")
         } catch VideoFitter.Failure.tooLong {
-            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour 25 Mo", "Video too long for 25 MB"))
+            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour 500 Mo", "Video too long for 500 MB"))
         } catch VideoFitter.Failure.unreadable {
             throw RooftopAPIError.serverError(l10n.t("Impossible de lire la vidéo", "Could not read video"))
         }

@@ -71,7 +71,6 @@ data class SmallWords(
     val details: String,
     val feedbackToTeam: String,
     val notMarked: String,
-    val describe: String,
     val cover: String,
     val uncover: String,
 )
@@ -146,7 +145,6 @@ private val FrSmall = SmallWords(
     details = "Détails techniques",
     feedbackToTeam = "Envoyé à l'équipe Rooftop",
     notMarked = "Tes marques n'ont pas pu être appliquées : rien n'est parti.",
-    describe = "Décrire l'image",
     cover = "Marquer comme spoiler",
     uncover = "Retirer le spoiler",
 )
@@ -221,7 +219,6 @@ private val EnSmall = SmallWords(
     details = "Technical details",
     feedbackToTeam = "Sent to the Rooftop team",
     notMarked = "Your marks could not be applied: nothing was sent.",
-    describe = "Describe the image",
     cover = "Mark as spoiler",
     uncover = "Remove spoiler",
 )
@@ -296,7 +293,6 @@ private val EsSmall = SmallWords(
     details = "Detalles técnicos",
     feedbackToTeam = "Enviado al equipo de Rooftop",
     notMarked = "No se pudieron aplicar tus marcas: no se envió nada.",
-    describe = "Describe la imagen",
     cover = "Marcar como spoiler",
     uncover = "Quitar spoiler",
 )
@@ -371,7 +367,6 @@ private val Es419Small = SmallWords(
     details = "Detalles técnicos",
     feedbackToTeam = "Enviado al equipo de Rooftop",
     notMarked = "No se pudieron aplicar tus marcas: no se envió nada.",
-    describe = "Describe la imagen",
     cover = "Marcar como spoiler",
     uncover = "Quitar spoiler",
 )
@@ -446,7 +441,6 @@ private val PtBrSmall = SmallWords(
     details = "Detalhes técnicos",
     feedbackToTeam = "Enviado para a equipe do Rooftop",
     notMarked = "Não foi possível aplicar as suas marcas: nada foi enviado.",
-    describe = "Descreva a imagem",
     cover = "Marcar como spoiler",
     uncover = "Remover spoiler",
 )
@@ -521,7 +515,6 @@ private val PtPtSmall = SmallWords(
     details = "Detalhes técnicos",
     feedbackToTeam = "Enviado à equipa do Rooftop",
     notMarked = "Não foi possível aplicar as tuas marcas: nada foi enviado.",
-    describe = "Descreve a imagem",
     cover = "Marcar como spoiler",
     uncover = "Remover spoiler",
 )
@@ -596,7 +589,6 @@ private val DeSmall = SmallWords(
     details = "Technische Details",
     feedbackToTeam = "An das Rooftop-Team gesendet",
     notMarked = "Deine Markierungen konnten nicht angewendet werden: Es wurde nichts gesendet.",
-    describe = "Bild beschreiben",
     cover = "Als Spoiler markieren",
     uncover = "Spoiler entfernen",
 )
@@ -671,7 +663,6 @@ private val JaSmall = SmallWords(
     details = "技術的な詳細",
     feedbackToTeam = "Rooftopチームに送信されます",
     notMarked = "書き込みを反映できなかったため、何も送信されていません。",
-    describe = "画像の説明",
     cover = "ネタバレとしてマーク",
     uncover = "ネタバレを解除",
 )
@@ -746,7 +737,6 @@ private val ZhCnSmall = SmallWords(
     details = "技术详情",
     feedbackToTeam = "发送给 Rooftop 团队",
     notMarked = "无法应用你的标记：未发送任何内容。",
-    describe = "描述图片",
     cover = "标记为剧透",
     uncover = "取消剧透遮罩",
 )
@@ -821,7 +811,6 @@ private val ZhTwSmall = SmallWords(
     details = "技術詳情",
     feedbackToTeam = "傳送給 Rooftop 團隊",
     notMarked = "無法套用你的標記：未傳送任何內容。",
-    describe = "描述圖片",
     cover = "標記為暴雷",
     uncover = "移除暴雷標記",
 )
@@ -896,7 +885,6 @@ private val ArSmall = SmallWords(
     details = "التفاصيل التقنية",
     feedbackToTeam = "يُرسل إلى فريق Rooftop",
     notMarked = "تعذّر تطبيق علاماتك: لم يُرسل أي شيء.",
-    describe = "صف الصورة",
     cover = "تمييز كحرق",
     uncover = "إزالة حجب الحرق",
 )

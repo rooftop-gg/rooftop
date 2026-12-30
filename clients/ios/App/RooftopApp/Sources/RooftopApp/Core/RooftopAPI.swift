@@ -564,6 +564,384 @@ public final class RooftopAPI: @unchecked Sendable {
         return try JSONDecoder().decode(HomeCatchupResponse.self, from: data)
     }
 
+    private struct DirectPartSpec: Decodable {
+        let partNumber: Int
+        let size: Int64
+        let putUrl: String
+    }
+
+    private struct DirectPresignGrant: Decodable {
+        let direct: Bool?
+        let multipart: Bool?
+        let id: String?
+        let uploadId: String?
+        let contentType: String?
+        let putUrl: String?
+        let headers: [String: String]?
+        let partSize: Int64?
+        let parts: [DirectPartSpec]?
+        let expiresAt: Int64?
+        let confirmToken: String?
+    }
+
+    private struct RenewPartReply: Decodable {
+        let putUrl: String?
+    }
+
+    private func readSlice(handle: FileHandle, offset: UInt64, length: Int) throws -> Data {
+        try handle.seek(toOffset: offset)
+        var collected = Data()
+        collected.reserveCapacity(length)
+        while collected.count < length {
+            let chunk = try handle.read(upToCount: length - collected.count) ?? Data()
+            if chunk.isEmpty { break }
+            collected.append(chunk)
+        }
+        guard collected.count == length else {
+            throw RooftopAPIError.serverError("Unexpected EOF while reading upload slice")
+        }
+        return collected
+    }
+
+    private func abortDirectMultipart(
+        origin: String,
+        path: String,
+        encrypted: Bool,
+        uploadToken: String,
+        grant: DirectPresignGrant,
+        totalSize: Int64,
+        filename: String,
+        width: Int,
+        height: Int
+    ) async {
+        let suffix = encrypted ? "?encrypted=1&abort=1" : "?abort=1"
+        guard let url = URL(string: "\(origin)\(path)\(suffix)") else { return }
+        var body: [String: Any] = [
+            "id": grant.id ?? "",
+            "uploadId": grant.uploadId ?? "",
+            "size": totalSize,
+            "expiresAt": grant.expiresAt ?? 0,
+            "confirmToken": grant.confirmToken ?? "",
+        ]
+        if !encrypted {
+            body["contentType"] = grant.contentType ?? "application/octet-stream"
+            body["name"] = filename
+            body["width"] = width
+            body["height"] = height
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        _ = try? await transferSession.data(for: req)
+    }
+
+    private func performDirectMultipart(
+        origin: String,
+        path: String,
+        encrypted: Bool,
+        uploadToken: String,
+        grant: DirectPresignGrant,
+        totalSize: Int64,
+        filename: String,
+        width: Int,
+        height: Int,
+        fileURL: URL?,
+        inMemoryData: Data?,
+        progress: (@Sendable (Double) -> Void)?
+    ) async throws -> FileRef {
+        guard let id = grant.id, !id.isEmpty,
+              let uploadId = grant.uploadId, !uploadId.isEmpty,
+              let confirmToken = grant.confirmToken, !confirmToken.isEmpty,
+              let partSize = grant.partSize, partSize > 0,
+              let parts = grant.parts, !parts.isEmpty else {
+            throw RooftopAPIError.serverError("Invalid multipart upload grant")
+        }
+
+        let initAttrs = fileURL.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path) }
+        let initLen = (initAttrs?[.size] as? NSNumber)?.int64Value
+        let initMod = initAttrs?[.modificationDate] as? Date
+        let handle = try fileURL.map { try FileHandle(forReadingFrom: $0) }
+        defer { try? handle?.close() }
+
+        var completed: [[String: Any]] = []
+        completed.reserveCapacity(parts.count)
+        var uploadedTotal: Int64 = 0
+
+        do {
+            for part in parts {
+                let offset = Int64(part.partNumber - 1) * partSize
+                let sliceLen = Int(min(part.size, max(0, totalSize - offset)))
+                let slice: Data = try autoreleasepool {
+                    if let handle {
+                        return try readSlice(handle: handle, offset: UInt64(offset), length: sliceLen)
+                    } else if let inMemoryData {
+                        let s = Int(offset)
+                        let e = min(inMemoryData.count, s + sliceLen)
+                        return inMemoryData.subdata(in: s..<e)
+                    } else {
+                        throw RooftopAPIError.serverError("Missing upload source")
+                    }
+                }
+
+                var putURLString = part.putUrl
+                var etag: String?
+                var lastErr: Error = RooftopAPIError.serverError("Part \(part.partNumber) failed")
+                for attempt in 0..<3 {
+                    guard let putURL = URL(string: putURLString) else { break }
+                    var putReq = URLRequest(url: putURL)
+                    putReq.httpMethod = "PUT"
+                    putReq.timeoutInterval = 180
+                    putReq.setValue("\(slice.count)", forHTTPHeaderField: "Content-Length")
+                    do {
+                        let (_, resp) = try await transferSession.upload(for: putReq, from: slice)
+                        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                        if (200..<300).contains(code) {
+                            let rawEtag = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            if !rawEtag.isEmpty {
+                                etag = rawEtag
+                                break
+                            }
+                            lastErr = RooftopAPIError.serverError("Missing part ETag")
+                        } else if (code == 400 || code == 403), attempt < 2 {
+                            let renewSuffix = encrypted ? "?encrypted=1&presign_part=1" : "?presign_part=1"
+                            if let renewURL = URL(string: "\(origin)\(path)\(renewSuffix)") {
+                                var rBody: [String: Any] = [
+                                    "id": id,
+                                    "uploadId": uploadId,
+                                    "size": totalSize,
+                                    "expiresAt": grant.expiresAt ?? 0,
+                                    "confirmToken": confirmToken,
+                                    "partNumber": part.partNumber,
+                                ]
+                                if !encrypted {
+                                    rBody["contentType"] = grant.contentType ?? "application/octet-stream"
+                                    rBody["name"] = filename
+                                    rBody["width"] = width
+                                    rBody["height"] = height
+                                }
+                                var rReq = URLRequest(url: renewURL)
+                                rReq.httpMethod = "POST"
+                                rReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+                                rReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                rReq.httpBody = try? JSONSerialization.data(withJSONObject: rBody)
+                                if let (rData, rResp) = try? await transferSession.data(for: rReq),
+                                   let rHttp = rResp as? HTTPURLResponse, (200..<300).contains(rHttp.statusCode),
+                                   let renewed = try? JSONDecoder().decode(RenewPartReply.self, from: rData),
+                                   let newURL = renewed.putUrl, !newURL.isEmpty {
+                                    putURLString = newURL
+                                }
+                            }
+                            lastErr = RooftopAPIError.http(code, "Part \(part.partNumber) expired")
+                        } else {
+                            lastErr = RooftopAPIError.http(code, "Part \(part.partNumber) failed (\(code))")
+                        }
+                    } catch {
+                        lastErr = error
+                    }
+                    if attempt < 2 {
+                        try? await Task.sleep(nanoseconds: UInt64(attempt + 1) * 600_000_000)
+                    }
+                }
+                guard let etag else { throw lastErr }
+                uploadedTotal += Int64(slice.count)
+                progress?(min(0.98, Double(uploadedTotal) / Double(max(1, totalSize))))
+                completed.append(["partNumber": part.partNumber, "etag": etag])
+            }
+
+            if let fileURL, let initLen {
+                let nowAttrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+                let nowLen = (nowAttrs?[.size] as? NSNumber)?.int64Value
+                let nowMod = nowAttrs?[.modificationDate] as? Date
+                if nowLen != initLen || (initMod != nil && nowMod != initMod) {
+                    throw RooftopAPIError.serverError("Source file changed during upload")
+                }
+            }
+
+            let confirmSuffix = encrypted ? "?encrypted=1&confirm=1" : "?confirm=1"
+            guard let confURL = URL(string: "\(origin)\(path)\(confirmSuffix)") else {
+                throw RooftopAPIError.serverError("Invalid confirm URL")
+            }
+            var cBody: [String: Any] = [
+                "id": id,
+                "uploadId": uploadId,
+                "size": totalSize,
+                "expiresAt": grant.expiresAt ?? 0,
+                "confirmToken": confirmToken,
+                "parts": completed,
+            ]
+            if !encrypted {
+                cBody["contentType"] = grant.contentType ?? "application/octet-stream"
+                cBody["name"] = filename
+                cBody["width"] = width
+                cBody["height"] = height
+            }
+            var confReq = URLRequest(url: confURL)
+            confReq.httpMethod = "POST"
+            confReq.timeoutInterval = 180
+            confReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+            confReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            confReq.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
+            confReq.httpBody = try JSONSerialization.data(withJSONObject: cBody)
+            let (respData, resp) = try await transferSession.data(for: confReq)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(code) {
+                progress?(1.0)
+                return try JSONDecoder().decode(FileRef.self, from: respData)
+            }
+            if let refusal = UploadRefusal(status: code, body: respData) {
+                throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, code)
+            }
+            throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, code)
+        } catch {
+            await abortDirectMultipart(
+                origin: origin,
+                path: path,
+                encrypted: encrypted,
+                uploadToken: uploadToken,
+                grant: grant,
+                totalSize: totalSize,
+                filename: filename,
+                width: width,
+                height: height
+            )
+            throw error
+        }
+    }
+
+    /// Streams a public file straight from a local disk URL to R2 via presigned PUT / resumable 8 MiB multipart (up to 500 MiB).
+    public func uploadFile(
+        baseURL: String,
+        isHome: Bool,
+        uploadToken: String,
+        fileURL: URL,
+        filename: String,
+        mimeType: String,
+        width: Int = 0,
+        height: Int = 0,
+        patient: Bool = true,
+        progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> FileRef {
+        let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let totalSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        guard totalSize > 0 else {
+            throw RooftopAPIError.upload(UploadRefusal.empty.text(L10n(store.effectiveLang)), .empty, 400)
+        }
+        guard totalSize <= Int64(RooftopConfig.uploadMaxBytes) else {
+            throw RooftopAPIError.upload(UploadRefusal.tooLarge.text(L10n(store.effectiveLang)), .tooLarge, 413)
+        }
+        let origin = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let path = isHome ? "/api/home/files" : "/api/files"
+        let isImage = mimeType.hasPrefix("image/")
+        if !isImage && totalSize >= 256 * 1024 {
+            let wantsMultipart = totalSize >= Int64(RooftopConfig.uploadMultipartThreshold)
+            if let preURL = URL(string: "\(origin)\(path)?presign=1") {
+                var preReq = URLRequest(url: preURL)
+                preReq.httpMethod = "POST"
+                preReq.timeoutInterval = 25
+                preReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+                preReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                preReq.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
+                preReq.httpBody = try JSONSerialization.data(withJSONObject: [
+                    "size": totalSize,
+                    "name": filename,
+                    "contentType": mimeType,
+                    "width": width,
+                    "height": height,
+                    "multipart": wantsMultipart,
+                ])
+                if let (preData, preResp) = try? await transferSession.data(for: preReq) {
+                    let preCode = (preResp as? HTTPURLResponse)?.statusCode ?? 0
+                    if [401, 403, 413, 429, 507].contains(preCode) {
+                        if let refusal = UploadRefusal(status: preCode, body: preData) {
+                            throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, preCode)
+                        }
+                        throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, preCode)
+                    }
+                    if (200..<300).contains(preCode), let grant = try? JSONDecoder().decode(DirectPresignGrant.self, from: preData) {
+                        if grant.direct == true && grant.multipart == true {
+                            return try await performDirectMultipart(
+                                origin: origin,
+                                path: path,
+                                encrypted: false,
+                                uploadToken: uploadToken,
+                                grant: grant,
+                                totalSize: totalSize,
+                                filename: filename,
+                                width: width,
+                                height: height,
+                                fileURL: fileURL,
+                                inMemoryData: nil,
+                                progress: progress
+                            )
+                        }
+                        if grant.direct == true, let putStr = grant.putUrl, let putURL = URL(string: putStr),
+                           let id = grant.id, !id.isEmpty, let tok = grant.confirmToken, !tok.isEmpty {
+                            var putReq = URLRequest(url: putURL)
+                            putReq.httpMethod = "PUT"
+                            putReq.timeoutInterval = 300
+                            putReq.setValue(grant.contentType ?? mimeType, forHTTPHeaderField: "Content-Type")
+                            putReq.setValue("\(totalSize)", forHTTPHeaderField: "Content-Length")
+                            let (_, putResp) = try await transferSession.upload(for: putReq, fromFile: fileURL, delegate: progress.map(UploadProgress.init))
+                            let putCode = (putResp as? HTTPURLResponse)?.statusCode ?? 0
+                            if (200..<300).contains(putCode), let confURL = URL(string: "\(origin)\(path)?confirm=1") {
+                                var confReq = URLRequest(url: confURL)
+                                confReq.httpMethod = "POST"
+                                confReq.timeoutInterval = 180
+                                confReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+                                confReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                confReq.httpBody = try JSONSerialization.data(withJSONObject: [
+                                    "id": id,
+                                    "size": totalSize,
+                                    "contentType": grant.contentType ?? mimeType,
+                                    "name": filename,
+                                    "width": width,
+                                    "height": height,
+                                    "expiresAt": grant.expiresAt ?? 0,
+                                    "confirmToken": tok,
+                                ])
+                                let (confData, confResp) = try await transferSession.data(for: confReq)
+                                let confCode = (confResp as? HTTPURLResponse)?.statusCode ?? 0
+                                if (200..<300).contains(confCode) {
+                                    progress?(1.0)
+                                    return try JSONDecoder().decode(FileRef.self, from: confData)
+                                }
+                                if let refusal = UploadRefusal(status: confCode, body: confData) {
+                                    throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, confCode)
+                                }
+                                throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, confCode)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Fallback: stream single POST from disk URL on self-hosted servers (capped at 100 MiB).
+        guard totalSize <= Int64(RooftopConfig.uploadStandardMaxBytes) else {
+            throw RooftopAPIError.upload(UploadRefusal.tooLarge.text(L10n(store.effectiveLang)), .tooLarge, 413)
+        }
+        var comps = URLComponents(string: "\(origin)\(path)")!
+        comps.queryItems = [
+            URLQueryItem(name: "name", value: filename),
+            URLQueryItem(name: "w", value: "\(width)"),
+            URLQueryItem(name: "h", value: "\(height)"),
+        ]
+        var req = URLRequest(url: comps.url!)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+        req.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        req.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
+        let (respData, response) = try await transferSession.upload(for: req, fromFile: fileURL, delegate: progress.map(UploadProgress.init))
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(code) { return try JSONDecoder().decode(FileRef.self, from: respData) }
+        if let refusal = UploadRefusal(status: code, body: respData) {
+            throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, code)
+        }
+        throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, code)
+    }
+
     public func uploadFile(
         baseURL: String,
         isHome: Bool,
@@ -579,9 +957,93 @@ public final class RooftopAPI: @unchecked Sendable {
         guard data.count <= RooftopConfig.uploadMaxBytes else {
             throw RooftopAPIError.upload(UploadRefusal.tooLarge.text(L10n(store.effectiveLang)), .tooLarge, 413)
         }
-        let clean = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let origin = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let path = isHome ? "/api/home/files" : "/api/files"
-        var comps = URLComponents(string: "\(clean)\(path)")!
+        let isImage = mimeType.hasPrefix("image/")
+        if !isImage && data.count >= 256 * 1024 {
+            let wantsMultipart = data.count >= RooftopConfig.uploadMultipartThreshold
+            if let preURL = URL(string: "\(origin)\(path)?presign=1") {
+                var preReq = URLRequest(url: preURL)
+                preReq.httpMethod = "POST"
+                preReq.timeoutInterval = 25
+                preReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+                preReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                preReq.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
+                preReq.httpBody = try? JSONSerialization.data(withJSONObject: [
+                    "size": data.count,
+                    "name": filename,
+                    "contentType": mimeType,
+                    "width": width,
+                    "height": height,
+                    "multipart": wantsMultipart,
+                ])
+                if let (preData, preResp) = try? await transferSession.data(for: preReq) {
+                    let preCode = (preResp as? HTTPURLResponse)?.statusCode ?? 0
+                    if [401, 403, 413, 429, 507].contains(preCode) {
+                        if let refusal = UploadRefusal(status: preCode, body: preData) {
+                            throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, preCode)
+                        }
+                        throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, preCode)
+                    }
+                    if (200..<300).contains(preCode), let grant = try? JSONDecoder().decode(DirectPresignGrant.self, from: preData) {
+                        if grant.direct == true && grant.multipart == true {
+                            return try await performDirectMultipart(
+                                origin: origin,
+                                path: path,
+                                encrypted: false,
+                                uploadToken: uploadToken,
+                                grant: grant,
+                                totalSize: Int64(data.count),
+                                filename: filename,
+                                width: width,
+                                height: height,
+                                fileURL: nil,
+                                inMemoryData: data,
+                                progress: progress
+                            )
+                        }
+                        if grant.direct == true, let putStr = grant.putUrl, let putURL = URL(string: putStr),
+                           let id = grant.id, !id.isEmpty, let tok = grant.confirmToken, !tok.isEmpty {
+                            var putReq = URLRequest(url: putURL)
+                            putReq.httpMethod = "PUT"
+                            putReq.timeoutInterval = 300
+                            putReq.setValue(grant.contentType ?? mimeType, forHTTPHeaderField: "Content-Type")
+                            putReq.setValue("\(data.count)", forHTTPHeaderField: "Content-Length")
+                            let (_, putResp) = try await transferSession.upload(for: putReq, from: data, delegate: progress.map(UploadProgress.init))
+                            let putCode = (putResp as? HTTPURLResponse)?.statusCode ?? 0
+                            if (200..<300).contains(putCode), let confURL = URL(string: "\(origin)\(path)?confirm=1") {
+                                var confReq = URLRequest(url: confURL)
+                                confReq.httpMethod = "POST"
+                                confReq.timeoutInterval = 180
+                                confReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+                                confReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                                confReq.httpBody = try JSONSerialization.data(withJSONObject: [
+                                    "id": id,
+                                    "size": data.count,
+                                    "contentType": grant.contentType ?? mimeType,
+                                    "name": filename,
+                                    "width": width,
+                                    "height": height,
+                                    "expiresAt": grant.expiresAt ?? 0,
+                                    "confirmToken": tok,
+                                ])
+                                let (confData, confResp) = try await transferSession.data(for: confReq)
+                                let confCode = (confResp as? HTTPURLResponse)?.statusCode ?? 0
+                                if (200..<300).contains(confCode) {
+                                    progress?(1.0)
+                                    return try JSONDecoder().decode(FileRef.self, from: confData)
+                                }
+                                if let refusal = UploadRefusal(status: confCode, body: confData) {
+                                    throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, confCode)
+                                }
+                                throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, confCode)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var comps = URLComponents(string: "\(origin)\(path)")!
         comps.queryItems = [
             URLQueryItem(name: "name", value: filename),
             URLQueryItem(name: "w", value: "\(width)"),
@@ -629,6 +1091,7 @@ public final class RooftopAPI: @unchecked Sendable {
     }
 
     /// Upload an opaque client-side AES-256-GCM encrypted blob (`?encrypted=1`) for E2EE DMs or encrypted private channels.
+    /// Uses direct-to-R2 presigned PUT (>= 64 KiB) or multipart (>= 16 MiB, capped at 100 MiB for one-shot AES-GCM).
     public func uploadEncryptedFile(
         baseURL: String,
         isHome: Bool,
@@ -637,12 +1100,82 @@ public final class RooftopAPI: @unchecked Sendable {
         patient: Bool = true,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> FileRef {
-        guard ciphertext.count <= RooftopConfig.uploadMaxBytes + 4096 else {
+        guard ciphertext.count <= RooftopConfig.uploadStandardMaxBytes + 4096 else {
             throw RooftopAPIError.upload(UploadRefusal.tooLarge.text(L10n(store.effectiveLang)), .tooLarge, 413)
         }
-        let clean = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let origin = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let path = isHome ? "/api/home/files" : "/api/files"
-        var comps = URLComponents(string: "\(clean)\(path)")!
+        if ciphertext.count >= 64 * 1024, let preURL = URL(string: "\(origin)\(path)?encrypted=1&presign=1") {
+            let wantsMultipart = ciphertext.count >= RooftopConfig.uploadMultipartThreshold
+            var preReq = URLRequest(url: preURL)
+            preReq.httpMethod = "POST"
+            preReq.timeoutInterval = 25
+            preReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+            preReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            preReq.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
+            preReq.httpBody = try? JSONSerialization.data(withJSONObject: ["size": ciphertext.count, "multipart": wantsMultipart])
+            if let (preData, preResp) = try? await transferSession.data(for: preReq) {
+                let preCode = (preResp as? HTTPURLResponse)?.statusCode ?? 0
+                if [401, 403, 413, 429, 507].contains(preCode) {
+                    if let refusal = UploadRefusal(status: preCode, body: preData) {
+                        throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, preCode)
+                    }
+                    throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, preCode)
+                }
+                if (200..<300).contains(preCode), let grant = try? JSONDecoder().decode(DirectPresignGrant.self, from: preData) {
+                    if grant.direct == true && grant.multipart == true {
+                        return try await performDirectMultipart(
+                            origin: origin,
+                            path: path,
+                            encrypted: true,
+                            uploadToken: uploadToken,
+                            grant: grant,
+                            totalSize: Int64(ciphertext.count),
+                            filename: "",
+                            width: 0,
+                            height: 0,
+                            fileURL: nil,
+                            inMemoryData: ciphertext,
+                            progress: progress
+                        )
+                    }
+                    if grant.direct == true, let putStr = grant.putUrl, let putURL = URL(string: putStr),
+                       let id = grant.id, !id.isEmpty, let tok = grant.confirmToken, !tok.isEmpty {
+                        var putReq = URLRequest(url: putURL)
+                        putReq.httpMethod = "PUT"
+                        putReq.timeoutInterval = 300
+                        putReq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+                        putReq.setValue("\(ciphertext.count)", forHTTPHeaderField: "Content-Length")
+                        let (_, putResp) = try await transferSession.upload(for: putReq, from: ciphertext, delegate: progress.map(UploadProgress.init))
+                        let putCode = (putResp as? HTTPURLResponse)?.statusCode ?? 0
+                        if (200..<300).contains(putCode), let confURL = URL(string: "\(origin)\(path)?encrypted=1&confirm=1") {
+                            var confReq = URLRequest(url: confURL)
+                            confReq.httpMethod = "POST"
+                            confReq.timeoutInterval = 60
+                            confReq.setValue("Bearer \(uploadToken)", forHTTPHeaderField: "Authorization")
+                            confReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                            confReq.httpBody = try JSONSerialization.data(withJSONObject: [
+                                "id": id,
+                                "size": ciphertext.count,
+                                "expiresAt": grant.expiresAt ?? 0,
+                                "confirmToken": tok,
+                            ])
+                            let (confData, confResp) = try await transferSession.data(for: confReq)
+                            let confCode = (confResp as? HTTPURLResponse)?.statusCode ?? 0
+                            if (200..<300).contains(confCode) {
+                                progress?(1.0)
+                                return try JSONDecoder().decode(FileRef.self, from: confData)
+                            }
+                            if let refusal = UploadRefusal(status: confCode, body: confData) {
+                                throw RooftopAPIError.upload(refusal.text(L10n(store.effectiveLang)), refusal, confCode)
+                            }
+                            throw RooftopAPIError.upload(L10n(store.effectiveLang).t("Impossible d'envoyer ce fichier, réessaie", "Could not upload this file, try again"), nil, confCode)
+                        }
+                    }
+                }
+            }
+        }
+        var comps = URLComponents(string: "\(origin)\(path)")!
         comps.queryItems = [URLQueryItem(name: "encrypted", value: "1")]
         var req = URLRequest(url: comps.url!)
         req.httpMethod = "POST"

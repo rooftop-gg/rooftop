@@ -365,18 +365,30 @@ fn a_picture_is_described_beside_it_and_the_files_stay() {
                 name: format!("photo{id}.png"),
                 mime: "image/png",
                 bytes: Arc::new(vec![1, 2, 3]),
+                disk_path: None,
                 size: 3,
                 is_image: true,
                 is_video: false,
                 thumb: None,
                 width: 40,
                 height: 30,
+                duration_sec: None,
                 spoiler: false,
                 alt: None,
+                hd: false,
+                orig_bytes: None,
+                orig_name: None,
+                orig_mime: None,
+                orig_size: 3,
             };
             this.staged_files = vec![file(1), file(2)];
             this.staged_for = this.active_thread_draft_key();
         });
+        b.frame(|_| {});
+        // Clicking the Edit button opens the on-demand inline editor with the alt-text field.
+        let edits = labelled_bounds(&mut b, "Modifier");
+        assert_eq!(edits.len(), 2);
+        b.window.simulate_click(edits[0].1.center(), MouseButton::Left);
         b.frame(|_| {});
         let focus = |b: &mut Bench| {
             b.window.update(|this, window, cx| {
