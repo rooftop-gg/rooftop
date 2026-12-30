@@ -3745,8 +3745,25 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    private func initPlaceE2ee(serverURL: String, memberID: String, sendConnectedOps: Bool = true) {
+    private func placeNeedsE2ee(serverURL: String, channels list: [Channel]? = nil) -> Bool {
+        guard !serverURL.isEmpty else { return false }
+        let targetChannels = list ?? channels
+        if targetChannels.contains(where: { $0.encrypted == true }) { return true }
+        if !store.pinnedEncryptedChannels(for: serverURL).isEmpty { return true }
+        if outbox.items.contains(where: { $0.serverURL == serverURL && $0.encrypted }) { return true }
+        if serverURL == activeServerURL && channelMessages.values.contains(where: { $0.contains(where: { $0.isEncrypted }) }) { return true }
+        return false
+    }
+
+    private func initPlaceE2ee(serverURL: String, memberID: String, sendConnectedOps: Bool = true, force: Bool = false) {
         guard !serverURL.isEmpty, !memberID.isEmpty else { return }
+        if !force && !placeNeedsE2ee(serverURL: serverURL) {
+            if placeE2eeServerURL != serverURL || placeE2ee?.ownerID != memberID {
+                placeE2ee = nil
+                placeE2eeServerURL = ""
+            }
+            return
+        }
         if placeE2eeServerURL != serverURL || placeE2ee?.ownerID != memberID {
             placeE2eeServerURL = serverURL
             let accountOwner = !myAccountID.isEmpty ? myAccountID : (store.accountID ?? "")
@@ -3873,15 +3890,25 @@ public final class AppModel: ObservableObject {
             showToast(localizeE2eeNotice(blocked.message))
             if let nonce = blocked.nonce { giveBack(nonce, code: blocked.code) }
         }
-        outcome.ktAlertCodes.forEach { tellKtAlert($0, as: "kt_alert") }
+        outcome.ktAlertCodes.forEach { tellKtAlert($0, as: "kt_alert", isPlace: false) }
         if outcome.stateChanged {
             refreshE2eeVaultSnapshot()
             redecryptAllDmMessages()
         }
     }
 
+    /// Place servers register an independent per-origin device key on first visit; when a Home
+    /// store is active, Home is the single account sign-in authority so Place `new_device`
+    /// notices never spam duplicate "signed in to your account" toasts. Tamper alerts always show.
+    internal static func shouldToastKtAlert(_ code: String, isPlace: Bool, hasHomeE2ee: Bool) -> Bool {
+        !(code == "new_device" && isPlace && hasHomeE2ee)
+    }
+
     /// Another device signing in is told to the person, but it is no error to report.
-    private func tellKtAlert(_ code: String, as what: String) {
+    private func tellKtAlert(_ code: String, as what: String, isPlace: Bool) {
+        if !Self.shouldToastKtAlert(code, isPlace: isPlace, hasHomeE2ee: homeE2ee != nil) {
+            return
+        }
         if code != "new_device" { api.reportErrorAsync(whereTag: "ios_e2ee_kt", message: "\(what): \(code)") }
         showToast(l10n.ktAlert(code))
     }
@@ -3923,7 +3950,7 @@ public final class AppModel: ObservableObject {
             showToast(localizeE2eeNotice(blocked.message))
             if let nonce = blocked.nonce { giveBack(nonce, code: blocked.code) }
         }
-        outcome.ktAlertCodes.forEach { tellKtAlert($0, as: "place_kt_alert") }
+        outcome.ktAlertCodes.forEach { tellKtAlert($0, as: "place_kt_alert", isPlace: true) }
         if outcome.stateChanged {
             e2eeRevision &+= 1
             redecryptAllChannelMessages()
@@ -6041,6 +6068,9 @@ public final class AppModel: ObservableObject {
             if url == activeServerURL {
                 channels = list.sorted { $0.position < $1.position }
                 store.pinEncryptedChannels(list.filter { $0.encrypted == true }.map(\.id), for: url)
+                if placeNeedsE2ee(serverURL: url, channels: list) && (placeE2ee == nil || placeE2eeServerURL != url) && !myMemberID.isEmpty {
+                    initPlaceE2ee(serverURL: url, memberID: myMemberID)
+                }
                 if let cats { categories = cats.sorted { $0.position < $1.position } }
                 serverToldAnew()
                 persistCurrentSpaceSnapshot()
@@ -6349,6 +6379,9 @@ public final class AppModel: ObservableObject {
             voice.handleMlsMessage(raw)
         case .e2ee(let url, let raw):
             guard url == activeServerURL else { return }
+            if placeE2ee == nil && !myMemberID.isEmpty {
+                initPlaceE2ee(serverURL: url, memberID: myMemberID, force: true)
+            }
             if let engine = placeE2ee {
                 do {
                     let outcome = try engine.handleServerOp(raw.mapValues(\.value))

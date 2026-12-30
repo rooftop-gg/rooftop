@@ -1,5 +1,6 @@
 /* Private messages' bubbles and small windows (chat/dm-dock.ts): bottom right, over the scene, never over the room's
-   text; on a phone a panel that comes up from the bottom. The pile of bubbles scrolls rather than leave the window. */
+   text; on a phone a panel that comes up from the bottom. Message rows use the canonical `.lines` / `.lines.dm-bubbles`
+   component styles from `lines.css` & `dms.css`, sized responsively via `container: chat-thread / inline-size`. */
 html.sober #dmdock {
   position: fixed; z-index: 39; inset-inline-end: 14px; bottom: calc(44px + var(--dock-h, 0px)); top: calc(var(--shell-top, 52px) + 10px);
   display: flex; align-items: flex-end; gap: 12px; pointer-events: none }
@@ -38,6 +39,7 @@ html.sober #dmdock .dmd-tip span { font: 400 calc(13px * var(--font-scale, 1))/1
 
 html.sober #dmdock .dmd-wins { display: flex; align-items: flex-end; gap: 12px; height: 100%; min-width: 0 }
 html.sober #dmdock .dmd-win {
+  container: chat-thread / inline-size;
   width: 340px; height: min(460px, 100%); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   border-radius: 14px; background: var(--s1); box-shadow: 0 0 0 1px var(--hairline), 0 18px 40px rgb(0 0 0 / .5);
   animation: dmdIn 200ms cubic-bezier(.22, 1, .36, 1) }
@@ -47,60 +49,12 @@ html.sober #dmdock .dmd-head .dmd-face { width: 28px; height: 28px }
 html.sober #dmdock .dmd-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px }
 html.sober #dmdock .dmd-name { min-width: 0; font: 650 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 html.sober #dmdock .dmd-lines {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 10px 12px;
-  display: flex; flex-direction: column; gap: 4px }
-html.sober #dmdock .dmd-msg {
-  flex: none; display: flex; align-items: flex-end; gap: 6px; width: 100%; min-width: 0 }
-html.sober #dmdock .dmd-msg:not(.follows) { margin-top: 5px }
-html.sober #dmdock .dmd-msg.mine { justify-content: flex-end }
-html.sober #dmdock .dmd-msg.theirs { justify-content: flex-start }
-html.sober #dmdock .dmd-av {
-  flex: none; width: 24px; height: 24px; border-radius: 50%;
-  background: var(--s3) center / cover no-repeat; box-shadow: 0 0 0 1px var(--hairline) }
-html.sober #dmdock .dmd-av.spacer { background: none; box-shadow: none; visibility: hidden }
-html.sober #dmdock .dmd-col {
-  min-width: 0; max-width: calc(100% - 34px); display: flex; flex-direction: column; gap: 2px }
-html.sober #dmdock .dmd-msg.mine .dmd-col { align-items: flex-end }
-html.sober #dmdock .dmd-msg.theirs .dmd-col { align-items: flex-start }
-html.sober #dmdock .dmd-meta {
-  display: flex; align-items: baseline; gap: 6px; padding: 0 4px; max-width: 100% }
-html.sober #dmdock .dmd-msg.mine .dmd-meta { flex-direction: row-reverse }
-html.sober #dmdock .dmd-who {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t2) }
-html.sober #dmdock .dmd-time {
-  flex: none; font: 400 calc(10.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3);
-  font-variant-numeric: tabular-nums }
-html.sober #dmdock .dmd-line {
-  max-width: 100%; padding: 7px 11px; border-radius: 14px 14px 14px 4px;
-  font: 400 calc(13.5px * var(--font-scale, 1))/1.4 var(--body); color: var(--t1);
-  background: var(--s2); overflow-wrap: anywhere; word-break: break-word }
-html.sober #dmdock .dmd-line.theirs.follows { border-radius: 4px 14px 14px 4px }
-html.sober #dmdock .dmd-line.mine {
-  background: var(--accent); color: var(--accent-ink); border-radius: 14px 14px 4px 14px }
-html.sober #dmdock .dmd-line.mine.follows { border-radius: 14px 4px 4px 14px }
-html.sober #dmdock .dmd-line.pending { opacity: .6 }
-/* The files of a message, and the state of ours on its way, on its writer's side. The width is theirs whole, or a picture would have none. */
-html.sober #dmdock .dmd-col:has(> .dmd-out) { width: 100% }
-html.sober #dmdock .dmd-out { width: 100% }
-html.sober #dmdock .dmd-msg.mine .dmd-out { text-align: end }
-html.sober #dmdock .dmd-out p { margin: 0 }
-html.sober #dmdock .dmd-msg.mine .dmd-out :is(.sending-file, .sending-view, p > .pic, p > .filecard, p > .mediacard) { margin-inline-start: auto }
-html.sober #dmdock .dmd-out .filecard { text-align: start }
-html.sober #dmdock .dmd-line a {
-  color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px;
-  font-weight: 500; overflow-wrap: anywhere; word-break: break-word }
-html.sober #dmdock .dmd-line.mine a { color: #fff; text-decoration-color: rgb(255 255 255 / .82) }
-html.sober #dmdock .dmd-line .invitecard {
-  width: 100%; min-width: 0; max-width: 100%; margin: 2px 0; padding: 8px 10px }
-html.sober #dmdock .dmd-line img { display: block; max-width: 100%; height: auto; border-radius: 8px }
-html.sober #dmdock .dmd-event {
-  flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px;
-  margin: 4px 0; padding: 3px 10px; border-radius: 999px;
-  background: var(--s2); border: 1px solid var(--hairline);
-  font: 500 calc(11.5px * var(--font-scale, 1))/1.3 var(--body); color: var(--t2) }
-html.sober #dmdock .dmd-event.wizz { color: var(--amber, #f5b942) }
-html.sober #dmdock .dmd-event-time { font-size: calc(10px * var(--font-scale, 1)); color: var(--t3) }
+  flex: 1; height: auto; min-height: 0; position: relative;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding-top: 26px }
+html.sober #dmdock .dmd-lines .linebar { max-width: calc(100% - 16px) }
+html.sober #dmdock .dmd-replybar {
+  margin: 0; border-radius: 0; border-inline: 0; border-top: 1px solid var(--hairline);
+  padding: 6px 10px }
 html.sober #dmdock .dmd-foot { flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 8px 8px 10px; border-top: 1px solid var(--hairline) }
 html.sober #dmdock .dmd-wizz { color: var(--amber, #f5b942) }
 html.sober #dmdock .dmd-wizz:disabled { opacity: .42; color: var(--t3) }

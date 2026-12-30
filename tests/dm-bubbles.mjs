@@ -75,7 +75,41 @@ try {
   await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'Enter')
   const dee = friends[2]
   check('a line written in the window reaches the friend', !!(await until(() => dee.page.evaluate((id) => window.__rooftop.home.talk(id).notes.some((n) => n.text === 'oui je viens'), ada.id), 8000)))
-  check('the window shows the friend\'s line', !!(await until(() => ada.page.evaluate(() => [...document.querySelectorAll('#dmdock .dmd-win[aria-label="Dee"] .dmd-line')].some((l) => /c'est moi/.test(l.textContent ?? '')) || null), 5000)))
+  check('the window shows the friend\'s line', !!(await until(() => ada.page.evaluate(() => [...document.querySelectorAll('#dmdock .dmd-win[aria-label="Dee"] .lines > p[data-message]')].some((l) => /c'est moi/.test(l.textContent ?? '')) || null), 5000)))
+  // Iso check: 1-on-1 bubble uses the exact same `.lines.dm-bubbles > p.dm-mine / p.dm-theirs` component and `--dm-mine-bg` surface as Messages.
+  const iso = await ada.page.evaluate(() => {
+    const lines = document.querySelector('#dmdock .dmd-win[aria-label="Dee"] .lines')
+    const mine = lines?.querySelector('p.dm-mine[data-message]')
+    const theirs = lines?.querySelector('p.dm-theirs[data-message]')
+    if (!lines || !mine || !theirs) return null
+    const probe = document.createElement('div')
+    probe.style.background = 'var(--dm-mine-bg)'
+    document.body.append(probe)
+    const refBg = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    const mineBg = getComputedStyle(mine).backgroundColor
+    const theirsPadL = parseFloat(getComputedStyle(theirs).paddingLeft)
+    const openTheirs = lines.querySelector('p.dm-theirs.opens[data-message]')
+    const openFace = openTheirs?.querySelector(':scope > .face')
+    const faceOutside = openTheirs && openFace
+      ? openFace.getBoundingClientRect().right <= openTheirs.getBoundingClientRect().left + 1
+      : false
+    return {
+      hasDmBubbles: lines.classList.contains('dm-bubbles'),
+      mineBgMatches: mineBg === refBg,
+      theirsPadL,
+      faceOutside,
+      noLegacyDmdLine: !lines.querySelector('.dmd-line, .dmd-msg'),
+    }
+  })
+  check('bubble messages are iso with Messages component and styles', !!iso && iso.hasDmBubbles && iso.mineBgMatches && iso.theirsPadL <= 15 && iso.faceOutside && iso.noLegacyDmdLine, JSON.stringify(iso))
+  // Hover actions + reply inside the bubble work without leaving the current view.
+  await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .lines > p.dm-theirs[data-message]').first().hover()
+  await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .linebar [data-reply]').click()
+  check('reply bar opens inside the bubble without leaving the view', await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .dmd-replybar').isVisible())
+  await ada.page.fill('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'reponse dans la bulle')
+  await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'Enter')
+  check('replied message shows canonical replyref inside the bubble', !!(await until(() => ada.page.evaluate(() => !!document.querySelector('#dmdock .dmd-win[aria-label="Dee"] .lines > p.dm-mine .replyref')), 5000)))
   // Scrolled up in an open window, what comes is not read; scrolled back down, it is.
   const deeLines = '#dmdock .dmd-win[aria-label="Dee"] .dmd-lines'
   for (let i = 0; i < 25; i++) { await dee.page.evaluate((id) => window.__rooftop.home.say(id, 'une ligne de plus'), ada.id); await wait(40) }

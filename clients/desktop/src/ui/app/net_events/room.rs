@@ -208,6 +208,10 @@ impl RooftopApp {
         if self.outbox.prune_channels(&self.active_server_url, &valid_channels) {
             self.persist_outbox();
         }
+        if let Some(me) = self.me.clone() {
+            let url = self.active_server_url.clone();
+            self.init_place_e2ee_if_needed(&url, &me);
+        }
         self.pin_encrypted_channels_from_list();
         self.ask_moved_pins(&prev_channels);
         if !self.in_parked_voice_event {

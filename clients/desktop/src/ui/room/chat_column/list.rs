@@ -154,13 +154,14 @@ fn chat_media_max_w(app: &RooftopApp, rc: &RoomCtx, is_dm: bool, dm_bubble_max_w
     }
 }
 
-/// The rows of the list: days, « NOUVEAU », each line grouped with the one before, ours not sent.
+/// The rows of any chat thread (main Messages/Room list or floating DM bubble):
+/// days, optional « NOUVEAU », 7-minute author/persona grouping, and pending lines.
 #[allow(clippy::too_many_arguments)]
-pub(in super::super) fn chat_rows(
+pub(in super::super) fn build_chat_rows(
     app: &mut RooftopApp,
     is_dm: bool,
     zone: i32,
-    pings_me: &dyn Fn(&UnifiedMsg, &[String]) -> bool,
+    pings_me: Option<&dyn Fn(&UnifiedMsg, &[String]) -> bool>,
     fresh_id: Option<u64>,
     fresh_painted: &mut bool,
     fresh_first: &mut Option<(u64, String)>,
@@ -169,9 +170,12 @@ pub(in super::super) fn chat_rows(
     known_mention_names: &[String],
     has_older: bool,
     pending: &[crate::outbox::Pending],
+    record_main_indices: bool,
 ) -> Vec<ChatRow> {
     let mut rows: Vec<ChatRow> = Vec::with_capacity(unified.len() + pending.len() + 8);
-    app.chat_msg_indices.clear();
+    if record_main_indices {
+        app.chat_msg_indices.clear();
+    }
     if has_older {
         rows.push(ChatRow::Older);
     }
@@ -198,17 +202,19 @@ pub(in super::super) fn chat_rows(
             rows.push(ChatRow::Day(day));
         }
         // Red "New" unread divider (`.fresh`)
-        if *fresh_painted && fresh_tag.is_none() && pings_me(m, &known_mention_names) {
-            *fresh_tag = Some(m.id);
-        }
-        if !*fresh_painted && (!m.is_mine || is_dm) && fresh_id.is_some_and(|first| m.id >= first) {
-            *fresh_painted = true;
-            *fresh_first = Some((m.id, hhmm.clone()));
-            if pings_me(m, &known_mention_names) {
+        if let Some(pings) = pings_me {
+            if *fresh_painted && fresh_tag.is_none() && pings(m, known_mention_names) {
                 *fresh_tag = Some(m.id);
             }
-            prev_author = None;
-            rows.push(ChatRow::Fresh);
+            if !*fresh_painted && (!m.is_mine || is_dm) && fresh_id.is_some_and(|first| m.id >= first) {
+                *fresh_painted = true;
+                *fresh_first = Some((m.id, hhmm.clone()));
+                if pings(m, known_mention_names) {
+                    *fresh_tag = Some(m.id);
+                }
+                prev_author = None;
+                rows.push(ChatRow::Fresh);
+            }
         }
         // 7-minute same-author + same-persona grouping (`p.opens` vs `p.follows`); a wizz, sound, call, or system event line breaks it.
         let follows = if m.wizz || m.sound.is_some() || m.call_event || m.system_event.is_some() {
@@ -230,11 +236,46 @@ pub(in super::super) fn chat_rows(
             prev_at = m.at;
             follows
         };
-        app.chat_msg_indices.insert(m.id, rows.len());
+        if record_main_indices {
+            app.chat_msg_indices.insert(m.id, rows.len());
+        }
         rows.push(ChatRow::Line { ix, follows, hhmm });
     }
     rows.extend((0..pending.len()).map(ChatRow::Pending));
     rows
+}
+
+/// The rows of the main list: days, « NOUVEAU », each line grouped with the one before, ours not sent.
+#[allow(clippy::too_many_arguments)]
+pub(in super::super) fn chat_rows(
+    app: &mut RooftopApp,
+    is_dm: bool,
+    zone: i32,
+    pings_me: &dyn Fn(&UnifiedMsg, &[String]) -> bool,
+    fresh_id: Option<u64>,
+    fresh_painted: &mut bool,
+    fresh_first: &mut Option<(u64, String)>,
+    fresh_tag: &mut Option<u64>,
+    unified: &Rc<Vec<UnifiedMsg>>,
+    known_mention_names: &[String],
+    has_older: bool,
+    pending: &[crate::outbox::Pending],
+) -> Vec<ChatRow> {
+    build_chat_rows(
+        app,
+        is_dm,
+        zone,
+        Some(pings_me),
+        fresh_id,
+        fresh_painted,
+        fresh_first,
+        fresh_tag,
+        unified,
+        known_mention_names,
+        has_older,
+        pending,
+        true,
+    )
 }
 
 /// The list of lines itself: kept in step with the rows, scrolled where it must be, drawn on screen.
@@ -495,7 +536,6 @@ pub(in super::super) fn chat_row_list(
         quick_reacts: app.frequent_emojis_for_context(3, is_dm),
         selection_scope: crate::ui::MsgSelectionScope::MainChat,
         group_prefix: "",
-        compact_dock: false,
     });
     let lines = gpui::list(
         app.chat_list.clone(),

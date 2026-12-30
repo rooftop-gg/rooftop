@@ -382,7 +382,65 @@ fn target_from_scope(scope: &str, owner_id: &str) -> Option<String> {
     (!target.is_empty()).then(|| target.to_string())
 }
 
+/// Extracts deduplicated human-readable platform labels (`Web`, `Desktop`, `iOS`, `Android`)
+/// from a `NewDevice` KT reason string without ever exposing raw device IDs.
+pub fn kt_device_platforms_from_reason(reason: &str) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    let lower = reason.to_ascii_lowercase();
+    for token in lower.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_') {
+        let label = if token.starts_with("web-") {
+            Some("Web")
+        } else if token.starts_with("desktop-") {
+            Some("Desktop")
+        } else if token.starts_with("ios-") {
+            Some("iOS")
+        } else if token.starts_with("android-") {
+            Some("Android")
+        } else {
+            None
+        };
+        if let Some(l) = label {
+            if !out.contains(&l) {
+                out.push(l);
+            }
+        }
+    }
+    out
+}
+
 impl NativeE2eeManager {
+    /// Read-only check for locally pinned encrypted channels on `(origin, owner_id)` without
+    /// creating a state file or generating a new device identity. Fail-safe: returns `true`
+    /// when a state file exists but cannot be read or parsed so corrupt stores still surface.
+    pub fn has_pinned_encrypted_channels(origin: &str, owner_id: &str) -> bool {
+        let Ok(base_dir) = default_e2ee_dir() else {
+            return false;
+        };
+        Self::has_pinned_encrypted_channels_in_dir(origin, owner_id, &base_dir)
+    }
+
+    pub fn has_pinned_encrypted_channels_in_dir(
+        origin: &str,
+        owner_id: &str,
+        base_dir: &Path,
+    ) -> bool {
+        if origin.trim().is_empty() || owner_id.trim().is_empty() {
+            return false;
+        }
+        let key = partition_hash(origin, owner_id);
+        let state_path = base_dir.join(format!("state_{key}.json"));
+        if !state_path.exists() {
+            return false;
+        }
+        let Ok(raw) = fs::read_to_string(&state_path) else {
+            return true;
+        };
+        let Ok(bundle) = serde_json::from_str::<PersistedNativeBundle>(&raw) else {
+            return true;
+        };
+        !bundle.pinned_encrypted_channels.is_empty()
+    }
+
     pub fn open(origin: &str, owner_id: &str, with_vault: bool) -> Result<Self> {
         Self::open_in_dir(origin, owner_id, with_vault, default_e2ee_dir()?)
     }
@@ -4403,6 +4461,51 @@ mod tests {
         assert_eq!(own_check(&mut mgr, &[]), None);
         mgr.wipe_on_logout();
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn lazy_place_pin_check_skips_plain_servers_and_fails_safe_on_pins_or_corruption() {
+        let tmp = std::env::temp_dir().join(format!("rooftop-e2ee-lazy-pin-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let origin = "https://hub.rooftop.test";
+        let owner = "acc-lazy";
+
+        // 1. No state file on disk -> false (never opens or publishes on a plain server).
+        assert!(!NativeE2eeManager::has_pinned_encrypted_channels_in_dir(origin, owner, &tmp));
+
+        // 2. Existing state file from an older build with zero pinned channels -> still false.
+        {
+            let mgr = NativeE2eeManager::open_in_dir(origin, owner, false, tmp.clone()).unwrap();
+            mgr.persist_local().unwrap();
+        }
+        assert!(!NativeE2eeManager::has_pinned_encrypted_channels_in_dir(origin, owner, &tmp));
+
+        // 3. Once a channel is pinned -> true (anti-downgrade even if server drops encrypted flag).
+        {
+            let mut mgr = NativeE2eeManager::open_in_dir(origin, owner, false, tmp.clone()).unwrap();
+            mgr.pin_encrypted_channel("ch-secret");
+        }
+        assert!(NativeE2eeManager::has_pinned_encrypted_channels_in_dir(origin, owner, &tmp));
+
+        // 4. Corrupt state file -> fail-safe true so opening surfaces the error instead of bypassing.
+        let state_path = tmp.join(format!("state_{}.json", partition_hash(origin, owner)));
+        fs::write(&state_path, "{corrupt json").unwrap();
+        assert!(NativeE2eeManager::has_pinned_encrypted_channels_in_dir(origin, owner, &tmp));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn kt_device_platforms_parses_prefixes_without_leaking_ids() {
+        assert_eq!(
+            kt_device_platforms_from_reason("new device on this account (web-594a0b5f, web-ecf5e731, ios-01829f)"),
+            vec!["Web", "iOS"]
+        );
+        assert_eq!(
+            kt_device_platforms_from_reason("New device detected: desktop-3ada0cd1, android-545a6bd1"),
+            vec!["Desktop", "Android"]
+        );
+        assert!(kt_device_platforms_from_reason("new device on this account (ghost-123)").is_empty());
     }
 
     /// The proof of `owner_id` in a log that holds these `(account, device, key)`, three at most, asked from `from`.

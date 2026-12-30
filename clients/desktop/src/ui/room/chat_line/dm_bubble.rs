@@ -28,21 +28,22 @@ pub(in super::super) fn dm_bubble_row(
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
     let dm_beside_bubble = is_dm && dm_bubble_max_w >= 540.0;
+    let narrow = dm_bubble_max_w < 340.0;
     let (mine_bg, mine_border) = dm_mine_bubble_colors(t);
-    let pad_x = if c.compact_dock { 11. } else { 13. };
-    let pad_y = if c.compact_dock { 7. } else { 8. };
-    let av_sz = if c.compact_dock { 24. } else { 30. };
-    let row_gap = if c.compact_dock { 6. } else { 8. };
-    let row_px = if c.compact_dock { 2. } else { 4. };
+    let pad_x = if narrow { 11. } else { 13. };
+    let pad_y = if narrow { 7. } else { 8. };
+    let av_sz = if narrow { 24. } else { 30. };
+    let row_gap = if narrow { 6. } else { 8. };
+    let row_px = if narrow { 2. } else { 4. };
     let row_mt = if follows {
         2.
-    } else if c.compact_dock {
+    } else if narrow {
         5.
     } else {
         10.
     };
     let av_mt = if m.at > 0 {
-        if c.compact_dock { 16. } else { 18. }
+        if narrow { 16. } else { 18. }
     } else {
         2.
     };

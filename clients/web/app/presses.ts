@@ -167,9 +167,9 @@ document.addEventListener('click', (event) => {
     const go = invCard.querySelector<HTMLElement>('a.invitecard-go[data-href]')
     if (go?.dataset.href) { void followLink(go.dataset.href); return }
   }
-  const pic = target.closest<HTMLImageElement>(':is(.lines, .dmd-out) .pic')
+  const pic = target.closest<HTMLImageElement>('.lines .pic')
   if (pic && pic.dataset.picFailed !== '1') { openLarge(pic); return }
-  const filecard = target.closest<HTMLElement>(':is(.lines, .dmd-out) .filecard')
+  const filecard = target.closest<HTMLElement>('.lines .filecard')
   if (filecard) {
     const down = filecard.querySelector<HTMLButtonElement>('.filedown')
     const url = filecard.dataset.fileUrl!

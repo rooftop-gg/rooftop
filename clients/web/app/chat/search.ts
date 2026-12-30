@@ -31,7 +31,7 @@ export const searchState = {} as {
   lastLine: number
   shownChannel: string | null
   paintedAway: boolean
-  editing: { id: number; target: string; field: HTMLTextAreaElement } | null
+  editing: { id: number; target: string; dmId?: string; container?: HTMLElement; field: HTMLTextAreaElement } | null
   lastMutualsAskedId: string | null
   lineAsked: { at: number; where: 'room' | 'dm' } | null
   /** A conversation's note asked for (a pin, a search result): followed until painted. */

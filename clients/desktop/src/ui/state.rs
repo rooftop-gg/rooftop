@@ -499,6 +499,7 @@ pub struct RooftopApp {
     pub dm_dock_tip: Option<(String, String, Instant)>,
     pub dm_dock_inputs: HashMap<String, Entity<EditableTextState>>,
     pub dm_dock_input_views: HashMap<String, Entity<ChatInputView>>,
+    pub dm_dock_replies: HashMap<String, (u64, String, String)>,
     /// When the Emoji Picker was opened from a floating minichat window, inserts picked emojis there.
     pub dm_dock_emoji_target: Option<String>,
     pub dm_dock_scrolls: HashMap<String, gpui::ScrollHandle>,

@@ -787,3 +787,56 @@ fn toast_clicks_never_pass_through_to_underlying_ui_or_parent_card() {
         );
     });
 }
+
+/// Floating DM dock windows reuse the canonical Messages thread pipeline: replying and editing
+/// stay inline inside the floating bubble instead of forcing navigation to Messages.
+#[test]
+fn dm_dock_inline_reply_and_edit_stay_in_dock_window() {
+    on_big_stack(|| {
+        let mut b = dm_dock_bench();
+        b.window.update(|this, _, cx| {
+            this.dm_dock_open("f0", cx);
+        });
+        dm_dock_note(&mut b, "f0", "f0", 10);
+        dm_dock_note(&mut b, "f0", "me", 11);
+        b.frame(|_| {});
+        b.frame(|_| {});
+
+        // Reply inside the dock attaches reply_id on send without changing active_view.
+        b.window.update(|this, window, cx| {
+            this.dm_dock_replies
+                .insert("f0".to_string(), (10, "Ami 0".to_string(), "salut".to_string()));
+            let input = this.dm_dock_inputs["f0"].clone();
+            window.focus(&input.focus_handle(cx), cx);
+            input.update(cx, |s, cx| {
+                gpui::EntityInputHandler::replace_text_in_range(s, None, "bien recu", window, cx);
+            });
+            assert!(this.dm_dock_send_focused(window, cx));
+        });
+        b.frame(|_| {});
+        let (reply_cleared, still_in_room, pending_reply) = b.window.read(|this, _| {
+            (
+                !this.dm_dock_replies.contains_key("f0"),
+                matches!(this.active_view, ActiveView::Room { .. }),
+                this.pending_of(true, "f0").last().and_then(|p| p.reply),
+            )
+        });
+        assert!(reply_cleared, "reply draft clears after sending from dock");
+        assert!(still_in_room, "replying in dock must not leave active room view");
+        assert_eq!(pending_reply, Some(10), "dock reply must carry reply target id");
+
+        // Starting an inline edit on our own DM note stays inside the open dock window.
+        b.window.update(|this, _, cx| {
+            this.start_msg_edit(true, "f0".to_string(), 11, "salut", cx);
+        });
+        b.frame(|_| {});
+        let (editing_id, still_in_room_edit) = b.window.read(|this, _| {
+            (
+                this.editing_msg.as_ref().map(|e| (e.is_dm, e.target.clone(), e.id)),
+                matches!(this.active_view, ActiveView::Room { .. }),
+            )
+        });
+        assert_eq!(editing_id, Some((true, "f0".to_string(), 11)));
+        assert!(still_in_room_edit, "inline editing in dock must not leave active room view");
+    });
+}

@@ -31,4 +31,13 @@ final class KtAlertTests: XCTestCase {
         // A code we do not know yet is the one that must not be missed.
         XCTAssertEqual(L10n(.en).ktAlert("something_new"), L10n(.en).ktAlert("mismatch"))
     }
+
+    @MainActor
+    func testPlaceNewDeviceSuppressedWhenHomeIsAuthoritativeButTamperAlertsAlwaysShow() {
+        XCTAssertFalse(AppModel.shouldToastKtAlert("new_device", isPlace: true, hasHomeE2ee: true))
+        XCTAssertTrue(AppModel.shouldToastKtAlert("new_device", isPlace: false, hasHomeE2ee: true))
+        XCTAssertTrue(AppModel.shouldToastKtAlert("new_device", isPlace: true, hasHomeE2ee: false))
+        XCTAssertTrue(AppModel.shouldToastKtAlert("mismatch", isPlace: true, hasHomeE2ee: true))
+        XCTAssertTrue(AppModel.shouldToastKtAlert("proof_refused", isPlace: true, hasHomeE2ee: true))
+    }
 }

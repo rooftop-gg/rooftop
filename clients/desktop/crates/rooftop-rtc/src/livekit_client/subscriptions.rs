@@ -656,4 +656,21 @@ mod tests {
         let first = [share.frozen(), share.frozen(), share.frozen()];
         assert_eq!(first, [FreezeStep::Wait, FreezeStep::Wait, FreezeStep::Relaunch]);
     }
+
+    #[test]
+    fn windows_mediafoundation_decoder_remembers_hw_failure_across_bounces() {
+        let mf_cpp = include_str!("../../../../patches/webrtc-sys/src/mf/mf_h264_decoder_impl.cpp");
+        assert!(
+            mf_cpp.contains("g_mf_hw_decode_disabled.store(true"),
+            "HW MFT fallback must persist across stream bounces so relaunch does not reopen a broken HW decoder"
+        );
+        assert!(
+            mf_cpp.contains("!g_mf_hw_decode_disabled.load("),
+            "Configure() must skip broken HW MFT once fallback has triggered"
+        );
+        assert!(
+            mf_cpp.contains("DecodeInternal(input_image, false)"),
+            "HW->SW fallback on a keyframe must decode that keyframe immediately on the CPU MFT"
+        );
+    }
 }

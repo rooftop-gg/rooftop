@@ -414,7 +414,6 @@ pub(in super::super) fn message_hover_actions(
     hover_scope: String,
     react_target_id: String,
     quick_reacts: &[String],
-    compact_dock: bool,
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
     // Mounted strictly on the single hovered message row (`app.hovered_msg`), deferred above sibling
@@ -506,21 +505,33 @@ pub(in super::super) fn message_hover_actions(
 
     bar = bar.child(div().w(px(1.)).h(px(18.)).mx(px(1.)).bg(t.hairline()));
 
+    let reply_target = text_channel_id.clone();
     let bar = bar
-        .when(!compact_dock, |bar| {
-            bar.child(
-                icon_button(SharedString::from(format!("mact-rep-{mid}")), 28., icon("reply", 15., t.c(t.t2)), t.c(t.s3))
-                    .transitions(motion::tr_btn)
-                    .tip_button(w.t("Répondre", "Reply"), t)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
+        .child(
+            icon_button(SharedString::from(format!("mact-rep-{mid}")), 28., icon("reply", 15., t.c(t.t2)), t.c(t.s3))
+                .transitions(motion::tr_btn)
+                .tip_button(w.t("Répondre", "Reply"), t)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    let in_dock = is_dm
+                        && !matches!(&this.active_view, ActiveView::Dm { with } if with == &reply_target)
+                        && this.dm_dock.is_open(&reply_target);
+                    if in_dock {
+                        this.dm_dock_replies.insert(
+                            reply_target.clone(),
+                            (mid, rep_name.clone(), rep_snip.clone()),
+                        );
+                        if let Some(input) = this.dm_dock_inputs.get(&reply_target) {
+                            window.focus(&input.focus_handle(cx), cx);
+                        }
+                    } else {
                         this.reply_to = Some((mid, rep_name.clone(), rep_snip.clone()));
                         this.reply_quiet = rep_ping;
                         this.auto_focus_chat = true;
-                        cx.notify();
-                    })),
-            )
-        })
+                    }
+                    cx.notify();
+                })),
+        )
         .child(
             icon_button(SharedString::from(format!("mact-react-{mid}")), 28., icon("smile-plus", 15., t.c(t.t2)), t.c(t.s3))
                 .transitions(motion::tr_btn)
@@ -665,7 +676,7 @@ pub(in super::super) fn message_hover_actions(
                 .child(track_anchor_bounds(more_rect))
                 .child(icon("more", 15., t.c(t.t2)))
         })
-        .when(!compact_dock && m.is_mine && may_edit_mine && !m.wizz && m.sound.is_none() && !m.call_event && editing_id != Some(mid), |bar| {
+        .when(m.is_mine && may_edit_mine && !m.wizz && m.sound.is_none() && !m.call_event && editing_id != Some(mid), |bar| {
             let edit_target = text_channel_id.clone();
             let edit_text = m.text.clone();
             bar.child(

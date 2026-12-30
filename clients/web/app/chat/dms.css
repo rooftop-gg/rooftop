@@ -31,82 +31,99 @@
   html.sober .lines .msg-expand:hover { background: var(--s4); color: var(--t1) }
   html.sober .lines .msg-expand .ico { width: 13px; height: 13px }
 
-  /* 1-on-1 DM Bubbles inside a centered reading column (max 820px on wide screens, 100% on compact/mobile) */
-  html.sober #talk.dm-bubbles #lines {
+  /* Reusable chat thread container query root (#talk and floating .dmd-win both size .lines responsively) */
+  html.sober #talk { container: chat-thread / inline-size }
+
+  /* 1-on-1 DM Bubbles inside a centered reading column (max 820px on wide containers, responsive below 480px) */
+  html.sober .lines.dm-bubbles {
     display: flex; flex-direction: column;
     padding-inline: max(18px, calc((100% - 820px) / 2));
     padding-bottom: 16px }
   html.sober #talk.dm-bubbles :is(#say, #tray, #typingbar, #replybar) {
     width: 100%; max-width: 820px; margin-inline: auto; box-sizing: border-box }
-  html.sober #talk.dm-bubbles #lines > p[data-message],
-  html.sober #talk.dm-bubbles #lines > p.pending {
+  html.sober .lines.dm-bubbles > p[data-message],
+  html.sober .lines.dm-bubbles > p.pending {
     position: relative; width: fit-content; max-width: min(74%, 560px); min-width: 56px;
     padding: 9px 14px; margin: 0; box-sizing: border-box;
     border: 1px solid var(--hairline); background: var(--s2);
     --fold-fade: var(--s2); --fold-fade-hover: var(--s2) }
-  html.sober #talk.dm-bubbles #lines > p[data-message]:hover { background: var(--s2) }
-  html.sober #talk.dm-bubbles #lines > p.is-editing { width: min(100%, 560px) }
-  html.sober #talk.dm-bubbles #lines > p.opens { margin-top: 12px; min-height: 0; padding-top: 9px }
-  html.sober #talk.dm-bubbles #lines > p.follows { margin-top: 3px }
+  html.sober .lines.dm-bubbles > p[data-message]:hover { background: var(--s2) }
+  html.sober .lines.dm-bubbles > p.is-editing { width: min(100%, 560px) }
+  html.sober .lines.dm-bubbles > p.opens { margin-top: 12px; min-height: 0; padding-top: 9px }
+  html.sober .lines.dm-bubbles > p.follows { margin-top: 3px }
 
   /* Their bubbles (left side, avatar aligned cleanly in left gutter) */
-  html.sober #talk.dm-bubbles #lines > p.dm-theirs {
+  html.sober .lines.dm-bubbles > p.dm-theirs {
     align-self: flex-start; margin-left: 38px;
     border-radius: 14px 14px 14px 4px }
-  html.sober #talk.dm-bubbles #lines > p.dm-theirs.follows {
+  html.sober .lines.dm-bubbles > p.dm-theirs.follows {
     border-radius: 4px 14px 14px 4px }
-  html.sober #talk.dm-bubbles #lines > p.dm-theirs.opens > .face {
+  html.sober .lines.dm-bubbles > p.dm-theirs.opens > .face {
     position: absolute; left: -38px; top: 2px; width: 30px; height: 30px; font: 600 calc(13px * var(--font-scale, 1))/1 var(--body) }
-  html.sober #talk.dm-bubbles #lines > p.dm-theirs.opens.has-reply > .face { top: 2px }
-  html.sober #talk.dm-bubbles #lines > p.dm-theirs.opens.has-reply::before { display: none }
+  html.sober .lines.dm-bubbles > p.dm-theirs.opens.has-reply > .face { top: 2px }
+  html.sober .lines.dm-bubbles > p.dm-theirs.opens.has-reply::before { display: none }
 
   /* My bubbles (right side, refined accent tint, symmetric avatar in right gutter) */
-  html.sober #talk.dm-bubbles #lines > p.dm-mine {
+  html.sober .lines.dm-bubbles > p.dm-mine {
     align-self: flex-end; margin-left: auto; margin-right: 38px;
     background: var(--dm-mine-bg); border-color: var(--dm-mine-border);
     border-radius: 14px 14px 4px 14px;
     --fold-fade: var(--dm-mine-bg); --fold-fade-hover: var(--dm-mine-bg) }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine:hover { background: var(--dm-mine-bg) }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine.follows {
+  html.sober .lines.dm-bubbles > p.dm-mine:hover { background: var(--dm-mine-bg) }
+  html.sober .lines.dm-bubbles > p.dm-mine.follows {
     border-radius: 14px 4px 4px 14px }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine.opens > .face {
+  html.sober .lines.dm-bubbles > p.dm-mine.opens > .face {
     position: absolute; right: -38px; left: auto; top: 2px; width: 30px; height: 30px; font: 600 calc(13px * var(--font-scale, 1))/1 var(--body) }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine.opens.has-reply > .face { top: 2px }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine.opens.has-reply::before { display: none }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine .who { justify-content: flex-end }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine .who b,
-  html.sober #talk.dm-bubbles #lines > p.dm-theirs:not(:has(.persona-handle)) .who b {
+  html.sober .lines.dm-bubbles > p.dm-mine.opens.has-reply > .face { top: 2px }
+  html.sober .lines.dm-bubbles > p.dm-mine.opens.has-reply::before { display: none }
+  html.sober .lines.dm-bubbles > p.dm-mine .who { justify-content: flex-end }
+  html.sober .lines.dm-bubbles > p.dm-mine .who b,
+  html.sober .lines.dm-bubbles > p.dm-theirs:not(:has(.persona-handle)) .who b {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-  html.sober #talk.dm-bubbles #lines > p.dm-mine .reacts { justify-content: flex-end }
+  html.sober .lines.dm-bubbles > p.dm-mine .reacts { justify-content: flex-end }
 
   /* Subtle header meta & reply pill inside 1-on-1 DM bubbles */
-  html.sober #talk.dm-bubbles #lines > p .who { margin-bottom: 2px; gap: 6px; font-size: calc(12px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
-  html.sober #talk.dm-bubbles #lines > p .who b { font-size: calc(15px * var(--font-scale, 1)); font-weight: 600; color: var(--t1) }
+  html.sober .lines.dm-bubbles > p .who { margin-bottom: 2px; gap: 6px; font-size: calc(12px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+  html.sober .lines.dm-bubbles > p .who b { font-size: calc(15px * var(--font-scale, 1)); font-weight: 600; color: var(--t1) }
   html.sober #win[data-view=friends] .lines .who b { font-size: calc(15px * var(--font-scale, 1)); font-weight: 600; color: var(--t1) }
-  html.sober #talk.dm-bubbles #lines > p .who time { font-size: calc(12px * var(--font-scale, 1)); line-height: calc(16px * var(--font-scale, 1)); color: var(--t3) }
-  html.sober #talk.dm-bubbles #lines > p.follows > time {
+  html.sober .lines.dm-bubbles > p .who time { font-size: calc(12px * var(--font-scale, 1)); line-height: calc(16px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober .lines.dm-bubbles > p.follows > time {
     position: static; width: auto; display: none; opacity: 0 }
-  html.sober #talk.dm-bubbles #lines > p .replyref {
+  html.sober .lines.dm-bubbles > p .replyref {
     display: flex; width: 100%; margin: 0 0 5px; padding: 3px 8px;
     border-radius: var(--r-sm); background: color-mix(in oklab, var(--s0) 42%, transparent);
     font-size: calc(12px * var(--font-scale, 1)) }
-  html.sober #talk.dm-bubbles #lines > p.wizzline,
-  html.sober #talk.dm-bubbles #lines > p.soundline,
-  html.sober #talk.dm-bubbles #lines > p.blockedline {
+  html.sober .lines.dm-bubbles > p.wizzline,
+  html.sober .lines.dm-bubbles > p.soundline,
+  html.sober .lines.dm-bubbles > p.sysline,
+  html.sober .lines.dm-bubbles > p.blockedline {
     align-self: center; width: 100%; max-width: 100%; margin: 10px 0; padding: 0;
     border: 0; background: transparent; border-radius: 0 }
-  html.sober #talk.dm-bubbles #lines > p:first-child { margin-top: auto }
-  html.sober #talk.dm-bubbles #lines > p.pending { opacity: .82 }
+  html.sober .lines.dm-bubbles > :first-child { margin-top: auto }
+  html.sober .lines.dm-bubbles > p.pending { opacity: .82 }
 
-  /* Compact / mobile DM bubbles: full width, zero clipping */
-  html.sober #win.compact.dm #talk.dm-bubbles #lines {
-    padding-inline: 10px }
-  html.sober #win.compact.dm #talk.dm-bubbles #lines > p[data-message],
-  html.sober #win.compact.dm #talk.dm-bubbles #lines > p.pending {
-    max-width: 84%; padding: 8px 12px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
-  html.sober #win.compact.dm #talk.dm-bubbles #lines > p.dm-theirs { margin-left: 34px }
-  html.sober #win.compact.dm #talk.dm-bubbles #lines > p.dm-theirs.opens > .face {
-    left: -34px; width: 26px; height: 26px; font-size: calc(12px * var(--font-scale, 1)) }
+  /* Responsive narrow chat thread (mobile Messages AND 340px floating DM bubbles — one single rule set) */
+  @container chat-thread (max-width: 480px) {
+    html.sober .lines.dm-bubbles {
+      padding-inline: 10px }
+    html.sober .lines.dm-bubbles > p[data-message],
+    html.sober .lines.dm-bubbles > p.pending {
+      max-width: 82%; padding: 8px 11px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+    html.sober .lines.dm-bubbles > p.dm-theirs { margin-left: 34px }
+    html.sober .lines.dm-bubbles > p.dm-theirs.opens > .face {
+      left: -34px; width: 26px; height: 26px; font-size: calc(12px * var(--font-scale, 1)) }
+    html.sober .lines.dm-bubbles > p.dm-mine { margin-right: 34px }
+    html.sober .lines.dm-bubbles > p.dm-mine.opens > .face {
+      right: -34px; width: 26px; height: 26px; font-size: calc(12px * var(--font-scale, 1)) }
+    html.sober .lines:not(.dm-bubbles) > p[data-message],
+    html.sober .lines:not(.dm-bubbles) > p.pending {
+      padding-inline: 44px 8px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+    html.sober .lines:not(.dm-bubbles) > p.opens { min-height: 38px; margin-top: 8px }
+    html.sober .lines:not(.dm-bubbles) > p.opens > .face,
+    html.sober .lines:not(.dm-bubbles) > p.opens > .wh-av {
+      inset-inline-start: 6px; top: 4px; width: 30px; height: 30px; font-size: calc(13px * var(--font-scale, 1)) }
+    html.sober .lines:not(.dm-bubbles) > p.follows time { width: 38px }
+  }
   html.sober #win.compact.dm #talk.dm-bubbles #say { max-width: 100% }
 
   /* Collapsible Right Info Panel (`#dminfo`): docked on wide >= 1040px, overlay drawer below */

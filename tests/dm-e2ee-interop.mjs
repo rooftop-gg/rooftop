@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { startDesktop } from './desktop.mjs'
 import { until, wait } from './harness.mjs'
 import { signIn } from './account-service.mjs'
-import { PERM, SYSTEM_ROLE_IDS } from '../shared/roles.ts'
 
 const failures = []
 const check = (name, ok, detail = '') => {
@@ -223,7 +222,7 @@ try {
   )
   check('Native Desktop joined Place server Coffre', !!inCoffre, String(inCoffre?.space))
 
-  // Nina creates an opt-in encrypted private text channel on her server and opens it to its members, Bureau among them
+  // Nina creates an opt-in encrypted private text channel on her server and grants Bureau access
   await nina.page.evaluate(() =>
     window.__rooftop.net.send({
       t: 'channel',
@@ -239,10 +238,19 @@ try {
     10_000,
   )
   check('Nina created opt-in encrypted private channel', !!ninaEncChan, ninaEncChan?.id)
+  // Role-based room access (PERM.VIEW_CHANNEL | PERM.SEND_MESSAGES = (1 << 12) | (1 << 4))
   await nina.page.evaluate(
-    // The « See » box of a role in the room's settings, as every app sends it.
-    ({ chId, role, perm }) => window.__rooftop.net.send({ t: 'role', op: 'cell', channel: chId, targetId: role, perm, on: true }),
-    { chId: ninaEncChan.id, role: SYSTEM_ROLE_IDS.MEMBER, perm: PERM.VIEW_CHANNEL },
+    ({ chId, memberId }) =>
+      window.__rooftop.net.send({
+        t: 'role',
+        op: 'override',
+        channel: chId,
+        targetKind: 'member',
+        targetId: memberId,
+        allow: (1 << 12) | (1 << 4),
+        deny: 0,
+      }),
+    { chId: ninaEncChan.id, memberId: inCoffre.me },
   )
   const encChan = await desk.until(
     (s) => s.channels?.find((c) => c.name === 'coffre-prive' && c.encrypted === true),

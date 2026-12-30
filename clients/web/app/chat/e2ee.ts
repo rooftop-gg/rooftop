@@ -247,6 +247,52 @@ function purgeScopePrefix(prefix: string): void {
   }
 }
 
+/** Extracts deduplicated human-readable platform labels without ever exposing raw device IDs. */
+export function ktDevicePlatformLabels(added: readonly string[]): string[] {
+  const out: string[] = []
+  for (const entry of added) {
+    const lower = entry.toLowerCase()
+    const dev = lower.includes(':') ? lower.slice(lower.lastIndexOf(':') + 1) : lower
+    let label: string | null = null
+    if (dev.startsWith('web-')) label = 'Web'
+    else if (dev.startsWith('desktop-')) label = 'Desktop'
+    else if (dev.startsWith('ios-')) label = 'iOS'
+    else if (dev.startsWith('android-')) label = 'Android'
+    if (label && !out.includes(label)) out.push(label)
+  }
+  return out
+}
+
+function disposePlaceControllerIfAny(): void {
+  if (!placeCtrl) return
+  const prevPlaceCtrl = placeCtrl
+  const prevPlaceUnsub = placeCtrlUnsub
+  const prevPlaceOrigin = placeCtrlKey.split('|')[0] || ''
+  placeCtrl = null
+  placeCtrlKey = ''
+  placeCtrlNet = null
+  placeCtrlUnsub = null
+  purgeControllerCaches(prevPlaceCtrl, prevPlaceOrigin)
+  purgeScopePrefix('rooftop-ch-v1:')
+  const disposePrev = (): void => {
+    prevPlaceUnsub?.()
+    prevPlaceCtrl.dispose()
+  }
+  if ((placeInFlightOps.get(prevPlaceCtrl) ?? 0) > 0) {
+    retiredPlaceControllers.set(prevPlaceCtrl, disposePrev)
+  } else {
+    disposePrev()
+  }
+}
+
+function placeNeedsE2ee(origin: string, channels?: readonly { id: string; encrypted?: boolean }[]): boolean {
+  if (!origin) return false
+  const list = channels ?? net.channels
+  if (list.some((c) => c.encrypted)) return true
+  if (loadPinnedEncryptedChannels(origin).size > 0) return true
+  return false
+}
+
 function ensureHomeController(): DmE2eeController | null {
   if (wipingForLogout || loggedOut || !home.connected || !home.me) return null
   const origin = home.front || addresses.front
@@ -279,17 +325,20 @@ function ensureHomeController(): DmE2eeController | null {
     uploadEncrypted: (blob, onProgress) => home.uploadEncrypted(blob, onProgress),
     fileUrl: (id) => home.file(id),
     onChange: bumpUi,
-    onDeviceNotice: (_scope, _target, added) => {
-      if (added.length) {
-        const who = added.slice(0, 3).join(', ')
-        showNoticeToast(
-          `${tr(
+    onDeviceNotice: (scope, _target, added) => {
+      if (!added.length) return
+      const labels = ktDevicePlatformLabels(added)
+      const suffix = labels.length ? ` (${labels.join(', ')})` : ''
+      const base = scope === 'self'
+        ? tr(
+            "Un nouvel appareil s'est connecté à ton compte. Si ce n'est pas toi, vérifie tes appareils.",
+            "A new device signed in to your account. If it wasn't you, check your devices.",
+          )
+        : tr(
             'Nouvel appareil ajouté à la conversation chiffrée (clés renouvelées).',
             'New device added to encrypted conversation (keys rotated).',
-          )} (${who})`,
-          'info',
-        )
-      }
+          )
+      showNoticeToast(`${base}${suffix}`, 'info')
     },
     onKtMismatch: (_ownerId, reason) => {
       console.warn('[e2ee/kt] Key Transparency verification failed:', reason)
@@ -367,17 +416,19 @@ function ensurePlaceControllerWithNet(): { ctrl: DmE2eeController; boundNet: typ
     uploadEncrypted: (blob, onProgress) => boundNet.uploadEncrypted(blob, onProgress),
     fileUrl: (id) => boundNet.file(id),
     onChange: bumpUi,
-    onDeviceNotice: (_scope, _target, added) => {
-      if (added.length) {
-        const who = added.slice(0, 3).join(', ')
-        showNoticeToast(
-          `${tr(
-            'Nouvel appareil ajouté à la conversation chiffrée (clés renouvelées).',
-            'New device added to encrypted conversation (keys rotated).',
-          )} (${who})`,
-          'info',
-        )
-      }
+    onDeviceNotice: (scope, _target, added) => {
+      if (!added.length) return
+      // Place servers register an independent per-origin device key on first visit; when Home
+      // is active, Home is the single account sign-in authority so Place self-KT notices never
+      // spam duplicate alerts. Tamper alerts (`onKtMismatch`) remain loud everywhere.
+      if (scope === 'self' && homeCtrl) return
+      const labels = ktDevicePlatformLabels(added)
+      const suffix = labels.length ? ` (${labels.join(', ')})` : ''
+      const base = tr(
+        'Nouvel appareil ajouté à la conversation chiffrée (clés renouvelées).',
+        'New device added to encrypted conversation (keys rotated).',
+      )
+      showNoticeToast(`${base}${suffix}`, 'info')
     },
     onKtMismatch: (_ownerId, reason) => {
       console.warn('[e2ee/place/kt] Key Transparency verification failed:', reason)
@@ -463,6 +514,11 @@ export function initE2eeListeners(): void {
   home.onE2ee((op) => {
     ensureHomeController()?.handleServerOp(op)
   })
+  net.onE2ee((op) => {
+    if (!placeCtrl) {
+      ensurePlaceController()?.handleServerOp(op)
+    }
+  })
   home.onNote((other, note) => {
     markLiveMsg(dmScopeFor(other), note.id)
   })
@@ -517,6 +573,9 @@ export function initE2eeListeners(): void {
       pinEncryptedChannels(net.base, msg.channels)
     } else if (msg.t === 'channels') {
       pinEncryptedChannels(net.base, msg.channels)
+      if (placeNeedsE2ee(net.base, msg.channels) && !placeCtrl) {
+        ensurePlaceController()
+      }
     }
     if (msg.t === 'welcome') {
       if (!wipingForLogout && home.connected) loggedOut = false
@@ -528,6 +587,10 @@ export function initE2eeListeners(): void {
       placeStartFailed = false
       placeStartExhausted = false
       placeStartAttempts = 0
+      if (!placeNeedsE2ee(net.base, msg.channels)) {
+        disposePlaceControllerIfAny()
+        return
+      }
       const had = Boolean(placeCtrl && placeCtrlKey === `${net.base}|${net.me}`)
       const ctrl = ensurePlaceController()
       if (had && ctrl) {

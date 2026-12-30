@@ -412,7 +412,7 @@ impl RooftopApp {
         self.rooms_synced = !self.channels.is_empty();
         if let Some(me) = self.me.clone() {
             let url = self.active_server_url.clone();
-            self.init_place_e2ee(&url, &me);
+            self.init_place_e2ee_if_needed(&url, &me);
             if self.conn_status == ConnStatus::Online && self.rooms_synced {
                 let valid_channels: HashSet<String> = self.channels.iter().map(|c| c.id.clone()).collect();
                 self.outbox.prune_wrong_owner(false, &url, &me);

@@ -417,8 +417,8 @@
   /* SOTA Font Size setting (Appearance) + global chat/UI scaling */
   html.sober body { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
   html.sober .lines p,
-  html.sober #win.compact.inroom .lines p,
-  html.sober #win.compact.dm .lines p { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
+  html.sober #win.compact.inroom #talk > .lines p,
+  html.sober #win.compact.dm #talk > .lines p { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
   html.sober #say #sayinput,
   html.sober #win.compact.inroom #say #sayinput,
   html.sober #win.compact.dm #say #sayinput { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }

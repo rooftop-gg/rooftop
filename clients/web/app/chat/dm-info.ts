@@ -22,7 +22,6 @@ import {
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const dmInfoState = {} as {
-  lineCacheSig: string
   /** What the panel asks before doing it: leaving the group, taking someone out, giving it to them. */
   ask: { group: string; what: 'leave' | 'kick' | 'owner'; who?: string } | null
 }
@@ -378,9 +377,6 @@ export function dmInviteRoomMenu(friendId: string, anchor: HTMLButtonElement): v
   }, { tag: `dminvite:${friendId}` })
 }
 
-/** The lines drawn last time, by key (`m:<id>`, `day:<date>`, `p:<nonce>`), with what they were drawn from. */
-export const lineCache = new Map<string, { sig: string; el: HTMLElement }>()
-dmInfoState.lineCacheSig = ''
 /** Make a box hold these children in this order, moving as few as it can: the ones kept stay where they are. */
 export function placeChildren(box: HTMLElement, next: readonly HTMLElement[]): void {
   const wanted = new Set<Element>(next)

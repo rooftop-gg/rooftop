@@ -178,7 +178,7 @@
     display: grid !important; grid-template-columns: minmax(min(360px, 50%), 1fr) var(--room-chat-w, clamp(340px, 34vw, 460px));
     grid-template-rows: 54px auto minmax(0, 1fr) auto auto auto auto; gap: 0 14px; padding: 0 16px 14px; overflow: hidden }
   html.sober #win.extended.inroom.chat-closed .talk { grid-template-columns: minmax(0, 1fr); gap: 0 }
-  html.sober #win.extended.inroom.chat-closed :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) { display: none !important }
+  html.sober #win.extended.inroom.chat-closed #talk > :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) { display: none !important }
   /* Room header: Desktop hides redundant #roomback (Accueil is pinned in immutable topbar); keeps title, Invite and Settings (...) right together! */
   html.sober #win.extended.inroom:not(.chanread) .talk { grid-template-rows: 0 auto auto minmax(0, 1fr) auto auto auto auto }
   html.sober #win.extended.inroom:not(.chanread) .talkhead {

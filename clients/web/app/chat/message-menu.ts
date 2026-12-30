@@ -47,15 +47,26 @@ const textItems = (message: { id: number; text: string; e2ee?: unknown }, scope:
     copy,
   ]
 }
-const removeItem = (id: number): HTMLElement => redItem(menu.item({
+const removeItem = (id: number, dmId?: string, container?: HTMLElement): HTMLElement => redItem(menu.item({
   icon: 'trash-2',
   label: t.removeLine,
-  run: (_button, event) => { const line = lineEl(id); if (event.shiftKey) askRemove(id, line, true); else setTimeout(() => askRemove(id, line)) },
+  run: (_button, event) => {
+    const line = lineEl(id, container)
+    if (event.shiftKey) askRemove(id, line, true, dmId)
+    else setTimeout(() => askRemove(id, line, false, dmId))
+  },
 }))
 
+export interface MessageMenuOptions {
+  dmId?: string
+  container?: HTMLElement
+  onReply?: (id: number) => void
+}
+
 /** Chat message menu (room chat, DM, or group chat): quick reactions + full picker, reply, copy, download, author, delete, report. */
-export function messageMenu(id: number, x: number, y: number, anchor?: Element | null, clickedHref?: string, clickedFileId?: string): boolean {
-  const other = conversation()
+export function messageMenu(id: number, x: number, y: number, anchor?: Element | null, clickedHref?: string, clickedFileId?: string, opts?: MessageMenuOptions): boolean {
+  const other = opts?.dmId ?? conversation()
+  const container = opts?.container
   if (other) {
     const note = home.talk(other).notes.find((one) => one.id === id)
     if (!note) return false
@@ -65,14 +76,14 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
     menu.openAt(x, y, (box) => {
       box.append(menu.emojis(
         quickEmoji(5),
-        (emoji) => react(id, emoji),
-        (btn) => openBoard('emoji', id, anchor ?? btn),
+        (emoji) => react(id, emoji, other),
+        (btn) => openBoard('emoji', id, anchor ?? btn, { dmId: other }),
       ))
       box.append(menu.sep())
       if (imageFirst && firstFile) box.append(...pictureItems(home.file(firstFile.id)), menu.sep())
-      const rights = lineRights(id)
-      if (rights?.edit) box.append(menu.item({ icon: 'pencil', label: t.editLine, run: () => startEdit(id) }))
-      box.append(menu.item({ icon: 'reply', label: t.reply, run: () => setReply(id) }))
+      const rights = lineRights(id, other)
+      if (rights?.edit) box.append(menu.item({ icon: 'pencil', label: t.editLine, run: () => startEdit(id, other, container) }))
+      box.append(menu.item({ icon: 'reply', label: t.reply, run: () => { if (opts?.onReply) opts.onReply(id); else setReply(id) } }))
       if (firstLink) box.append(...linkItems(firstLink))
       const dmSaved = isBookmarked(bookmarks, '', other, note.id)
       box.append(menu.item({
@@ -109,7 +120,7 @@ export function messageMenu(id: number, x: number, y: number, anchor?: Element |
       }))
       if (rights?.remove || note.from !== home.me) {
         box.append(menu.sep())
-        if (rights?.remove) box.append(removeItem(id))
+        if (rights?.remove) box.append(removeItem(id, other, container))
         if (note.from !== home.me) {
           box.append(reportItem((why) => home.report(note.from, why, note.id)))
         }

@@ -3,40 +3,52 @@
  * conversation written in or opened, in place of the message card. On a computer a bubble opens a small window (two
  * at most); on a phone, a panel that comes up from the bottom, with the faces on top to go from one to the other.
  * Closing a window takes its bubble away. The pile of bubbles never grows past the window: it scrolls.
+ *
+ * Message rendering & interactions reuse the exact canonical `ThreadView` + `bindThreadInteractions` components of the
+ * main Messages view so bubbles are 100% iso with Messages (styles, replies, reactions, E2EE, translation, cards, edits).
  */
-import { gifIn } from '../../../../shared/protocol'
-import { isGroupId, type Note } from '../../../../shared/home'
+import { replySnippet } from '../../../../shared/protocol'
+import { isGroupId } from '../../../../shared/home'
 import { icon } from '../../icons'
 import { glyphButton, plainGlyphButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
 import { officialBadgeEl, teamBadgeEl } from '../../roles-ui'
 import { t } from '../../words'
 import { win } from '../../scene'
-import { $, make, voice } from '../core'
+import { $, kept, make, voice } from '../core'
 import { shell } from '../shell'
 import { type DmDock, DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockReduce, emptyDock } from './dm-dock-state'
-import { themeChatSurfaces } from '../../chatstyle-ui'
-import { effectiveStyleView } from '../../../../shared/profiles'
 import {
-  appendFiles, closeBoardIfTargeting, conversationsState, defaultAvatar, dmWizzBlockedReason, dmWizzResting, e2eeUiRev, filesWaiting,
-  gifImage, groupDisplayName, home, inviteScope, isLightTheme, localFileUrl, myName, myPhoto, myRoom, noteAsMessage, openBoard, openDm, pendingLine, pressAttachment, pressPending,
-  readerStyleView, renderMessageBody, reportTelemetry, resolveAttachmentUrl, resolveAvatarUrl, sendDmTextWithE2ee, setTab, showNoticeToast,
-  soundEmoji, stamp, tr, triggerDmWizzFor, wordsWaiting,
+  bindThreadInteractions, closeBoardIfTargeting, conversationsState, createThreadView, defaultAvatar, dmWizzBlockedReason,
+  dmWizzResting, filesWaiting, groupDisplayName, home, iconButton, myName, myRoom, noteAsMessage, openBoard, openDm,
+  personOf, reportTelemetry, resolveAvatarUrl, sendDmTextWithE2ee, setTab, showNoticeToast, togglePins, tr,
+  triggerDmWizzFor, type ThreadView,
 } from '../index'
 
 const PREVIEW_MS = 4000
-const GROUP_GAP_MS = 7 * 60 * 1000
 let dock: DmDock = emptyDock
 /** The first line of what just arrived, beside its bubble for a few seconds. */
 const previews = new Map<string, { text: string; timer: ReturnType<typeof setTimeout> }>()
-/** Each open conversation's view, kept so its draft and its scroll survive a repaint. */
-const views = new Map<string, {
+
+interface DockReply {
+  id: number
+  name: string
+  text: string
+}
+
+interface DockView {
   box: HTMLElement
   lines: HTMLElement
+  thread: ThreadView
+  replyBar: HTMLElement
+  replyTo: DockReply | null
   input: HTMLTextAreaElement
   wizzBtn: HTMLButtonElement
-  shown: string
-}>()
+  abort: AbortController
+}
+
+/** Each open conversation's view, kept so its draft, reply bar, DOM cache and scroll survive a repaint. */
+const views = new Map<string, DockView>()
 
 const phone = (): boolean => win.classList.contains('compact')
 const WINDOW_W = 340
@@ -91,16 +103,22 @@ const badge = (id: string): HTMLElement | null => {
   return n ? make('i', 'dmd-badge', n > 99 ? '99+' : String(n)) : null
 }
 
+function disposeView(id: string): void {
+  const view = views.get(id)
+  if (!view) return
+  view.abort.abort()
+  view.thread.clear()
+  views.delete(id)
+  closeBoardIfTargeting(id)
+}
+
 // ---- what changes the dock
 
 function set(next: DmDock): void {
   const opened = next.open.filter((id) => !dock.open.includes(id))
   dock = next
   for (const id of [...views.keys()]) {
-    if (!dock.open.includes(id)) {
-      views.delete(id)
-      closeBoardIfTargeting(id)
-    }
+    if (!dock.open.includes(id)) disposeView(id)
   }
   for (const id of opened) home.peek(id)
   if (opened.length) reportTelemetry('feat_dm_bubble', 'bubble_open')
@@ -147,135 +165,46 @@ function toMessages(): void {
   setTab('friends')
 }
 
-// ---- one conversation, as the window shows it
+// ---- reply draft scoped to one open bubble
 
-function noteWords(note: Note): (string | HTMLElement)[] {
-  if (note.sound) return [`${soundEmoji(note.sound)} ${t.notifySound}`]
-  if (note.wizz) return [note.from === home.me ? t.wizzYou : t.wizzed]
-  const gif = gifIn(note.text)
-  if (gif) return [gifImage(gif)]
-  if (note.text) {
-    const body = make('span', 'msgtext')
-    const isLight = isLightTheme()
-    renderMessageBody(body, note.text, {
-      scope: inviteScope(),
-      names: [],
-      style: { persona: note.persona, view: effectiveStyleView(readerStyleView(), 'full'), isLight, surfaces: themeChatSurfaces(isLight) },
-    })
-    return [body]
-  }
-  return []
+function paintDockReplyBar(view: DockView): void {
+  const bar = view.replyBar
+  bar.hidden = !view.replyTo
+  if (!view.replyTo) { bar.replaceChildren(); return }
+  const ico = make('i', 'replybar-ico')
+  ico.innerHTML = icon('reply')
+  const who = make('b', 'replybar-who', t.replyingTo(view.replyTo.name))
+  const snip = make('span', 'replybar-snip', view.replyTo.text)
+  const cancel = make('button', 'b b-quiet b-icon b-sm replybar-x') as HTMLButtonElement
+  cancel.type = 'button'
+  iconButton(cancel, 'x', t.replyCancel)
+  cancel.addEventListener('click', () => {
+    view.replyTo = null
+    paintDockReplyBar(view)
+    view.input.focus({ preventScroll: true })
+  })
+  bar.replaceChildren(ico, who, snip, cancel)
 }
 
-function authorOf(convId: string, note: Note): { name: string; photo: string; official: boolean } {
-  const mine = note.from === home.me
-  if (mine) {
-    const name = note.persona?.name ?? home.displayName ?? (myName() || t.you)
-    const photo = note.persona?.avatar
-      ? (resolveAvatarUrl(note.persona.avatar, 'home', name) ?? myPhoto() ?? defaultAvatar(name))
-      : (myPhoto() || defaultAvatar(name))
-    return { name, photo, official: false }
-  }
-  if (isGroupId(convId)) {
-    const person = home.groups.get(convId)?.people.find((one) => one.id === note.from)
-    const friend = home.friends.get(note.from)
-    const name = note.persona?.name ?? person?.name ?? friend?.name ?? '?'
-    const photo = friend?.official
-      ? 'assets/rooftop-mark.svg'
-      : (resolveAvatarUrl(note.persona?.avatar ?? person?.avatar ?? friend?.avatar, 'home', name) ?? defaultAvatar(name))
-    return { name, photo, official: Boolean(friend?.official) }
-  }
-  const friend = home.friends.get(convId)
-  const name = note.persona?.name ?? friend?.name ?? '?'
-  const photo = friend?.official
-    ? 'assets/rooftop-mark.svg'
-    : (resolveAvatarUrl(note.persona?.avatar ?? friend?.avatar, 'home', name) ?? defaultAvatar(name))
-  return { name, photo, official: Boolean(friend?.official) }
+export function dmDockReply(id: string, messageId: number): void {
+  const view = views.get(id)
+  if (!view) return
+  const raw = home.talk(id).notes.find((one) => one.id === messageId)
+  if (!raw || raw.wizz || raw.sound || raw.call || raw.system) return
+  const msg = noteAsMessage(id)(raw)
+  const peer = home.friends.get(id)
+  const name = raw.persona?.name || (raw.from === home.me
+    ? (home.displayName || kept.get('rooftop.name') || myName() || t.you)
+    : (peer?.displayName || peer?.name || personOf(raw.from).name))
+  view.replyTo = { id: raw.id, name, text: replySnippet(msg.text, msg.files) }
+  paintDockReplyBar(view)
+  view.input.focus({ preventScroll: true })
 }
+
+// ---- one conversation, rendered by the canonical ThreadView component
 
 /** On its last line, unless people went up to read. */
 const toEnd = (lines: HTMLElement): void => { if (!lines.dataset.up) lines.scrollTop = lines.scrollHeight }
-function paintNotes(id: string, lines: HTMLElement): void {
-  const notes = home.talk(id).notes.filter((one) => !one.call && !one.system).slice(-60)
-  const pending = filesWaiting(id, '', home.pending(id))
-  // A player stays the same from one drawing to the next: it would stop, or start over.
-  const media = new Map([...lines.querySelectorAll<HTMLElement>('.mediacard[data-media-key]')].map((card) => [card.dataset.mediaKey!, card]))
-  const playing = [...lines.querySelectorAll<HTMLMediaElement>('.mediacard :is(video, audio)')].filter((one) => !one.paused)
-  const fileAt = (file: string): string => localFileUrl(file) ?? resolveAttachmentUrl(file, home.file, home.front || undefined)
-  const rows: HTMLElement[] = []
-  let prevFrom = ''
-  let prevAt = 0
-  let prevSpecial = true
-  for (const rawNote of notes) {
-    const decMsg = rawNote.e2ee ? noteAsMessage(id)(rawNote) : null
-    const note: Note = decMsg ? { ...rawNote, text: decMsg.text, ...(decMsg.files ? { files: decMsg.files } : {}) } : rawNote
-    const mine = note.from === home.me
-    const words = noteWords(note)
-    if (!words.length && !note.files?.length) continue
-    const hhmm = note.at > 0 ? stamp(note.at) : ''
-    if (note.wizz || note.sound) {
-      const ev = make('div', `dmd-event ${note.wizz ? 'wizz' : 'sound'}`)
-      const label = note.wizz
-        ? (mine ? t.wizzYou : `${authorOf(id, note).name} ${t.wizzed}`)
-        : `${soundEmoji(note.sound!)} ${authorOf(id, note).name} ${t.notifySound}`
-      const text = make('span', 'dmd-event-txt')
-      setEmojiText(text, note.wizz ? `⚡ ${label}` : label)
-      ev.append(text)
-      if (hhmm) ev.append(make('time', 'dmd-event-time', hhmm))
-      rows.push(ev)
-      prevSpecial = true
-      continue
-    }
-    const follows = !prevSpecial && prevFrom === note.from && note.at > 0 && prevAt > 0 && (note.at - prevAt) < GROUP_GAP_MS
-    const author = authorOf(id, note)
-    const msg = make('div', `dmd-msg ${mine ? 'mine' : 'theirs'}${follows ? ' follows' : ''}`)
-    const av = make('span', `dmd-av${follows ? ' spacer' : ''}${author.official ? ' official' : ''}`)
-    if (!follows) av.style.backgroundImage = `url("${author.photo}")`
-    const col = make('div', 'dmd-col')
-    if (!follows) {
-      const meta = make('div', 'dmd-meta')
-      meta.append(make('span', 'dmd-who', author.name))
-      if (hhmm) meta.append(make('time', 'dmd-time', hhmm))
-      col.append(meta)
-    }
-    const bubble = make('div', `dmd-line ${mine ? 'mine' : 'theirs'}${follows ? ' follows' : ''}`)
-    bubble.append(...words)
-    if (words.length) col.append(bubble)
-    if (note.files?.length) {
-      const out = make('div', 'dmd-out')
-      const line = make('p')
-      appendFiles(line, note, fileAt, media)
-      out.append(line)
-      col.append(out)
-    }
-    if (mine) msg.append(col, av)
-    else msg.append(av, col)
-    rows.push(msg)
-    prevFrom = note.from
-    prevAt = note.at
-    prevSpecial = false
-  }
-  for (const one of pending) {
-    const msg = make('div', 'dmd-msg mine follows')
-    const col = make('div', 'dmd-col')
-    if (one.text) {
-      const row = make('div', 'dmd-line mine pending')
-      setEmojiText(row, one.text)
-      col.append(row)
-    }
-    // Its files and its state, as the conversation draws them.
-    const out = make('div', 'dmd-out')
-    const line = make('p')
-    if (one.out) appendFiles(line, { id: 0, files: one.out }, fileAt)
-    out.append(pendingLine(line, one))
-    col.append(out)
-    msg.append(col, make('span', 'dmd-av spacer'))
-    rows.push(msg)
-  }
-  lines.replaceChildren(...rows)
-  for (const one of playing) if (one.isConnected && one.paused) void one.play().catch(() => undefined)
-  toEnd(lines)
-}
 
 function syncDockWizzButton(id: string, btn: HTMLButtonElement): void {
   const official = !isGroupId(id) && Boolean(home.friends.get(id)?.official)
@@ -293,20 +222,16 @@ function syncDockWizzButton(id: string, btn: HTMLButtonElement): void {
   btn.setAttribute('aria-label', tip)
 }
 
-function viewOf(id: string): {
-  box: HTMLElement
-  lines: HTMLElement
-  input: HTMLTextAreaElement
-  wizzBtn: HTMLButtonElement
-  shown: string
-} {
+function viewOf(id: string): DockView {
   const known = views.get(id)
   if (known) return known
+  const abort = new AbortController()
   const box = make('section', 'dmd-win')
   box.dataset.id = id
   box.setAttribute('role', 'dialog')
   box.setAttribute('aria-label', nameOf(id))
-  const lines = make('div', 'dmd-lines')
+  const lines = make('div', 'lines dmd-lines')
+  const thread = createThreadView(lines)
   // Scrolled back down to the last line: what came meanwhile is seen now.
   let was = 0
   lines.addEventListener('scroll', () => {
@@ -315,9 +240,17 @@ function viewOf(id: string): {
     else if (lines.scrollTop < was) lines.dataset.up = '1'
     was = lines.scrollTop
     readIfSeen(id)
-  }, { passive: true })
-  for (const grown of ['load', 'loadedmetadata']) lines.addEventListener(grown, () => toEnd(lines), true)
-  lines.addEventListener('click', (event) => { const target = event.target as Element; if (!pressAttachment(target, event)) pressPending(target) })
+  }, { passive: true, signal: abort.signal })
+  for (const grown of ['load', 'loadedmetadata']) {
+    lines.addEventListener(grown, () => toEnd(lines), { capture: true, signal: abort.signal })
+  }
+  bindThreadInteractions(lines, {
+    dmId: () => id,
+    onReply: (mid) => dmDockReply(id, mid),
+    signal: abort.signal,
+  })
+  const replyBar = make('div', 'replybar dmd-replybar')
+  replyBar.hidden = true
   const input = make('textarea', 'dmd-say') as HTMLTextAreaElement
   input.rows = 1
   input.maxLength = 4000
@@ -328,17 +261,29 @@ function viewOf(id: string): {
   }
   input.addEventListener('input', () => { autosize(); if (input.value.trim()) home.writing(id) })
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') { event.preventDefault(); dmDockReduce(id); return }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (view.replyTo) {
+        view.replyTo = null
+        paintDockReplyBar(view)
+        return
+      }
+      dmDockReduce(id)
+      return
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
     event.preventDefault()
     const text = input.value.trim()
     if (!text) return
+    const replySnapshot = view.replyTo
     input.value = ''
+    view.replyTo = null
+    paintDockReplyBar(view)
     autosize()
     const ac = new AbortController()
     let sendTimer: ReturnType<typeof setTimeout> | null = null
     const guardedBubble = Promise.race<boolean>([
-      sendDmTextWithE2ee(id, text, undefined, undefined, ac.signal).finally(() => {
+      sendDmTextWithE2ee(id, text, replySnapshot?.id, undefined, ac.signal).finally(() => {
         if (sendTimer) { clearTimeout(sendTimer); sendTimer = null }
       }),
       new Promise<boolean>((resolve) => {
@@ -351,6 +296,7 @@ function viewOf(id: string): {
           reportTelemetry('feat_dm_bubble', 'bubble_send')
         } else {
           if (!input.value) { input.value = text; autosize() }
+          if (replySnapshot && !view.replyTo) { view.replyTo = replySnapshot; paintDockReplyBar(view) }
           showNoticeToast(
             tr('Message non envoyé (session chiffrée indisponible).', 'Message not sent (encrypted session unavailable).'),
             'warn',
@@ -359,6 +305,7 @@ function viewOf(id: string): {
       })
       .catch(() => {
         if (!input.value) { input.value = text; autosize() }
+        if (replySnapshot && !view.replyTo) { view.replyTo = replySnapshot; paintDockReplyBar(view) }
         showNoticeToast(tr('Envoi bloqué pour éviter une rétrogradation non chiffrée.', 'Send blocked to prevent an unencrypted downgrade.'), 'warn')
       })
   })
@@ -379,16 +326,14 @@ function viewOf(id: string): {
   const send = plainGlyphButton('b b-quiet b-icon b-sm dmd-send', 'send', tr('Envoyer', 'Send'), () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); input.focus() })
   const foot = make('div', 'dmd-foot')
   foot.append(input, emojiBtn, wizzBtn, send)
-  box.append(lines, foot)
-  const view = { box, lines, input, wizzBtn, shown: '' }
+  box.append(lines, replyBar, foot)
+  const view: DockView = { box, lines, thread, replyBar, replyTo: null, input, wizzBtn, abort }
   views.set(id, view)
   return view
 }
 
-const headButton = (ico: string, label: string, cls: string, press: () => void): HTMLButtonElement => {
-  const one = glyphButton(`b b-quiet b-icon b-sm ${cls}`, ico, label, (event) => { event.stopPropagation(); press() })
-  return one
-}
+const headButton = (ico: string, label: string, cls: string, press: () => void): HTMLButtonElement =>
+  glyphButton(`b b-quiet b-icon b-sm ${cls}`, ico, label, (event) => { event.stopPropagation(); press() })
 
 /** A small window on a computer: the friend, three buttons (to Messages, fold, close), the lines, a line to write. */
 function headOf(id: string): HTMLElement {
@@ -530,7 +475,7 @@ export function paintDmDock(): void {
   const root = rootEl()
   if (dock.open.length > windowsMax()) {
     dock = dockFit(dock, windowsMax())
-    for (const id of [...views.keys()]) if (!dock.open.includes(id)) views.delete(id)
+    for (const id of [...views.keys()]) if (!dock.open.includes(id)) disposeView(id)
   }
   const off = win.classList.contains('login') || !home.me
   root.hidden = off || !dock.bubbles.length
@@ -540,7 +485,7 @@ export function paintDmDock(): void {
     dock = emptyDock
     for (const p of previews.values()) clearTimeout(p.timer)
     previews.clear()
-    views.clear()
+    for (const id of [...views.keys()]) disposeView(id)
     closeBoardIfTargeting()
   }
   if (root.hidden) { root.replaceChildren(); return }
@@ -588,10 +533,19 @@ export function paintDmDock(): void {
     if (!view) continue
     syncDockWizzButton(id, view.wizzBtn)
     const talk = home.talk(id)
-    const shown = `${talk.notes.length}|${talk.notes.at(-1)?.id ?? 0}|${talk.notes.at(-1)?.edited ?? ''}|${filesWaiting(id, '', home.pending(id)).map((one) => `${one.nonce}${one.state}${one.look ?? wordsWaiting(one)}`).join()}|${e2eeUiRev()}`
-    if (view.shown !== shown) {
-      view.shown = shown
-      paintNotes(id, view.lines)
+    const notes = talk.notes
+    const messages = notes.map(noteAsMessage(id))
+    const waiting = filesWaiting(id, '', home.pending(id))
+    const { painted } = view.thread.render({
+      target: { kind: 'dm', id },
+      messages,
+      notes,
+      waiting,
+      limit: 60,
+      onSeeAllPins: () => togglePins(view.box.querySelector('.dmd-head') ?? view.box, { kind: 'dm', with: id }, true),
+    })
+    if (painted) {
+      toEnd(view.lines)
       readIfSeen(id)
     }
   }

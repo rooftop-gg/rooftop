@@ -427,6 +427,7 @@ impl RooftopApp {
             dm_dock_tip: None,
             dm_dock_inputs: HashMap::new(),
             dm_dock_input_views: HashMap::new(),
+            dm_dock_replies: HashMap::new(),
             dm_dock_emoji_target: None,
             dm_dock_scrolls: HashMap::new(),
             dm_dock_pinned: HashSet::new(),
