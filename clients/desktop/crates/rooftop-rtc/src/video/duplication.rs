@@ -204,17 +204,20 @@ impl Session {
         let (readable, w, h) = self.readable.as_ref()?;
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         unsafe { self.context.Map(readable, 0, D3D11_MAP_READ, 0, Some(&mut mapped)) }.ok()?;
-        let i420 = (!mapped.pData.is_null() && mapped.RowPitch >= w * 4)
-            .then(|| {
-                // The last row may stop at its last pixel.
-                let len = mapped.RowPitch as usize * (*h as usize - 1) + *w as usize * 4;
-                let raw = unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, len) };
-                packed4_to_scaled_i420(raw, mapped.RowPitch, *w, *h, max_w, max_h, true, scratch)
-            })
-            .flatten();
+        let i420 = readable_len(mapped.RowPitch, *w, *h).filter(|_| !mapped.pData.is_null()).and_then(|len| {
+            let raw = unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, len) };
+            packed4_to_scaled_i420(raw, mapped.RowPitch, *w, *h, max_w, max_h, true, scratch)
+        });
         unsafe { self.context.Unmap(readable, 0) };
         Some((i420?, *h))
     }
+}
+
+/// The bytes of a picture that may be read: its last row may stop at its last pixel. `None` for a picture
+/// without any pixel, or with rows too short for it.
+fn readable_len(row: u32, w: u32, h: u32) -> Option<usize> {
+    let line = w as usize * 4;
+    (w > 0 && h > 0 && row as usize >= line).then(|| row as usize * (h as usize - 1) + line)
 }
 
 /// Reads one screen while a game holds it.
@@ -316,6 +319,15 @@ mod tests {
         assert!(!fills(&rect(0, 0, 1280, 920), &screen), "the taskbar is in view");
         assert!(!fills(&rect(1280, 0, 2560, 960), &screen), "on the next screen");
         assert!(!fills(&rect(0, 0, 0, 0), &rect(0, 0, 0, 0)));
+    }
+
+    #[test]
+    fn a_picture_without_any_pixel_is_not_read() {
+        assert_eq!(readable_len(5120, 1280, 960), Some(5120 * 960));
+        assert_eq!(readable_len(5376, 1280, 960), Some(5376 * 959 + 5120), "rows longer than the picture");
+        assert_eq!(readable_len(5120, 1280, 0), None);
+        assert_eq!(readable_len(5120, 0, 960), None);
+        assert_eq!(readable_len(5116, 1280, 960), None, "rows too short");
     }
 
     #[test]
