@@ -21,6 +21,10 @@ import { $, addresses, make, net, rooftop } from '../core'
 import {
   inVoiceHere, leads, menu, online, paint, placeCaps, requestJoinRoom, showNoticeToast, tr,
 } from '../index'
+import {
+  calendarDaysInMonth, calendarFirstDowMon0, formatYmd, isOffQuarterHour,
+  isPastCalendarDay, localTodayYmd, parseLocalDateTimeMs, parseYmd,
+} from './events-picker'
 
 type EventsView = 'list' | 'step1' | 'step2' | 'step3' | 'share'
 
@@ -175,8 +179,8 @@ function downloadEventIcs(ev: ServerEvent): void {
 }
 
 function draftStartEnd(): { startAt: number; endAt: number } | null {
-  const startAt = new Date(`${state.date}T${state.time || '21:00'}`).getTime()
-  if (!Number.isFinite(startAt)) return null
+  const startAt = parseLocalDateTimeMs(state.date, state.time || '21:00')
+  if (startAt === null) return null
   return { startAt, endAt: startAt + 60 * 60_000 }
 }
 
@@ -214,18 +218,18 @@ function syncCalMonthFromDate(): void {
 }
 
 function formatDateButtonLabel(ymd: string): string {
-  const parts = ymd.split('-').map(Number)
-  if (parts.length !== 3) return ymd
-  const d = new Date(parts[0]!, parts[1]! - 1, parts[2]!)
+  const parsed = parseYmd(ymd)
+  if (!parsed) return ymd
+  const d = new Date(parsed.year, parsed.month - 1, parsed.day, 12, 0, 0)
   if (Number.isNaN(d.getTime())) return ymd
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(d)
 }
 
 function weekdayShortLabels(): string[] {
-  // 2024-01-01 is a Monday; iterate Mon..Sun
+  // 2024-01-01 is a Monday; iterate Mon..Sun at local noon to stay immune to midnight DST transitions
   const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short' })
   return Array.from({ length: 7 }, (_, i) => {
-    const raw = fmt.format(new Date(2024, 0, 1 + i)).replace(/\.$/, '')
+    const raw = fmt.format(new Date(2024, 0, 1 + i, 12, 0, 0)).replace(/\.$/, '')
     return raw.charAt(0).toUpperCase() + raw.slice(1)
   })
 }
@@ -244,7 +248,7 @@ function renderDateCalendarPanel(): HTMLElement {
     paintEventsModal()
   })
   const monthRaw = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
-    .format(new Date(state.calYear, state.calMonth, 1))
+    .format(new Date(state.calYear, state.calMonth, 1, 12, 0, 0))
   const monthTitle = monthRaw.charAt(0).toUpperCase() + monthRaw.slice(1)
   head.append(prevBtn, make('strong', 'ev-cal-title', monthTitle), nextBtn)
   pop.append(head)
@@ -254,17 +258,14 @@ function renderDateCalendarPanel(): HTMLElement {
   pop.append(wkRow)
 
   const grid = make('div', 'ev-cal-grid')
-  const firstDow = (new Date(state.calYear, state.calMonth, 1).getDay() + 6) % 7 // Mon=0..Sun=6
-  const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate()
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const todayYmd = toLocalDateInput(todayStart)
+  const firstDow = calendarFirstDowMon0(state.calYear, state.calMonth)
+  const daysInMonth = calendarDaysInMonth(state.calYear, state.calMonth)
+  const todayYmd = localTodayYmd()
 
   for (let i = 0; i < firstDow; i += 1) grid.append(make('span', 'ev-cal-pad'))
   for (let day = 1; day <= daysInMonth; day += 1) {
-    const dt = new Date(state.calYear, state.calMonth, day)
-    const ymd = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-    const isPast = dt.getTime() < todayStart
+    const ymd = formatYmd(state.calYear, state.calMonth + 1, day)
+    const isPast = isPastCalendarDay(ymd, todayYmd)
     const isToday = ymd === todayYmd
     const isSelected = ymd === state.date
     const btn = make(
@@ -287,6 +288,15 @@ function renderDateCalendarPanel(): HTMLElement {
 
 function renderTimeSlotsPanel(): HTMLElement {
   const pop = make('div', 'ev-picker-pop ev-time-pop')
+  if (isOffQuarterHour(state.time)) {
+    const customBtn = make('button', 'ev-time-slot on', state.time) as HTMLButtonElement
+    customBtn.type = 'button'
+    customBtn.addEventListener('click', () => {
+      state.openPicker = 'none'
+      paintEventsModal()
+    })
+    pop.append(customBtn)
+  }
   const grid = make('div', 'ev-time-grid')
   let selectedBtn: HTMLButtonElement | null = null
   for (let mins = 0; mins < 24 * 60; mins += 15) {

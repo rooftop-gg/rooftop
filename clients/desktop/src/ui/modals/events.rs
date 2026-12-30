@@ -3,7 +3,7 @@
 //! - 3-step creation/edit wizard: 1. Location -> 2. Event info -> 3. Review preview
 //! - Final Share + Personal Calendar screen (Copy invite link + instant Google Calendar, Outlook, Apple/.ics, optional webcal://)
 
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use gpui::{Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use crate::{
@@ -19,7 +19,7 @@ use crate::{
             button::{Kind, icon_button, on_fill, sign_button, text_button},
             modal::{choice_chip, labelled_field, modal_box},
         },
-        sidebar::rail::hub_gradient,
+        sidebar::hub_gradient,
     },
 };
 
@@ -124,6 +124,14 @@ fn days_in_month(year: i32, month: u32) -> u32 {
         .and_then(|d| d.pred_opt())
         .map(|d| d.day())
         .unwrap_or(30)
+}
+
+fn is_off_quarter_hour(hm: &str) -> bool {
+    NaiveTime::parse_from_str(hm.trim(), "%H:%M").is_ok_and(|t| t.minute() % 15 != 0)
+}
+
+fn is_past_calendar_day(year: i32, month: u32, day: u32, today: NaiveDate) -> bool {
+    NaiveDate::from_ymd_opt(year, month, day).is_some_and(|d| d < today)
 }
 
 fn format_date_pill(ymd: &str, w: Words) -> String {
@@ -1387,7 +1395,7 @@ fn render_step2_modal(
             for &cell in row_chunk {
                 if let Some(day) = cell {
                     let dt = NaiveDate::from_ymd_opt(yr, mo, day);
-                    let is_past = dt.is_some_and(|d| d < today);
+                    let is_past = is_past_calendar_day(yr, mo, day, today);
                     let is_today = dt == Some(today);
                     let is_sel = dt.is_some() && dt == selected;
                     let ymd = format!("{yr:04}-{mo:02}-{day:02}");
@@ -1437,6 +1445,31 @@ fn render_step2_modal(
             .flex()
             .flex_col()
             .gap_1();
+        if is_off_quarter_hour(&cur_time) {
+            let v_keep = cur_time.clone();
+            slots_box = slots_box.child(
+                div() // piece-ok: custom off-boundary time slot cell
+                    .id("ev-ts-custom")
+                    .py(px(6.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(t.c(t.accent))
+                    .bg(t.c(t.accent))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(fsz(12.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(on_fill())
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.event_time_input.update(cx, |s, cx| s.emplace(&v_keep, cx));
+                        this.events_ui.open_picker = None;
+                        cx.notify();
+                    }))
+                    .child(cur_time.clone()),
+            );
+        }
         for hour in 0u32..24 {
             let mut row = div().flex().gap_1();
             for min in [0u32, 15, 30, 45] {
@@ -1799,4 +1832,54 @@ fn render_share_modal(
                 )
                 .child(cal_btns),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{days_in_month, is_off_quarter_hour, is_past_calendar_day};
+    use chrono::{Datelike, NaiveDate};
+
+    #[test]
+    fn off_quarter_hour_preserves_custom_times() {
+        assert!(is_off_quarter_hour("21:10"));
+        assert!(is_off_quarter_hour("00:01"));
+        assert!(is_off_quarter_hour("23:59"));
+        assert!(!is_off_quarter_hour("21:00"));
+        assert!(!is_off_quarter_hour("21:15"));
+        assert!(!is_off_quarter_hour("21:30"));
+        assert!(!is_off_quarter_hour("21:45"));
+        assert!(!is_off_quarter_hour(""));
+        assert!(!is_off_quarter_hour("25:10"));
+    }
+
+    #[test]
+    fn past_calendar_day_uses_pure_civil_dates_across_dst_and_boundaries() {
+        // European & US DST transition days (spring forward / fall back)
+        for (y, m, d) in [(2026, 3, 29), (2026, 10, 25), (2026, 3, 8), (2026, 11, 1)] {
+            let today = NaiveDate::from_ymd_opt(y, m, d).unwrap();
+            let yesterday = today.pred_opt().unwrap();
+            let tomorrow = today.succ_opt().unwrap();
+            assert!(is_past_calendar_day(yesterday.year(), yesterday.month(), yesterday.day(), today));
+            assert!(!is_past_calendar_day(y, m, d, today));
+            assert!(!is_past_calendar_day(tomorrow.year(), tomorrow.month(), tomorrow.day(), today));
+        }
+
+        // Year rollover and leap day
+        let jan1 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        assert!(is_past_calendar_day(2026, 12, 31, jan1));
+        assert!(!is_past_calendar_day(2027, 1, 1, jan1));
+
+        let leap = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
+        assert!(is_past_calendar_day(2028, 2, 28, leap));
+        assert!(!is_past_calendar_day(2028, 2, 29, leap));
+        assert!(!is_past_calendar_day(2028, 3, 1, leap));
+    }
+
+    #[test]
+    fn days_in_month_handles_leap_years_and_year_end() {
+        assert_eq!(days_in_month(2026, 2), 28);
+        assert_eq!(days_in_month(2028, 2), 29);
+        assert_eq!(days_in_month(2026, 4), 30);
+        assert_eq!(days_in_month(2026, 12), 31);
+    }
 }
