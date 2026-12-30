@@ -45,7 +45,7 @@ try {
   await until(async () => (await cleo.sending()).limit !== 'none' && (await cleo.sending()).frames > 30, 10_000)
   await cleo.page.evaluate(() => window.freeze())
   check('watched, and no more pictures: reported', !!(await until(() => Promise.resolve(cleo.frozen().length), 28_000)), `${cleo.frozen()[0]} ${JSON.stringify(await cleo.sending())}`)
-  check('with what helps to understand it', /limit (bandwidth|cpu|other), (1_99|100\+) sent before, watched by 1, layers \d\/\d, captured /.test(cleo.frozen()[0] ?? ''))
+  check('with what helps to understand it', /limit (bandwidth|cpu|other), (1_99|100\+) sent before, watched by 1, layers \d\/\d, captured .*, network (lt100k|lt1m|1m\+)/.test(cleo.frozen()[0] ?? ''))
 
   await wait(Math.max(0, 32_000 - (Date.now() - start)))
   const alone = await ana.sending()
