@@ -437,11 +437,11 @@ public final class RooftopAPI: @unchecked Sendable {
         _ = try? await session.data(for: req)
     }
 
-    public func deleteAccount() async throws {
+    func deleteAccount(_ answer: GoodbyeAnswer) async throws {
         let activeLang = store.effectiveLang.rawValue
         var (req, _) = makeAccountRequest(path: "/account/delete", method: "POST", lang: activeLang)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = Data("{}".utf8)
+        req.httpBody = try JSONSerialization.data(withJSONObject: answer.body)
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0

@@ -203,8 +203,10 @@ public struct AccountInfo: Codable, Equatable, Sendable {
     public var prefs: AccountPrefs?
     public var sessionId: String?
     public var error: String?
+    /// Only where the server asks why one leaves.
+    public var goodbye: Goodbye?
 
-    public init(signedIn: Bool = false, name: String? = nil, email: String? = nil, lang: String? = nil, prefs: AccountPrefs? = nil, sessionId: String? = nil, error: String? = nil) {
+    public init(signedIn: Bool = false, name: String? = nil, email: String? = nil, lang: String? = nil, prefs: AccountPrefs? = nil, sessionId: String? = nil, error: String? = nil, goodbye: Goodbye? = nil) {
         self.signedIn = signedIn
         self.name = name
         self.email = email
@@ -212,6 +214,7 @@ public struct AccountInfo: Codable, Equatable, Sendable {
         self.prefs = prefs
         self.sessionId = sessionId
         self.error = error
+        self.goodbye = goodbye
     }
 
     public init(from decoder: Decoder) throws {
@@ -223,6 +226,7 @@ public struct AccountInfo: Codable, Equatable, Sendable {
         prefs = try? c.decodeIfPresent(AccountPrefs.self, forKey: .prefs)
         sessionId = try? c.decodeIfPresent(String.self, forKey: .sessionId)
         error = try? c.decodeIfPresent(String.self, forKey: .error)
+        goodbye = try? c.decodeIfPresent(Goodbye.self, forKey: .goodbye)
     }
 }
 
