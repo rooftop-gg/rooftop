@@ -36,6 +36,11 @@ fn record_verified_artifact(path: &Path, version: &str, sha512: &str) {
     );
 }
 
+/// What a message says of a file. Its whole path holds the name of the user, and messages go in reports.
+fn name_of(path: &Path) -> std::borrow::Cow<'_, str> {
+    path.file_name().unwrap_or_default().to_string_lossy()
+}
+
 fn verify_staged_artifact_before_launch(artifact_path: &Path, current_version: &str) -> Result<VerifiedArtifact> {
     if parse_semver(current_version) == (0, 0, 0) {
         return Err(anyhow!(
@@ -45,7 +50,7 @@ fn verify_staged_artifact_before_launch(artifact_path: &Path, current_version: &
     if !artifact_path.exists() {
         return Err(anyhow!(
             "Fichier de mise à jour introuvable : {}",
-            artifact_path.display()
+            name_of(artifact_path)
         ));
     }
     let key = canonical_artifact_key(artifact_path);
@@ -53,7 +58,7 @@ fn verify_staged_artifact_before_launch(artifact_path: &Path, current_version: &
         .lock()
         .get(&key)
         .cloned()
-        .ok_or_else(|| anyhow!("refused unverified update artifact: {}", artifact_path.display()))?;
+        .ok_or_else(|| anyhow!("refused unverified update artifact: {}", name_of(artifact_path)))?;
     if parse_semver(&expected.version) <= parse_semver(current_version) {
         return Err(anyhow!(
             "refused update downgrade or same-version install ({} <= {current_version})",
@@ -76,7 +81,7 @@ fn copy_verified_regular_file(
     use std::io::{Read, Write};
     let meta = std::fs::symlink_metadata(src).context("stat update artifact")?;
     if !meta.is_file() || meta.file_type().is_symlink() {
-        return Err(anyhow!("refused non-regular or symlink update artifact: {}", src.display()));
+        return Err(anyhow!("refused non-regular or symlink update artifact: {}", name_of(src)));
     }
     let mut reader = std::fs::File::open(src).context("open update artifact")?;
     let mut writer = std::fs::OpenOptions::new()
@@ -766,7 +771,7 @@ fn verify_windows_authenticode(
             return Err(anyhow!(
                 "Windows Authenticode signature verification failed (status=0x{:08x}) for {}",
                 status as u32,
-                path.display()
+                name_of(path)
             ));
         }
         signer_info.ok_or_else(|| anyhow!("unable to read Authenticode leaf certificate subject"))
@@ -787,7 +792,7 @@ fn verify_windows_authenticode(
             }
             let mut buf = vec![0u8; size as usize];
             if GetFileVersionInfoW(wide_path.as_ptr(), 0, size, buf.as_mut_ptr().cast::<c_void>()) == 0 {
-                return Err(anyhow!("GetFileVersionInfoW failed for {}", path.display()));
+                return Err(anyhow!("GetFileVersionInfoW failed for {}", name_of(path)));
             }
             let sub_block: [u16; 2] = [b'\\' as u16, 0];
             let mut info_ptr: *mut c_void = std::ptr::null_mut();
@@ -1686,15 +1691,15 @@ pub fn parse_semver(version: &str) -> (u32, u32, u32) {
 pub fn verify_sha512_base64(path: &Path, expected_b64: &str) -> Result<()> {
     let expected = expected_b64.trim();
     if expected.is_empty() {
-        return Err(anyhow!("missing SHA-512 checksum for {}", path.display()));
+        return Err(anyhow!("missing SHA-512 checksum for {}", name_of(path)));
     }
-    let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    let bytes = std::fs::read(path).with_context(|| format!("read {}", name_of(path)))?;
     let digest = Sha512::digest(&bytes);
     let actual = B64.encode(digest);
     if actual != expected {
         return Err(anyhow!(
             "SHA-512 mismatch for {}: expected {expected}, got {actual}",
-            path.display()
+            name_of(path)
         ));
     }
     Ok(())
@@ -1907,7 +1912,7 @@ where
         .truncate(!goes_on)
         .open(part_path)
         .await
-        .with_context(|| format!("create {}", part_path.display()))
+        .with_context(|| format!("create {}", name_of(part_path)))
         .map_err(DownloadAttemptErr::Fatal)?;
 
     let mut last_pct: u8 = 0;
@@ -2763,6 +2768,41 @@ files:
                 .any(|sought| sought.len() == 14 && left.contains(sought))
         };
         assert_eq!([0, 1, 2, 12].map(forgiven), [true, true, false, false], "a frozen app is told");
+    }
+
+    #[test]
+    fn net_loopback_a_failed_update_names_its_file_and_not_the_folders_of_the_user() {
+        use std::io::{Read, Write};
+        let dir = tempfile_dir("someone");
+        // A folder where the download is written: it cannot be created.
+        std::fs::create_dir_all(dir.join("rooftop-700.0.0-windows-setup.exe.part")).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let manifest = UpdateManifest {
+            version: "700.0.0".into(),
+            major: 700,
+            url: format!("http://{}/rooftop-700.0.0-windows-setup.exe", listener.local_addr().unwrap()),
+            sha512: "sum".into(),
+            size: 5,
+        };
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let _ = sock.read(&mut [0u8; 2048]);
+            let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nwhole");
+        });
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let gone = dir.join("rooftop-700.0.0-windows-setup.exe");
+        let said = [
+            rt.block_on(download_and_verify_in(&reqwest::Client::new(), &manifest, &dir, |_| {})).unwrap_err(),
+            verify_sha512_base64(&gone, "sum").unwrap_err(),
+            verify_sha512_base64(&gone, "").unwrap_err(),
+            verify_staged_artifact_before_launch(&gone, "3910.0.0").err().unwrap(),
+        ];
+        server.join().unwrap();
+        for e in said {
+            let whole = format!("{e:#}");
+            assert!(whole.contains("rooftop-700.0.0-windows-setup.exe") && !whole.contains("someone"), "{whole}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
