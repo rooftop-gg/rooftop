@@ -3,7 +3,7 @@
 //! - 3-step creation/edit wizard: 1. Location -> 2. Event info -> 3. Review preview
 //! - Final Share + Personal Calendar screen (Copy invite link + instant Google Calendar, Outlook, Apple/.ics, optional webcal://)
 
-use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use gpui::{Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     ui::{
         ModalKind, RooftopApp,
         pieces::{
-            button::{Kind, icon_button, sign_button, text_button},
+            button::{Kind, icon_button, on_fill, sign_button, text_button},
             modal::{choice_chip, labelled_field, modal_box},
         },
         sidebar::rail::hub_gradient,
@@ -60,10 +60,14 @@ pub struct EventsModalState {
     pub channel_id: Option<String>,
     pub recurrence_freq: String,
     pub error: Option<String>,
+    pub open_picker: Option<&'static str>,
+    pub cal_year: i32,
+    pub cal_month: u32,
 }
 
 impl Default for EventsModalState {
     fn default() -> Self {
+        let today = Local::now().date_naive();
         Self {
             view: EventsModalView::List,
             editing_id: None,
@@ -73,7 +77,60 @@ impl Default for EventsModalState {
             channel_id: None,
             recurrence_freq: "none".to_string(),
             error: None,
+            open_picker: None,
+            cal_year: today.year(),
+            cal_month: today.month(),
         }
+    }
+}
+
+fn month_label(month: u32, w: Words) -> &'static str {
+    match month {
+        1 => w.t("Janvier", "January"),
+        2 => w.t("Février", "February"),
+        3 => w.t("Mars", "March"),
+        4 => w.t("Avril", "April"),
+        5 => w.t("Mai", "May"),
+        6 => w.t("Juin", "June"),
+        7 => w.t("Juillet", "July"),
+        8 => w.t("Août", "August"),
+        9 => w.t("Septembre", "September"),
+        10 => w.t("Octobre", "October"),
+        11 => w.t("Novembre", "November"),
+        _ => w.t("Décembre", "December"),
+    }
+}
+
+fn short_month_label(month: u32, w: Words) -> &'static str {
+    match month {
+        1 => w.t("janv.", "Jan"),
+        2 => w.t("févr.", "Feb"),
+        3 => w.t("mars", "Mar"),
+        4 => w.t("avr.", "Apr"),
+        5 => w.t("mai", "May"),
+        6 => w.t("juin", "Jun"),
+        7 => w.t("juil.", "Jul"),
+        8 => w.t("août", "Aug"),
+        9 => w.t("sept.", "Sep"),
+        10 => w.t("oct.", "Oct"),
+        11 => w.t("nov.", "Nov"),
+        _ => w.t("déc.", "Dec"),
+    }
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+    NaiveDate::from_ymd_opt(ny, nm, 1)
+        .and_then(|d| d.pred_opt())
+        .map(|d| d.day())
+        .unwrap_or(30)
+}
+
+fn format_date_pill(ymd: &str, w: Words) -> String {
+    if let Ok(d) = NaiveDate::parse_from_str(ymd.trim(), "%Y-%m-%d") {
+        format!("{} {} {}", d.day(), short_month_label(d.month(), w), d.year())
+    } else {
+        ymd.to_string()
     }
 }
 
@@ -173,6 +230,9 @@ impl RooftopApp {
         self.events_ui.channel_id = first_voice;
         self.events_ui.recurrence_freq = "none".into();
         self.events_ui.error = None;
+        self.events_ui.open_picker = None;
+        self.events_ui.cal_year = now.date_naive().year();
+        self.events_ui.cal_month = now.date_naive().month();
         self.event_title_input.update(cx, |s, cx| s.emplace("", cx));
         self.event_desc_input.update(cx, |s, cx| s.emplace("", cx));
         self.event_date_input.update(cx, |s, cx| s.emplace(&date_str, cx));
@@ -199,6 +259,9 @@ impl RooftopApp {
             .map(|r| r.freq.clone())
             .unwrap_or_else(|| "none".into());
         self.events_ui.error = None;
+        self.events_ui.open_picker = None;
+        self.events_ui.cal_year = loc_dt.date_naive().year();
+        self.events_ui.cal_month = loc_dt.date_naive().month();
         let title = ev.title.clone();
         let desc = ev.description.clone();
         let loc = ev.location.clone().unwrap_or_default();
@@ -1112,6 +1175,11 @@ fn render_step2_modal(
         );
     }
 
+    let cur_date = app.event_date_input.read(cx).as_str().trim().to_string();
+    let cur_time = app.event_time_input.read(cx).as_str().trim().to_string();
+    let date_open = app.events_ui.open_picker == Some("date");
+    let time_open = app.events_ui.open_picker == Some("time");
+
     body = body
         .child(labelled_field(
             "ev-title",
@@ -1126,25 +1194,286 @@ fn render_step2_modal(
             div()
                 .flex()
                 .gap_2()
-                .child(labelled_field(
-                    "ev-date",
-                    w.t("Date de début *", "Start date *"),
-                    "2026-12-28",
-                    &app.event_date_input,
-                    t,
-                    window,
-                    cx,
-                ))
-                .child(labelled_field(
-                    "ev-time",
-                    w.t("Heure de début *", "Start time *"),
-                    "21:00",
-                    &app.event_time_input,
-                    t,
-                    window,
-                    cx,
-                )),
-        )
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(fsz(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.c(t.t1))
+                                .child(w.t("Date de début *", "Start date *")),
+                        )
+                        .child(
+                            div() // piece-ok: clickable date field trigger
+                                .id("ev-date-btn")
+                                .role(gpui::Role::Button)
+                                .aria_label(w.t("Date de début *", "Start date *"))
+                                .px_3()
+                                .py(px(8.))
+                                .rounded(px(8.))
+                                .bg(t.c(t.s0))
+                                .border_1()
+                                .border_color(if date_open { t.c(t.accent) } else { t.hairline_strong() })
+                                .hover(move |s| s.bg(t.c(t.s2)))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if this.events_ui.open_picker == Some("date") {
+                                        this.events_ui.open_picker = None;
+                                    } else {
+                                        let raw = this.event_date_input.read(cx).as_str().trim().to_string();
+                                        if let Ok(d) = NaiveDate::parse_from_str(&raw, "%Y-%m-%d") {
+                                            this.events_ui.cal_year = d.year();
+                                            this.events_ui.cal_month = d.month();
+                                        }
+                                        this.events_ui.open_picker = Some("date");
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .text_size(fsz(13.))
+                                        .text_color(t.c(t.t1))
+                                        .child(format_date_pill(&cur_date, w)),
+                                )
+                                .child(icon("calendar", 14., t.c(t.t2))),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(fsz(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.c(t.t1))
+                                .child(w.t("Heure de début *", "Start time *")),
+                        )
+                        .child(
+                            div() // piece-ok: clickable time field trigger
+                                .id("ev-time-btn")
+                                .role(gpui::Role::Button)
+                                .aria_label(w.t("Heure de début *", "Start time *"))
+                                .px_3()
+                                .py(px(8.))
+                                .rounded(px(8.))
+                                .bg(t.c(t.s0))
+                                .border_1()
+                                .border_color(if time_open { t.c(t.accent) } else { t.hairline_strong() })
+                                .hover(move |s| s.bg(t.c(t.s2)))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.events_ui.open_picker = if this.events_ui.open_picker == Some("time") {
+                                        None
+                                    } else {
+                                        Some("time")
+                                    };
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .text_size(fsz(13.))
+                                        .text_color(t.c(t.t1))
+                                        .child(if cur_time.is_empty() { "21:00".to_string() } else { cur_time.clone() }),
+                                )
+                                .child(icon("chevron-down", 14., t.c(t.t2))),
+                        ),
+                ),
+        );
+
+    if date_open {
+        let yr = app.events_ui.cal_year;
+        let mo = app.events_ui.cal_month;
+        let today = Local::now().date_naive();
+        let selected = NaiveDate::parse_from_str(&cur_date, "%Y-%m-%d").ok();
+        let first_dow = NaiveDate::from_ymd_opt(yr, mo, 1)
+            .map(|d| d.weekday().num_days_from_monday())
+            .unwrap_or(0);
+        let total_days = days_in_month(yr, mo);
+        let wk_labels = [
+            w.t("Lun", "Mon"),
+            w.t("Mar", "Tue"),
+            w.t("Mer", "Wed"),
+            w.t("Jeu", "Thu"),
+            w.t("Ven", "Fri"),
+            w.t("Sam", "Sat"),
+            w.t("Dim", "Sun"),
+        ];
+        let mut cal_box = div()
+            .p_2()
+            .rounded(px(10.))
+            .bg(t.c(t.s0))
+            .border_1()
+            .border_color(t.hairline_strong())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        icon_button("ev-cal-prev", 26., icon("chevron-left", 14., t.c(t.t2)), t.c(t.s3))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.events_ui.cal_month <= 1 {
+                                    this.events_ui.cal_month = 12;
+                                    this.events_ui.cal_year -= 1;
+                                } else {
+                                    this.events_ui.cal_month -= 1;
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(fsz(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(t.c(t.t1))
+                            .child(format!("{} {yr}", month_label(mo, w))),
+                    )
+                    .child(
+                        icon_button("ev-cal-next", 26., icon("chevron-right", 14., t.c(t.t2)), t.c(t.s3))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.events_ui.cal_month >= 12 {
+                                    this.events_ui.cal_month = 1;
+                                    this.events_ui.cal_year += 1;
+                                } else {
+                                    this.events_ui.cal_month += 1;
+                                }
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_1()
+                    .children(wk_labels.into_iter().map(|lbl| {
+                        div()
+                            .flex_1()
+                            .flex()
+                            .justify_center()
+                            .text_size(fsz(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(t.c(t.t3))
+                            .child(lbl)
+                    })),
+            );
+
+        let mut cells: Vec<Option<u32>> = vec![None; first_dow as usize];
+        for d in 1..=total_days {
+            cells.push(Some(d));
+        }
+        while cells.len() % 7 != 0 {
+            cells.push(None);
+        }
+        for row_chunk in cells.chunks(7) {
+            let mut row = div().flex().gap_1();
+            for &cell in row_chunk {
+                if let Some(day) = cell {
+                    let dt = NaiveDate::from_ymd_opt(yr, mo, day);
+                    let is_past = dt.is_some_and(|d| d < today);
+                    let is_today = dt == Some(today);
+                    let is_sel = dt.is_some() && dt == selected;
+                    let ymd = format!("{yr:04}-{mo:02}-{day:02}");
+                    let mut btn = div() // piece-ok: calendar day cell
+                        .id(SharedString::from(format!("ev-day-{ymd}")))
+                        .flex_1()
+                        .h(px(28.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(if is_sel || is_today { t.c(t.accent) } else { t.c(t.s0) })
+                        .when(is_sel, |el| el.bg(t.c(t.accent)))
+                        .when(!is_sel && !is_past, |el| el.hover(move |s| s.bg(t.c(t.s3))))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(fsz(12.5))
+                        .font_weight(if is_sel { FontWeight::BOLD } else { FontWeight::NORMAL })
+                        .text_color(if is_sel { on_fill() } else { t.c(t.t1) })
+                        .when(is_past, |el| el.opacity(0.32))
+                        .when(!is_past, |el| el.cursor_pointer())
+                        .child(day.to_string());
+                    if !is_past {
+                        btn = btn.on_click(cx.listener(move |this, _, _, cx| {
+                            this.event_date_input.update(cx, |s, cx| s.emplace(&ymd, cx));
+                            this.events_ui.open_picker = None;
+                            cx.notify();
+                        }));
+                    }
+                    row = row.child(btn);
+                } else {
+                    row = row.child(div().flex_1().h(px(28.)));
+                }
+            }
+            cal_box = cal_box.child(row);
+        }
+        body = body.child(cal_box);
+    } else if time_open {
+        let mut slots_box = div()
+            .id("ev-time-slots")
+            .max_h(px(180.))
+            .overflow_y_scroll()
+            .p_2()
+            .rounded(px(10.))
+            .bg(t.c(t.s0))
+            .border_1()
+            .border_color(t.hairline_strong())
+            .flex()
+            .flex_col()
+            .gap_1();
+        for hour in 0u32..24 {
+            let mut row = div().flex().gap_1();
+            for min in [0u32, 15, 30, 45] {
+                let val = format!("{hour:02}:{min:02}");
+                let is_sel = val == cur_time;
+                let v_click = val.clone();
+                row = row.child(
+                    div() // piece-ok: time slot cell
+                        .id(SharedString::from(format!("ev-ts-{val}")))
+                        .flex_1()
+                        .py(px(6.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(if is_sel { t.c(t.accent) } else { t.hairline() })
+                        .bg(if is_sel { t.c(t.accent) } else { t.c(t.s2) })
+                        .when(!is_sel, |el| el.hover(move |s| s.bg(t.c(t.s3))))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(fsz(12.5))
+                        .font_weight(if is_sel { FontWeight::BOLD } else { FontWeight::NORMAL })
+                        .text_color(if is_sel { on_fill() } else { t.c(t.t1) })
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.event_time_input.update(cx, |s, cx| s.emplace(&v_click, cx));
+                            this.events_ui.open_picker = None;
+                            cx.notify();
+                        }))
+                        .child(val),
+                );
+            }
+            slots_box = slots_box.child(row);
+        }
+        body = body.child(slots_box);
+    }
+
+    body = body
         .child(
             div()
                 .flex()

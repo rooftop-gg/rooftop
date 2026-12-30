@@ -3,17 +3,17 @@
     {
       "on": "desktop web",
       "kind": "better",
-      "fr": "Événements : menu flottant sur les cartes, badge R Rooftop sur les salons vocaux et emojis intégrés.",
-      "en": "Events: floating card options menu, Rooftop R badge on voice channels, and built-in emoji icons.",
-      "es": "Eventos: menú flotante en las tarjetas, insignia R de Rooftop en canales de voz y emojis integrados.",
-      "es-419": "Eventos: menú flotante en las tarjetas, insignia R de Rooftop en canales de voz y emojis integrados.",
-      "pt": "Eventos: menu flutuante nos cartões, selo R do Rooftop nos canais de voz e emojis integrados.",
-      "pt-PT": "Eventos: menu flutuante nos cartões, emblema R do Rooftop nos canais de voz e emojis integrados.",
-      "de": "Events: schwebendes Aktionsmenü auf Karten, Rooftop-R-Abzeichen für Sprachkanäle und integrierte Emojis.",
-      "ja": "イベントカードにフローティングメニュー、ボイスチャンネルにRooftopのRバッジと絵文字を追加しました。",
-      "zh-CN": "活动卡片新增悬浮操作菜单，语音频道显示 Rooftop R 徽章并接入内置表情图标。",
-      "zh-TW": "活動卡片新增懸浮操作選單，語音頻道顯示 Rooftop R 徽章並套用內建表情圖示。",
-      "ar": "الأحداث: قائمة خيارات عائمة على البطاقات، شارة R من Rooftop للقنوات الصوتية ورموز تعبيرية مدمجة."
+      "fr": "Événements : sélecteurs cliquables de calendrier et d’heure, menu flottant, badge R Rooftop et emojis intégrés.",
+      "en": "Events: clickable calendar and time pickers, floating card menu, Rooftop R badge, and built-in emoji icons.",
+      "es": "Eventos: selectores clicables de calendario y hora, menú flotante, insignia R de Rooftop y emojis integrados.",
+      "es-419": "Eventos: selectores clicables de calendario y hora, menú flotante, insignia R de Rooftop y emojis integrados.",
+      "pt": "Eventos: seletores clicáveis de calendário e hora, menu flutuante, selo R do Rooftop e emojis integrados.",
+      "pt-PT": "Eventos: seletores clicáveis de calendário e hora, menu flutuante, emblema R do Rooftop e emojis integrados.",
+      "de": "Events: klickbare Kalender- und Zeitauswahl, schwebendes Menü, Rooftop-R-Abzeichen und integrierte Emojis.",
+      "ja": "イベントにクリック可能なカレンダー・時間選択、フローティングメニュー、RooftopのRバッジと絵文字を追加しました。",
+      "zh-CN": "活动新增可点击日历与时间选择器、悬浮操作菜单、Rooftop R 徽章和内置表情图标。",
+      "zh-TW": "活動新增可點擊行事曆與時間選擇器、懸浮操作選單、Rooftop R 徽章與內建表情圖示。",
+      "ar": "الأحداث: منتقي تقويم ووقت قابل للنقر، قائمة عائمة، شارة R من Rooftop ورموز تعبيرية مدمجة."
     }
   ]
 }

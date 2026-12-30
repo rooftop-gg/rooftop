@@ -42,6 +42,9 @@ interface EventsModalState {
   time: string
   freq: EventRecurrenceFreq
   error: string
+  openPicker: 'none' | 'date' | 'time'
+  calYear: number
+  calMonth: number
 }
 
 const state: EventsModalState = {
@@ -61,6 +64,9 @@ const state: EventsModalState = {
   time: '',
   freq: 'none',
   error: '',
+  openPicker: 'none',
+  calYear: new Date().getFullYear(),
+  calMonth: new Date().getMonth(),
 }
 
 const rooftopMonogramSrc = (): string =>
@@ -195,6 +201,116 @@ function draftEventPreview(): ServerEvent {
   }
 }
 
+function syncCalMonthFromDate(): void {
+  const parts = state.date.split('-').map(Number)
+  if (parts.length === 3 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+    state.calYear = parts[0]!
+    state.calMonth = Math.max(0, Math.min(11, parts[1]! - 1))
+  } else {
+    const now = new Date()
+    state.calYear = now.getFullYear()
+    state.calMonth = now.getMonth()
+  }
+}
+
+function formatDateButtonLabel(ymd: string): string {
+  const parts = ymd.split('-').map(Number)
+  if (parts.length !== 3) return ymd
+  const d = new Date(parts[0]!, parts[1]! - 1, parts[2]!)
+  if (Number.isNaN(d.getTime())) return ymd
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(d)
+}
+
+function weekdayShortLabels(): string[] {
+  // 2024-01-01 is a Monday; iterate Mon..Sun
+  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+  return Array.from({ length: 7 }, (_, i) => {
+    const raw = fmt.format(new Date(2024, 0, 1 + i)).replace(/\.$/, '')
+    return raw.charAt(0).toUpperCase() + raw.slice(1)
+  })
+}
+
+function renderDateCalendarPanel(): HTMLElement {
+  const pop = make('div', 'ev-picker-pop ev-cal-pop')
+  const head = make('div', 'ev-cal-head')
+  const prevBtn = glyphButton('b b-quiet b-icon b-sm', 'chevron-left', tr('Mois précédent', 'Previous month'), () => {
+    state.calMonth -= 1
+    if (state.calMonth < 0) { state.calMonth = 11; state.calYear -= 1 }
+    paintEventsModal()
+  })
+  const nextBtn = glyphButton('b b-quiet b-icon b-sm', 'chevron-right', tr('Mois suivant', 'Next month'), () => {
+    state.calMonth += 1
+    if (state.calMonth > 11) { state.calMonth = 0; state.calYear += 1 }
+    paintEventsModal()
+  })
+  const monthRaw = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
+    .format(new Date(state.calYear, state.calMonth, 1))
+  const monthTitle = monthRaw.charAt(0).toUpperCase() + monthRaw.slice(1)
+  head.append(prevBtn, make('strong', 'ev-cal-title', monthTitle), nextBtn)
+  pop.append(head)
+
+  const wkRow = make('div', 'ev-cal-grid ev-cal-wk')
+  for (const label of weekdayShortLabels()) wkRow.append(make('span', 'ev-cal-wd', label))
+  pop.append(wkRow)
+
+  const grid = make('div', 'ev-cal-grid')
+  const firstDow = (new Date(state.calYear, state.calMonth, 1).getDay() + 6) % 7 // Mon=0..Sun=6
+  const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate()
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const todayYmd = toLocalDateInput(todayStart)
+
+  for (let i = 0; i < firstDow; i += 1) grid.append(make('span', 'ev-cal-pad'))
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dt = new Date(state.calYear, state.calMonth, day)
+    const ymd = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    const isPast = dt.getTime() < todayStart
+    const isToday = ymd === todayYmd
+    const isSelected = ymd === state.date
+    const btn = make(
+      'button',
+      `ev-cal-day${isSelected ? ' on' : ''}${isToday ? ' today' : ''}${isPast ? ' past' : ''}`,
+      String(day),
+    ) as HTMLButtonElement
+    btn.type = 'button'
+    btn.disabled = isPast
+    btn.addEventListener('click', () => {
+      state.date = ymd
+      state.openPicker = 'none'
+      paintEventsModal()
+    })
+    grid.append(btn)
+  }
+  pop.append(grid)
+  return pop
+}
+
+function renderTimeSlotsPanel(): HTMLElement {
+  const pop = make('div', 'ev-picker-pop ev-time-pop')
+  const grid = make('div', 'ev-time-grid')
+  let selectedBtn: HTMLButtonElement | null = null
+  for (let mins = 0; mins < 24 * 60; mins += 15) {
+    const hh = String(Math.floor(mins / 60)).padStart(2, '0')
+    const mm = String(mins % 60).padStart(2, '0')
+    const val = `${hh}:${mm}`
+    const on = val === state.time
+    const btn = make('button', `ev-time-slot${on ? ' on' : ''}`, val) as HTMLButtonElement
+    btn.type = 'button'
+    btn.addEventListener('click', () => {
+      state.time = val
+      state.openPicker = 'none'
+      paintEventsModal()
+    })
+    if (on) selectedBtn = btn
+    grid.append(btn)
+  }
+  pop.append(grid)
+  if (selectedBtn) {
+    queueMicrotask(() => selectedBtn?.scrollIntoView({ block: 'center' }))
+  }
+  return pop
+}
+
 function startCreateWizard(): void {
   const start = defaultStartMs()
   const firstVoice = net.channels.find((c) => c.kind === 'voice')
@@ -208,6 +324,8 @@ function startCreateWizard(): void {
   state.time = toLocalTimeInput(start)
   state.freq = 'none'
   state.error = ''
+  state.openPicker = 'none'
+  syncCalMonthFromDate()
   state.view = 'step1'
   paintEventsModal()
 }
@@ -223,6 +341,8 @@ function startEditWizard(ev: ServerEvent): void {
   state.time = toLocalTimeInput(ev.startAt)
   state.freq = ev.recurrence?.freq ?? 'none'
   state.error = ''
+  state.openPicker = 'none'
+  syncCalMonthFromDate()
   state.view = 'step1'
   paintEventsModal()
 }
@@ -580,23 +700,43 @@ function renderStep2View(): HTMLElement {
   body.append(titleField)
 
   const dtGrid = make('div', 'ev-grid-2')
-  const dateField = make('label', 'ev-field')
+  const dateField = make('div', 'ev-field')
   dateField.append(make('span', 'ev-label', tr('Date de début *', 'Start date *')))
-  const dateIn = make('input', 'ev-input') as HTMLInputElement
-  dateIn.type = 'date'
-  dateIn.value = state.date
-  dateIn.addEventListener('input', () => { state.date = dateIn.value })
-  dateField.append(dateIn)
+  const dateBtn = make('button', `ev-input ev-picker-btn${state.openPicker === 'date' ? ' on' : ''}`) as HTMLButtonElement
+  dateBtn.type = 'button'
+  dateBtn.dataset.evPicker = 'date'
+  const dateIco = make('span', 'ev-picker-ico')
+  dateIco.innerHTML = icon('calendar')
+  dateBtn.append(make('span', '', formatDateButtonLabel(state.date)), dateIco)
+  dateBtn.addEventListener('click', () => {
+    if (state.openPicker === 'date') {
+      state.openPicker = 'none'
+    } else {
+      syncCalMonthFromDate()
+      state.openPicker = 'date'
+    }
+    paintEventsModal()
+  })
+  dateField.append(dateBtn)
 
-  const timeField = make('label', 'ev-field')
+  const timeField = make('div', 'ev-field')
   timeField.append(make('span', 'ev-label', tr('Heure de début *', 'Start time *')))
-  const timeIn = make('input', 'ev-input') as HTMLInputElement
-  timeIn.type = 'time'
-  timeIn.value = state.time
-  timeIn.addEventListener('input', () => { state.time = timeIn.value })
-  timeField.append(timeIn)
+  const timeBtn = make('button', `ev-input ev-picker-btn${state.openPicker === 'time' ? ' on' : ''}`) as HTMLButtonElement
+  timeBtn.type = 'button'
+  timeBtn.dataset.evPicker = 'time'
+  const timeIco = make('span', 'ev-picker-ico')
+  timeIco.innerHTML = icon('chevron-down')
+  timeBtn.append(make('span', '', state.time || '21:00'), timeIco)
+  timeBtn.addEventListener('click', () => {
+    state.openPicker = state.openPicker === 'time' ? 'none' : 'time'
+    paintEventsModal()
+  })
+  timeField.append(timeBtn)
   dtGrid.append(dateField, timeField)
   body.append(dtGrid)
+
+  if (state.openPicker === 'date') body.append(renderDateCalendarPanel())
+  else if (state.openPicker === 'time') body.append(renderTimeSlotsPanel())
 
   const freqField = make('label', 'ev-field')
   freqField.append(make('span', 'ev-label', tr("Fréquence de l'événement *", 'Event frequency *')))
