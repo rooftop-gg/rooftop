@@ -80,6 +80,18 @@ pub(super) struct RoomListener {
     pub(super) unread: UnreadTracks,
 }
 
+/// What a report calls the cause of a cut: the link that says who is there, or the one the voices go
+/// through, ours out or theirs in.
+fn cut_cause(said: &str) -> &'static str {
+    match said {
+        "RR_SIGNAL_DISCONNECTED" => "signal",
+        "RR_PUBLISHER_FAILED" => "media_out",
+        "RR_SUBSCRIBER_FAILED" => "media_in",
+        "RR_SWITCH_CANDIDATE" => "route",
+        _ => "unknown",
+    }
+}
+
 /// Periodic safety check: if any remote microphone or watched screen
 /// track is still unsubscribed after SDP negotiation (e.g. race with
 /// local publish or late SetWatchedStreams), re-request subscription.
@@ -407,7 +419,8 @@ impl RoomListener {
     }
 
     fn reconnecting(&mut self) {
-        rooftop_core::diag::log(format!("livekit reconnecting channel={}", self.channel));
+        let cause = cut_cause(self.room.reconnect_cause());
+        rooftop_core::diag::log(format!("livekit reconnecting channel={} cause={cause}", self.channel));
         // Each cut has its own time to come back.
         *self.pass_while_away.lock() = None;
         let now = std::time::Instant::now();
@@ -425,7 +438,8 @@ impl RoomListener {
             })
         {
             self.last_reconnect_flap_alert = Some(now);
-            let detail = format!("flapping: {}/60s", self.reconnect_times.len());
+            // The network of the user, the media server or its signalling: the last cut tells which one.
+            let detail = format!("flapping: {}/60s cause={cause}", self.reconnect_times.len());
             rooftop_core::diag::log(format!("health alert: livekit_flapping {detail}"));
             let _ = self.evt_tx.send(MediaEvent::HealthAlert {
                 tag: "livekit_flapping",

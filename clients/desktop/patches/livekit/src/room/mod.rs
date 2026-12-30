@@ -1138,6 +1138,12 @@ impl Room {
         self.inner.local_participant.clone()
     }
 
+    /// Rooftop: why the connection was last cut, in the words of the protocol (`RR_SIGNAL_DISCONNECTED`,
+    /// `RR_PUBLISHER_FAILED`…).
+    pub fn reconnect_cause(&self) -> &'static str {
+        self.inner.rtc_engine.reconnect_cause()
+    }
+
     /// Rooftop: while reconnecting, try again at once instead of waiting (see `RtcEngine::retry_now`).
     pub fn retry_now(&self) {
         self.inner.rtc_engine.retry_now();
