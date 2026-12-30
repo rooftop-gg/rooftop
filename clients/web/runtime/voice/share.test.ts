@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { codecImplTag, formatPerfDecHealth, formatPerfEncHealth, formatPerfEncInit, isHwCodecImpl } from './codecs'
-import { grownBy, keyTroubleOf, rxBlackWords, sendingPaused, shouldAskFrozenScreen, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
+import { askScreenNow, grownBy, keyTroubleOf, rxBlackWords, type ScreenAsk, sendingPaused, shouldAskFrozenScreen, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
 import { hasVoiceChannel, isRoomDeletedReason } from './media'
 import { displayPixelHeight, probeWebHardwareEncoder, resolveWebScreenChoice, retuneScreenSender, screenHintFor, screenKeeps, type ScreenSender } from './quality'
 import { endedSurface, SHARE_AUDIO } from './sharing'
@@ -216,6 +216,19 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     expect(shouldAskFrozenScreen(600_000, 3, undefined)).toBe(false)
     // Asking again brings no key.
     expect((['missing', 'invalid', 'other'] as const).map((trouble) => shouldAskFrozenScreen(10_000, 0, trouble))).toEqual([false, false, true])
+  })
+
+  test('asked again and still without a picture, a screen that played keeps its long waits; one that never did, its short ones', () => {
+    // A check every 5 s, frozen since 0; what comes after it is asked again counts its pictures from zero.
+    const asks = (played: boolean): number[] => {
+      const ask: ScreenAsk = { since: null, asked: 0, played: false }
+      const at: number[] = []
+      let decoded = played ? 300 : 0
+      for (let now = 0; now <= 300_000; now += 5_000) if (askScreenNow(ask, now, decoded, played ? 0 : null, undefined)) { at.push(now / 1000); decoded = 0 }
+      return at
+    }
+    expect(asks(true)).toEqual([10, 30, 70])
+    expect(asks(false)).toEqual([5, 10, 15])
   })
 
   test('a screen that never gave a picture is asked again three times at most, one that played is not taken for it', () => {
