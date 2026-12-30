@@ -723,3 +723,74 @@ fn standard_mode_handles_low_rumble_sustained_speech_and_mute_warmup() {
         "Standard mode must open cleanly and stay open during 2.0 s speech over 40 Hz rumble (open={open_frames}/200, late={open_late_frames}/50)"
     );
 }
+
+#[test]
+fn ai_auto_gain_with_200pct_mic_does_not_boost_keyboard_clicks_above_voice() {
+    let shared = AudioShared::new(false, SoundPlayer::new(), CallRecorder::new(false, 30));
+    shared.auto_sensitivity.store(true, Ordering::Relaxed);
+    shared.auto_gain.store(true, Ordering::Relaxed);
+    shared.keyboard_filter.store(true, Ordering::Relaxed);
+    shared.mic_gain_pct.store(200, Ordering::Relaxed);
+    let mut dsp = MicDsp::new();
+    let mut out = [0i16; FRAME_SAMPLES];
+    let mut rng: u32 = 0xCAFE_BABE;
+
+    // Establish normal voice baseline first (0.6 s speech)
+    let mut speech_peak_rms = 0.0f32;
+    for i in 0..60 {
+        let mut frame = [0.0f32; FRAME_SAMPLES];
+        for (j, s) in frame.iter_mut().enumerate() {
+            let t = (i * FRAME_SAMPLES + j) as f32 / SAMPLE_RATE as f32;
+            *s = 0.06 * (2.0 * std::f32::consts::PI * 190.0 * t).sin()
+                + 0.03 * (2.0 * std::f32::consts::PI * 410.0 * t).sin();
+        }
+        let res = dsp.process_frame(&frame, true, &shared, &mut out);
+        if res.transmitting {
+            let r = (out.iter().map(|&v| (v as f32 / 32768.0).powi(2)).sum::<f32>() / FRAME_SAMPLES as f32).sqrt();
+            speech_peak_rms = speech_peak_rms.max(r);
+        }
+    }
+    assert!(speech_peak_rms > 0.01, "speech must transmit cleanly");
+
+    // 1 s quiet room floor so gate closes cleanly
+    for _ in 0..100 {
+        let mut floor = [0.0f32; FRAME_SAMPLES];
+        for s in &mut floor {
+            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            let u = ((rng >> 8) as f32 / ((1u32 << 24) as f32)) * 2.0 - 1.0;
+            *s = u * 0.0015;
+        }
+        let _ = dsp.process_frame(&floor, true, &shared, &mut out);
+    }
+    let gain_before_typing = dsp.post_gain.gain_db;
+
+    // Repeated mechanical keyboard clicks (10 ms sharp broadband impulses spaced 160 ms apart)
+    let mut click_transmitted_rms = 0.0f32;
+    for step in 0..80 {
+        let mut frame = [0.0f32; FRAME_SAMPLES];
+        for (j, s) in frame.iter_mut().enumerate() {
+            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            let u = ((rng >> 8) as f32 / ((1u32 << 24) as f32)) * 2.0 - 1.0;
+            if step % 16 == 0 {
+                let decay = (-(j as f32) / 140.0).exp();
+                *s = u * 0.30 * decay;
+            } else {
+                *s = u * 0.0015;
+            }
+        }
+        let res = dsp.process_frame(&frame, true, &shared, &mut out);
+        if res.gate_open {
+            let r = (out.iter().map(|&v| (v as f32 / 32768.0).powi(2)).sum::<f32>() / FRAME_SAMPLES as f32).sqrt();
+            click_transmitted_rms = click_transmitted_rms.max(r);
+        }
+    }
+    assert!(
+        dsp.post_gain.gain_db <= gain_before_typing + 1.0,
+        "keyboard clicks must never pump post_gain upward (before={gain_before_typing:.1} after={:.1})",
+        dsp.post_gain.gain_db
+    );
+    assert!(
+        click_transmitted_rms < speech_peak_rms * 0.5,
+        "keyboard clicks must stay well below voice (click_rms={click_transmitted_rms:.4} speech_rms={speech_peak_rms:.4})"
+    );
+}

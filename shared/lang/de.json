@@ -3407,5 +3407,11 @@
   "🔒 Encrypted message": "🔒 Verschlüsselte Nachricht",
   "🔒 Local encrypted key store unavailable (restart the app).": "🔒 Lokaler verschlüsselter Schlüsselspeicher nicht verfügbar (App neu starten).",
   "🔒 Syncing encryption keys…": "🔒 Verschlüsselungsschlüssel werden synchronisiert…",
-  "🔒 Waiting for a key from another online device or member.": "🔒 Wartet auf einen Schlüssel eines anderen Geräts oder Mitglieds online."
+  "🔒 Waiting for a key from another online device or member.": "🔒 Wartet auf einen Schlüssel eines anderen Geräts oder Mitglieds online.",
+  "View room": "Raum anzeigen",
+  "Sent from another device before this one was added. Unlock your key vault to read older messages.": "Von einem anderen Gerät gesendet, bevor dieses hinzugefügt wurde. Entsperre deinen Tresor für ältere Nachrichten.",
+  "Sent from another device before this one was added (history key not in vault).": "Von einem anderen Gerät gesendet, bevor dieses hinzugefügt wurde (Verlaufsschlüssel fehlt im Tresor).",
+  "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).": "Wo du deinen Schlüssel findest: Öffne Einstellungen > Konto auf deinem anderen Gerät (Windows, Mac, Linux oder Handy).",
+  "🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.": "🔒 Von einem anderen Gerät gesendet, bevor dieses hinzugefügt wurde. Entsperre deinen Tresor unter Einstellungen > Konto mit deinem Wiederherstellungsschlüssel.",
+  "🔒 Sent from another device before this one was added (history key not in vault).": "🔒 Von einem anderen Gerät gesendet, bevor dieses hinzugefügt wurde (Verlaufsschlüssel fehlt im Tresor)."
 }

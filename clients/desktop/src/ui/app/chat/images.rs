@@ -358,14 +358,28 @@ impl RooftopApp {
         None
     }
 
-    pub fn resolve_room_image(&self, ch: &Channel) -> Option<Arc<gpui::RenderImage>> {
+    fn room_image_url(&self, ch: &Channel) -> Option<String> {
         let img_id = ch.image.as_deref().map(str::trim).filter(|s| !s.is_empty())?;
-        let url = if img_id.starts_with("http://") || img_id.starts_with("https://") {
+        Some(if img_id.starts_with("http://") || img_id.starts_with("https://") {
             img_id.to_string()
         } else {
             self.server_file_url(img_id)
-        };
+        })
+    }
+
+    pub fn resolve_room_image(&self, ch: &Channel) -> Option<Arc<gpui::RenderImage>> {
+        let url = self.room_image_url(ch)?;
         self.remote_picture(url, true)
+    }
+
+    pub fn resolve_room_image_with_tone(
+        &self,
+        ch: &Channel,
+    ) -> Option<(Arc<gpui::RenderImage>, crate::assets::ImageTone)> {
+        let url = self.room_image_url(ch)?;
+        let im = self.remote_picture(url.clone(), true)?;
+        let tone = self.images.get_remote_tone(&url);
+        Some((im, tone))
     }
 
     pub fn resolve_room_banner(&self, ch: &Channel) -> Option<Arc<gpui::RenderImage>> {

@@ -3405,5 +3405,11 @@
   "🔒 Encrypted message": "🔒 加密消息",
   "🔒 Local encrypted key store unavailable (restart the app).": "🔒 本地加密密钥库不可用（请重启应用）。",
   "🔒 Syncing encryption keys…": "🔒 正在同步加密密钥…",
-  "🔒 Waiting for a key from another online device or member.": "🔒 正在等待其他在线设备或成员共享密钥。"
+  "🔒 Waiting for a key from another online device or member.": "🔒 正在等待其他在线设备或成员共享密钥。",
+  "View room": "查看频道",
+  "Sent from another device before this one was added. Unlock your key vault to read older messages.": "此消息是在添加当前设备前由其他设备发送的。请解锁密钥库以查看历史消息。",
+  "Sent from another device before this one was added (history key not in vault).": "此消息是在添加当前设备前由其他设备发送的（密钥库中无历史密钥）。",
+  "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).": "密钥位置：在你的其他设备（Windows、Mac、Linux 或手机）上打开“设置 > 账户”。",
+  "🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.": "🔒 此消息是在添加当前设备前由其他设备发送的。请在“设置 > 账户”中使用恢复密钥解锁密钥库以查看历史消息。",
+  "🔒 Sent from another device before this one was added (history key not in vault).": "🔒 此消息是在添加当前设备前由其他设备发送的（密钥库中无历史密钥）。"
 }

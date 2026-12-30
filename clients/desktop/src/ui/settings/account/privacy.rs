@@ -214,6 +214,15 @@ pub(super) fn e2ee_vault(
                     )
                     .child(
                         div()
+                            .text_size(crate::theme::fsz(11.5))
+                            .text_color(t.c(t.t2))
+                            .child(w.t(
+                                "Où trouver ta clé : ouvre Réglages > Compte sur ton autre appareil (Windows, Mac, Linux ou téléphone).",
+                                "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).",
+                            )),
+                    )
+                    .child(
+                        div()
                             .flex()
                             .items_center()
                             .gap(px(8.))

@@ -109,8 +109,8 @@ impl RooftopApp {
                 .unwrap_or_else(|| self.active_server_url.clone());
             if !room_name.trim().is_empty() && !target_base.trim().is_empty() {
                 self.friend_voice_toasts.clear();
-                self.send_telemetry("feat_friend_voice_notify", "joined".to_string());
-                self.join_voice_in(&target_base, PendingVoice::Name(room_name.to_string()));
+                self.send_telemetry("feat_friend_voice_notify", "opened".to_string());
+                self.preview_voice_room_in(&target_base, room_name);
             }
         } else {
             if let Some(url) = space_url

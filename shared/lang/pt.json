@@ -3407,5 +3407,11 @@
   "🔒 Encrypted message": "🔒 Mensagem criptografada",
   "🔒 Local encrypted key store unavailable (restart the app).": "🔒 Armazenamento local de chaves criptografadas indisponível (reinicie o app).",
   "🔒 Syncing encryption keys…": "🔒 Sincronizando chaves de criptografia…",
-  "🔒 Waiting for a key from another online device or member.": "🔒 Aguardando uma chave de outro dispositivo ou membro online."
+  "🔒 Waiting for a key from another online device or member.": "🔒 Aguardando uma chave de outro dispositivo ou membro online.",
+  "View room": "Ver sala",
+  "Sent from another device before this one was added. Unlock your key vault to read older messages.": "Enviado de outro dispositivo antes de adicionar este. Desbloqueie o cofre para ler o histórico.",
+  "Sent from another device before this one was added (history key not in vault).": "Enviado de outro dispositivo antes de adicionar este (chave do histórico ausente no cofre).",
+  "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).": "Onde encontrar sua chave: abra Configurações > Conta no seu outro dispositivo (Windows, Mac, Linux ou celular).",
+  "🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.": "🔒 Enviado de outro dispositivo antes de adicionar este. Desbloqueie seu cofre em Configurações > Conta com sua chave de recuperação para ler o histórico.",
+  "🔒 Sent from another device before this one was added (history key not in vault).": "🔒 Enviado de outro dispositivo antes de adicionar este (chave do histórico ausente no cofre)."
 }

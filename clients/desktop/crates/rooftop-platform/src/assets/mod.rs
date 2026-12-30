@@ -321,6 +321,8 @@ pub struct ImageLibrary {
     retired: Mutex<Vec<Arc<RenderImage>>>,
     /// Bounded cache of raw bytes for recently fetched chat images (for native "Copy image").
     remote_bytes: Mutex<HashMap<String, Vec<u8>>>,
+    /// Contrast tone for decoded square avatars/icons (dark-on-transparent vs light-on-transparent).
+    remote_tones: Mutex<HashMap<String, ImageTone>>,
     /// Optional bounded local disk cache directory for remote square-cropped avatars.
     disk_avatar_dir: Option<std::path::PathBuf>,
     /// Serializes disk-cache writes and sign-out clears with `avatar_epoch` checks so an in-flight
@@ -376,6 +378,7 @@ impl ImageLibrary {
             failed: Mutex::new(FailedFetchCache::new(MAX_FAILED_CACHE_ENTRIES)),
             retired: Mutex::new(Vec::new()),
             remote_bytes: Mutex::new(HashMap::new()),
+            remote_tones: Mutex::new(HashMap::new()),
             disk_avatar_dir,
             disk_cache_lock: Mutex::new(()),
             e2ee_cache_lock: Mutex::new(()),
@@ -434,6 +437,24 @@ impl ImageLibrary {
             FetchFailureKind::Transient
         };
         self.failed.lock().record_failure(url, kind, std::time::Instant::now());
+    }
+
+    pub fn get_remote_tone(&self, url: &str) -> ImageTone {
+        let key = canonical_avatar_cache_key(url);
+        let tones = self.remote_tones.lock();
+        tones
+            .get(&key)
+            .or_else(|| tones.get(url))
+            .copied()
+            .unwrap_or(ImageTone::Normal)
+    }
+
+    fn record_remote_tone(&self, key: &str, tone: ImageTone) {
+        let mut tones = self.remote_tones.lock();
+        if tones.len() >= MAX_REMOTE_AVATAR_CACHE_ENTRIES * 2 && !tones.contains_key(key) {
+            tones.clear();
+        }
+        tones.insert(key.to_string(), tone);
     }
 
     pub fn get_remote(&self, url: &str) -> Option<Arc<RenderImage>> {
@@ -757,8 +778,8 @@ impl ImageLibrary {
                             }
                             read_avatar_disk_cache(&dir, &key_for_disk)?
                         };
-                        match decode_avatar_to_render_image(&raw) {
-                            Some(im) => Some(im),
+                        match decode_avatar_with_tone(&raw) {
+                            Some(pair) => Some(pair),
                             None => {
                                 let _disk_guard = lib_for_disk.disk_cache_lock.lock();
                                 if lib_for_disk
@@ -775,7 +796,8 @@ impl ImageLibrary {
                     .await
                     .ok()
                     .flatten();
-                    if let Some(img) = disk_decoded {
+                    if let Some((img, tone)) = disk_decoded {
+                        lib.record_remote_tone(&cache_key, tone);
                         if lib.settle_avatar_slot(epoch, &cache_key, Some(img)) {
                             lib.failed.lock().clear(&url);
                             lib.wake_avatar_waiters(&cache_key);
@@ -805,7 +827,7 @@ impl ImageLibrary {
                     let key_for_save = cache_key.clone();
                     let lib_for_save = lib.clone();
                     let decoded = tokio::task::spawn_blocking(move || {
-                        let im = decode_avatar_to_render_image(&bytes)?;
+                        let (im, tone) = decode_avatar_with_tone(&bytes)?;
                         if disk_eligible {
                             if let Some(dir) = disk_dir_save {
                                 // Hold `disk_cache_lock` across epoch check + write so a concurrent
@@ -827,12 +849,13 @@ impl ImageLibrary {
                                 );
                             }
                         }
-                        Some(im)
+                        Some((im, tone))
                     })
                     .await
                     .ok()
                     .flatten();
-                    if let Some(img) = decoded {
+                    if let Some((img, tone)) = decoded {
+                        lib.record_remote_tone(&cache_key, tone);
                         if lib.settle_avatar_slot(epoch, &cache_key, Some(img)) {
                             lib.failed.lock().clear(&url);
                             lib.wake_avatar_waiters(&cache_key);

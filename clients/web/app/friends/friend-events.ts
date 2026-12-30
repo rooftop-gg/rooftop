@@ -359,12 +359,12 @@ export function openNotificationKey(key: string): boolean {
     }
     if (roomId) {
       if (friendId) dismissFriendVoiceToast(friendId)
-      reportTelemetry('feat_friend_voice_notify', 'joined')
+      reportTelemetry('feat_friend_voice_notify', 'opened')
       conversationsState.dmWith = null
       roomPeopleState.browseHall = false
       shell.closeHome()
       if (inboxState.tab !== 'community') setTab('community')
-      goToRoom(base, roomId)
+      goToRoom(base, roomId, { fromInvite: true })
     }
     return true
   }

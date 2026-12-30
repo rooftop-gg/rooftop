@@ -693,6 +693,15 @@ export function showFriendVoiceToast(person: Person, base: string, roomId: strin
   meta.append(make('b', '', person.displayName || person.name), make('small', '', t.friendJoinedVoice(roomName)))
 
   const { closeBtn, leave } = passingToast(card, 10_000)
+  const previewRoom = (): void => {
+    leave()
+    reportTelemetry('feat_friend_voice_notify', 'opened')
+    conversationsState.dmWith = null
+    roomPeopleState.browseHall = false
+    shell.closeHome()
+    if (inboxState.tab !== 'community') setTab('community')
+    goToRoom(base, roomId, { fromInvite: true })
+  }
   const joinNow = (): void => {
     leave()
     reportTelemetry('feat_friend_voice_notify', 'joined')
@@ -705,7 +714,7 @@ export function showFriendVoiceToast(person: Person, base: string, roomId: strin
   const joinBtn = make('button', 'b b-main b-sm toast-act', tr('Rejoindre', 'Join'))
   joinBtn.type = 'button'
   joinBtn.addEventListener('click', (event) => { event.stopPropagation(); joinNow() })
-  card.addEventListener('click', joinNow)
+  card.addEventListener('click', previewRoom)
   card.append(presence, meta, joinBtn, closeBtn)
   stack.append(card)
 }

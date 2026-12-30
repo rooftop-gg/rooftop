@@ -637,13 +637,13 @@ function unreadablePlainText(reason: E2eeUnreadableReason): string {
       return tr('🔒 Synchronisation des clés en cours…', '🔒 Syncing encryption keys…')
     case 'pre_join_vault_locked':
       return tr(
-        '🔒 Message chiffré avant l’ajout de cet appareil (déverrouille le coffre dans Paramètres > Compte).',
-        '🔒 Encrypted before this device joined (unlock key vault in Settings > Account).',
+        '🔒 Envoyé depuis un autre appareil avant l’ajout de celui-ci. Déverrouille ton coffre dans Paramètres > Compte avec ta clé de récupération pour lire l’historique.',
+        '🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.',
       )
     case 'pre_join_no_key':
       return tr(
-        '🔒 Message chiffré avant l’ajout de cet appareil.',
-        '🔒 Encrypted before this device joined.',
+        '🔒 Envoyé depuis un autre appareil avant l’ajout de celui-ci (clé d’historique absente du coffre).',
+        '🔒 Sent from another device before this one was added (history key not in vault).',
       )
     case 'waiting_for_peer_invite':
       return tr(

@@ -1102,13 +1102,12 @@ enum EmbedProvider {
 }
 
 impl EmbedProvider {
-    fn accent_hex(self, fallback: u32) -> u32 {
+    fn accent_hex(self, theme_fg: u32, fallback: u32) -> u32 {
         match self {
             EmbedProvider::YouTube => 0xFF3B30,
             EmbedProvider::Spotify => 0x1DB954,
             EmbedProvider::Twitch => 0x9146FF,
-            EmbedProvider::X => 0xE7E7EE,
-            EmbedProvider::GitHub => 0x8B949E,
+            EmbedProvider::X | EmbedProvider::GitHub => theme_fg,
             EmbedProvider::Generic => fallback,
         }
     }

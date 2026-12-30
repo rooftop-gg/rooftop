@@ -3398,5 +3398,11 @@
   "🔒 Encrypted message": "🔒 رسالة مشفّرة",
   "🔒 Local encrypted key store unavailable (restart the app).": "🔒 خزينة المفاتيح المشفّرة المحلية غير متاحة (أعد تشغيل التطبيق).",
   "🔒 Syncing encryption keys…": "🔒 جارٍ مزامنة مفاتيح التشفير…",
-  "🔒 Waiting for a key from another online device or member.": "🔒 بانتظار مفتاح من جهاز أو عضو آخر متصل."
+  "🔒 Waiting for a key from another online device or member.": "🔒 بانتظار مفتاح من جهاز أو عضو آخر متصل.",
+  "View room": "عرض الغرفة",
+  "Sent from another device before this one was added. Unlock your key vault to read older messages.": "أُرسلت من جهاز آخر قبل إضافة هذا الجهاز. افتح خزنة المفاتيح لقراءة الرسائل الأقدم.",
+  "Sent from another device before this one was added (history key not in vault).": "أُرسلت من جهاز آخر قبل إضافة هذا الجهاز (مفتاح السجل غير موجود في الخزنة).",
+  "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).": "أين تجد مفتاحك: افتح الإعدادات > الحساب على جهازك الآخر (Windows أو Mac أو Linux أو الهاتف).",
+  "🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.": "🔒 أُرسلت من جهاز آخر قبل إضافة هذا الجهاز. افتح خزنة المفاتيح في الإعدادات > الحساب باستخدام مفتاح الاسترداد لقراءة الرسائل الأقدم.",
+  "🔒 Sent from another device before this one was added (history key not in vault).": "🔒 أُرسلت من جهاز آخر قبل إضافة هذا الجهاز (مفتاح السجل غير موجود في الخزنة)."
 }

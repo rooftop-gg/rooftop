@@ -453,14 +453,67 @@ pub(super) fn square_avatar(dyn_img: image::DynamicImage) -> image::DynamicImage
     }
 }
 
-/// Center-crop and resize a user avatar image to a crisp square (<= 160px) BGRA `RenderImage`.
-pub fn decode_avatar_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+/// Contrast classification for transparent icons (e.g. a black GitHub Octocat PNG on a dark theme,
+/// or a white transparent emblem on a light theme) so UI surfaces can apply an adaptive plate only
+/// when an uploaded icon would otherwise vanish into the active theme background.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageTone {
+    #[default]
+    Normal,
+    DarkOnTransparent,
+    LightOnTransparent,
+}
+
+/// Inspect RGBA8 pixels and classify transparent monochrome/near-black or near-white icons.
+pub fn classify_rgba_tone(rgba: &[u8]) -> ImageTone {
+    let total = rgba.len() / 4;
+    if total == 0 {
+        return ImageTone::Normal;
+    }
+    let mut transparent = 0usize;
+    let mut opaque = 0usize;
+    let mut luma_sum = 0.0f64;
+    for px in rgba.chunks_exact(4) {
+        let a = px[3];
+        if a < 32 {
+            transparent += 1;
+        } else if a >= 128 {
+            opaque += 1;
+            let r = px[0] as f64 / 255.0;
+            let g = px[1] as f64 / 255.0;
+            let b = px[2] as f64 / 255.0;
+            luma_sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+    }
+    // Only apply contrast plates to genuinely transparent icons (>= 15% transparent, >= 3% visible ink).
+    if transparent * 100 < total * 15 || opaque * 100 < total * 3 {
+        return ImageTone::Normal;
+    }
+    let mean_luma = luma_sum / opaque as f64;
+    if mean_luma < 0.24 {
+        ImageTone::DarkOnTransparent
+    } else if mean_luma > 0.82 {
+        ImageTone::LightOnTransparent
+    } else {
+        ImageTone::Normal
+    }
+}
+
+/// Center-crop and resize a user avatar or room icon image to a crisp square (<= 160px) BGRA `RenderImage`,
+/// returning its transparent-contrast classification alongside the decoded frame.
+pub fn decode_avatar_with_tone(bytes: &[u8]) -> Option<(Arc<RenderImage>, ImageTone)> {
     let dyn_img = load_oriented_image(bytes)?;
     let sized = square_avatar(dyn_img);
     let mut rgba = sized.to_rgba8();
+    let tone = classify_rgba_tone(rgba.as_raw());
     rgba_to_bgra_in_place(&mut rgba);
     let frame = Frame::new(rgba);
-    Some(Arc::new(RenderImage::new(smallvec![frame])))
+    Some((Arc::new(RenderImage::new(smallvec![frame])), tone))
+}
+
+/// Center-crop and resize a user avatar image to a crisp square (<= 160px) BGRA `RenderImage`.
+pub fn decode_avatar_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    decode_avatar_with_tone(bytes).map(|(im, _)| im)
 }
 
 /// Decoded user photo ready for interactive circular avatar framing & zoom.
@@ -597,5 +650,46 @@ fn banner_export_uses_the_selected_third_of_the_photo() {
         let result = image::load_from_memory(&png).unwrap().to_rgb8();
         assert_eq!(result.dimensions(), (1200, 400));
         assert_eq!(result.get_pixel(600, 200)[0], red);
+    }
+}
+
+#[cfg(test)]
+mod tone_tests {
+    use super::*;
+
+    #[test]
+    fn classifies_transparent_dark_and_light_icons_without_touching_colorful_or_opaque() {
+        let mut dark_icon = vec![0u8; 4 * 100];
+        for i in 0..50 {
+            dark_icon[i * 4] = 10;
+            dark_icon[i * 4 + 1] = 12;
+            dark_icon[i * 4 + 2] = 16;
+            dark_icon[i * 4 + 3] = 255;
+        }
+        assert_eq!(classify_rgba_tone(&dark_icon), ImageTone::DarkOnTransparent);
+
+        let mut light_icon = vec![0u8; 4 * 100];
+        for i in 0..50 {
+            light_icon[i * 4] = 245;
+            light_icon[i * 4 + 1] = 245;
+            light_icon[i * 4 + 2] = 250;
+            light_icon[i * 4 + 3] = 255;
+        }
+        assert_eq!(classify_rgba_tone(&light_icon), ImageTone::LightOnTransparent);
+
+        let mut opaque_dark = vec![0u8; 4 * 100];
+        for i in 0..100 {
+            opaque_dark[i * 4 + 3] = 255;
+        }
+        assert_eq!(classify_rgba_tone(&opaque_dark), ImageTone::Normal);
+
+        let mut gold_icon = vec![0u8; 4 * 100];
+        for i in 0..50 {
+            gold_icon[i * 4] = 212;
+            gold_icon[i * 4 + 1] = 155;
+            gold_icon[i * 4 + 2] = 40;
+            gold_icon[i * 4 + 3] = 255;
+        }
+        assert_eq!(classify_rgba_tone(&gold_icon), ImageTone::Normal);
     }
 }

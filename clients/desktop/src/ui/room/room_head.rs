@@ -8,7 +8,7 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
         stacked_room, members_panel_fits, stage_w, current_channel, ..
     } = *rc;
     let narrow = stage_w < 560.0;
-    let room_img = current_channel.as_ref().and_then(|c| app.resolve_room_image(c));
+    let room_img = current_channel.as_ref().and_then(|c| app.resolve_room_image_with_tone(c));
     // The room's banner over its head: a voice room shows no text beside its stage, so the strip at the top of the
     // text (`chat_column`) never showed there. Away while streams are watched on the stage, as on the web (`.watching`).
     let streams_on_stage = show_stage
@@ -208,12 +208,20 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
                                                 )
                                         })
                                         .map(|el| match room_img {
-                                            Some(im) => el.child(
-                                                img(im)
-                                                    .size_full()
-                                                    .rounded(px(6.))
-                                                    .object_fit(ObjectFit::Cover),
-                                            ),
+                                            Some((im, tone)) => {
+                                                let plate = crate::ui::icon_contrast_plate(tone, t);
+                                                el.when_some(plate, |d, bg_hex| d.bg(rgb(bg_hex)).p(px(2.)))
+                                                    .child(
+                                                        img(im)
+                                                            .size_full()
+                                                            .rounded(px(6.))
+                                                            .object_fit(if plate.is_some() {
+                                                                ObjectFit::Contain
+                                                            } else {
+                                                                ObjectFit::Cover
+                                                            }),
+                                                    )
+                                            }
                                             None => el.child(icon(
                                                 if in_this_call { "audio-lines" } else { "volume-2" },
                                                 16.,

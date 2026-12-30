@@ -54,13 +54,20 @@ pub(super) fn render_tab_account(
             ),
             t,
         ));
+    let vault_locked = matches!(
+        app.home_e2ee.as_ref().map(|m| m.vault_state()),
+        Some(rooftop_core::e2ee_store::NativeVaultState::Locked)
+    );
+    if show_e2ee && vault_locked {
+        sec = sec.child(privacy::e2ee_vault(app, w, t, cx));
+    }
     if show_login {
         sec = sec.child(login::login(app, w, t, cx));
     }
     if show_streamer {
         sec = sec.child(privacy::privacy(app, w, t, cx));
     }
-    if show_e2ee {
+    if show_e2ee && !vault_locked {
         sec = sec.child(privacy::e2ee_vault(app, w, t, cx));
     }
     if show_devices {

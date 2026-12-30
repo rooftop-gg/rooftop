@@ -256,7 +256,7 @@ pub(super) fn render_text_channel_row(
     let cid_rclick = ch.id.clone();
     let more_rect = new_anchor_slot();
     let more_rect_c = more_rect.clone();
-    let room_img = app.resolve_room_image(ch);
+    let room_img = app.resolve_room_image_with_tone(ch);
     let name_color = room_row_name_color(false, on, unread, t);
     let hash_color = if unread { t.c(t.t1) } else if on { t.c(t.t2) } else { t.c(t.t3) };
     let name_weight = mark.name_weight(on);
@@ -390,7 +390,8 @@ pub(super) fn render_text_channel_row(
             cx.notify();
         }))
         .child(icon("hash", 17., hash_color))
-        .when_some(room_img, |row, im| {
+        .when_some(room_img, |row, (im, tone)| {
+            let plate = crate::ui::icon_contrast_plate(tone, t);
             row.child(
                 div()
                     .flex_shrink_0()
@@ -398,7 +399,12 @@ pub(super) fn render_text_channel_row(
                     .h(px(24.))
                     .rounded(px(6.))
                     .overflow_hidden()
-                    .child(img(im).size_full().object_fit(gpui::ObjectFit::Cover)),
+                    .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(2.)))
+                    .child(img(im).size_full().object_fit(if plate.is_some() {
+                        gpui::ObjectFit::Contain
+                    } else {
+                        gpui::ObjectFit::Cover
+                    })),
             )
         })
         .child(
@@ -522,7 +528,7 @@ pub(super) fn push_voice_channel_rows(
     let cid_rclick = ch.id.clone();
     let more_rect = new_anchor_slot();
     let more_rect_c = more_rect.clone();
-    let room_img = app.resolve_room_image(ch);
+    let room_img = app.resolve_room_image_with_tone(ch);
     let name_color = room_row_name_color(in_voice_here, on, unread, t);
     let row_label = a11y::room_label(w, &ch.name, occupants.len(), in_voice_here, fresh, mentions);
     let room_timer = app.room_voice_timer_label(ch, occupants.len());
@@ -749,7 +755,8 @@ pub(super) fn push_voice_channel_rows(
                     t.c(t.t3)
                 },
             ))
-            .when_some(room_img, |row, im| {
+            .when_some(room_img, |row, (im, tone)| {
+                let plate = crate::ui::icon_contrast_plate(tone, t);
                 row.child(
                     div()
                         .flex_shrink_0()
@@ -757,7 +764,12 @@ pub(super) fn push_voice_channel_rows(
                         .h(px(24.))
                         .rounded(px(6.))
                         .overflow_hidden()
-                        .child(img(im).size_full().object_fit(gpui::ObjectFit::Cover)),
+                        .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(2.)))
+                        .child(img(im).size_full().object_fit(if plate.is_some() {
+                            gpui::ObjectFit::Contain
+                        } else {
+                            gpui::ObjectFit::Cover
+                        })),
                 )
             })
             .child(

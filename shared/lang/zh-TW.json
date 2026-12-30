@@ -3398,5 +3398,11 @@
   "🔒 Encrypted message": "🔒 加密訊息",
   "🔒 Local encrypted key store unavailable (restart the app).": "🔒 本機加密金鑰庫無法使用（請重新啟動應用程式）。",
   "🔒 Syncing encryption keys…": "🔒 正在同步加密金鑰…",
-  "🔒 Waiting for a key from another online device or member.": "🔒 正在等待其他線上裝置或成員提供金鑰。"
+  "🔒 Waiting for a key from another online device or member.": "🔒 正在等待其他線上裝置或成員提供金鑰。",
+  "View room": "檢視頻道",
+  "Sent from another device before this one was added. Unlock your key vault to read older messages.": "此訊息是在加入目前裝置前由其他裝置傳送。請解鎖金鑰庫以閱讀歷史訊息。",
+  "Sent from another device before this one was added (history key not in vault).": "此訊息是在加入目前裝置前由其他裝置傳送（金鑰庫中無歷史金鑰）。",
+  "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).": "金鑰位置：在你的其他裝置（Windows、Mac、Linux 或手機）上開啟「設定 > 帳戶」。",
+  "🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.": "🔒 此訊息是在加入目前裝置前由其他裝置傳送。請在「設定 > 帳戶」中使用復原金鑰解鎖金鑰庫以閱讀歷史訊息。",
+  "🔒 Sent from another device before this one was added (history key not in vault).": "🔒 此訊息是在加入目前裝置前由其他裝置傳送（金鑰庫中無歷史金鑰）。"
 }

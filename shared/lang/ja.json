@@ -3407,5 +3407,11 @@
   "🔒 Encrypted message": "🔒 暗号化メッセージ",
   "🔒 Local encrypted key store unavailable (restart the app).": "🔒 ローカル暗号化キーストアを利用できません（アプリを再起動してください）。",
   "🔒 Syncing encryption keys…": "🔒 暗号化キーを同期中…",
-  "🔒 Waiting for a key from another online device or member.": "🔒 オンラインの別デバイスまたはメンバーからのキーを待機中です。"
+  "🔒 Waiting for a key from another online device or member.": "🔒 オンラインの別デバイスまたはメンバーからのキーを待機中です。",
+  "View room": "ルームを見る",
+  "Sent from another device before this one was added. Unlock your key vault to read older messages.": "このデバイスを追加する前に別デバイスから送信されました。履歴を読むにはキー保管庫のロックを解除してください。",
+  "Sent from another device before this one was added (history key not in vault).": "このデバイスを追加する前に別デバイスから送信されました（履歴キーが保管庫にありません）。",
+  "Where to find your key: open Settings > Account on your other device (Windows, Mac, Linux, or phone).": "キーの確認場所：別のデバイス（Windows、Mac、Linux、スマートフォン）で「設定 > アカウント」を開いてください。",
+  "🔒 Sent from another device before this one was added. Unlock your key vault in Settings > Account with your recovery key to read older messages.": "🔒 このデバイスを追加する前に別デバイスから送信されました。履歴を読むには「設定 > アカウント」で復元キーを使い保管庫を解除してください。",
+  "🔒 Sent from another device before this one was added (history key not in vault).": "🔒 このデバイスを追加する前に別デバイスから送信されました（履歴キーが保管庫にありません）。"
 }

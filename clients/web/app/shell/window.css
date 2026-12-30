@@ -215,6 +215,9 @@
   html.sober .room > .roomico { order: -1; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--t3); font-style: normal }
   html.sober .room > .roomico.has-img { width: 24px; height: 24px }
   html.sober .room > .roomico > .roomimg { width: 24px; height: 24px; border-radius: 6px; overflow: hidden }
+  html.sober .roomimg[data-tone="dark-on-transparent"] { background: var(--t1); padding: 2px; box-sizing: border-box; object-fit: contain }
+  html.sober.paper .roomimg[data-tone="dark-on-transparent"] { background: transparent; padding: 0; object-fit: cover }
+  html.sober.paper .roomimg[data-tone="light-on-transparent"] { background: var(--t1); padding: 2px; box-sizing: border-box; object-fit: contain }
   html.sober .room > .roomico.rhash { font: 600 calc(18px * var(--font-scale, 1))/1 var(--body) }
   html.sober .room > .roomico .ico { width: 18px; height: 18px }
   html.sober .room:is([data-here], .mine) > .roomico { color: var(--green) }

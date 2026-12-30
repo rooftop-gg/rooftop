@@ -270,8 +270,16 @@ pub fn render_room_settings(
 /// The room's picture, or the sign of its kind.
 fn room_tile(app: &RooftopApp, ch: &Channel, size: f32, t: ThemeTokens) -> gpui::Div {
     let tile = div().flex_none().w(px(size)).h(px(size)).rounded(px(size * 0.26)).overflow_hidden().bg(t.c(t.s2));
-    match app.resolve_room_image(ch) {
-        Some(im) => tile.child(gpui::img(im).size_full().object_fit(gpui::ObjectFit::Cover)),
+    match app.resolve_room_image_with_tone(ch) {
+        Some((im, tone)) => {
+            let plate = crate::ui::icon_contrast_plate(tone, t);
+            tile.when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px((size * 0.1).clamp(2., 5.))))
+                .child(gpui::img(im).size_full().object_fit(if plate.is_some() {
+                    gpui::ObjectFit::Contain
+                } else {
+                    gpui::ObjectFit::Cover
+                }))
+        }
         None => tile
             .flex()
             .items_center()

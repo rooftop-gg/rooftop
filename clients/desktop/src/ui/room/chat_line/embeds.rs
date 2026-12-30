@@ -148,7 +148,7 @@ fn add_link_preview_sized(
         app.fetch_remote_image(au.clone());
         app.images.get_remote(au)
     });
-    let prov_col = prov.accent_hex(t.accent);
+    let prov_col = prov.accent_hex(t.t1, t.accent);
     let prov_name = prov.label(lp.site.as_deref());
     let has_author_bar = lp.author.is_some() || lp.handle.is_some() || avatar_im.is_some();
     let stats_line = lp
