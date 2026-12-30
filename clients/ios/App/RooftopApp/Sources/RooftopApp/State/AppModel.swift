@@ -3734,7 +3734,7 @@ public final class AppModel: ObservableObject {
                 homeE2ee = nil
                 return
             }
-            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: api.frontURL, ownerID: ownerID)
+            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: api.frontURL, ownerID: ownerID, account: ownerID)
             do {
                 homeE2ee = try E2eeEngine(
                     origin: api.frontURL,
@@ -3746,7 +3746,7 @@ public final class AppModel: ObservableObject {
                 )
             } catch {
                 if sendConnectedOps {
-                    api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine \(Self.e2eeStatesOnPhone())")
+                    api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine", state: Self.e2eeStatesOnPhone())
                 }
                 homeE2ee = nil
             }
@@ -3803,7 +3803,7 @@ public final class AppModel: ObservableObject {
                 placeE2ee = nil
                 return
             }
-            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: serverURL, ownerID: memberID)
+            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: serverURL, ownerID: memberID, account: accountOwner)
             do {
                 placeE2ee = try E2eeEngine(
                     origin: serverURL,
@@ -3847,7 +3847,7 @@ public final class AppModel: ObservableObject {
                     placeE2ee = recovered
                 } else {
                     if sendConnectedOps {
-                        api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine \(Self.e2eeStatesOnPhone())")
+                        api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine", state: Self.e2eeStatesOnPhone())
                     }
                     placeE2ee = nil
                 }

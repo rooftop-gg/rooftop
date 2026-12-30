@@ -39,7 +39,7 @@ test('someone signed in waits for their pass instead of knocking without it', as
     asked += 1
     if (asked < 4) throw new Error('no pass')
     return given
-  } })
+  }, accountOnly: true })
   await until(() => asked === 4)
   expect(Line.all).toHaveLength(0)
   give('pass')
@@ -49,12 +49,37 @@ test('someone signed in waits for their pass instead of knocking without it', as
   net.disconnect()
 })
 
-test('a pass that never comes is not asked for ever', async () => {
+test('where nobody comes in without an account, the pass is asked for as long as it takes', async () => {
+  const net = createNet({} as Identity)
+  let asked = 0
+  net.connect('https://place.test', { name: 'Zoe', refreshAccount: async () => { asked += 1; throw new Error('no pass') }, accountOnly: true })
+  await until(() => asked >= 40 || Line.all.length > 0)
+  expect(asked).toBeGreaterThanOrEqual(40)
+  expect(Line.all).toHaveLength(0)
+  net.disconnect()
+})
+
+test('each time one asks to come in, the tries start over', async () => {
+  const net = createNet({} as Identity)
+  let asked = 0
+  const refreshAccount = async (): Promise<string> => {
+    asked += 1
+    // The second click comes while the third pass is being asked.
+    if (asked === 3) { net.connect('https://place.test', { name: 'Zoe', refreshAccount }) }
+    throw new Error('no pass')
+  }
+  net.connect('https://place.test', { name: 'Zoe', refreshAccount })
+  await until(() => Line.all.length > 0)
+  expect(asked).toBe(3 + 4)
+  net.disconnect()
+})
+
+test('elsewhere, a pass that never comes is asked again three times, then one goes in without it', async () => {
   const net = createNet({} as Identity)
   let asked = 0
   net.connect('https://place.test', { name: 'Zoe', refreshAccount: async () => { asked += 1; throw new Error('no pass') } })
   await until(() => Line.all.length > 0)
-  expect(asked).toBe(31)
+  expect(asked).toBe(4)
   expect(Line.all).toHaveLength(1)
   net.disconnect()
 })

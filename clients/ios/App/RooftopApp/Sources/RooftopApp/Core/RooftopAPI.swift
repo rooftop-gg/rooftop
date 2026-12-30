@@ -1469,9 +1469,9 @@ public final class RooftopAPI: @unchecked Sendable {
 
     /// Reports a Swift `Error` to `POST {frontURL}/api/report` -> Zenhook `#errors`,
     /// automatically dropping offline/cancelled/expected client errors and scrubbing secrets/PII.
-    public func reportError(whereTag: String, error: Error, context: String? = nil) {
+    public func reportError(whereTag: String, error: Error, context: String? = nil, state: String? = nil) {
         guard !RooftopErrorScrubber.isTransientNetwork(error) else { return }
-        let msg = RooftopErrorScrubber.describeError(error, context: context)
+        let msg = RooftopErrorScrubber.describeError(error, context: context, state: state)
         reportErrorAsync(whereTag: whereTag, message: msg)
     }
 
