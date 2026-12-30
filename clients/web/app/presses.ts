@@ -15,7 +15,7 @@ import {
   dmInfoOpenNow, dmInviteRoomMenu, dockHeadMenu, dockMicMenu, dockToolsMenu, feedbackUi, followLink, friendMenu,
   goToFriend, goToRoom, hangUp, hasRealFriends, hasSpaceRail, heroOf, home, inboxOpen, inboxState, inviteMenu, discoverPanel, lootPanel,
   isAfk, isRoomPinned, isStreamerLive, joiningState, leavePrefs, leaveRoomVoice, MEMBERS_PANEL_PREF, menu, menuFor, myRoom,
-  navigationState, notesOpen, online, openConnectionInfoMenu, openDm, openLarge, openProfileCard, openRoomModal, openRoomWindow, openSearch,
+  navigationState, notesOpen, online, openConnectionInfoMenu, openDm, openLarge, openProfileCard, openRoomModal, openRoomNotifyMenu, openRoomWindow, openSearch,
   openSpaceMenu, openStatusMenu, openSwitch, paint, paintLines, paintSettings, paintUpdate,
   personMenu, popoutStream, qualityMenu, recUi, requestJoinRoom, resolveAvatarUrl, roomLink, roomMembers,
   roomPeopleState, rooms, roomStageState, screensState, searchField, searchPop, searchState,
@@ -412,6 +412,12 @@ document.addEventListener('click', (event) => {
   if (target.closest('#roomfav')) {
     const shown = rooms().find((r) => r.id === searchState.readRoom) ?? myRoom()
     if (shown && !isAfk(shown)) toggleRoomPin(shown.id)
+    return
+  }
+  if (target.closest('#roomnotify')) {
+    const btn = target.closest<HTMLElement>('#roomnotify')
+    const shown = rooms().find((r) => r.id === searchState.readRoom) ?? myRoom()
+    if (shown && btn && !isAfk(shown)) openRoomNotifyMenu(shown.id, btn)
     return
   }
   if (target.closest('#roomsettings')) {

@@ -234,3 +234,67 @@ struct RoomSettingsView: View {
         }
     }
 }
+
+/// Reusable quick notification picker placed at the top of a channel's overflow menu and long-press context menu.
+struct RoomNotifyMenu: View {
+    @EnvironmentObject var app: AppModel
+    let roomID: String
+
+    private var mode: RoomNotify { app.roomNotify(roomID) }
+    private var cut: Date? { app.roomPrefs[roomID]?.cutUntil(Date()) }
+    private var isMuted: Bool { cut != nil || mode == .muted }
+
+    private func modeLabel(_ value: RoomNotify) -> String {
+        switch value {
+        case .all: return app.l10n.t("Tous les messages", "All messages")
+        case .mentions: return app.l10n.t("@mentions uniquement", "@mentions only")
+        case .muted: return app.l10n.t("Muet", "Muted")
+        }
+    }
+
+    var body: some View {
+        Menu {
+            Button { app.setRoomNotify(roomID, .all) } label: {
+                if !isMuted && mode == .all {
+                    Label(modeLabel(.all), systemImage: "checkmark")
+                } else {
+                    Text(modeLabel(.all))
+                }
+            }
+            Button { app.setRoomNotify(roomID, .mentions) } label: {
+                if !isMuted && mode == .mentions {
+                    Label(modeLabel(.mentions), systemImage: "checkmark")
+                } else {
+                    Text(modeLabel(.mentions))
+                }
+            }
+            Divider()
+            if isMuted {
+                Button { app.uncutRoom(roomID) } label: {
+                    Label(app.l10n.t("Réactiver les notifications", "Unmute notifications"), systemImage: "bell")
+                }
+            } else {
+                Button { app.setRoomNotify(roomID, .muted, until: RoomCut.quarter.end()) } label: {
+                    Label(app.l10n.t("Pendant 15 min", "For 15 min"), systemImage: "clock")
+                }
+                Button { app.setRoomNotify(roomID, .muted, until: RoomCut.hour.end()) } label: {
+                    Label(app.l10n.t("Pendant 1 h", "For 1 hour"), systemImage: "clock")
+                }
+                Button { app.setRoomNotify(roomID, .muted, until: RoomCut.night.end()) } label: {
+                    Label(app.l10n.t("Pendant 8 h", "For 8 hours"), systemImage: "clock")
+                }
+                Button { app.setRoomNotify(roomID, .muted, until: RoomCut.tomorrow.end()) } label: {
+                    Label(app.l10n.t("Jusqu'à demain 8 h", "Until tomorrow 8 AM"), systemImage: "clock")
+                }
+                Button { app.setRoomNotify(roomID, .muted) } label: {
+                    Label(modeLabel(.muted), systemImage: "bell.slash")
+                }
+            }
+        } label: {
+            Label(
+                "\(app.l10n.t("Notifications", "Notifications")) : \(modeLabel(isMuted ? .muted : mode))",
+                systemImage: isMuted ? "bell.slash" : "bell"
+            )
+        }
+    }
+}

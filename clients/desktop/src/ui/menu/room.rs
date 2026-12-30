@@ -8,7 +8,7 @@ use crate::{
     theme::ThemeTokens,
     ui::{RooftopApp, room::local_date_and_hhmm},
 };
-use super::{MenuSub, OpenMenu, pieces::{Card, RowSpec, menu_head_icon, menu_row, menu_sep, menu_sub_row}};
+use super::{MenuSub, OpenMenu, pieces::{Card, RowSpec, menu_head_icon, menu_row, menu_sec, menu_sep, menu_sub_row}};
 
 pub(super) fn room(
     app: &RooftopApp,
@@ -220,6 +220,74 @@ fn muted(
         },
         cx,
     ))
+}
+
+pub(super) fn room_notify(
+    app: &RooftopApp,
+    mut card: Card,
+    cid: &str,
+    w: Words,
+    t: ThemeTokens,
+    cx: &mut Context<RooftopApp>,
+) -> Card {
+    let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
+    let cut_until = app.store.room_cut_until(cid, now_ms);
+    let mode = app
+        .room_notify_now(cid)
+        .unwrap_or_else(|| app.default_room_notify_mode().to_string());
+    let is_muted = cut_until.is_some() || mode == "muted";
+    let cid_all = cid.to_string();
+    let cid_mentions = cid.to_string();
+    card = card
+        .child(menu_sec(w.t("Notifications", "Notifications"), t))
+        .child(menu_row(
+            RowSpec::new("rn-all", w.t("Tous les messages", "All messages"))
+                .ico("bell")
+                .checked(!is_muted && mode == "all"),
+            t,
+            move |this, _, _| {
+                this.set_room_notify(&cid_all, "all");
+                this.close_menu();
+            },
+            cx,
+        ))
+        .child(menu_row(
+            RowSpec::new("rn-mentions", w.t("@mentions uniquement", "@mentions only"))
+                .ico("bell")
+                .checked(!is_muted && mode == "mentions"),
+            t,
+            move |this, _, _| {
+                this.set_room_notify(&cid_mentions, "mentions");
+                this.close_menu();
+            },
+            cx,
+        ))
+        .child(menu_sep(t));
+    if is_muted {
+        let mut spec =
+            RowSpec::new("rn-unmute", w.t("Réactiver les notifications", "Unmute notifications"))
+                .ico("bell");
+        if let Some((date, hhmm)) = cut_until.and_then(local_date_and_hhmm) {
+            let when = if date == chrono::Local::now().date_naive() {
+                hhmm
+            } else {
+                format!("{} {hhmm}", w.t("demain", "tomorrow"))
+            };
+            spec = spec.hint(format!("{} {when}", w.t("Muet jusqu'à", "Muted until")));
+        }
+        let cid_unmute = cid.to_string();
+        card.child(menu_row(
+            spec,
+            t,
+            move |this, _, _| {
+                this.unmute_room(&cid_unmute);
+                this.close_menu();
+            },
+            cx,
+        ))
+    } else {
+        mute_room_sub(card, cid, w, t, cx)
+    }
 }
 
 pub(super) fn mute_room_sub(

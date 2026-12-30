@@ -96,6 +96,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
@@ -210,10 +212,13 @@ import gg.rooftop.Rooftop.core.model.PlayedSound
 import gg.rooftop.Rooftop.core.model.Reaction
 import gg.rooftop.Rooftop.core.model.ReplyRef
 import gg.rooftop.Rooftop.core.model.Role
+import gg.rooftop.Rooftop.core.model.RoomNotify
 import gg.rooftop.Rooftop.core.model.SettleStep
 import gg.rooftop.Rooftop.core.model.Shown
 import gg.rooftop.Rooftop.core.model.UserProfile
 import gg.rooftop.Rooftop.core.model.WebhookEmbed
+import gg.rooftop.Rooftop.core.model.cutUntil
+import gg.rooftop.Rooftop.core.model.modeAt
 import gg.rooftop.Rooftop.core.model.autoTranslateKey
 import gg.rooftop.Rooftop.core.model.cardLinkOf
 import gg.rooftop.Rooftop.core.model.findStarterSound
@@ -579,6 +584,7 @@ fun ChannelChatScreen(
     var showSearchSheet by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
     var showE2eeSheet by remember(channelId) { mutableStateOf(false) }
     var showMoreMenu by remember(channelId) { mutableStateOf(false) }
+    var showNotifySheet by remember(channelId) { mutableStateOf(false) }
     val isChannelEncrypted = channel?.encrypted == true
     val isLoadingHistory = rawMessages.isEmpty() && channelId !in sp.loadedChannels && (sp.connected || ui.isNetworkAvailable)
 
@@ -671,6 +677,35 @@ fun ChannelChatScreen(
                     onDismissRequest = { showMoreMenu = false },
                     containerColor = p.s2,
                 ) {
+                    sp.channels.roomOfConversation(channelId)?.let { room ->
+                        val rWords = roomWordsFor(strings)
+                        val now = System.currentTimeMillis()
+                        val pref = ui.roomPrefs[room.id]
+                        val mode = pref?.modeAt(now) ?: ui.usualNotify
+                        val isMuted = pref?.cutUntil(now) != null || mode == RoomNotify.MUTED
+                        val modeLabel = when {
+                            isMuted -> rWords.muted
+                            mode == RoomNotify.MENTIONS -> rWords.mentions
+                            else -> rWords.allMessages
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(rWords.notifications, color = p.t1, fontWeight = FontWeight.Medium)
+                                    Text(modeLabel, color = if (isMuted) p.amber else p.t3, fontSize = 12.sp)
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (isMuted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
+                                    contentDescription = null,
+                                    tint = if (isMuted) p.amber else p.t2,
+                                )
+                            },
+                            onClick = { showMoreMenu = false; showNotifySheet = true },
+                        )
+                        HorizontalDivider(color = p.hairline)
+                    }
                     DropdownMenuItem(
                         text = { Text(strings.search, color = p.t1) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = p.t2) },
@@ -759,6 +794,19 @@ fun ChannelChatScreen(
         onSetReaderView = viewModel::setChatStyleView,
         onStyleNotice = viewModel::showToast,
     )
+
+    if (showNotifySheet) {
+        sp.channels.roomOfConversation(channelId)?.let { room ->
+            RoomNotifySheet(
+                roomId = room.id,
+                ui = ui,
+                strings = strings,
+                onNotify = { notify, until -> viewModel.setRoomNotify(room.id, notify, until) },
+                onUncut = { viewModel.uncutRoom(room.id) },
+                onDismiss = { showNotifySheet = false },
+            )
+        }
+    }
 
     if (showE2eeSheet) {
         val status = remember(ui.e2eeRevision, channelId) { viewModel.e2eeStatus(isDm = false, target = channelId) }
