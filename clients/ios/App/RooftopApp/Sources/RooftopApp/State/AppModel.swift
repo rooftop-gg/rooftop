@@ -6512,10 +6512,11 @@ public final class AppModel: ObservableObject {
                 showToast(msg)
                 return
             }
-            if !Self.nonFaultServerErrorCodes.contains(lower) {
-                api.reportErrorAsync(whereTag: "place_ws", message: "refused:\(reason)")
+            if !PlaceRefusal.isOrdinary(lower) {
+                let hosted = RooftopConfig.isTrustedRooftopHost(url, frontURL: api.frontURL)
+                api.reportErrorAsync(whereTag: "place_ws", message: "refused:\(reason) hosted=\(hosted)")
             }
-            let detail = VoiceRefusal.text(code: reason, isHome: false, l10n: l10n) ?? reason
+            let detail = PlaceRefusal.text(lower, l10n: l10n) ?? reason
             if isActive {
                 showToast(detail)
             } else {
