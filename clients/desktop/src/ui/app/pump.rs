@@ -305,15 +305,15 @@ impl RooftopApp {
 
     /// Turns our own screen-share preview on only while it can be seen.
     fn gate_self_preview(&mut self, focused: bool) {
+        let in_view = !self.window_hidden_to_tray
+            && matches!(
+                self.active_view,
+                ActiveView::Room { .. } | ActiveView::Dm { .. }
+            );
         let preview_mode = if self.sharing_screen
             && self.watching_streams.contains("self")
-            && ((focused
-                && !self.window_hidden_to_tray
-                && matches!(
-                    self.active_view,
-                    ActiveView::Room { .. } | ActiveView::Dm { .. }
-                ))
-                || self.stream_popouts.contains_key("self"))
+            && (self.stream_popouts.contains_key("self")
+                || previews_own_share(in_view, focused, self.watched_videos.contains_key("self")))
         {
             PREVIEW_MODE_ACTIVE
         } else {
@@ -1413,9 +1413,24 @@ fn keep_only<T>(list: &mut Vec<T>, keep: impl FnMut(&T) -> bool) -> bool {
     list.len() != before
 }
 
+/// Whether pictures of our own share are made for the main window. A game played has all the power: none while
+/// Rooftop is without the focus, but the first one, or the share has no tile and no button to stop it.
+fn previews_own_share(in_view: bool, focused: bool, has_picture: bool) -> bool {
+    in_view && (focused || !has_picture)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::call_upload_target;
+    use super::{call_upload_target, previews_own_share};
+
+    /// Dec. 2026: a game took the focus before the first picture, and one's own share had no tile to stop it from.
+    #[test]
+    fn ones_own_share_gets_its_first_picture_without_the_focus() {
+        assert!(previews_own_share(true, false, false), "no picture yet");
+        assert!(!previews_own_share(true, false, true), "a game is played: the picture it has stays");
+        assert!(previews_own_share(true, true, true));
+        assert!(!previews_own_share(false, true, false), "another page, or down by the clock");
+    }
 
     #[test]
     fn a_call_upload_never_takes_the_token_of_the_server_shown() {
