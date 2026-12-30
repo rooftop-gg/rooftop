@@ -469,6 +469,8 @@ export interface PreviewOptions {
   ytOembed?: string
   /** Override base URL for Spotify oEmbed (defaults to https://open.spotify.com/oembed). */
   spotifyOembed?: string
+  /** Override base URL for TikTok oEmbed fallback (defaults to https://www.tiktok.com/oembed). */
+  tiktokOembed?: string
   /** Override template for Twitch live preview frame probe. */
   twitchLiveFrame?: (channel: string) => string
 }
@@ -508,6 +510,113 @@ function isGenericXShellTitle(title: string | undefined): boolean {
   return low === 'x' || low === 'twitter' || low.startsWith('log in to x') || low.includes('javascript is not available')
 }
 
+function isGenericTikTokTitle(title: string | undefined): boolean {
+  if (!title) return true
+  const low = title.trim().toLowerCase()
+  return low === 'tiktok'
+    || low.startsWith('tiktok - make your day')
+    || low.startsWith('visit tiktok to discover')
+    || low.startsWith('watch, follow, and discover')
+}
+
+async function readTikTokHtml(res: Response, maxBytes: number): Promise<string> {
+  const reader = res.body?.getReader()
+  if (!reader) return ''
+  const decoder = new TextDecoder('utf-8', { fatal: false })
+  let out = ''
+  let bytes = 0
+  const marker = '__UNIVERSAL_DATA_FOR_REHYDRATION__'
+  try {
+    while (bytes < maxBytes) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      bytes += value.byteLength
+      out += decoder.decode(value, { stream: true })
+      const at = out.indexOf(marker)
+      if (at >= 0 && out.indexOf('</script>', at) >= 0) break
+    }
+    out += decoder.decode()
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+  return out
+}
+
+function parseTikTokRehydration(html: string): {
+  kind: 'post' | 'profile'
+  author?: string
+  handle?: string
+  avatar?: string
+  description?: string
+  image?: string
+  badge?: string
+  stats?: string[]
+} | null {
+  const match = /<script\s+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)
+  if (!match?.[1]) return null
+  try {
+    const data = JSON.parse(match[1]) as {
+      __DEFAULT_SCOPE__?: {
+        'webapp.video-detail'?: {
+          itemInfo?: {
+            itemStruct?: {
+              desc?: string
+              author?: { nickname?: string; uniqueId?: string; avatarMedium?: string; avatarLarger?: string; avatarThumb?: string }
+              video?: { cover?: string; originCover?: string; dynamicCover?: string }
+              imagePost?: { images?: Array<{ imageURL?: { urlList?: string[] } }> }
+              stats?: { diggCount?: number | string; commentCount?: number | string; shareCount?: number | string }
+            }
+          }
+        }
+        'webapp.user-detail'?: {
+          userInfo?: {
+            user?: { nickname?: string; uniqueId?: string; signature?: string; avatarLarger?: string; avatarMedium?: string }
+          }
+        }
+      }
+    }
+    const scope = data.__DEFAULT_SCOPE__
+    const item = scope?.['webapp.video-detail']?.itemInfo?.itemStruct
+    if (item && (item.desc || item.author || item.video || item.imagePost)) {
+      const photos = (item.imagePost?.images ?? [])
+        .map((im) => im.imageURL?.urlList?.find((u) => isSafeHttpUrl(u)))
+        .filter((u): u is string => Boolean(u))
+      const rawCover = photos[0] ?? item.video?.cover ?? item.video?.originCover ?? item.video?.dynamicCover
+      const rawAvatar = item.author?.avatarMedium ?? item.author?.avatarLarger ?? item.author?.avatarThumb
+      const stats: string[] = []
+      const likes = Number(item.stats?.diggCount ?? 0)
+      const comments = Number(item.stats?.commentCount ?? 0)
+      if (Number.isFinite(likes) && likes > 0) stats.push(`♥ ${formatCompactCount(likes)}`)
+      if (Number.isFinite(comments) && comments > 0) stats.push(`💬 ${formatCompactCount(comments)}`)
+      const uniqueId = item.author?.uniqueId?.trim()
+      return {
+        kind: 'post',
+        author: (item.author?.nickname?.trim() || (uniqueId ? `@${uniqueId}` : undefined))?.slice(0, 80),
+        handle: uniqueId ? `@${uniqueId}` : undefined,
+        avatar: isSafeHttpUrl(rawAvatar) ? rawAvatar : undefined,
+        description: item.desc?.trim().slice(0, 380) || undefined,
+        image: isSafeHttpUrl(rawCover) ? rawCover : undefined,
+        badge: photos.length > 1 ? `${photos.length} PHOTOS` : photos.length === 1 ? 'PHOTO' : 'VIDEO',
+        ...(stats.length ? { stats } : {}),
+      }
+    }
+    const user = scope?.['webapp.user-detail']?.userInfo?.user
+    if (user && (user.nickname || user.uniqueId)) {
+      const rawAvatar = user.avatarLarger ?? user.avatarMedium
+      const uniqueId = user.uniqueId?.trim()
+      return {
+        kind: 'profile',
+        author: (user.nickname?.trim() || (uniqueId ? `@${uniqueId}` : undefined))?.slice(0, 80),
+        handle: uniqueId ? `@${uniqueId}` : undefined,
+        avatar: isSafeHttpUrl(rawAvatar) ? rawAvatar : undefined,
+        description: user.signature?.trim().slice(0, 260) || undefined,
+      }
+    }
+  } catch { /* ignore malformed JSON */ }
+  return null
+}
+
 export function openPreviews(options: PreviewOptions = {}) {
   const allowPrivate = !!options.allowPrivate
   const doFetch = options.fetcher ?? fetch
@@ -518,6 +627,7 @@ export function openPreviews(options: PreviewOptions = {}) {
   const xOembed = options.xOembed ?? 'https://publish.twitter.com/oembed'
   const ytOembed = options.ytOembed ?? 'https://www.youtube.com/oembed'
   const spotifyOembed = options.spotifyOembed ?? 'https://open.spotify.com/oembed'
+  const tiktokOembed = options.tiktokOembed ?? 'https://www.tiktok.com/oembed'
   const twitchLiveFrame = options.twitchLiveFrame ?? ((ch: string) => `https://static-cdn.jtvnw.net/previews-ttv/live_user_${ch}-640x360.jpg`)
 
   const cache = new Map<string, { at: number; ttl: number; body: string }>()
@@ -980,6 +1090,146 @@ export function openPreviews(options: PreviewOptions = {}) {
     }
   }
 
+  async function resolveTikTok(href: string, initial: SafeResolvedUrl): Promise<{ preview: LinkPreview | null; ttl: number } | null> {
+    let finalUrl = href
+    let html = ''
+    try {
+      const fetched = await safeFetch(href, BROWSER_UA, {}, initial)
+      finalUrl = fetched.finalUrl
+      if (fetched.response.ok) {
+        const ct = (fetched.response.headers.get('content-type') ?? '').toLowerCase()
+        if (ct.includes('text/html') || ct.includes('application/xhtml') || !ct) {
+          html = await readTikTokHtml(fetched.response, HTML_MAX_BYTES_LARGE)
+        } else {
+          await fetched.response.body?.cancel().catch(() => undefined)
+        }
+      } else {
+        await fetched.response.body?.cancel().catch(() => undefined)
+      }
+    } catch { /* fall through to oEmbed */ }
+
+    const hint = classifyLink(finalUrl)
+    const parsed = html ? parseTikTokRehydration(html) : null
+    if (parsed) {
+      if (parsed.kind === 'profile') {
+        return {
+          ttl: CACHE_TTL_OK,
+          preview: {
+            url: href,
+            finalUrl,
+            domain: 'tiktok.com',
+            siteName: 'TikTok',
+            brand: 'tiktok',
+            layout: 'profile',
+            title: parsed.author || parsed.handle || hint.label,
+            handle: parsed.handle || hint.handle,
+            description: parsed.description,
+            avatar: parsed.avatar,
+            accent: hint.accent,
+          },
+        }
+      }
+      return {
+        ttl: CACHE_TTL_OK,
+        preview: {
+          url: href,
+          finalUrl,
+          domain: 'tiktok.com',
+          siteName: 'TikTok',
+          brand: 'tiktok',
+          layout: 'post',
+          author: parsed.author || parsed.handle || hint.label,
+          handle: parsed.handle || hint.handle,
+          avatar: parsed.avatar,
+          description: parsed.description,
+          image: parsed.image,
+          badge: parsed.badge || 'VIDEO',
+          ...(parsed.stats?.length ? { stats: parsed.stats } : {}),
+          accent: hint.accent,
+        },
+      }
+    }
+
+    // Fallback 1: official TikTok oEmbed endpoint
+    try {
+      const { response: res } = await safeFetch(`${tiktokOembed}?url=${encodeURIComponent(finalUrl)}`, BOT_UA, { Accept: 'application/json' })
+      if (res.ok) {
+        const data = await readJsonBounded<{ title?: string; author_name?: string; author_url?: string; thumbnail_url?: string }>(res)
+        if (data && (data.title || data.author_name || data.thumbnail_url)) {
+          let handle = hint.handle
+          if (!handle && data.author_url) {
+            try {
+              const seg = new URL(data.author_url).pathname.replace(/^\/+|\/+$/g, '').split('/')[0]
+              if (seg?.startsWith('@')) handle = seg
+            } catch { /* ignore */ }
+          }
+          const cleanTitle = !isGenericTikTokTitle(data.title) ? data.title?.trim().slice(0, 380) : undefined
+          if (cleanTitle || data.author_name || isSafeHttpUrl(data.thumbnail_url)) {
+            return {
+              ttl: CACHE_TTL_OK,
+              preview: {
+                url: href,
+                finalUrl,
+                domain: 'tiktok.com',
+                siteName: 'TikTok',
+                brand: 'tiktok',
+                layout: 'post',
+                author: data.author_name?.trim().slice(0, 80) || handle || 'TikTok',
+                handle,
+                description: cleanTitle,
+                image: isSafeHttpUrl(data.thumbnail_url) ? data.thumbnail_url : undefined,
+                badge: 'VIDEO',
+                accent: hint.accent,
+              },
+            }
+          }
+        }
+      }
+    } catch { /* fall through to OG meta */ }
+
+    // Fallback 2: non-boilerplate OpenGraph tags from fetched HTML
+    if (html) {
+      const meta = parseHtmlMeta(html, finalUrl)
+      const cleanTitle = !isGenericTikTokTitle(meta.title) ? meta.title : undefined
+      const cleanDesc = !isGenericTikTokTitle(meta.description) ? meta.description : undefined
+      if (cleanTitle || cleanDesc) {
+        return {
+          ttl: CACHE_TTL_OK,
+          preview: {
+            url: href,
+            finalUrl,
+            domain: 'tiktok.com',
+            siteName: 'TikTok',
+            brand: 'tiktok',
+            layout: 'post',
+            author: hint.handle || 'TikTok',
+            handle: hint.handle,
+            title: cleanTitle,
+            description: cleanDesc,
+            image: isSafeHttpUrl(meta.image) && !meta.image.includes('tiktok-logo/poster-square') ? meta.image : undefined,
+            badge: 'VIDEO',
+            accent: hint.accent,
+          },
+        }
+      }
+    }
+    return {
+      ttl: CACHE_TTL_MISS,
+      preview: {
+        url: href,
+        finalUrl,
+        domain: 'tiktok.com',
+        siteName: 'TikTok',
+        brand: 'tiktok',
+        layout: hint.layout,
+        ...(hint.layout === 'profile'
+          ? { title: hint.handle || 'TikTok', handle: hint.handle }
+          : { author: hint.handle || 'TikTok', handle: hint.handle, badge: 'VIDEO' }),
+        accent: hint.accent,
+      },
+    }
+  }
+
   async function resolve(href: string): Promise<{ preview: LinkPreview | null; ttl: number }> {
     let initial: SafeResolvedUrl
     try {
@@ -1000,6 +1250,9 @@ export function openPreviews(options: PreviewOptions = {}) {
       if (hit) return hit
     } else if (host === 'open.spotify.com') {
       const hit = await resolveSpotify(href)
+      if (hit) return hit
+    } else if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
+      const hit = await resolveTikTok(href, initial)
       if (hit) return hit
     }
     return resolveGeneric(href, initial)

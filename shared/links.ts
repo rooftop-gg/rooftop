@@ -381,7 +381,22 @@ export function classifyLink(href: string): LinkHint {
 
   // TikTok / Instagram / Wikipedia / SoundCloud / Figma / Linear / Notion
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
-    return { href, domain: 'tiktok.com', brand: 'tiktok', siteName: 'TikTok', layout: 'video', label: segs[0] || 'TikTok', displayUrl, accent: '#FE2C55' }
+    const handle = segs[0]?.startsWith('@') ? segs[0] : undefined
+    const isPost = (segs[1] === 'video' || segs[1] === 'photo') && !!segs[2] && /^\d+$/.test(segs[2])
+    const isShort = host === 'vm.tiktok.com' || host === 'vt.tiktok.com' || segs[0] === 't'
+    const isProfile = !!handle && !isPost && !isShort && segs.length === 1
+    return {
+      href,
+      domain: 'tiktok.com',
+      brand: 'tiktok',
+      siteName: 'TikTok',
+      layout: isProfile ? 'profile' : 'post',
+      label: handle || 'TikTok',
+      ...(handle ? { handle } : {}),
+      ...(isPost || isShort ? { badge: segs[1] === 'photo' ? 'PHOTOS' : 'VIDEO' } : {}),
+      displayUrl,
+      accent: '#FE2C55',
+    }
   }
   if (host === 'instagram.com') {
     return { href, domain: 'instagram.com', brand: 'instagram', siteName: 'Instagram', layout: 'compact', label: segs[0] ? `@${segs[0]}` : 'Instagram', displayUrl, accent: '#E1306C' }

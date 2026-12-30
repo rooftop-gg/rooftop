@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "new",
+      "fr": "Les liens TikTok affichent désormais un aperçu enrichi avec auteur, légende, miniature et statistiques.",
+      "en": "TikTok links now display rich preview cards with author, caption, thumbnail, and engagement stats.",
+      "es": "Los enlaces de TikTok ahora muestran tarjetas de vista previa con autor, descripción, miniatura y estadísticas.",
+      "es-419": "Los enlaces de TikTok ahora muestran tarjetas de vista previa con autor, descripción, miniatura y estadísticas.",
+      "pt": "Links do TikTok agora exibem prévia completa com autor, legenda, miniatura e estatísticas.",
+      "pt-PT": "As ligações do TikTok mostram agora cartões de pré-visualização com autor, legenda, miniatura e estatísticas.",
+      "de": "TikTok-Links zeigen jetzt ausführliche Vorschaukarten mit Autor, Beschreibung, Vorschaubild und Statistiken.",
+      "ja": "TikTokリンクで投稿者、キャプション、サムネイル、統計情報付きのリッチプレビューが表示されるようになりました。",
+      "zh-CN": "TikTok 链接现可显示包含作者、文案、缩略图和互动数据的丰富预览卡片。",
+      "zh-TW": "TikTok 連結現可顯示包含作者、文案、縮圖和互動數據的豐富預覽卡片。",
+      "ar": "أصبحت روابط تيك توك تعرض الآن بطاقات معاينة غنية تضم المؤلف والوصف والصورة المصغرة والإحصائيات."
+    }
+  ]
+}

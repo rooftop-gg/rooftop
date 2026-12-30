@@ -73,6 +73,26 @@ describe('shared/links', () => {
     expect(xPost.brand).toBe('x')
     expect(xPost.layout).toBe('post')
 
+    const ttVid = classifyLink('https://www.tiktok.com/@zachking/video/6768504823336815877')
+    expect(ttVid.brand).toBe('tiktok')
+    expect(ttVid.layout).toBe('post')
+    expect(ttVid.handle).toBe('@zachking')
+    expect(ttVid.badge).toBe('VIDEO')
+
+    const ttPhoto = classifyLink('https://www.tiktok.com/@creator/photo/7312345678901234567')
+    expect(ttPhoto.brand).toBe('tiktok')
+    expect(ttPhoto.layout).toBe('post')
+    expect(ttPhoto.badge).toBe('PHOTOS')
+
+    const ttProf = classifyLink('https://www.tiktok.com/@zachking')
+    expect(ttProf.brand).toBe('tiktok')
+    expect(ttProf.layout).toBe('profile')
+    expect(ttProf.handle).toBe('@zachking')
+
+    const ttShort = classifyLink('https://vm.tiktok.com/ZM8123456/')
+    expect(ttShort.brand).toBe('tiktok')
+    expect(ttShort.layout).toBe('post')
+
     const sp = classifyLink('https://open.spotify.com/intl-fr/track/4cOdK2wGLETKBW3PvgPWqT?si=abc')
     expect(sp.brand).toBe('spotify')
     expect(sp.layout).toBe('audio')
@@ -382,6 +402,102 @@ describe('server/preview', () => {
     expect(xPostFallback.brand).toBe('x')
     expect(xPostFallback.handle).toBe('@rash_dev')
     expect(xPostFallback.title).toBeUndefined()
+
+    // TikTok video (including vm.tiktok.com redirect) extracts author, caption, cover, avatar, and stats from rehydration JSON
+    const ttRehydHtml = `<html><head><title>TikTok - Make Your Day</title><meta property="og:title" content="TikTok · Visit TikTok to discover videos!"><meta property="og:image" content="https://lf16-tiktok-web.tiktokcdn-us.com/generic.png"></head><body><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({
+      __DEFAULT_SCOPE__: {
+        'webapp.video-detail': {
+          itemInfo: {
+            itemStruct: {
+              desc: 'They rejected my application to Hogwarts #magic',
+              author: {
+                nickname: 'Zach King',
+                uniqueId: 'zachking',
+                avatarMedium: 'https://p16-sign.tiktokcdn.com/avatar.jpeg',
+              },
+              video: {
+                cover: 'https://p16-sign.tiktokcdn.com/cover.jpeg',
+                originCover: 'https://p16-sign.tiktokcdn.com/origin-cover.jpeg',
+              },
+              stats: { diggCount: 25400000, commentCount: 412000 },
+            },
+          },
+        },
+      },
+    })}</script></body></html>`
+    const ttProfileHtml = `<html><head><title>Zach King (@zachking) | TikTok</title></head><body><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({
+      __DEFAULT_SCOPE__: {
+        'webapp.user-detail': {
+          userInfo: {
+            user: {
+              nickname: 'Zach King',
+              uniqueId: 'zachking',
+              signature: 'Filmmaker & magician',
+              avatarMedium: 'https://p16-sign.tiktokcdn.com/avatar.jpeg',
+            },
+          },
+        },
+      },
+    })}</script></body></html>`
+    const ttFetcher = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url === 'https://vm.tiktok.com/ZM8magic/') {
+        return new Response(null, { status: 302, headers: { location: 'https://www.tiktok.com/@zachking/video/6768504823336815877' } })
+      }
+      if (url === 'https://www.tiktok.com/@zachking/video/6768504823336815877') {
+        return new Response(ttRehydHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      }
+      if (url === 'https://www.tiktok.com/@zachking') {
+        return new Response(ttProfileHtml, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      }
+      if (url === 'https://www.tiktok.com/@oembedonly/video/999') {
+        return new Response('<html><head><title>TikTok - Make Your Day</title></head><body></body></html>', { headers: { 'content-type': 'text/html' } })
+      }
+      if (url.startsWith('https://www.tiktok.com/oembed') && url.includes('oembedonly')) {
+        return Response.json({
+          title: 'Fallback clip from oEmbed',
+          author_name: 'Oembed Creator',
+          author_unique_id: 'oembedonly',
+          thumbnail_url: 'https://p16-sign.tiktokcdn.com/oembed-thumb.jpg',
+        })
+      }
+      if (url === 'https://www.tiktok.com/@walled/video/111') {
+        return new Response('<html><head><title>TikTok - Make Your Day</title><meta property="og:title" content="Visit TikTok to discover videos!"></head><body></body></html>', { headers: { 'content-type': 'text/html' } })
+      }
+      return new Response('nope', { status: 404 })
+    }) as typeof fetch
+
+    const ttPreviews = openPreviews({ allowPrivate: true, fetcher: ttFetcher })
+    const ttShortResolved = (await ttPreviews.resolve('https://vm.tiktok.com/ZM8magic/')).preview!
+    expect(ttShortResolved.brand).toBe('tiktok')
+    expect(ttShortResolved.layout).toBe('post')
+    expect(ttShortResolved.author).toBe('Zach King')
+    expect(ttShortResolved.handle).toBe('@zachking')
+    expect(ttShortResolved.description).toBe('They rejected my application to Hogwarts #magic')
+    expect(ttShortResolved.image).toBe('https://p16-sign.tiktokcdn.com/cover.jpeg')
+    expect(ttShortResolved.avatar).toBe('https://p16-sign.tiktokcdn.com/avatar.jpeg')
+    expect(ttShortResolved.stats).toEqual(['♥ 25.4M', '💬 412K'])
+
+    const ttProfileResolved = (await ttPreviews.resolve('https://www.tiktok.com/@zachking')).preview!
+    expect(ttProfileResolved.brand).toBe('tiktok')
+    expect(ttProfileResolved.layout).toBe('profile')
+    expect(ttProfileResolved.title).toBe('Zach King')
+    expect(ttProfileResolved.handle).toBe('@zachking')
+    expect(ttProfileResolved.description).toBe('Filmmaker & magician')
+    expect(ttProfileResolved.avatar).toBe('https://p16-sign.tiktokcdn.com/avatar.jpeg')
+
+    const ttOembedResolved = (await ttPreviews.resolve('https://www.tiktok.com/@oembedonly/video/999')).preview!
+    expect(ttOembedResolved.brand).toBe('tiktok')
+    expect(ttOembedResolved.layout).toBe('post')
+    expect(ttOembedResolved.author).toBe('Oembed Creator')
+    expect(ttOembedResolved.handle).toBe('@oembedonly')
+    expect(ttOembedResolved.description).toBe('Fallback clip from oEmbed')
+    expect(ttOembedResolved.image).toBe('https://p16-sign.tiktokcdn.com/oembed-thumb.jpg')
+
+    const ttWalled = (await ttPreviews.resolve('https://www.tiktok.com/@walled/video/111')).preview!
+    expect(ttWalled.brand).toBe('tiktok')
+    expect(ttWalled.handle).toBe('@walled')
+    expect(ttWalled.title).toBeUndefined()
   })
 
   test('isPrivateIp blocks IPv6 SIIT, expanded IPv4-mapped, NAT64, and non-global ranges while allowing global IPv6', () => {
