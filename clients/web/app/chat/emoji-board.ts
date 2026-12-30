@@ -28,8 +28,8 @@ const keepEmoji = (emoji: string): void => emojiUsed.use(emoji)
 export const quickEmoji = (count: number): string[] => [...new Set([...emojiUsed.top(count), ...QUICK])].slice(0, count)
 const gifsUsed = frecent<Gif>(kept, 'rooftop.gifs.used', (gif) => gif.url, 48, (item): item is Gif => !!item && typeof item === 'object' && typeof (item as Gif).url === 'string' && !!gifIn((item as Gif).url) && typeof (item as Gif).preview === 'string')
 /** An emoji under a line of what is on screen, or taken back when it was already mine. */
-export function react(id: number, emoji: string): void {
-  const friend = conversation()
+export function react(id: number, emoji: string, dmId?: string): void {
+  const friend = dmId ?? conversation()
   if (friend) home.react(friend, id, emoji)
   else if (searchState.shownChannel) net.react(id, emoji)
   else return
@@ -55,7 +55,7 @@ function gifWho(): string {
   return who
 }
 export interface BoardTarget {
-  input: HTMLTextAreaElement
+  input?: HTMLTextAreaElement
   dmId: string
 }
 let boardTarget: BoardTarget | null = null
@@ -121,7 +121,7 @@ export function placeBoard(): void {
   boardBox.style.bottom = ''
   const sayRect = $('#say').getBoundingClientRect()
   const anchorRect = (boardAnchor ?? $('#say')).getBoundingClientRect()
-  const useAnchor = !!boardFor || sayRect.width < 10 || boardAnchor === $('#docktools') || boardAnchor === $('#docksound') || !!boardAnchor?.classList.contains('udock-sfx')
+  const useAnchor = !!boardFor || !!boardTarget || sayRect.width < 10 || boardAnchor === $('#docktools') || boardAnchor === $('#docksound') || !!boardAnchor?.classList.contains('udock-sfx')
   const at = useAnchor ? anchorRect : sayRect
   const { offsetWidth: width, offsetHeight: height } = boardBox
   const left = useAnchor && anchorRect.left + width + 8 <= innerWidth
@@ -347,7 +347,7 @@ function gifGrid(list: Gif[], kind: 'gif' | 'mygif'): HTMLElement {
 function pickEmoji(emoji: string, stay: boolean): void {
   if (boardFor) {
     const targetId = boardFor
-    react(targetId, emoji)
+    react(targetId, emoji, boardTarget?.dmId)
     closeBoard()
     closeMenu()
     document.getElementById('lines')?.dispatchEvent(new CustomEvent('dismiss-linebar', { detail: targetId }))
@@ -356,8 +356,8 @@ function pickEmoji(emoji: string, stay: boolean): void {
     return
   }
   const mainInput = $<HTMLTextAreaElement>('#sayinput')
-  if (boardTarget && !boardTarget.input.isConnected) { closeBoard(); return }
-  const input = boardTarget ? boardTarget.input : mainInput
+  if (boardTarget && !boardTarget.input?.isConnected) { closeBoard(); return }
+  const input = boardTarget?.input ?? mainInput
   const start = input.selectionStart ?? input.value.length
   input.setRangeText(emoji, start, input.selectionEnd ?? start, 'end')
   if (input === mainInput) {
@@ -392,7 +392,7 @@ function acquireGifSendGuard(): () => void {
 function sendGif(gif: Gif): void {
   if (gifSendInFlight) return
   if (boardTarget) {
-    if (!boardTarget.input.isConnected) { closeBoard(); return }
+    if (!boardTarget.input?.isConnected) { closeBoard(); return }
     const dmId = boardTarget.dmId
     const release = acquireGifSendGuard()
     closeBoard()

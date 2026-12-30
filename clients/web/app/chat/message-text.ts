@@ -344,10 +344,10 @@ export function customEmojiImg(ce: CustomEmoji, extraCls = ''): HTMLImageElement
   return img
 }
 
-function withTimestampsAndChannels(chunk: string): (string | HTMLElement)[] {
+function withTimestampsAndChannels(chunk: string, isDm = Boolean(conversation())): (string | HTMLElement)[] {
   const hasTs = hasTimestamp(chunk)
-  const hasCh = !conversation() && chunk.includes('#')
-  const hasCustomEmoji = !conversation() && net.emojis.length > 0 && chunk.includes(':')
+  const hasCh = !isDm && chunk.includes('#')
+  const hasCustomEmoji = !isDm && net.emojis.length > 0 && chunk.includes(':')
   if (!hasTs && !hasCh && !hasCustomEmoji) return [chunk]
   type Token = { start: number; end: number; node: HTMLElement }
   const tokens: Token[] = []
@@ -422,7 +422,8 @@ function withTimestampsAndChannels(chunk: string): (string | HTMLElement)[] {
 }
 
 /** Text as it is written, each « @Name », « @here », « @everyone », « <t:...> » and « #channel » set apart as interactive pills. */
-function withTags(text: string, names: readonly string[], between: (chunk: string) => (string | HTMLElement)[] = withTimestampsAndChannels): (string | HTMLElement)[] {
+function withTags(text: string, names: readonly string[], between?: (chunk: string) => (string | HTMLElement)[], isDm = Boolean(conversation())): (string | HTMLElement)[] {
+  const splitBetween = between ?? ((chunk: string) => withTimestampsAndChannels(chunk, isDm))
   const out: (string | HTMLElement)[] = []
   const mine = new Set(myMentionAliases().map((a) => fold(a)))
   let at = 0
@@ -434,11 +435,11 @@ function withTags(text: string, names: readonly string[], between: (chunk: strin
       pill.dataset.mentionName = tag.name
       pill.title = `@${tag.name}`
     }
-    if (tag.start > at) out.push(...between(text.slice(at, tag.start)))
+    if (tag.start > at) out.push(...splitBetween(text.slice(at, tag.start)))
     out.push(pill)
     at = tag.end
   }
-  if (at < text.length) out.push(...between(text.slice(at)))
+  if (at < text.length) out.push(...splitBetween(text.slice(at)))
   return out
 }
 
@@ -456,6 +457,7 @@ export function formatted(
   scope: InviteHostScope,
   names: readonly string[],
   styleCtx?: MessageStyleContext,
+  isDm = Boolean(conversation()),
 ): (string | Node)[] {
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
@@ -464,14 +466,14 @@ export function formatted(
     const segs = parseMessageLinks(plain, scope).segments
     if (!resolved?.expressive || !styleCtx) {
       return segs.flatMap((seg) =>
-        seg.type === 'link' && seg.href ? [makeSmartLink(seg.href, seg.display || seg.text)] : withTags(seg.text, names))
+        seg.type === 'link' && seg.href ? [makeSmartLink(seg.href, seg.display || seg.text)] : withTags(seg.text, names, undefined, isDm))
     }
     const frag = document.createElement('span')
     for (const seg of segs) {
       if (seg.type === 'link' && seg.href) {
         frag.append(makeSmartLink(seg.href, seg.display || seg.text))
       } else {
-        appendStyledText(frag, seg.text, styleCtx.persona, styleCtx.view, styleCtx.isLight, (chunk) => withTags(chunk, names), styleCtx.surfaces, resolved)
+        appendStyledText(frag, seg.text, styleCtx.persona, styleCtx.view, styleCtx.isLight, (chunk) => withTags(chunk, names, undefined, isDm), styleCtx.surfaces, resolved)
       }
     }
     return Array.from(frag.childNodes)
@@ -581,20 +583,23 @@ export function renderMessageBody(
     parsedSegments?: ReturnType<typeof parseMessageLinks>['segments']
     /** Skip link parsing (e.g. compact preview where only text/markdown/style matter). */
     skipMentions?: boolean
+    /** Explicit DM context so DM threads never resolve server #channel pills or custom emojis. */
+    isDm?: boolean
   },
 ): void {
   host.classList.add('rooftop-rich')
   applyJapaneseLangIfKana(host, text)
   const styleCtx = opts.style
+  const isDm = opts.isDm ?? Boolean(conversation())
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
     : undefined
   if (hasFormat(text)) {
-    host.append(...formatted(text, opts.scope, opts.names, styleCtx))
+    host.append(...formatted(text, opts.scope, opts.names, styleCtx, isDm))
     if (styleCtx) decorateMsgBody(host, styleCtx.persona, styleCtx.view, styleCtx.isLight, styleCtx.surfaces, false, resolved)
   } else {
     const segments = opts.parsedSegments ?? parseMessageLinks(text, opts.scope).segments
-    const mentionFn = opts.skipMentions ? (chunk: string) => [chunk] : (chunk: string) => withTags(chunk, opts.names)
+    const mentionFn = opts.skipMentions ? (chunk: string) => [chunk] : (chunk: string) => withTags(chunk, opts.names, undefined, isDm)
     for (const seg of segments) {
       if (seg.type === 'link' && seg.href) {
         host.append(makeSmartLink(seg.href, seg.display || seg.text))
@@ -751,7 +756,9 @@ export function appendFiles(line: HTMLElement, message: Pick<Message, 'id' | 'fi
     }
   }
 }
-export function lineOf(message: Message, fileAt: (id: string) => string, names: readonly string[] = [], head = true, picture?: string, reacting?: Reacting, liveMedia?: Map<string, HTMLElement>, liveLinks?: Map<string, HTMLElement>, styleView: ChatStyleView = readerStyleView(), dmSide?: 'mine' | 'theirs', trScope = '', surfaces: readonly string[] = [], replyImageFallback?: string, willEncrypt = false, replyTextFallback?: string): HTMLElement {
+export function lineOf(message: Message, fileAt: (id: string) => string, names: readonly string[] = [], head = true, picture?: string, reacting?: Reacting, liveMedia?: Map<string, HTMLElement>, liveLinks?: Map<string, HTMLElement>, styleView: ChatStyleView = readerStyleView(), dmSide?: 'mine' | 'theirs', trScope = '', surfaces: readonly string[] = [], replyImageFallback?: string, willEncrypt = false, replyTextFallback?: string, threadTarget?: { dmId?: string; targetKey?: string }): HTMLElement {
+  const dmConv = threadTarget ? threadTarget.dmId : conversation() ?? undefined
+  const activeTargetKey = threadTarget?.targetKey ?? textTarget()
   const e2eeUnreadable = e2eeUnreadableReasonFor(message)
   const isMentionedRow = !e2eeUnreadable && !message.wizz && !message.sound && !message.event && messagePingsMe(message, message.channel, names)
   const dmCls = dmSide ? (dmSide === 'mine' ? ' dm-mine' : ' dm-theirs') : ''
@@ -780,7 +787,7 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
       const replyShownText = replyTextFallback || message.reply.text
       const snipEl = make('span', 'replyref-text')
       applyJapaneseLangIfKana(snipEl, replyShownText)
-      snipEl.append(...withTags(replyShownText, names, replaceEmojisInText))
+      snipEl.append(...withTags(replyShownText, names, replaceEmojisInText, Boolean(dmConv)))
       if (thumbId) {
         const thumb = make('img', 'replyref-thumb') as HTMLImageElement
         thumb.src = fileAt(thumbId)
@@ -794,19 +801,18 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
       line.append(ref)
     }
   }
-  const rewriting = searchState.editing?.id === message.id && searchState.editing.target === textTarget() ? searchState.editing : null
+  const rewriting = searchState.editing?.id === message.id && searchState.editing.target === activeTargetKey ? searchState.editing : null
   if (rewriting) line.classList.add('is-editing')
   const edited = message.edited && !rewriting ? editedMark(message.edited) : null
   if (head) {
     const who = make('span', 'who')
-    const authorMember = net.members.get(message.author)
+    const authorMember = dmConv ? undefined : net.members.get(message.author)
     const rank = rankIn(authorMember, message.channel)
     const nameEl = ranked(make('b', '', shownName), rank)
-    const dispRole = !message.webhook && !isGroupId(message.channel) && authorMember ? memberDisplayRole(authorMember, net.roles) : null
+    const dispRole = !dmConv && !message.webhook && !isGroupId(message.channel) && authorMember ? memberDisplayRole(authorMember, net.roles) : null
     const explicitCol = !message.webhook && styleView !== 'sober' ? (persona?.color ?? authorMember?.color) : undefined
     const nameCol = explicitCol ?? (dispRole?.isCustomOrStaff ? dispRole.color : undefined)
     if (nameCol) nameEl.style.color = readableOn(nameCol, isLight, surfaces)
-    const dmConv = conversation()
     const dmFriend = dmConv ? home.friends.get(message.author) : undefined
     const dmGroupMember = dmConv && isGroupId(dmConv) ? home.groups.get(dmConv)?.people.find((p) => p.id === message.author) : undefined
     const isAltPersona = Boolean(persona?.handle && norm(persona.handle) !== norm(shownName))
@@ -908,6 +914,7 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
           names,
           parsedSegments: parsed.segments,
           style: { persona, view: styleView, isLight, surfaces },
+          isDm: Boolean(dmConv),
         })
         const foldInfo = message.id > 0 ? longMessageStats(displayText) : { collapsible: false, lines: 0 }
         if (foldInfo.collapsible) {

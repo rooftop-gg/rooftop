@@ -198,17 +198,17 @@
   html.sober #win.compact.inroom .stage-ava { border-radius: 50%; font-size: calc(20px * var(--font-scale, 1)) }
   html.sober #win.compact.inroom .stage-row:has(.stage-seat:nth-child(5)) .stage-ava { border-radius: 50%; font-size: calc(16px * var(--font-scale, 1)) }
   html.sober #win.compact.inroom .stage-badge { box-shadow: 0 0 0 2px var(--s1) }
-  html.sober #win.compact.inroom .lines { flex: 1; height: auto; min-height: 0; overflow-x: hidden }
-  html.sober #win.compact.inroom .lines:empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px }
-  html.sober #win.compact.inroom .lines:empty::before { max-width: 240px; font: 400 calc(13.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t3) }
-  html.sober #win.compact.inroom .lines p { padding-left: 44px; padding-right: 6px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
-  html.sober #win.compact.inroom .lines p.opens { min-height: 38px; margin-top: 8px }
-  html.sober #win.compact.inroom .lines p.opens > .face { left: 4px; top: 4px; width: 30px; height: 30px; font-size: calc(13px * var(--font-scale, 1)) }
-  html.sober #win.compact.inroom .lines p.opens > .wh-av { left: 4px; top: 4px; width: 30px; height: 30px; border-radius: 8px }
-  html.sober #win.compact.inroom .lines p.opens.has-reply > .face,
-  html.sober #win.compact.inroom .lines p.opens.has-reply > .wh-av { top: 28px }
-  html.sober #win.compact.inroom .lines p.opens.has-reply::before { left: 18px; width: 20px }
-  html.sober #win.compact.inroom .lines p.follows time { width: 38px }
+  html.sober #win.compact.inroom #talk > .lines { flex: 1; height: auto; min-height: 0; overflow-x: hidden }
+  html.sober #win.compact.inroom #talk > .lines:empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px }
+  html.sober #win.compact.inroom #talk > .lines:empty::before { max-width: 240px; font: 400 calc(13.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t3) }
+  html.sober #win.compact.inroom #talk > .lines p { padding-left: 44px; padding-right: 6px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+  html.sober #win.compact.inroom #talk > .lines p.opens { min-height: 38px; margin-top: 8px }
+  html.sober #win.compact.inroom #talk > .lines p.opens > .face { left: 4px; top: 4px; width: 30px; height: 30px; font-size: calc(13px * var(--font-scale, 1)) }
+  html.sober #win.compact.inroom #talk > .lines p.opens > .wh-av { left: 4px; top: 4px; width: 30px; height: 30px; border-radius: 8px }
+  html.sober #win.compact.inroom #talk > .lines p.opens.has-reply > .face,
+  html.sober #win.compact.inroom #talk > .lines p.opens.has-reply > .wh-av { top: 28px }
+  html.sober #win.compact.inroom #talk > .lines p.opens.has-reply::before { left: 18px; width: 20px }
+  html.sober #win.compact.inroom #talk > .lines p.follows time { width: 38px }
   html.sober #win.compact.inroom #say { margin-top: 4px; border-radius: 0 }
   html.sober #win.compact.inroom #say #sayinput { padding: 9px 40px 9px 14px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)); max-height: 132px }
   /* Board 03 vertical DM view right inside the 400px companion: one clean header row, composer anchored at the very bottom */
@@ -222,13 +222,13 @@
   html.sober #win.compact.dm #talklabel { max-width: none; flex: 1; min-width: 0; justify-content: flex-start }
   html.sober #win.compact.dm #talklabel.person .face { width: 34px; height: 34px }
   html.sober #win.compact.dm #dmclose { display: inline-flex !important; order: -1 }
-  html.sober #win.compact.dm .lines { flex: 1; height: auto; min-height: 0; overflow-x: hidden }
-  html.sober #win.compact.dm .lines p { padding-left: 44px; padding-right: 6px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
-  html.sober #win.compact.dm .lines p.opens { min-height: 38px; margin-top: 8px }
-  html.sober #win.compact.dm .lines p.opens > .face { left: 4px; top: 4px; width: 30px; height: 30px; font-size: calc(13px * var(--font-scale, 1)) }
-  html.sober #win.compact.dm .lines p.opens.has-reply > .face { top: 28px }
-  html.sober #win.compact.dm .lines p.opens.has-reply::before { left: 18px; width: 20px }
-  html.sober #win.compact.dm .lines p.follows time { width: 38px }
+  html.sober #win.compact.dm #talk > .lines { flex: 1; height: auto; min-height: 0; overflow-x: hidden }
+  html.sober #win.compact.dm #talk > .lines:not(.dm-bubbles) p { padding-left: 44px; padding-right: 6px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)) }
+  html.sober #win.compact.dm #talk > .lines:not(.dm-bubbles) p.opens { min-height: 38px; margin-top: 8px }
+  html.sober #win.compact.dm #talk > .lines:not(.dm-bubbles) p.opens > .face { left: 4px; top: 4px; width: 30px; height: 30px; font-size: calc(13px * var(--font-scale, 1)) }
+  html.sober #win.compact.dm #talk > .lines:not(.dm-bubbles) p.opens.has-reply > .face { top: 28px }
+  html.sober #win.compact.dm #talk > .lines:not(.dm-bubbles) p.opens.has-reply::before { left: 18px; width: 20px }
+  html.sober #win.compact.dm #talk > .lines:not(.dm-bubbles) p.follows time { width: 38px }
   html.sober #win.compact.dm #say { margin: 4px 0 2px; border-radius: 0 }
   html.sober #win.compact.dm #say #sayinput { padding: 9px 40px 9px 14px; font-size: calc(14px * var(--font-scale, 1)); line-height: calc(20px * var(--font-scale, 1)); max-height: 132px }
   html.sober #newroom.b-icon { border-radius: 50% }

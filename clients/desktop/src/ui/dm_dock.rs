@@ -96,6 +96,7 @@ impl RooftopApp {
         self.dm_dock_tip = None;
         self.dm_dock_inputs.clear();
         self.dm_dock_input_views.clear();
+        self.dm_dock_replies.clear();
         if self.dm_dock_emoji_target.take().is_some()
             && matches!(self.active_modal, Some(ModalKind::PickerBoard(_)))
         {
@@ -202,6 +203,7 @@ impl RooftopApp {
     fn dm_dock_forget_view(&mut self, id: &str) {
         self.dm_dock_inputs.remove(id);
         self.dm_dock_input_views.remove(id);
+        self.dm_dock_replies.remove(id);
         if self.dm_dock_emoji_target.as_deref() == Some(id) {
             self.dm_dock_emoji_target = None;
             if matches!(self.active_modal, Some(ModalKind::PickerBoard(_))) {
@@ -277,7 +279,8 @@ impl RooftopApp {
         if let Some(view) = self.dm_dock_input_views.get(id).cloned() {
             view.update(cx, |v, cx| v.reset_scroll(cx));
         }
-        self.queue_say(true, id, &text, None, false, None);
+        let reply_id = self.dm_dock_replies.remove(id).map(|(rid, _, _)| rid);
+        self.queue_say(true, id, &text, reply_id, false, None);
         self.audio_shared.push_telemetry("feat_dm_bubble", "bubble_send".to_string());
         self.dm_dock_pinned.insert(id.to_string());
         if let Some(s) = self.dm_dock_scrolls.get(id) {
@@ -607,6 +610,47 @@ fn render_window(app: &mut RooftopApp, id: &str, slot: usize, a11y_on: bool, t: 
                 cx.entity().downgrade(),
             ))
         });
+    let reply_bar = app.dm_dock_replies.get(id).cloned().map(|(_, rep_name, rep_snip)| {
+        let cancel_id = id.to_string();
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px(px(10.))
+            .py(px(5.))
+            .border_t_1()
+            .border_color(t.hairline())
+            .bg(t.c(t.s2))
+            .child(icon("reply", 12., t.c(t.accent_soft)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(crate::theme::fsz(11.5))
+                    .text_color(t.c(t.t2))
+                    .child(format!(
+                        "{} {rep_name}{}",
+                        w.t("Réponse à", "Replying to"),
+                        if rep_snip.is_empty() { String::new() } else { format!(" · {rep_snip}") }
+                    )),
+            )
+            .child(
+                icon_button(
+                    SharedString::from(format!("dm-dock-reply-x-{slot}")),
+                    20.,
+                    icon("x", 11., t.c(t.t3)),
+                    t.c(t.s3),
+                )
+                .rounded(px(6.))
+                .tip_button(w.t("Annuler la réponse", "Cancel reply"), t)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.dm_dock_replies.remove(&cancel_id);
+                    cx.notify();
+                })),
+            )
+    });
     div()
         .id(SharedString::from(format!("dm-dock-win-{slot}")))
         .relative()
@@ -641,6 +685,7 @@ fn render_window(app: &mut RooftopApp, id: &str, slot: usize, a11y_on: bool, t: 
         }))
         .child(head)
         .child(lines_wrap)
+        .when_some(reply_bar, |el, bar| el.child(bar))
         .child(foot)
         .child(menu::track_overlay_cutout(
             app.overlay_cutouts.clone(),

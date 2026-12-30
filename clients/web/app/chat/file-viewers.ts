@@ -15,7 +15,7 @@ export function canPreviewFile(name: string, type: string): 'pdf' | 'text' | nul
   return null
 }
 export function pauseOtherMedia(except?: HTMLMediaElement): void {
-  for (const el of document.querySelectorAll<HTMLMediaElement>(':is(#lines, .dmd-out) .mediacard :is(video, audio)')) {
+  for (const el of document.querySelectorAll<HTMLMediaElement>('.lines .mediacard :is(video, audio)')) {
     if (el !== except && !el.paused) el.pause()
   }
 }

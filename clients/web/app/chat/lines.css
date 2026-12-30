@@ -54,19 +54,19 @@
   html.sober .lines a.msglink { overflow-wrap: break-word; word-break: normal; border-radius: 4px; padding: 0 2px; margin: 0 -2px }
   html.sober .lines a.msglink:hover,
   html.sober .lines a.msglink:focus-visible { text-decoration-color: currentColor; background: color-mix(in oklab, var(--accent) 14%, transparent) }
-  html.sober :is(.lines, .dmd-out) .pic { width: auto; max-width: min(100%, 520px); object-fit: contain; margin: 6px 0 4px; border-radius: var(--r-sm); background: var(--s2) }
-  html.sober :is(.lines, .dmd-out) .pic.pic-loading {
+  html.sober .lines .pic { width: auto; max-width: min(100%, 520px); object-fit: contain; margin: 6px 0 4px; border-radius: var(--r-sm); background: var(--s2) }
+  html.sober .lines .pic.pic-loading {
     background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 50%, var(--s2) 75%);
     background-size: 200% 100%; animation: linkShimmer 1.4s ease-in-out infinite }
-  html.sober :is(.lines, .dmd-out) .pic.pic-loading:not([width]) { min-width: 120px; min-height: 96px }
-  html.sober :is(.lines, .dmd-out) .pic.pic-ready { animation: picReveal .18s ease-out both }
-  html.sober :is(.lines, .dmd-out) .pic.pic-failed {
+  html.sober .lines .pic.pic-loading:not([width]) { min-width: 120px; min-height: 96px }
+  html.sober .lines .pic.pic-ready { animation: picReveal .18s ease-out both }
+  html.sober .lines .pic.pic-failed {
     min-width: 140px; min-height: 96px; cursor: pointer;
     border: 1px dashed var(--hairline-strong); background: var(--s2); color: var(--t3) }
   @keyframes picReveal { from { opacity: .35 } to { opacity: 1 } }
   /* a non-image file in the conversation: type badge, original name, size and immediate download button */
-  html.sober :is(.lines, .dmd-out) .filecard { display: flex; align-items: center; gap: 10px; max-width: min(100%, 340px); margin: 6px 0 4px; padding: 8px 10px; border-radius: var(--r); background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 1px 0 var(--sheet-rim-top); cursor: pointer; transition: background .14s }
-  html.sober :is(.lines, .dmd-out) .filecard:hover { background: var(--s3) }
+  html.sober .lines .filecard { display: flex; align-items: center; gap: 10px; max-width: min(100%, 340px); margin: 6px 0 4px; padding: 8px 10px; border-radius: var(--r); background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 1px 0 var(--sheet-rim-top); cursor: pointer; transition: background .14s }
+  html.sober .lines .filecard:hover { background: var(--s3) }
   html.sober .filebadge { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 36px; padding: 0 7px; border-radius: var(--r-sm); background: var(--s3); color: var(--t1); font: 600 calc(12px * var(--font-scale, 1))/1 var(--body) }
   html.sober .filebadge[data-kind=pdf] { background: var(--red); color: #ffffff }
   html.sober .filebadge[data-kind=zip], html.sober .filebadge[data-kind=office] { background: var(--accent); color: var(--accent-ink) }
@@ -74,7 +74,7 @@
   html.sober .fileinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
   html.sober .filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 calc(14px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t1) }
   html.sober .filemeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--t3) }
-  html.sober :is(.lines, .dmd-out) .filedown { flex: none }
+  html.sober .lines .filedown { flex: none }
   html.sober .lines .filedown.saved { color: var(--green) }
   /* a native Rooftop invite card (voice room, server, or friend profile) rendered in place of raw invite URLs */
   html.sober .lines .invitecard {
@@ -147,18 +147,20 @@
     flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px;
     border-radius: 999px; background: var(--s3); color: var(--t3);
     font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
-  html.sober #talk.dm-bubbles #lines > p.dm-invite-only,
-  html.sober #talk.dm-bubbles #lines > p.dm-invite-only:hover {
+  html.sober .lines.dm-bubbles > p.dm-invite-only,
+  html.sober .lines.dm-bubbles > p.dm-invite-only:hover {
     padding: 0; border: 0; background: transparent; box-shadow: none; width: min(100%, 360px) }
-  html.sober #talk.dm-bubbles #lines > p.dm-invite-only.opens { padding-top: 0 }
-  html.sober #talk.dm-bubbles #lines > p.dm-invite-only .invitecard { margin: 2px 0 0; width: 100% }
-  html.sober #win.compact .lines .invitecard { padding: 10px 11px; gap: 8px }
-  html.sober #win.compact .invitecard-row { flex-wrap: wrap; gap: 9px }
-  html.sober #win.compact .invitecard-ico { width: 36px; height: 36px }
-  html.sober #win.compact .invitecard[data-kind=friend] .invitecard-ico,
-  html.sober #win.compact .invitecard[data-kind=friend] .invitecard-ico .face { width: 36px; height: 36px }
-  html.sober #win.compact .lines a.invitecard-go { width: 100%; justify-content: center }
-  html.sober #win.compact .invitecard-status { width: 100%; justify-content: center }
+  html.sober .lines.dm-bubbles > p.dm-invite-only.opens { padding-top: 0 }
+  html.sober .lines.dm-bubbles > p.dm-invite-only .invitecard { margin: 2px 0 0; width: 100% }
+  @container chat-thread (max-width: 480px) {
+    html.sober .lines .invitecard { padding: 10px 11px; gap: 8px }
+    html.sober .lines .invitecard-row { flex-wrap: wrap; gap: 9px }
+    html.sober .lines .invitecard-ico { width: 36px; height: 36px }
+    html.sober .lines .invitecard[data-kind=friend] .invitecard-ico,
+    html.sober .lines .invitecard[data-kind=friend] .invitecard-ico .face { width: 36px; height: 36px }
+    html.sober .lines a.invitecard-go { width: 100%; justify-content: center }
+    html.sober .lines .invitecard-status { width: 100%; justify-content: center }
+  }
   /* SOTA external link preview cards (.linkcard): real continuous border (zero child bleed), framed rounded media, click-to-play embeds */
   html.sober .lines .linkcard {
     position: relative; display: flex; flex-direction: column; width: 100%; max-width: min(100%, 400px);
@@ -362,8 +364,8 @@
   @media (prefers-reduced-motion: reduce) {
     html.sober .linkcard-shimmer,
     html.sober .linkcard-live-dot,
-    html.sober :is(.lines, .dmd-out) .pic.pic-loading,
-    html.sober :is(.lines, .dmd-out) .pic.pic-ready { animation: none } }
+    html.sober .lines .pic.pic-loading,
+    html.sober .lines .pic.pic-ready { animation: none } }
   @media (hover: none) {
     html.sober .linkcard-act,
     html.sober .linkcard-direct-bar { opacity: 1 } }
@@ -383,27 +385,29 @@
     box-shadow: 0 2px 8px rgb(24 24 27 / .08) }
   html.sober[data-theme=light] .linkcard-prof.has-banner .linkcard-ava { box-shadow: 0 0 0 3px var(--s1), 0 2px 8px rgb(24 24 27 / .14) }
   html.sober[data-theme=light] .linkcard:hover .linkcard-prof.has-banner .linkcard-ava { box-shadow: 0 0 0 3px var(--s2), 0 2px 8px rgb(24 24 27 / .14) }
-  /* Narrow chat panes (compact column & extended in-room sidebar) */
-  html.sober :is(#win.compact, #win.extended.inroom) .lines .linkcard { max-width: 100% }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-head { padding: 6px 6px 5px 9px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-media,
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-hero,
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-banner { width: calc(100% - 16px); margin: 0 8px; border-radius: 8px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-banner { height: 54px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-prof { gap: 9px; padding: 2px 9px 9px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-prof.has-banner .linkcard-ava { margin-top: -18px; margin-left: 6px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-ava { width: 36px; height: 36px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-ava.sm { width: 26px; height: 26px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-body { padding: 7px 9px 9px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-post { padding: 2px 9px 9px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-compact-row,
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-audio-row { padding: 2px 9px 9px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-media,
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-hero,
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-hero-img { max-height: 168px }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-title { font-size: calc(13.5px * var(--font-scale, 1)); line-height: calc(18px * var(--font-scale, 1)) }
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-sq,
-  html.sober :is(#win.compact, #win.extended.inroom) .linkcard-art { width: 48px; height: 48px }
+  /* Narrow chat panes (container <= 480px: mobile, in-room sidebar, AND 340px floating DM bubbles) */
+  @container chat-thread (max-width: 480px) {
+    html.sober .lines .linkcard { max-width: 100% }
+    html.sober .lines .linkcard-head { padding: 6px 6px 5px 9px }
+    html.sober .lines .linkcard-media,
+    html.sober .lines .linkcard-hero,
+    html.sober .lines .linkcard-banner { width: calc(100% - 16px); margin: 0 8px; border-radius: 8px }
+    html.sober .lines .linkcard-banner { height: 54px }
+    html.sober .lines .linkcard-prof { gap: 9px; padding: 2px 9px 9px }
+    html.sober .lines .linkcard-prof.has-banner .linkcard-ava { margin-top: -18px; margin-left: 6px }
+    html.sober .lines .linkcard-ava { width: 36px; height: 36px }
+    html.sober .lines .linkcard-ava.sm { width: 26px; height: 26px }
+    html.sober .lines .linkcard-body { padding: 7px 9px 9px }
+    html.sober .lines .linkcard-post { padding: 2px 9px 9px }
+    html.sober .lines .linkcard-compact-row,
+    html.sober .lines .linkcard-audio-row { padding: 2px 9px 9px }
+    html.sober .lines .linkcard-media,
+    html.sober .lines .linkcard-hero,
+    html.sober .lines .linkcard-hero-img { max-height: 168px }
+    html.sober .lines .linkcard-title { font-size: calc(13.5px * var(--font-scale, 1)); line-height: calc(18px * var(--font-scale, 1)) }
+    html.sober .lines .linkcard-sq,
+    html.sober .lines .linkcard-art { width: 48px; height: 48px }
+  }
   html.sober .lines .day { align-self: center; margin: 18px 0 2px; padding: 3px 12px; border-radius: 999px; background: var(--s2); font: 600 calc(12px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t2) }
   /* @mention pills + warm amber self-mention highlight row */
   html.sober .lines .at {
@@ -641,7 +645,7 @@
 /* Our files on their way: the picture as it will be, dimmed, with how far it is. Said under it when it waits. */
 .sending-file { position: relative; display: block; width: fit-content; max-width: 100% }
 .sending-view { position: relative; display: block; width: fit-content; max-width: 100% }
-:is(.lines, .dmd-out) .sending-view > .pic { margin: 6px 0 4px }
+.lines .sending-view > .pic { margin: 6px 0 4px }
 .sending-file .pic, .sending-file .filecard, .sending-file .mediacard { opacity: .5; transition: opacity .2s }
 .sending-file .filedown { visibility: hidden }
 .sending-ring {
@@ -670,7 +674,7 @@
 .sending-tap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px }
 .sending-why { display: block; max-width: 420px; margin: 2px 0 4px; font: calc(12px * var(--font-scale, 1))/1.4 var(--body); color: var(--t2) }
 .sending-why em { font-style: normal; color: var(--red) }
-html.sober :is(.lines, .dmd-out) :is(.sending-why, .sendstate) .b { height: auto; padding: 2px 4px; font-size: calc(12px * var(--font-scale, 1)); text-decoration: underline; text-underline-offset: 2px }
-.sending-view:has(> .filecard) { width: 340px }
-:is(.lines, .dmd-out) .has-files .sendstate em { font-style: normal; font-variant-numeric: tabular-nums }
-:is(.lines, .dmd-out) .has-files .sendstate.is-failed em { color: var(--red) }
+html.sober .lines :is(.sending-why, .sendstate) .b { height: auto; padding: 2px 4px; font-size: calc(12px * var(--font-scale, 1)); text-decoration: underline; text-underline-offset: 2px }
+.sending-view:has(> .filecard) { width: min(100%, 340px) }
+.lines .has-files .sendstate em { font-style: normal; font-variant-numeric: tabular-nums }
+.lines .has-files .sendstate.is-failed em { color: var(--red) }

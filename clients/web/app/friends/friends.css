@@ -154,7 +154,8 @@
   html.sober .lines .react.add { min-width: calc(28px * var(--font-scale, 1)); width: auto; padding: 3px 6px; opacity: 0 } /* design-ok: scales add pill with --font-scale */
   html.sober .lines .react.add .ico { width: 15px; height: 15px }
   html.sober .lines p:hover .react.add, html.sober .lines .react.add:focus-visible { opacity: 1 }
-  html.sober #lines { position: relative; padding-top: 30px }
+  html.sober .lines { position: relative }
+  html.sober #lines { padding-top: 30px }
   html.sober .linebar { position: absolute; right: 12px; z-index: 3; display: flex; gap: 2px; padding: 2px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-sm); background: var(--s1); box-shadow: 0 0 0 1px var(--s3), 0 4px 12px oklch(0 0 0 / .35); transform: translateY(-78%) }
   html.sober .linebar[hidden], html.phone .linebar { display: none !important }
   html.sober .lines p.swipe-replying { will-change: transform; transition: none }

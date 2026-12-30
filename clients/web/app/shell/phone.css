@@ -269,7 +269,7 @@
       padding: 12px 10px; border-radius: 16px; background: var(--s1);
       border: 1px solid var(--hairline); margin-bottom: 6px;
       display: flex; flex-direction: column; justify-content: flex-start }
-    html.sober #win.compact.inroom:not(.chanread).chat-closed :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) {
+    html.sober #win.compact.inroom:not(.chanread).chat-closed #talk > :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) {
       display: none !important }
     /* iOS & Android virtual keyboard lift & zero-jump `+` drawer: hide bottom tabs + room voice dock while active */
     html.sober #win.compact:is(.kb-open, .drawer-open) #mobiletabs { display: none !important }
@@ -320,7 +320,7 @@
         background: var(--s1); border: 1px solid var(--hairline) }
       html.sober #win.compact.inroom:not(.chanread) .invitebanner:not([hidden]) {
         margin-bottom: 4px }
-      html.sober #win.compact.inroom:not(.chanread) :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) {
+      html.sober #win.compact.inroom:not(.chanread) #talk > :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) {
         display: none !important }
       html.sober #win.compact.inroom .oneself {
         height: 38px; min-height: 38px; padding: 2px 0 !important; gap: 6px }

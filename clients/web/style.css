@@ -306,7 +306,7 @@ button { cursor: pointer; white-space: nowrap }
 .lines b { font-weight: 400; color: var(--t1) }
 .lines time { margin-right: 6px; font: 400 calc(12px * var(--font-scale, 1)) var(--label); color: var(--t3) }
 .lines a { color: var(--ember); text-decoration: underline; cursor: pointer }
-:is(.lines, .dmd-out) .pic { display: block; max-width: 100%; max-height: var(--pic-max-h, 180px); height: auto; margin: 3px 0; cursor: zoom-in; background: color-mix(in oklab, var(--t1) 5%, transparent) }
+.lines .pic { display: block; max-width: 100%; max-height: var(--pic-max-h, 180px); height: auto; margin: 3px 0; cursor: zoom-in; background: color-mix(in oklab, var(--t1) 5%, transparent) }
 @keyframes line { from { opacity: 0; transform: translateY(8px) } }
 #say { position: relative; display: flex; gap: var(--gap); margin-top: 6px }
 /* « @ » typed: the names of the place, above the field */
@@ -323,9 +323,9 @@ button { cursor: pointer; white-space: nowrap }
 .lines p.pending { opacity: .55 }
 .lines p.pending.has-files { opacity: 1 }
 .lines p.pending.failed { opacity: 1 }
-:is(.lines, .dmd-out) p.pending .sendstate { display: block; margin-top: 2px; font: calc(12px * var(--font-scale, 1)) var(--body); color: var(--t3) }
-:is(.lines, .dmd-out) p.pending.failed .sendstate em { color: var(--red) }
-:is(.lines, .dmd-out) p.pending .sendstate .b { padding: 0 6px; min-height: 0; font-size: calc(12px * var(--font-scale, 1)) }
+.lines p.pending .sendstate { display: block; margin-top: 2px; font: calc(12px * var(--font-scale, 1)) var(--body); color: var(--t3) }
+.lines p.pending.failed .sendstate em { color: var(--red) }
+.lines p.pending .sendstate .b { padding: 0 6px; min-height: 0; font-size: calc(12px * var(--font-scale, 1)) }
 /* Words over the limit: the count and a way to send them whole, above the field. */
 #saylong { position: absolute; right: 8px; bottom: calc(100% + 4px); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 8px; background: var(--s2); box-shadow: 0 0 0 1px var(--s3); font: 600 calc(12px * var(--font-scale, 1)) var(--body); color: var(--red) }
 #saylong[hidden] { display: none }
@@ -578,15 +578,15 @@ button { cursor: pointer; white-space: nowrap }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985) } }
 @keyframes settle { from { transform: scale(1.07) } }
 #win.compact.reading .talk { flex: 1; min-height: 0; display: flex; flex-direction: column }
-#win.compact.reading .lines { flex: 1; height: auto; min-height: 0 }
+#win.compact.reading #talk > .lines { flex: 1; height: auto; min-height: 0 }
 /* the big window: what is said beside the column, a room's text or a friend's conversation, as wide as the window allows */
 #win.extended.reading .talk { position: absolute; left: 332px; top: 0; bottom: 0; width: calc(100vw - 396px); display: flex; flex-direction: column; padding: 16px 18px; z-index: 2 }
 .friends { display: none }
 #win[data-view=friends] .friends { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; background-color: var(--s0) }
 #win.compact.dm .friends { display: none }
 #friends .known { margin-top: 0 }
-#win.extended.reading .lines { flex: 1; height: auto; min-height: 0; font-size: calc(15px * var(--font-scale, 1)); line-height: calc(23px * var(--font-scale, 1)) }
-#win.extended.reading .lines .pic { --pic-max-h: 340px }
+#win.extended.reading #talk > .lines { flex: 1; height: auto; min-height: 0; font-size: calc(15px * var(--font-scale, 1)); line-height: calc(23px * var(--font-scale, 1)) }
+#win.extended.reading #talk > .lines .pic { --pic-max-h: 340px }
 
 /* a server's card, in the settings' place */
 .sheet > div { display: flex; flex-direction: column; gap: 8px }

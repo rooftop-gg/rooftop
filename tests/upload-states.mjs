@@ -228,7 +228,7 @@ async function dock(lang) {
   await openDm(ben, ana)
   await sendOn(page, [['lake.jpg', 'image/jpeg', await picture(190)], ['map.txt', 'text/plain', Buffer.from(`map ${lang} ${Date.now()}`)]], 'lake')
   await aside('hey')
-  check(`dock ${lang}: the picture, the file and the words wait in the small window`, !!(await until(async () => (await page.locator(`${inDock} .sending-file .pic`).count()) === 1 && (await page.locator(`${inDock} .sending-file .filecard`).count()) === 1 && (await page.locator(`${inDock} .dmd-line.pending`, { hasText: 'lake' }).count()) === 1, 5000)))
+  check(`dock ${lang}: the picture, the file and the words wait in the small window`, !!(await until(async () => (await page.locator(`${inDock} .sending-file .pic`).count()) === 1 && (await page.locator(`${inDock} .sending-file .filecard`).count()) === 1 && (await page.locator(`${inDock} .lines > p.pending`, { hasText: 'lake' }).count()) === 1, 5000)))
   check(`dock ${lang}: with the same words`, !!(await until(async () => (await says()) === t.ours, 20_000)), await says())
   const fits = await page.evaluate(() => { const box = document.querySelector('#dmdock .dmd-lines'); const pic = document.querySelector('#dmdock .pic').getBoundingClientRect(); return { over: box.scrollWidth - box.clientWidth, wide: Math.round(pic.width), high: Math.round(pic.height) } })
   check(`dock ${lang}: nothing passes its edge`, fits.over <= 0 && fits.wide > 80 && fits.high > 50, JSON.stringify(fits))
@@ -238,7 +238,7 @@ async function dock(lang) {
   await clamd.start()
   await page.locator(`${inDock} .sending-tap`).first().click()
   check(`dock ${lang}: one tap there sends it, once`, !!(await has(ben, 'lake')) && (await times(ben, 'lake')) === 1 && !!(await until(async () => !(await page.$(`${inDock} .sendstate`)), 5000)))
-  const sent = `${inDock} .dmd-msg:not(:has(.pending))`
+  const sent = `${inDock} .lines > p[data-message]:not(.pending)`
   check(`dock ${lang}: once sent, its picture and its file are still there`, !!(await until(() => page.evaluate((sel) => { const pic = document.querySelector(`${sel} .pic`); return !!pic?.complete && pic.naturalWidth > 100 && !pic.src.startsWith('blob:') && !!document.querySelector(`${sel} .filecard`) }, sent), 10_000)))
   await wait(500)
   check(`dock ${lang}: and the window is on its last line`, (await left()) < 5, `${await left()} px left`)
@@ -252,7 +252,7 @@ async function dock(lang) {
   await openDm(ana, ben)
   await sendOn(page, [['alone.jpg', 'image/jpeg', await picture(90)]])
   await ben.page.click('#dmdock .dmd-bubble', { timeout: 10_000 })
-  check(`dock ${lang}: a picture received shows there, at the bottom`, !!(await until(() => ben.page.evaluate(() => { const box = document.querySelector('#dmdock .dmd-lines'); const pic = [...box.querySelectorAll('.dmd-msg.theirs .pic')].at(-1); return !!pic?.complete && pic.naturalWidth > 100 && box.scrollHeight - box.scrollTop - box.clientHeight < 5 }), 10_000)))
+  check(`dock ${lang}: a picture received shows there, at the bottom`, !!(await until(() => ben.page.evaluate(() => { const box = document.querySelector('#dmdock .dmd-lines'); const pic = [...box.querySelectorAll('p.dm-theirs .pic')].at(-1); return !!pic?.complete && pic.naturalWidth > 100 && box.scrollHeight - box.scrollTop - box.clientHeight < 5 }), 10_000)))
   await openDm(ben, ana)
   await sendOn(page, [['pier.jpg', 'image/jpeg', await picture(30)], ['setup.txt', 'text/plain', Buffer.from(EICAR)]], 'pier')
   await until(() => page.isVisible(`${pending} .sending-why`))
@@ -272,7 +272,7 @@ async function dock(lang) {
   await sendOn(page, [['sealed.jpg', 'image/jpeg', await picture(300)]], 'sealed one')
   await has(ben, 'sealed one')
   await aside('seen')
-  check('dock en: an encrypted picture is opened there', !!(await until(() => page.evaluate(() => { const pic = [...document.querySelectorAll('#dmdock .dmd-msg.mine .pic')].at(-1); return !!pic?.complete && pic.naturalWidth > 100 }), 15_000)))
+  check('dock en: an encrypted picture is opened there', !!(await until(() => page.evaluate(() => { const pic = [...document.querySelectorAll('#dmdock p.dm-mine .pic')].at(-1); return !!pic?.complete && pic.naturalWidth > 100 }), 15_000)))
 }
 
 /** A room whose words the server cannot read. */
