@@ -388,7 +388,9 @@ pub struct RooftopApp {
     /// The last mic / deafen changes with their time and source, newest last: the feedback report carries them
     /// in its header, where the WebRTC chatter that fills the recent events cannot push them out.
     pub mic_changes: std::collections::VecDeque<String>,
-    pub confirm_delete_account: bool,
+    /// What someone who deletes their account says of it (`modals::delete_account`), and their own words.
+    pub(super) goodbye: modals::delete_account::Farewell,
+    pub goodbye_input: Entity<EditableTextState>,
     pub confirm_sign_out: bool,
     pub link_previews: HashMap<String, Option<LinkPreview>>,
     pub link_preview_failed_at: HashMap<String, Instant>,

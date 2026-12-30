@@ -32,6 +32,7 @@ mod encrypted;
 mod feedback;
 mod folders;
 mod custom_servers;
+mod delete_account;
 mod viewer;
 
 const ROOM: &str = "room-bench";

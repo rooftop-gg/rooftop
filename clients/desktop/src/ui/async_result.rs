@@ -118,7 +118,9 @@ pub enum AsyncResult {
         image: Option<Arc<RenderImage>>,
     },
     AgentCreated(Result<String, String>),
-    AccountDeleted(Result<(), String>),
+    /// What the server asks someone who deletes their account.
+    GoodbyeRead(Option<crate::account::Goodbye>),
+    AccountDeleted { answered: bool, res: Result<(), String> },
     /// Files picked in the system's window: they are being read (`FilesAdding`).
     FilesPicked { target_key: String, ticket: u64 },
     FilesStaged {

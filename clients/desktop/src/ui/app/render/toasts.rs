@@ -39,6 +39,15 @@ impl RooftopApp {
         toasts_box
     }
 
+    /// On the door, which shows no other: the account that was just deleted is gone.
+    pub(super) fn render_gone_toast(&mut self, t: ThemeTokens, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        self.goodbye.gone &= !self.toasts.is_empty();
+        self.goodbye.gone.then(|| {
+            let place = div().absolute().bottom(px(42.)).right(px(16.)).w(px(toast::TOAST_WIDTH)).flex().flex_col().items_end().gap_2();
+            self.add_app_toasts(place, t, cx)
+        })
+    }
+
     fn track_toast_cutout(
         &self,
         card: gpui::Stateful<gpui::Div>,

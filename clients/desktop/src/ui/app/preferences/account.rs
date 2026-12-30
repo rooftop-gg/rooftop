@@ -153,14 +153,4 @@ impl RooftopApp {
             let _ = tx.send(AsyncResult::AgentCreated(res));
         });
     }
-
-    pub fn delete_my_account(&mut self) {
-        let http = self.http.clone();
-        let lang = self.store.lang.code().to_string();
-        let tx = self.async_tx.clone();
-        tokio::spawn(async move {
-            let res = http.delete_account(&lang).await.map_err(|e| e.to_string());
-            let _ = tx.send(AsyncResult::AccountDeleted(res));
-        });
-    }
 }

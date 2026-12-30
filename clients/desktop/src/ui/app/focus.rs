@@ -25,6 +25,7 @@ impl RooftopApp {
             &self.feedback_input,
             &self.report_detail_input,
             &self.rate_input,
+            &self.goodbye_input,
             &self.device_rename_input,
             &self.pair_code_input,
             &self.hall_friend_search_input,

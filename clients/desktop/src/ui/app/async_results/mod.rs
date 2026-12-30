@@ -162,19 +162,8 @@ impl RooftopApp {
                     }
                     Err(e) => self.push_toast(format!("Création agent impossible : {e}")),
                 },
-                AsyncResult::AccountDeleted(res) => match res {
-                    // Someone else signed in while it was being deleted: nothing of theirs moves.
-                    Ok(()) if self.http.current_cookie().is_some() => {}
-                    Ok(()) => {
-                        self.confirm_delete_account = false;
-                        let deleted_email = self.store.saved_email.clone();
-                        self.store.forget_recent_email(&deleted_email);
-                        self.email_input.update(cx, |s, cx| s.emplace("", cx));
-                        self.sign_out(cx);
-                        self.push_toast("Compte supprimé");
-                    }
-                    Err(e) => self.push_toast(format!("Suppression refusée : {e}")),
-                },
+                AsyncResult::GoodbyeRead(goodbye) => self.goodbye.asked = goodbye,
+                AsyncResult::AccountDeleted { answered, res } => self.on_account_deleted(answered, res, cx),
                 AsyncResult::FilesPicked { target_key, ticket } => self.files_adding.push((ticket, target_key)),
                 AsyncResult::FilesStaged { target_key, ticket, batch } => self.on_files_staged(target_key, ticket, batch, window, cx),
                 AsyncResult::Outbox(news) => self.on_outbox_news(news),

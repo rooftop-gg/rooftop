@@ -407,14 +407,22 @@ impl RooftopHttp {
         });
     }
 
-    pub async fn delete_account(&self, lang: &str) -> Result<()> {
+    /// `reasons` and `why`: what the person said of it, both empty when they did not answer.
+    pub async fn delete_account(&self, reasons: &[&str], why: &str, lang: &str) -> Result<()> {
+        let mut body = serde_json::json!({});
+        if !reasons.is_empty() {
+            body["reasons"] = reasons.into();
+        }
+        if !why.is_empty() {
+            body["why"] = why.into();
+        }
         let url = format!("{}/account/delete", self.site_url);
         let (headers, epoch, _) = self.account_headers_with_epoch(lang);
         let res = self
             .client
             .post(&url)
             .headers(headers)
-            .json(&serde_json::json!({}))
+            .json(&body)
             .send()
             .await?;
         if !res.status().is_success() {
