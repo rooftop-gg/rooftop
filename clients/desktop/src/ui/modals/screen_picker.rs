@@ -339,7 +339,7 @@ fn source_grid(
                                     .flex_col()
                                     .items_center()
                                     .gap(px(6.))
-                                    .child(icon("gamepad-2", 26., rgb(0xB9B9C3)))
+                                    .child(icon("gamepad-2", 26., rgb(0xB9B9C3))) // design-ok: on the picture's black, on every theme
                                     .child(
                                         div()
                                             .id(SharedString::from(format!("pick-down-{tid}")))
@@ -348,7 +348,7 @@ fn source_grid(
                                             .w_full()
                                             .text_size(crate::theme::fsz(10.5))
                                             .text_center()
-                                            .text_color(rgb(0xD6D6DE))
+                                            .text_color(rgb(0xD6D6DE)) // design-ok: on the picture's black, on every theme
                                             .child(minimized_game_line(w)),
                                     ),
                             )
@@ -365,7 +365,7 @@ fn source_grid(
                                     .bg(if is_live_src {
                                         t.c(t.red)
                                     } else if target.minimized {
-                                        rgb(0xD6D6DE)
+                                        rgb(0xD6D6DE) // design-ok: on the picture's black, on every theme
                                     } else {
                                         t.c(t.green)
                                     })
