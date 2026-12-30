@@ -8,28 +8,28 @@ import { isGroupId } from '../../../../shared/home'
 import { icon } from '../../icons'
 import { lang, t } from '../../words'
 import {
-  $, coreState, fileKind, isImageFile, isVideoFile, make, probeVideoMeta, type StagedFile,
+  fileKind, isImageFile, isVideoFile, make, probeVideoMeta, type StagedFile,
   voice, voiceNet,
 } from '../core'
 import '../shell'
 import {
-  conversation, dmWizzKey, home, iconButton, mayWizzCall, paint, paintDmDock,
-  prepareOutgoingMessage, scrollToEnd, searchState, sendFiles, shake, showNoticeToast, syncSendButton,
-  tr, WIZZ_REST, wizzKey, wizzRests,
+  dmWizzKey, home, iconButton, mayWizzCall, paint, 
+  composerFor, desk, prepareOutgoingMessage, sayOffline, scrollToEnd, sendFiles, shake, showNoticeToast, syncSendButton,
+  tr, triggerAttachmentPick, whereKey, WIZZ_REST, wizzKey, wizzRests, paintBars,
 } from '../index'
+import type { Composer } from './composer'
+import type { Where } from './talk-view'
 
-// ---- files pasted, dropped or chosen wait above the text in a compact horizontal tray:
-// click any card to preview, rename, toggle HD/Original, mark spoiler or add optional alt-text.
+// ---- files pasted, dropped or chosen wait above the text, a card each: pressed, one is renamed, described, sent as it is
+// (HD) or marked spoiler. Words can go with them, and Enter sends it all as one message
 
-export const textTarget = (): string => conversation() ? `dm:${conversation()}` : searchState.shownChannel ? `room:${searchState.shownChannel}` : ''
-export function stage(files: File[], opts?: { spoiler?: boolean }): void {
-  const target = textTarget()
-  if (!target || !files.length) return
-  if (coreState.stagedFor !== target) unstage()
-  coreState.stagedFor = target
+/** Files put in for this conversation; true when some wait there. */
+export function stage(where: Where, files: readonly File[], opts?: { spoiler?: boolean }): boolean {
+  const key = whereKey(where)
+  if (!key || !files.length) return false
   let rejected = ''
   for (const file of files) {
-    if (coreState.staged.length >= FILES_MAX) { rejected ||= t.tooManyFiles(FILES_MAX); break }
+    if (desk.files(key).length >= FILES_MAX) { rejected ||= t.tooManyFiles(FILES_MAX); break }
     if (!file.size || !canAttachFile(file)) { rejected ||= t.badFile; continue }
     const image = isImageFile(file)
     const video = !image && isVideoFile(file)
@@ -37,44 +37,39 @@ export function stage(files: File[], opts?: { spoiler?: boolean }): void {
     if (!image && file.size > cap) { rejected ||= t.fileTooBig(Math.round(cap / 1048576)); continue }
     const spoiler = Boolean(opts?.spoiler || isSpoilerFileName(file.name))
     const entry: StagedFile = { file, url: image ? URL.createObjectURL(file) : '', image, video, ...(spoiler ? { spoiler: true } : {}) }
-    coreState.staged.push(entry)
+    desk.add(key, entry)
     if (video) {
       void probeVideoMeta(file).then((meta) => {
-        if (!coreState.staged.includes(entry)) return
+        if (!desk.files(key).includes(entry)) return
         if (meta.width && meta.height) { entry.width = meta.width; entry.height = meta.height }
         if (meta.duration > 0) entry.duration = meta.duration
         if (meta.poster) entry.poster = meta.poster
-        paintTray()
+        const say = composerFor(key)
+        if (say) paintTray(say)
       })
     }
   }
-  paintTray()
+  const say = composerFor(key)
+  if (say) { paintTray(say); say.field.focus() }
   if (rejected) showNoticeToast(rejected, 'warn')
-  $<HTMLTextAreaElement>('#sayinput').focus()
+  return desk.files(key).length > 0
 }
-function unstage(index?: number): void {
-  const gone = index === undefined ? coreState.staged : coreState.staged.slice(index, index + 1)
-  for (const one of gone) if (one.url) URL.revokeObjectURL(one.url)
-  coreState.staged = index === undefined ? [] : coreState.staged.filter((_, i) => i !== index)
-  if (index === undefined) closeEditModal()
-  paintTray()
-}
-
 /** Whether a staged image would normally be smart-compressed (> 600 KB non-GIF) so HD/Original toggle is meaningful. */
 const isHdCandidate = (one: StagedFile): boolean =>
   one.image && one.file.type !== 'image/gif' && one.file.size > HEAVY && one.file.size <= UPLOAD_STANDARD_MAX
 
-let editModalEl: HTMLDialogElement | null = null
+/** The file whose card was pressed, and its window. */
+let editing: { dlg: HTMLDialogElement; one: StagedFile; say: Composer } | null = null
 function closeEditModal(): void {
-  if (!editModalEl) return
-  try { if (editModalEl.open) editModalEl.close() } catch { /* ignore */ }
-  editModalEl.remove()
-  editModalEl = null
+  const was = editing
+  if (!was) return
+  editing = null
+  if (was.dlg.open) was.dlg.close()
+  was.dlg.remove()
 }
 
-function openEditModal(index: number): void {
-  const one = coreState.staged[index]
-  if (!one) return
+/** Its changes are the file's own, wherever it waits by then: its bubble may have been made big behind. */
+function openEditModal(say: Composer, one: StagedFile): void {
   closeEditModal()
   const dlg = document.createElement('dialog')
   dlg.className = 'att-edit-dlg'
@@ -158,8 +153,8 @@ function openEditModal(index: number): void {
     one.spoiler = spCheck.checked
     if (hdCheck) one.hd = hdCheck.checked
     closeEditModal()
-    paintTray()
-    $<HTMLTextAreaElement>('#sayinput').focus()
+    paintTray(say)
+    say.field.focus()
   })
   foot.append(cancelBtn, saveBtn)
 
@@ -167,33 +162,34 @@ function openEditModal(index: number): void {
   card.append(left, right)
   dlg.append(card)
   dlg.addEventListener('click', (e) => { if (e.target === dlg) closeEditModal() })
-  dlg.addEventListener('close', () => { if (editModalEl === dlg) { dlg.remove(); editModalEl = null } })
+  dlg.addEventListener('close', () => { if (editing?.dlg === dlg) closeEditModal() })
   document.body.append(dlg)
-  editModalEl = dlg
+  editing = { dlg, one, say }
   dlg.showModal()
 }
 
-/** What the tray was last drawn from. */
-let trayDrawn: readonly { one: StagedFile; name: string; spoiler: boolean; hd: boolean; alt: string; poster?: string; duration?: number }[] = []
-const seenAs = (one: StagedFile): (typeof trayDrawn)[number] => ({
+/** One file as its tray shows it: the tray is not made again for the same ones. */
+export interface TrayTile { one: StagedFile; name: string; spoiler: boolean; hd: boolean; alt: string; poster?: string; duration?: number }
+const seenAs = (one: StagedFile): TrayTile => ({
   one, name: one.file.name, spoiler: !!one.spoiler, hd: !!one.hd, alt: one.alt ?? '', poster: one.poster, duration: one.duration,
 })
-const sameSeen = (a: (typeof trayDrawn)[number], b: (typeof trayDrawn)[number] | undefined): boolean =>
+const sameSeen = (a: TrayTile, b: TrayTile | undefined): boolean =>
   !!b && a.one === b.one && a.name === b.name && a.spoiler === b.spoiler && a.hd === b.hd && a.alt === b.alt && a.poster === b.poster && a.duration === b.duration
-let trayLang = ''
-export function paintTray(): void {
-  const tray = $('#tray')
-  if (coreState.staged.length && coreState.stagedFor !== textTarget()) { unstage(); return }
-  tray.hidden = !coreState.staged.length
-  syncSendButton()
-  const now = coreState.staged.map(seenAs)
-  if (trayLang === lang && now.length === trayDrawn.length && now.every((one, i) => sameSeen(one, trayDrawn[i]))) return
-  trayDrawn = now
-  trayLang = lang
+export function paintTray(say: Composer): void {
+  const { tray } = say
+  const staged = desk.files(whereKey(say.view.where()))
+  // Sent or taken back: nothing left to change.
+  if (editing?.say === say && !staged.includes(editing.one)) closeEditModal()
+  tray.hidden = !staged.length
+  syncSendButton(say)
+  const now = staged.map(seenAs)
+  if (say.trayLang === lang && now.length === say.trayDrawn.length && now.every((one, i) => sameSeen(one, say.trayDrawn[i]))) return
+  say.trayDrawn = now
+  say.trayLang = lang
 
   const cardsRow = make('div', 'tray-cards')
-  for (let i = 0; i < coreState.staged.length; i += 1) {
-    const one = coreState.staged[i]!
+  for (let i = 0; i < staged.length; i += 1) {
+    const one = staged[i]!
     const card = make('div', `tile${one.spoiler ? ' is-spoiler' : ''}`)
     card.dataset.editIndex = String(i)
 
@@ -224,7 +220,7 @@ export function paintTray(): void {
     const editBtn = make('button', 'b b-quiet b-icon b-sm tile-tool')
     editBtn.type = 'button'
     editBtn.dataset.editFile = String(i)
-    iconButton(editBtn, 'edit', tr('Modifier', 'Edit'))
+    iconButton(editBtn, 'pencil', tr('Modifier', 'Edit'))
 
     const spBtn = make('button', `b b-quiet b-icon b-sm tile-tool${one.spoiler ? ' is-on' : ''}`)
     spBtn.type = 'button'
@@ -249,7 +245,7 @@ export function paintTray(): void {
     cardsRow.append(card)
   }
 
-  if (coreState.staged.length < FILES_MAX) {
+  if (staged.length < FILES_MAX) {
     const addMore = make('button', 'tray-add-more')
     addMore.type = 'button'
     addMore.dataset.addMore = '1'
@@ -258,13 +254,13 @@ export function paintTray(): void {
   }
 
   const footer = make('div', 'tray-foot')
-  const countTxt = coreState.staged.length === 1
+  const countTxt = staged.length === 1
     ? tr('1 fichier prêt · Clic pour modifier', '1 file ready · Click to edit')
-    : tr(`${coreState.staged.length} fichiers prêts · Clic pour modifier`, `${coreState.staged.length} files ready · Click to edit`)
+    : tr(`${staged.length} fichiers prêts · Clic pour modifier`, `${staged.length} files ready · Click to edit`)
   footer.append(make('span', 'tray-count', countTxt))
 
   const footRight = make('div', 'tray-foot-right')
-  const hdCandidates = coreState.staged.filter(isHdCandidate)
+  const hdCandidates = staged.filter(isHdCandidate)
   if (hdCandidates.length > 0) {
     const allHd = hdCandidates.every((f) => f.hd)
     const totalHdBytes = hdCandidates.reduce((acc, f) => acc + f.file.size, 0)
@@ -277,7 +273,7 @@ export function paintTray(): void {
       : tr('HD · Original', 'HD · Original')
     footRight.append(hdBtn)
   }
-  if (coreState.staged.length > 1) {
+  if (staged.length > 1) {
     const clearBtn = make('button', 'tray-clear-btn')
     clearBtn.type = 'button'
     clearBtn.dataset.clearAll = '1'
@@ -289,43 +285,44 @@ export function paintTray(): void {
   tray.replaceChildren(cardsRow, footer)
 }
 
-$('#tray').addEventListener('click', (event) => {
-  const el = event.target as Element
-  const drop = el.closest<HTMLElement>('[data-unstage]')
-  if (drop) { unstage(Number(drop.dataset.unstage)); return }
-  const sp = el.closest<HTMLElement>('[data-toggle-spoiler]')
-  if (sp) {
-    const idx = Number(sp.dataset.toggleSpoiler)
-    if (coreState.staged[idx]) { coreState.staged[idx]!.spoiler = !coreState.staged[idx]!.spoiler; paintTray() }
-    return
-  }
-  if (el.closest('[data-toggle-hd-all]')) {
-    const candidates = coreState.staged.filter(isHdCandidate)
-    const next = !candidates.every((f) => f.hd)
-    for (const f of candidates) f.hd = next
-    paintTray()
-    return
-  }
-  if (el.closest('[data-clear-all]')) { unstage(); return }
-  if (el.closest('[data-add-more]')) { document.getElementById('attach')?.click(); return }
-  const editBtn = el.closest<HTMLElement>('[data-edit-file], [data-edit-index]')
-  if (editBtn) {
-    const idx = Number(editBtn.dataset.editFile ?? editBtn.dataset.editIndex)
-    if (Number.isFinite(idx)) openEditModal(idx)
-  }
-})
-/** What waits, sent with the words typed: in the conversation at once, and the field is free (`file-outbox.ts`). */
-export function sendStaged(text: string, reply?: number, quiet?: boolean): void {
-  const channel = searchState.shownChannel
-  const friend = conversation()
-  const files = coreState.staged
-  coreState.staged = []
-  closeEditModal()
-  paintTray()
-  if ((!channel && !friend) || (!files.length && !text)) return
+export function wireTray(say: Composer): void {
+  say.tray.addEventListener('click', (event) => {
+    const el = event.target as Element
+    const key = whereKey(say.view.where())
+    const staged = desk.files(key)
+    const drop = el.closest<HTMLElement>('[data-unstage]')
+    if (drop) { desk.drop(key, Number(drop.dataset.unstage)); paintTray(say); return }
+    const veiled = el.closest<HTMLElement>('[data-toggle-spoiler]')
+    if (veiled) {
+      const one = staged[Number(veiled.dataset.toggleSpoiler)]
+      if (one) { one.spoiler = !one.spoiler; paintTray(say) }
+      return
+    }
+    if (el.closest('[data-toggle-hd-all]')) {
+      const candidates = staged.filter(isHdCandidate)
+      const next = !candidates.every((one) => one.hd)
+      for (const one of candidates) one.hd = next
+      paintTray(say)
+      return
+    }
+    if (el.closest('[data-clear-all]')) { desk.drop(key); paintTray(say); say.field.focus(); return }
+    if (el.closest('[data-add-more]')) { triggerAttachmentPick(say.view); return }
+    const card = el.closest<HTMLElement>('[data-edit-file], [data-edit-index]')
+    const one = staged[Number(card?.dataset.editFile ?? card?.dataset.editIndex ?? -1)]
+    if (one) openEditModal(say, one)
+  })
+}
+/** What waits for this conversation, sent with the words typed: in it at once, and the field is free (`file-outbox.ts`). */
+export function sendStaged(where: Where, text: string, reply?: number, quiet?: boolean): void {
+  const { friend, channel } = where
+  const key = whereKey(where)
+  const files = desk.take(key)
+  const view = composerFor(key)?.view
+  if (view) paintTray(view.say)
+  if (!key || (!files.length && !text)) return
   const out = prepareOutgoingMessage(text, !!friend)
   sendFiles({ friend, channel, text: out.text, reply, quiet, persona: out.persona, files })
-  scrollToEnd()
+  if (view) scrollToEnd(view)
 }
 export const dmWizzResting = (conv: string | null): boolean => !!conv && Date.now() < (wizzRests.get(dmWizzKey(conv)) ?? 0)
 export function dmWizzBlockedReason(conv: string | null): 'offline' | 'busy' | null {
@@ -335,56 +332,32 @@ export function dmWizzBlockedReason(conv: string | null): 'offline' | 'busy' | n
   if (friend.status === 'busy') return 'busy'
   return null
 }
-export function syncDmWizzButtons(conv: string | null = conversation()): void {
-  const sayWizz = $<HTMLButtonElement>('#wizz')
-  if (conv) {
-    if (home.friends.get(conv)?.official) {
-      sayWizz.hidden = true
-      sayWizz.disabled = true
-      return
-    }
-    const resting = dmWizzResting(conv)
-    const blocked = dmWizzBlockedReason(conv)
-    const tip = blocked === 'offline' ? t.wizzOffline : blocked === 'busy' ? t.wizzBusy : t.wizzSend
-    sayWizz.hidden = false
-    sayWizz.disabled = resting || !!blocked
-    sayWizz.title = tip
-    sayWizz.setAttribute('aria-label', tip)
-    return
-  }
-  // In servers, voice Wizz lives directly in the voice dock next to Soundbox (never in text channel composers).
-  sayWizz.hidden = true
-  sayWizz.disabled = true
+/** What the wizz of a conversation says: sent when pressed, or why it cannot be. */
+export function wizzTip(conv: string | null): string {
+  const blocked = dmWizzBlockedReason(conv)
+  return blocked === 'offline' ? t.wizzOffline : blocked === 'busy' ? t.wizzBusy : t.wizzSend
 }
 // A wizz shakes the friend's window, or the group's, and this one, with a sound; then the button rests, as the server does.
-export function triggerDmWizzFor(conv: string | null, onCooldownEnd?: () => void): boolean {
-  if (!conv || home.friends.get(conv)?.official || dmWizzResting(conv) || dmWizzBlockedReason(conv) || !home.wizz(conv)) return false
+export function triggerDmWizzFor(conv: string | null): void {
+  if (!conv || home.friends.get(conv)?.official || dmWizzResting(conv) || dmWizzBlockedReason(conv)) return
+  if (!home.wizz(conv)) { sayOffline(); return }
   shake()
   wizzRests.set(dmWizzKey(conv), Date.now() + WIZZ_REST)
-  syncDmWizzButtons()
-  paintDmDock()
-  setTimeout(() => { syncDmWizzButtons(); paintDmDock(); onCooldownEnd?.() }, WIZZ_REST + 50)
-  return true
+  paintBars()
+  setTimeout(paintBars, WIZZ_REST + 50)
 }
-function triggerDmWizz(): void {
-  triggerDmWizzFor(conversation())
-}
-$('#wizz').addEventListener('click', () => {
-  if (conversation()) triggerDmWizz()
-  else triggerDockWizz()
-})
 document.getElementById('dockwizz')?.addEventListener('click', () => triggerDockWizz())
 export function triggerDockWizz(): void {
   const key = wizzKey()
   if (!key || !mayWizzCall() || (voice.call && dmWizzBlockedReason(voice.call)) || Date.now() < (wizzRests.get(key) ?? 0)) return
   if (voice.call) {
-    if (!home.wizz(voice.call)) return
+    if (!home.wizz(voice.call)) { sayOffline(); return }
   } else {
     voiceNet.send({ t: 'wizz', channel: voice.channel! })
   }
   shake()
   wizzRests.set(key, Date.now() + WIZZ_REST)
-  syncDmWizzButtons()
+  paintBars()
   paint()
-  setTimeout(() => { syncDmWizzButtons(); paint() }, WIZZ_REST + 50)
+  setTimeout(() => { paintBars(); paint() }, WIZZ_REST + 50)
 }

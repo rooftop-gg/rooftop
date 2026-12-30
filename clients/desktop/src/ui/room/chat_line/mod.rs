@@ -114,7 +114,9 @@ pub(super) fn render_chat_line(
 
         // Its words being changed: a field in their place, Enter saves, Escape leaves them as they were.
         if editing_id == Some(mid) {
-            body_col = body_col.child(message_edit_field(app, t, w, cx));
+            if let Some(wr) = app.writing_at(&c.at) {
+                body_col = body_col.child(message_edit_field(&c.at, wr, t, w, cx));
+            }
         } else if let Some(reason) = m.e2ee_unreadable {
             body_col = add_e2ee_unreadable_notice(m, reason, t, w, is_dm, mid, body_col, cx);
         } else if !m.text.is_empty() {
@@ -246,6 +248,7 @@ pub(super) fn render_chat_line(
                 hover_scope.clone(),
                 react_target_id,
                 &c.quick_reacts,
+                &c.at,
                 cx,
             )
         });
@@ -338,7 +341,7 @@ pub(super) fn render_row_content(
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
     let (t, w) = (c.t, c.w);
-    let narrow = c.is_dm && c.dm_bubble_max_w < 340.0;
+    let narrow = matches!(c.at, At::Dock(_));
     match row {
         ChatRow::Older => div()
             .id("chat-load-older")
@@ -361,6 +364,9 @@ pub(super) fn render_row_content(
             .justify_center()
             .child(
                 div()
+                    .id(SharedString::from(format!("{}chat-day-{day}", c.group_prefix)))
+                    .role(gpui::Role::Label)
+                    .aria_label(format_day_divider(*day, w))
                     .px(if narrow { px(10.) } else { px(12.) })
                     .py(if narrow { px(2.) } else { px(3.) })
                     .rounded_full()
@@ -383,6 +389,9 @@ pub(super) fn render_row_content(
             .child(div().flex_1().h(px(2.)).bg(t.c(t.red)))
             .child(
                 div()
+                    .id("chat-fresh")
+                    .role(gpui::Role::Label)
+                    .aria_label(w.t("NOUVEAU", "NEW"))
                     .text_size(crate::theme::fsz(10.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(t.c(t.red_hi))

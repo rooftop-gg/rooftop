@@ -17,9 +17,10 @@ import {
   accountState, askJoin, conversationsState, discoverPanel, dismissNew, friendNamed, friendOfLink, goToRoom, home, iconButton, lootPanel,
   hiddenLine, inVoiceHere, inviteScope, isSpaceMuted, jumpToDm, marksOn, messagePingsMe, online, openDm, openEventsModal, openMessage, openRoomChat, openSpace, paint, placeNames, readLink,
   readServer, readTags, roomNotifyOf, roomPeopleState, rooms, screensState, serverMark, servers, setPrefs,
-  settingsControlsState, showNoticeToast, stage, streamPopouts, tagCount, textOf, textTarget, thumb, tr,
+  settingsControlsState, showNoticeToast, stage, streamPopouts, tagCount, textOf, mainView, talkViews, viewAt, whereKey, thumb, touchedView, tr,
   wantRoutePush,
 } from '../index'
+import type { TalkView } from './talk-view'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const inboxState = {} as {
@@ -387,16 +388,17 @@ document.addEventListener('pointerdown', (ev) => {
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && inboxOpen) { ev.preventDefault(); closeInbox() }
 })
-$('#sayinput').addEventListener('paste', (event) => {
-  const data = (event as ClipboardEvent).clipboardData
+/** Pasted in a field: files wait above it, formatted words become Markdown. */
+export function pasteIn(view: TalkView, event: ClipboardEvent): void {
+  const input = view.say.field
+  const data = event.clipboardData
   const files = filesIn(data)
-  if (files.length) { event.preventDefault(); stage(files); return }
+  if (files.length) { event.preventDefault(); stage(view.where(), files); return }
   const html = data?.getData('text/html')
   if (html) {
     const md = htmlToMarkdown(html)
     if (md) {
       event.preventDefault()
-      const input = $('#sayinput') as HTMLTextAreaElement
       const start = input.selectionStart ?? input.value.length
       const end = input.selectionEnd ?? start
       input.setRangeText(md, start, end, 'end')
@@ -408,49 +410,58 @@ $('#sayinput').addEventListener('paste', (event) => {
   if (plain && /[\r\n]+$/.test(plain)) {
     event.preventDefault()
     const clean = plain.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
-    const input = $('#sayinput') as HTMLTextAreaElement
     const start = input.selectionStart ?? input.value.length
     const end = input.selectionEnd ?? start
     input.setRangeText(clean, start, end, 'end')
     input.dispatchEvent(new Event('input', { bubbles: true }))
   }
-})
+}
 // Files dragged over the conversation (or anywhere on the window while chatting): it lights up and stages them on drop.
 const carriesFiles = (event: DragEvent): boolean => {
   const types = [...(event.dataTransfer?.types ?? [])]
   return types.includes('Files') || (event.dataTransfer?.files?.length ?? 0) > 0
 }
-const canDropChat = (): boolean => !!textTarget() && !settingsControlsState.prefs && !win.classList.contains('login') && $('#say').checkVisibility()
-// A picture pasted with the focus elsewhere than a field (a line clicked, the page): to the conversation on screen.
+const canDropChat = (): boolean => !!whereKey(mainView.where()) && !settingsControlsState.prefs && !win.classList.contains('login') && $('#say').checkVisibility()
+/** The conversation files dropped or pasted there go to: the bubble under them, else what Messages or the room shows. */
+const dropView = (at: EventTarget | null): TalkView | null => {
+  const over = at instanceof Element ? viewAt(at) : undefined
+  return over && !over.main ? over : canDropChat() ? mainView : null
+}
+// A picture pasted with the focus elsewhere than a field (a line clicked, the page): to the conversation last touched.
 document.addEventListener('paste', (event) => {
-  if (event.defaultPrevented || typesHere(event.target instanceof HTMLElement ? event.target : null) || !canDropChat()) return
+  if (event.defaultPrevented || typesHere(event.target instanceof HTMLElement ? event.target : null)) return
+  const touched = touchedView()
+  const view = touched.main || settingsControlsState.prefs ? dropView(event.target) : touched
   const files = filesIn(event.clipboardData)
-  if (!files.length) return
+  if (!view || !files.length) return
   event.preventDefault()
-  stage(files)
+  stage(view.where(), files)
 })
 let dragDepth = 0
-const clearDrop = (): void => { dragDepth = 0; $('#talk').classList.remove('dropping') }
+const lightDrop = (on: TalkView | null): void => { for (const view of talkViews) view.box.classList.toggle('dropping', view === on) }
+const clearDrop = (): void => { dragDepth = 0; lightDrop(null) }
 window.addEventListener('dragenter', (event) => {
   if (!carriesFiles(event)) return
   event.preventDefault()
-  if (canDropChat()) { dragDepth += 1; $('#talk').classList.add('dropping') }
+  dragDepth += 1
+  lightDrop(dropView(event.target))
 })
 window.addEventListener('dragleave', () => {
   dragDepth = Math.max(0, dragDepth - 1)
-  if (!dragDepth) $('#talk').classList.remove('dropping')
+  if (!dragDepth) lightDrop(null)
 })
 window.addEventListener('dragover', (event) => {
   if (!carriesFiles(event)) return
   event.preventDefault()
-  if (event.dataTransfer) event.dataTransfer.dropEffect = canDropChat() ? 'copy' : 'none'
+  if (event.dataTransfer) event.dataTransfer.dropEffect = dropView(event.target) ? 'copy' : 'none'
 })
 window.addEventListener('dragend', clearDrop)
 window.addEventListener('drop', (event) => {
   if (!carriesFiles(event)) return
   event.preventDefault()
   clearDrop()
-  if (canDropChat()) stage(filesIn(event.dataTransfer), { spoiler: event.shiftKey })
+  const view = dropView(event.target)
+  if (view) stage(view.where(), filesIn(event.dataTransfer), { spoiler: event.shiftKey })
 })
 
 /** The community rules, on the site, in the language of the app. */

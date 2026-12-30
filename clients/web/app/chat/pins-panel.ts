@@ -9,7 +9,7 @@ import { glyphButton, textButton } from '../../buttons'
 import { lang, t } from '../../words'
 import { make, net } from '../core'
 import {
-  applyJapaneseLangIfKana, channelCaps, conversation, dayName, decryptChannelMessageForUi, e2eeUiRev, face, home, jumpToDm, myRoom, noteAsMessage, openMessage,
+  applyJapaneseLangIfKana, channelCaps, composerFor, conversation, dayName, decryptChannelMessageForUi, e2eeUiRev, face, home, jumpToNote, myRoom, noteAsMessage, openMessage,
   personOf, resolveAttachmentUrl, roomLinePicture, rooms, searchState, stamp, tr,
 } from '../index'
 
@@ -52,15 +52,14 @@ export function togglePins(from: HTMLElement | null, asked: PinsScope, keep = fa
   dmSeen = null
   ask(true)
   pop.hidden = false
-  anchor?.setAttribute('aria-expanded', 'true')
-  place()
+  if (anchor instanceof HTMLButtonElement) anchor.setAttribute('aria-expanded', 'true')
   paintPins()
 }
 
 export function closePins(): void {
   if (pop.hidden) return
   pop.hidden = true
-  anchor?.setAttribute('aria-expanded', 'false')
+  if (anchor instanceof HTMLButtonElement) anchor.setAttribute('aria-expanded', 'false')
   scope = null
   anchor = null
   pinned = null
@@ -81,10 +80,10 @@ function ask(shown = false): void {
   }
 }
 
-/** Under its button, its right edge on the button's; without one on screen, at the top right of the window. */
+/** Under its button, its right edge on the button's, whole in the window; without one on screen, at the top right of the window. */
 function place(): void {
   const box = anchor?.isConnected && anchor.offsetParent ? anchor.getBoundingClientRect() : null
-  pop.style.top = `${Math.round(box ? box.bottom + 6 : 64)}px`
+  pop.style.top = `${Math.max(8, Math.min(Math.round(box ? box.bottom + 6 : 64), window.innerHeight - pop.offsetHeight - 8))}px`
   pop.style.right = `${Math.max(8, Math.round(box ? window.innerWidth - box.right : 8))}px`
 }
 
@@ -93,7 +92,8 @@ export function syncPins(): void {
   if (pop.hidden || !scope) return
   const keysMoved = paintedRev !== e2eeUiRev() && !!pinned?.some((one) => one.e2ee)
   if (scope.kind === 'dm') {
-    if (conversation() !== scope.with) closePins()
+    // In Messages or in its small window: neither shows it any more, it closes.
+    if (!composerFor(`dm:${scope.with}`)) closePins()
     else if (pinned && (keysMoved || dmSeen !== home.pinnedNotes(scope.with))) readDmPins(scope.with)
     return
   }
@@ -137,7 +137,7 @@ function jump(id: number): void {
   closePins()
   if (!at) return
   if (at.kind === 'room') openMessage(at.room, id)
-  else jumpToDm(at.with, id)
+  else jumpToNote(at.with, id)
 }
 
 function paintPins(): void {
@@ -215,6 +215,7 @@ function paintPins(): void {
   pop.replaceChildren(head, list)
   list.scrollTop = scrolled
   pop.dataset.lang = lang
+  place()
 }
 
 net.on((message) => {

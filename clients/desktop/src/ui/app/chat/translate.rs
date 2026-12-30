@@ -28,7 +28,7 @@ impl RooftopApp {
         if !on {
             self.translating_keys.clear();
             self.draft_translating_seq = self.draft_translating_seq.wrapping_add(1);
-            self.draft_translating = false;
+            self.writings_mut().for_each(|wr| wr.translating = None);
         }
         self.chat_list_remeasure = true;
         if on {
@@ -53,17 +53,6 @@ impl RooftopApp {
 
     pub fn translate_msg_key(is_dm: bool, target: &str, msg_id: u64) -> String {
         format!("{}:{msg_id}", Self::translate_scope_key(is_dm, target))
-    }
-
-    /// Canonical translation scope key for the active writable conversation (shared by button, menu, and request).
-    pub fn active_translate_scope(&self) -> Option<String> {
-        match &self.active_view {
-            ActiveView::Dm { with } => Some(Self::translate_scope_key(true, with)),
-            ActiveView::Room { channel_id, .. } if self.may_write_room(channel_id) => {
-                Some(Self::translate_scope_key(false, channel_id))
-            }
-            _ => None,
-        }
     }
 
     pub fn draft_translate_lang_for(&self, scope: &str) -> Option<&'static str> {
@@ -99,10 +88,8 @@ impl RooftopApp {
     /// Why the words of `scope` may not leave in clear now, none when they may. Only a live connection says whether a
     /// conversation is encrypted: until then it counts as if it were.
     fn draft_stay(&self, scope: &str) -> Option<DraftStay> {
-        if self.active_translate_scope().as_deref() != Some(scope) {
-            return Some(DraftStay::Gone);
-        }
-        let (told, encrypted) = match &self.active_view {
+        let Some(at) = self.at_for_thread(scope) else { return Some(DraftStay::Gone) };
+        let (told, encrypted) = match &self.view_at(&at) {
             ActiveView::Dm { with } => (self.home_live, self.is_dm_e2ee_enabled(with)),
             ActiveView::Room { channel_id, .. } => {
                 let text = self.text_channel_for_room(channel_id);
@@ -136,20 +123,53 @@ impl RooftopApp {
     }
 
     /// Whether what is written here never goes to the server, being encrypted; says so.
-    pub(in crate::ui) fn draft_is_sealed(&mut self) -> bool {
-        let sealed = self.active_translate_scope().is_some_and(|scope| self.draft_stay(&scope) == Some(DraftStay::Encrypted));
+    pub(in crate::ui) fn draft_is_sealed(&mut self, at: &At) -> bool {
+        let sealed = self.thread_key_at(at).is_some_and(|scope| self.draft_stay(&scope) == Some(DraftStay::Encrypted));
         if sealed {
             self.say_not_translated(DraftStay::Encrypted);
         }
         sealed
     }
 
-    /// Translate the current outgoing composer draft in place so the user can review it before sending.
-    pub fn request_translate_draft(&mut self, target_override: Option<&str>, cx: &mut Context<Self>) {
+    /// The languages one's reply can be translated into, unless what is written there never leaves in clear.
+    pub(in crate::ui) fn open_draft_translate_menu(
+        &mut self,
+        at: &At,
+        rect: Option<Bounds<Pixels>>,
+        point: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.draft_is_sealed(at) {
+            return;
+        }
+        self.translate_lang_search_input.update(cx, |s, cx| s.emplace("", cx));
+        self.open_menu_from("draft-translate", menu::MenuKind::DraftTranslateLang(at.clone()), rect, point, true);
+        if self.open_menu.is_some() {
+            self.pending_focus = Some(self.translate_lang_search_input.focus_handle(cx));
+        }
+    }
+
+    /// « Translate my reply »: at once in the language kept for this conversation, else its languages open. Nothing while it
+    /// is being translated.
+    pub(in crate::ui) fn translate_reply(&mut self, at: &At, rect: Option<Bounds<Pixels>>, point: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.writing_at(at).is_some_and(|wr| wr.translating.is_some()) {
+            return;
+        }
+        let kept = self.thread_key_at(at).and_then(|scope| self.draft_translate_lang_for(&scope)).is_some();
+        let ready = self.writing_at(at).is_some_and(|wr| !wr.input.read(cx).as_str().trim().is_empty());
+        if kept && ready {
+            self.request_translate_draft(at, None, cx);
+        } else {
+            self.open_draft_translate_menu(at, rect, point, cx);
+        }
+    }
+
+    /// Translates the draft written there in place so the user can review it before sending.
+    pub fn request_translate_draft(&mut self, at: &At, target_override: Option<&str>, cx: &mut Context<Self>) {
         if !self.translate_available() {
             return;
         }
-        let Some(scope) = self.active_translate_scope() else {
+        let Some(scope) = self.thread_key_at(at) else {
             return;
         };
         let target = target_override
@@ -158,7 +178,9 @@ impl RooftopApp {
         let Some(target) = target else {
             return;
         };
-        let raw = self.chat_input.read(cx).as_str().to_string();
+        let Some(raw) = self.writing_at(at).map(|wr| wr.input.read(cx).as_str().to_string()) else {
+            return;
+        };
         let trimmed = raw.trim();
         if trimmed.is_empty() {
             return;
@@ -177,7 +199,9 @@ impl RooftopApp {
         }
         self.draft_translating_seq = self.draft_translating_seq.wrapping_add(1);
         let seq = self.draft_translating_seq;
-        self.draft_translating = true;
+        if let Some(wr) = self.writing_at_mut(at) {
+            wr.translating = Some(seq);
+        }
         let http = self.http.clone();
         let tx = self.async_tx.clone();
         let server_base = self.active_server_url.clone();
@@ -191,6 +215,11 @@ impl RooftopApp {
         cx.notify();
     }
 
+    /// Where the draft this translation was asked for is: its bubble may have grown into Messages meanwhile.
+    pub(in crate::ui) fn at_translating(&self, seq: u64) -> Option<At> {
+        self.places().into_iter().find(|at| self.writing_at(at).is_some_and(|wr| wr.translating == Some(seq)))
+    }
+
     /// The draft's words leave here, unless the conversation was left or encrypted while the pass was asked for.
     pub(in crate::ui) fn on_draft_ready(
         &mut self,
@@ -201,14 +230,14 @@ impl RooftopApp {
         target: String,
         pass: Result<Option<String>, String>,
     ) {
-        if seq != self.draft_translating_seq {
-            return;
-        }
+        let Some(at) = self.at_translating(seq) else { return };
         // The same room id may exist on another server.
         let moved = scope.starts_with("room:") && !crate::store::same_server_url(&server_base, &self.active_server_url);
-        let stay = if moved { Some(DraftStay::Gone) } else { self.draft_stay(&scope) };
+        let stay = if moved || self.thread_key_at(&at).as_deref() != Some(scope.as_str()) { Some(DraftStay::Gone) } else { self.draft_stay(&scope) };
         if let Some(why) = stay {
-            self.draft_translating = false;
+            if let Some(wr) = self.writing_at_mut(&at) {
+                wr.translating = None;
+            }
             self.say_not_translated(why);
             return;
         }

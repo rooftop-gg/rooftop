@@ -127,6 +127,15 @@ pub(in crate::ui) fn line_cards(text: &str, encrypted: bool, front_url: &str) ->
     LineCards { text, invites, preview }
 }
 
+/// Who started a call, said to oneself as « tu ».
+pub(super) fn call_started(m: &UnifiedMsg, w: Words) -> String {
+    if m.is_mine {
+        w.t("Tu as lancé un appel", "You started a call").to_string()
+    } else {
+        format!("{} {}", m.author_name, w.t("a lancé un appel", "started a call"))
+    }
+}
+
 /// What a screen reader says for one line of the conversation.
 pub(super) fn spoken_line(m: &UnifiedMsg, is_dm: bool, w: Words) -> String {
     let hhmm = if m.at > 0 {
@@ -142,6 +151,10 @@ pub(super) fn spoken_line(m: &UnifiedMsg, is_dm: bool, w: Words) -> String {
             format!("{label}, {hhmm}")
         };
     }
+    if m.call_event && m.text.trim().is_empty() {
+        let started = call_started(m, w);
+        return if hhmm.is_empty() { started } else { format!("{started}, {hhmm}") };
+    }
     let event = if m.wizz {
         Some(if is_dm {
             w.t("t'a envoyé un wizz", "sent you a nudge")
@@ -152,8 +165,6 @@ pub(super) fn spoken_line(m: &UnifiedMsg, is_dm: bool, w: Words) -> String {
     } else if let Some(snd) = &m.sound {
         let (em, name) = snd.display_parts(w.lang == crate::i18n::Lang::En);
         Some(format!("{} {em} {name}", w.t("a joué", "played")))
-    } else if m.call_event && m.text.trim().is_empty() {
-        Some(w.t("a lancé un appel", "started a call").to_string())
     } else {
         None
     };

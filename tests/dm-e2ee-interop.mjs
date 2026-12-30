@@ -151,9 +151,10 @@ try {
     'base64',
   )
   writeFileSync(pngPath, rawPngBytes)
+  await nina.page.click('#say .say-plus')
   const [chooser] = await Promise.all([
     nina.page.waitForEvent('filechooser', { timeout: 8000 }),
-    nina.page.click('#attach'),
+    nina.page.click('#menu [data-plus="file"]'),
   ])
   await chooser.setFiles(pngPath)
   await wait(400)

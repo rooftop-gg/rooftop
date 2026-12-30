@@ -416,11 +416,8 @@ impl RooftopApp {
         self.clip_sure = None;
         self.webhook_secret_reveal = None;
         self.webhook_delete_armed = None;
+        self.close_picker_board();
         self.active_modal = None;
-        self.react_target = None;
-        self.dm_dock_emoji_target = None;
-        self.picker_anchor = None;
-        self.emoji_active_cat = None;
         cx.notify();
     }
 

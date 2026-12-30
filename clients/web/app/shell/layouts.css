@@ -119,11 +119,11 @@
     min-height: 0; border-radius: 0 !important; background: var(--s1); padding: 0; box-shadow: none; transition: none }
   html.sober #win.extended[data-view=friends]:not(.login):not(.prefs) #talk:has(> .dmnone:not([hidden])) { background: var(--s0) }
   html.sober #win.extended[data-view=friends] #talk > .talkhead { flex: none; height: 52px; padding: 0 12px; margin: 0; background: var(--s0) }
-  html.sober #win.extended[data-view=friends] #talk > .lines { padding-block: 14px 8px }
+  html.sober #win.extended[data-view=friends] #talk > .lines { padding-block: 8px 16px }
   html.sober #win.extended[data-view=friends] #talk > .callstrip { margin: 8px 14px 0 }
   html.sober #win.extended[data-view=friends] #talk > .tray { margin: 6px 14px 0 }
   html.sober #win.extended[data-view=friends] #talk > :is(#typingbar, #replybar) { margin-block: 4px 0 }
-  html.sober #win.extended[data-view=friends] #talk > #say { width: calc(100% - 28px); max-width: 792px; margin: 4px auto 12px; padding: 5px; padding-left: 1px; border-radius: 14px }
+  html.sober #win.extended[data-view=friends] #talk > #say { width: calc(100% - 28px); max-width: 792px; margin: 4px auto 12px }
   html.sober #win.extended[data-view=friends] #talk > #readonlybar { margin: 6px 14px 12px }
   /* The head of a conversation: the desktop app's sizes */
   html.sober #win.extended[data-view=friends] #talklabel.person { gap: 9px; padding: 4px 6px; border-radius: 8px }
@@ -132,13 +132,16 @@
   html.sober #win.extended[data-view=friends] #talklabel.person .what b { font-weight: 700; line-height: calc(23px * var(--font-scale, 1)) }
   html.sober #win.extended[data-view=friends] #talklabel.person .what small { font: 400 calc(11px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body) }
   html.sober #win.extended[data-view=friends] #talklabel.person .what .in-voice { color: var(--green) }
-  html.sober #win.extended[data-view=friends] #talklabel.person .presence .dot { right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--s0) }
+  html.sober #win.extended[data-view=friends] #talklabel.person .presence .dot { right: 1px; bottom: 1px; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--s0) }
   html.sober #win.extended[data-view=friends] .talkhead > #talklabel { margin-inline-end: auto }
   html.sober #win.extended[data-view=friends] #dmclose { display: none }
-  html.sober #win.extended[data-view=friends] .talkhead > :is(#dmsearchbtn, #dmpinsbtn, #dminfobtn) {
+  html.sober #win.extended[data-view=friends] .talkhead > :is(#roomtranslate, #dmsearchbtn, #dmpinsbtn, #dminfobtn) {
     flex: none; width: auto; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 8px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline) }
-  html.sober #win.extended[data-view=friends] .talkhead > :is(#dmsearchbtn, #dmpinsbtn, #dminfobtn):is(:hover, .on, [aria-expanded=true]) { background: var(--s3) }
-  html.sober #win.extended[data-view=friends] .talkhead > :is(#dmsearchbtn, #dminfobtn) .ico { width: 15px; height: 15px }
+  html.sober #win.extended[data-view=friends] .talkhead > :is(#roomtranslate, #dmsearchbtn, #dmpinsbtn, #dminfobtn):is(:hover, .on, [aria-expanded=true]) { background: var(--s3) }
+  html.sober #win.extended[data-view=friends] .talkhead > :is(#roomtranslate, #dmsearchbtn, #dminfobtn) .ico { width: 15px; height: 15px }
+  html.sober #win.extended[data-view=friends] .talkhead > #roomtranslate { padding: 0; color: var(--t2) }
+  html.sober #win.extended[data-view=friends] .talkhead > #roomtranslate.on {
+    background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 53%, transparent) }
   html.sober #win.extended[data-view=friends] .talkhead > #dmpinsbtn .ico { width: 14px; height: 14px }
   html.sober #win.extended[data-view=friends] .talkhead > :is(#dminvite, #dmgroupadd) {
     flex: none; height: 30px; margin: 0; padding: 0 11.5px; gap: 5px; border-radius: 8px; font: 600 calc(12px * var(--font-scale, 1))/1 var(--body) }
@@ -161,7 +164,7 @@
     background: var(--green); color: #06160c; border: 1px solid transparent; font-weight: 700 }
   html.sober #dmjoin:hover { opacity: .9; background: var(--green); color: #06160c }
   html.sober #dmjoin .ico { width: 13px; height: 13px; color: #06160c }
-  html.sober #dmjoin:not([hidden]) ~ #dminvite { margin-inline-start: 0 }
+  html.sober #dminvite:not([hidden]) ~ #dmjoin { margin-inline-start: 0 }
   html.sober #dmjoin:not([hidden]) ~ #call { margin-inline-start: 0 }
   html.sober #dminvite:not([hidden]) { flex: none; margin-inline-start: auto; margin-inline-end: 4px; display: inline-flex; align-items: center; gap: 5px }
   html.sober #dminvite .ico { width: 13px; height: 13px; flex: none }
@@ -178,12 +181,12 @@
     display: grid !important; grid-template-columns: minmax(min(360px, 50%), 1fr) var(--room-chat-w, clamp(340px, 34vw, 460px));
     grid-template-rows: 54px auto minmax(0, 1fr) auto auto auto auto; gap: 0 14px; padding: 0 16px 14px; overflow: hidden }
   html.sober #win.extended.inroom.chat-closed .talk { grid-template-columns: minmax(0, 1fr); gap: 0 }
-  html.sober #win.extended.inroom.chat-closed #talk > :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) { display: none !important }
+  html.sober #win.extended.inroom.chat-closed :where(#talk) :is(.lines, .jump-bottom-wrap, .tray, #typingbar, #replybar, #readonlybar, #say) { display: none !important }
   /* Room header: Desktop hides redundant #roomback (Accueil is pinned in immutable topbar); keeps title, Invite and Settings (...) right together! */
   html.sober #win.extended.inroom:not(.chanread) .talk { grid-template-rows: 0 auto auto minmax(0, 1fr) auto auto auto auto }
   html.sober #win.extended.inroom:not(.chanread) .talkhead {
     grid-column: 1; grid-row: 2; align-self: start; position: relative; z-index: 3; container: roomhead / inline-size;
-    display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto auto auto; grid-template-rows: auto auto; gap: 3px 0; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, auto); grid-template-rows: auto auto; gap: 3px 0; align-items: center;
     height: auto; padding: 14px 14px 0 20px; margin: 0; border-bottom: 0 }
   html.sober #win.extended.inroom:not(.chanread) #roomback { display: none }
   html.sober #win.extended.inroom #talklabel { font: 600 calc(17px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1); padding: 0 4px }
@@ -206,10 +209,12 @@
   html.sober #win.extended.inroom:not(.chanread) #roominvite { grid-column: 3; grid-row: 1 / 3 }
   html.sober #win.extended.inroom:not(.chanread) #roomtranslate { grid-column: 4; grid-row: 1 / 3; width: 30px; height: 30px }
   html.sober #win.extended.inroom:not(.chanread) #roomfav { grid-column: 5; grid-row: 1 / 3; width: 30px; height: 30px }
-  html.sober #win.extended.inroom:not(.chanread) #roomsettings { grid-column: 6; grid-row: 1 / 3; width: 30px; height: 30px }
-  html.sober #win.extended.inroom:not(.chanread) .talkhead > :is(#roomwatch, #roominvite, #roomtranslate, #roomfav, #roomsettings) { margin-left: 10px }
+  html.sober #win.extended.inroom:not(.chanread) #roomsearch { grid-column: 6; grid-row: 1 / 3; width: 30px; height: 30px }
+  html.sober #win.extended.inroom:not(.chanread) #roomsettings { grid-column: 7; grid-row: 1 / 3; width: 30px; height: 30px }
+  html.sober #win.extended.inroom:not(.chanread) #membersbtn { grid-column: 8; grid-row: 1 / 3 }
+  html.sober #win.extended.inroom:not(.chanread) .talkhead > :is(#roomwatch, #roominvite, #roomtranslate, #roomfav, #roomsearch, #roomsettings) { margin-left: 10px }
   html.sober #win.extended.inroom:not(.chanread) :is(#roomwatch, #roominvite) { height: 30px; padding: 0 12px; border-radius: 8px; font: 600 calc(12.5px * var(--font-scale, 1))/1 var(--body) }
-  html.sober #win.extended.inroom:not(.chanread) :is(#roomfav:not(.on), #roomsettings:not(.is-admin)) { border-radius: 8px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline) }
+  html.sober #win.extended.inroom:not(.chanread) :is(#roomfav:not(.on), #roomsearch:not([aria-expanded='true']), #roomsettings:not(.is-admin)) { border-radius: 8px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline) }
   html.sober #roomtranslate { color: var(--t3) }
   html.sober #roomtranslate:hover { color: var(--t1) }
   html.sober #roomtranslate.on {
@@ -239,8 +244,13 @@
   html.sober #roomfav.on:hover { background: color-mix(in oklab, var(--amber, #F5B942) 24%, transparent) }
   html.sober #roomfav .ico { width: 14px; height: 14px }
   html.sober #roompins { color: var(--t3) }
-  html.sober :is(#roompins, #dmpinsbtn):hover { color: var(--t1) }
-  html.sober :is(#roompins, #dmpinsbtn)[aria-expanded='true'] { color: var(--t1); background: var(--s3) }
+  html.sober #win.extended :is(#roomsearch, #roompins) { color: var(--t2) }
+  html.sober #win.extended :is(#roomsearch, #roompins) .ico { width: 15px; height: 15px }
+  html.sober #win :is(#roomsearch, #roompins, #dmpinsbtn):hover { color: var(--t1) }
+  html.sober #win :is(#roomsearch, #roompins, #dmsearchbtn, #dmpinsbtn)[aria-expanded='true'] { color: var(--t1); background: var(--s3); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+  html.sober #win #membersbtn { border-radius: 7px; color: var(--t3) } /* design-ok: the corner of the small buttons */
+  html.sober #win.extended #membersbtn .ico { width: 15px; height: 15px }
+  html.sober #win #membersbtn:is(:hover, .on) { background: var(--s2); color: var(--t1) }
   html.sober #roomwatch.on {
     background: color-mix(in oklab, var(--accent) 22%, transparent);
     border-color: color-mix(in oklab, var(--accent-soft) 50%, transparent);

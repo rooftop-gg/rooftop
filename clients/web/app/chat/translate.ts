@@ -1,7 +1,6 @@
 /** Live translation of drafts and messages. */
 import { extractInvites, gifIn, type Message } from '../../../../shared/protocol'
 import { onlyEmoji } from '../../runtime/emoji'
-import { icon } from '../../icons'
 import { textButton } from '../../buttons'
 import {
   type TranslateLang, normalizeTranslateLang, translateLangInfo, TRANSLATE_MAX_CHARS,
@@ -9,13 +8,14 @@ import {
   filterTranslateLangs, pushRecentTranslateLang,
 } from '../../../../shared/translate'
 import { lang } from '../../words'
-import { $, addresses, kept, make, net, rooftop } from '../core'
+import { addresses, kept, make, net, rooftop } from '../core'
 import '../shell'
 import { type DraftPlace, sendDraft } from './draft-stay'
 import {
-  closeMenu, conversation, frontTranslateAvailable, home, inviteScope, isEncryptedChannel, menu, paint, paintDmDock, paintLines, searchState,
-  showNoticeToast, sizeSayInput, syncSendButton, tr,
+  closeMenu, composerFor, dmDockHolds, draftIn, frontTranslateAvailable, home, inviteScope, isEncryptedChannel, menu, paint,
+  paintLines, putDraft, showNoticeToast, tr, whereKey, paintBars, writingIn,
 } from '../index'
+import type { TalkView, Where } from './talk-view'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const translateState = {} as {
@@ -117,12 +117,13 @@ const translatedRooms = new Set<string>(
   })(),
 )
 let translateQuotaToastAt = 0
-let draftTranslateSeq = 0
 let translationSession = 0
+/** The drafts being translated, one at most for each conversation: a second request takes the place of the first. */
+const draftTranslating = new Map<string, symbol>()
 
 export function resetTranslationSession(): void {
   translationSession++
-  draftTranslateSeq++
+  draftTranslating.clear()
   translatedMsgs.clear()
   translatingKeys.clear()
   translateFailedAuto.clear()
@@ -130,7 +131,6 @@ export function resetTranslationSession(): void {
   translateState.translateAutoPausedUntil = 0
   translateState.translateUiRev++
 }
-let draftTranslating = false
 export const draftTranslateLangs = new Map<string, TranslateLang>(
   (() => {
     try {
@@ -147,20 +147,15 @@ export const draftTranslateLangs = new Map<string, TranslateLang>(
   })(),
 )
 
-export function activeDraftTranslateScope(): string {
-  const other = conversation()
-  if (other) return translateScopeKey(other, null)
-  return searchState.shownChannel ? translateScopeKey(null, searchState.shownChannel) : ''
-}
-
-/** What is known now of the conversation being written in: only a live connection says whether it is encrypted. */
-function draftPlaceNow(): Omit<DraftPlace, 'open'> {
-  const other = conversation()
-  if (other) return { told: home.live, encrypted: home.isDmE2eeEnabled(other) }
-  const id = searchState.shownChannel
+/** What is known now of a conversation being written in: only a live connection says whether it is encrypted. */
+function draftPlaceNow({ friend, channel, base }: Where): DraftPlace {
+  // Folded in its bubble, it is still being written in.
+  const open = !!composerFor(whereKey({ friend, channel, base })) || dmDockHolds(friend)
+  if (friend) return { open, told: home.live, encrypted: home.isDmE2eeEnabled(friend) }
   return {
-    told: net.status === 'online' && net.channels.some((one) => one.id === id),
-    encrypted: isEncryptedChannel(id),
+    open: open && net.base === base,
+    told: net.status === 'online' && net.channels.some((one) => one.id === channel),
+    encrypted: isEncryptedChannel(channel),
   }
 }
 
@@ -171,7 +166,7 @@ function sayEncryptedStays(): void {
   ))
 }
 
-function setDraftTranslateLang(scope: string, next: TranslateLang | null): void {
+export function setDraftTranslateLang(scope: string, next: TranslateLang | null): void {
   if (!scope) return
   if (next) {
     if (draftTranslateLangs.get(scope) === next) return
@@ -186,60 +181,38 @@ function setDraftTranslateLang(scope: string, next: TranslateLang | null): void 
     if (!draftTranslateLangs.delete(scope)) return
   }
   kept.set(DRAFT_TRANSLATE_LANGS_KEY, JSON.stringify(Object.fromEntries(draftTranslateLangs)))
-  syncDraftTranslateButton()
+  paintBars()
 }
 
-export function syncDraftTranslateButton(): void {
-  const btn = document.querySelector<HTMLButtonElement>('#translatebutton')
-  if (!btn) return
-  const show = translateAvailable()
-  btn.hidden = !show
-  if (!show) return
-  const scope = activeDraftTranslateScope()
-  const code = scope ? (draftTranslateLangs.get(scope) ?? null) : null
-  const info = code ? translateLangInfo(code) : null
-  const tip = info
-    ? tr(`Traduire en ${info.native} (clic droit : changer)`, `Translate to ${info.native} (right-click: change)`)
-    : tr('Traduire ma réponse…', 'Translate my reply…')
-  btn.classList.toggle('has-lang', Boolean(code))
-  btn.classList.toggle('busy', draftTranslating)
-  btn.title = tip
-  btn.setAttribute('aria-label', tip)
-  const key = `${code ?? ''}:${draftTranslating ? '1' : '0'}`
-  if (btn.dataset.trKey !== key) {
-    btn.dataset.trKey = key
-    btn.innerHTML = code ? `${icon('globe')}<span class="tr-code">${code.toUpperCase()}</span>` : icon('globe')
-  }
-}
-
-export async function requestTranslateDraft(targetOverride?: TranslateLang): Promise<void> {
+/** What is written there is being translated: its bar says so. */
+export const translatingDraft = (where: Where): boolean => draftTranslating.has(whereKey(where))
+/** The words written in this conversation, translated where they are: folded or opened in Messages meanwhile, they still are. */
+async function requestTranslateDraft(where: Where, targetOverride?: TranslateLang): Promise<void> {
   if (!translateAvailable()) return
-  const scope = activeDraftTranslateScope()
+  const scope = whereKey(where)
   if (!scope) return
   const targetLang = targetOverride ?? draftTranslateLangs.get(scope)
   if (!targetLang) return
-  const input = $<HTMLTextAreaElement>('#sayinput')
-  const raw = input.value
+  const raw = draftIn(scope)
   const trimmed = raw.trim()
   if (!trimmed) return
-  if (draftPlaceNow().encrypted) { sayEncryptedStays(); return }
+  if (draftPlaceNow(where).encrypted) { sayEncryptedStays(); return }
   if (trimmed.length > TRANSLATE_MAX_CHARS) {
     showNoticeToast(tr('Message trop long pour la traduction (1 000 caractères max).', 'Message too long to translate (1,000 chars max).'), 'warn')
     return
   }
   const base = (addresses.front || net.base || '').replace(/\/$/, '')
   if (!base) return
-  draftTranslateSeq += 1
-  const seq = draftTranslateSeq
-  const server = net.base
-  draftTranslating = true
-  syncDraftTranslateButton()
+  const asked = Symbol(scope)
+  const wanted = (): boolean => draftTranslating.get(scope) === asked
+  draftTranslating.set(scope, asked)
+  paintBars()
   try {
     const sent = await sendDraft(
-      () => ({
-        open: seq === draftTranslateSeq && activeDraftTranslateScope() === scope && (Boolean(conversation()) || net.base === server),
-        ...draftPlaceNow(),
-      }),
+      () => {
+        const place = draftPlaceNow(where)
+        return { ...place, open: place.open && wanted() }
+      },
       async () => {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' }
         try {
@@ -262,7 +235,7 @@ export async function requestTranslateDraft(targetOverride?: TranslateLang): Pro
     }
     const res = sent.answer
     const data = (await res.json().catch(() => ({}))) as { text?: string; sameLanguage?: boolean; error?: string; reason?: string; retryAfter?: number }
-    if (seq !== draftTranslateSeq || !translateAvailable()) return
+    if (!wanted() || !translateAvailable()) return
     if (!res.ok || !data.text) {
       if (res.status === 429) {
         showNoticeToast(
@@ -278,31 +251,38 @@ export async function requestTranslateDraft(targetOverride?: TranslateLang): Pro
       }
       return
     }
-    if (activeDraftTranslateScope() !== scope || input.value !== raw) return
+    // Changed since, or left for another conversation: the words stay as they are.
+    if (!draftPlaceNow(where).open || draftIn(scope) !== raw) return
     if (data.sameLanguage) {
       showNoticeToast(tr('Déjà dans cette langue.', 'Already in that language.'))
       return
     }
-    input.value = data.text
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    sizeSayInput()
-    syncSendButton()
-    input.focus()
+    putDraft(scope, data.text)
+    // Back under the fingers, unless one is writing somewhere else by now.
+    if (!document.activeElement?.matches('input, textarea')) composerFor(scope)?.field.focus()
   } catch {
-    if (seq !== draftTranslateSeq || !translateAvailable()) return
+    if (!wanted() || !translateAvailable()) return
     showNoticeToast(tr('Traduction indisponible pour le moment.', 'Translation is unavailable right now.'), 'warn')
   } finally {
-    if (seq === draftTranslateSeq) {
-      draftTranslating = false
-      syncDraftTranslateButton()
+    if (wanted()) {
+      draftTranslating.delete(scope)
+      paintBars()
     }
   }
 }
 
-export function openDraftTranslateMenu(btn: HTMLElement): void {
-  const scope = activeDraftTranslateScope()
+/** What is written, in the language kept for this conversation; none kept yet, or nothing written, the languages are offered. */
+export function translateReply(view: TalkView, from: HTMLElement): void {
+  const where = view.where()
+  if (draftTranslateLangs.has(whereKey(where)) && view.say.field.value.trim()) void requestTranslateDraft(where)
+  else openDraftTranslateMenu(from, view)
+}
+export function openDraftTranslateMenu(btn: HTMLElement, view: TalkView): void {
+  // The conversation it was opened for: the language chosen, and the words translated, are its own whatever is on screen by then.
+  const where = view.where()
+  const scope = whereKey(where)
   if (!scope) return
-  if (draftPlaceNow().encrypted) { sayEncryptedStays(); return }
+  if (draftPlaceNow(where).encrypted) { sayEncryptedStays(); return }
   const current = draftTranslateLangs.get(scope) ?? null
   menu.openFrom(btn, (box) => {
     const wrap = make('div', 'trlang-pop')
@@ -326,7 +306,7 @@ export function openDraftTranslateMenu(btn: HTMLElement): void {
     const pickLang = (code: TranslateLang) => {
       setDraftTranslateLang(scope, code)
       closeMenu()
-      void requestTranslateDraft(code)
+      void requestTranslateDraft(where, code)
     }
 
     const paintList = () => {
@@ -379,7 +359,7 @@ export function openDraftTranslateMenu(btn: HTMLElement): void {
     wrap.append(head, search, body)
     box.append(wrap)
     queueMicrotask(() => search.focus())
-  }, { tag: 'draft-translate', preferAbove: true, classes: ['trlang-menu'], ariaLabel: tr('Traduire la réponse en', 'Translate reply to') })
+  }, { tag: 'draft-translate', preferAbove: true, returnTo: () => writingIn(view), classes: ['trlang-menu'], ariaLabel: tr('Traduire la réponse en', 'Translate reply to') })
 }
 
 export function translateServerSupported(): boolean {
@@ -398,8 +378,7 @@ export function setTranslateEnabled(on: boolean): void {
   kept.set(TRANSLATE_ENABLED_KEY, on ? '' : '0')
   if (!on) {
     translatingKeys.clear()
-    draftTranslateSeq += 1
-    draftTranslating = false
+    draftTranslating.clear()
   }
   translateState.translateUiRev += 1
   paint()
@@ -441,17 +420,16 @@ export function getMsgTranslationState(scope: string, messageId: number, rawText
   return { key, entry, loading }
 }
 
-export function findMessageTextForTranslate(id: number, dmId?: string): { scope: string; text: string; e2ee?: boolean } | null {
-  const other = dmId ?? conversation()
+export function findMessageTextForTranslate({ friend: other, channel }: Where, id: number): { scope: string; text: string; e2ee?: boolean } | null {
   if (other) {
     const note = home.talk(other).notes.find((n) => n.id === id)
     if (!note) return null
     return { scope: translateScopeKey(other, null), text: note.text, e2ee: Boolean(note.e2ee) }
   }
-  if (!searchState.shownChannel) return null
-  const msg = net.log(searchState.shownChannel).messages.find((m) => m.id === id)
+  if (!channel) return null
+  const msg = net.log(channel).messages.find((m) => m.id === id)
   if (!msg) return null
-  return { scope: translateScopeKey(null, searchState.shownChannel), text: msg.text, e2ee: Boolean(msg.e2ee) }
+  return { scope: translateScopeKey(null, channel), text: msg.text, e2ee: Boolean(msg.e2ee) }
 }
 
 export async function requestTranslateMessage(scope: string, messageId: number, rawText: string, manual = false, isE2ee = false): Promise<void> {
@@ -477,7 +455,6 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
           saveTranslatedMsgsCache()
           translateState.translateUiRev += 1
           paintLines()
-          paintDmDock()
         }
       }
       return
@@ -489,7 +466,6 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
   translatingKeys.add(key)
   translateState.translateUiRev += 1
   paintLines()
-  paintDmDock()
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     try {
@@ -559,7 +535,6 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
       translatingKeys.delete(key)
       translateState.translateUiRev += 1
       paintLines()
-      paintDmDock()
     }
   }
 }
@@ -602,7 +577,6 @@ export function toggleRoomTranslate(scope: string): void {
   translateState.translateUiRev += 1
   paint()
   paintLines()
-  paintDmDock()
 }
 
 translateState.feedbackVoiceRestore = null

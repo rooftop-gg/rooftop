@@ -13,7 +13,7 @@ use crate::{
         adapt_text_color, default_secondary_color, hex_string, parse_hex,
     },
     theme::{BannerAmbiance, ThemeTokens},
-    ui::{RooftopApp, SettingsTab, chrome::Avatar, settings::styled_preview::build_styled_preview_text},
+    ui::{At, RooftopApp, SettingsTab, chrome::Avatar, settings::styled_preview::build_styled_preview_text},
 };
 use super::pieces::Card;
 
@@ -30,6 +30,7 @@ struct Look {
 pub(super) fn chat_style(
     app: &RooftopApp,
     card: Card,
+    at: &At,
     w: Words,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
@@ -52,7 +53,7 @@ pub(super) fn chat_style(
             .flex_col()
             .gap(px(8.))
             .child(title(app, &l, w, t, cx))
-            .child(preview(app, &l, w, t, cx))
+            .child(preview(app, at, &l, w, t, cx))
             .child(presets(app, &l, w, t, cx))
             .child(main_colour(&l, w, t, cx))
             .child(formats(&l, w, t, cx))
@@ -81,7 +82,6 @@ fn title(app: &RooftopApp, l: &Look, w: Words, t: ThemeTokens, cx: &mut Context<
                 .child(w.t("Style d'écriture", "Chat Style")),
         )
         .when(changed, |row| {
-            let pid_rst = l.prof.id.clone();
             row.child(
                 div()
                     .id("mcs-reset")
@@ -95,8 +95,7 @@ fn title(app: &RooftopApp, l: &Look, w: Words, t: ThemeTokens, cx: &mut Context<
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.composer_style_override = None;
-                        this.save_profile_patch(&pid_rst, serde_json::json!({ "style": null }));
+                        this.clear_writing_style();
                         cx.notify();
                     }))
                     .child(w.t("Réinitialiser", "Reset")),
@@ -105,8 +104,8 @@ fn title(app: &RooftopApp, l: &Look, w: Words, t: ThemeTokens, cx: &mut Context<
 }
 
 /// One's next message as the others will see it: what is being written, or an example.
-fn preview(app: &RooftopApp, l: &Look, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Div {
-    let typed_raw = app.chat_input.read(cx).as_str().trim().to_string();
+fn preview(app: &RooftopApp, at: &At, l: &Look, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Div {
+    let typed_raw = app.writing_at(at).map(|wr| wr.input.read(cx).as_str().trim().to_string()).unwrap_or_default();
     let preview_txt = if typed_raw.is_empty() {
         w.t("On tient la ligne ! *regarde* (( hrp ))", "Hold the line! *looks* (( ooc ))").to_string()
     } else {

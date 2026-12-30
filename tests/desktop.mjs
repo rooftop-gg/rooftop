@@ -88,6 +88,9 @@ const flatten = (tree) => Object.values(tree?.nodes ?? {}).map((n) => ({
   bounds: n.bounds,
 }))
 
+/** A card, by its own name or by its cross's (`ui/app/render/toasts.rs`, `ui/dm_dock.rs`). */
+const CARD = /toast|^dm-dock-tip|^friend-voice-(x|join)-|^mic-switch-undo|^rejoin-voice|^call-take-back/
+
 /** The app read and used through its door `d`; `keyboard` is how it is typed into. */
 function hands(d, keyboard) {
   const nodes = async () => flatten(await d.ask({ op: 'tree' }))
@@ -111,6 +114,8 @@ function hands(d, keyboard) {
     /** Letters and keys, as a keyboard types them, into the app's window on its own screen. */
     ...keyboard,
     async until(fn, ms = 20_000) { return until(async () => fn(await desk.state()), ms) },
+    /** The cards that come and go in the corner, and a bubble's first line, are no longer on screen (`cardsGone` for a page). */
+    cardsGone: () => until(async () => !(await nodes()).some((n) => CARD.test(n.element)), 20_000),
     /** Signs in through the door of the app, as a person does: email, the code, a name. */
     async signIn(name) {
       await desk.click({ id: 'door-email' }, 60_000)

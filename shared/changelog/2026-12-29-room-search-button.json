@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "new",
+      "fr": "Dans un salon, une loupe à côté de l'étoile cherche dans les messages. Ctrl+F l'ouvre aussi.",
+      "en": "In a room, a magnifier next to the star searches the messages. Ctrl+F opens it too.",
+      "es": "En una sala, una lupa junto a la estrella busca en los mensajes. Ctrl+F también la abre.",
+      "es-419": "En una sala, una lupa junto a la estrella busca en los mensajes. Ctrl+F también la abre.",
+      "pt": "Em uma sala, uma lupa ao lado da estrela busca nas mensagens. Ctrl+F também a abre.",
+      "pt-PT": "Numa sala, uma lupa ao lado da estrela procura nas mensagens. Ctrl+F também a abre.",
+      "de": "In einem Raum durchsucht eine Lupe neben dem Stern die Nachrichten. Strg+F öffnet sie auch.",
+      "ja": "ルームで、星の横の虫眼鏡からメッセージを検索できます。Ctrl+Fでも開きます。",
+      "zh-CN": "在房间中，星标旁的放大镜可搜索消息，也可按 Ctrl+F 打开。",
+      "zh-TW": "在房間中，星號旁的放大鏡可搜尋訊息，也可按 Ctrl+F 開啟。",
+      "ar": "في الغرفة، تبحث العدسة بجانب النجمة في الرسائل، ويفتحها Ctrl+F أيضًا."
+    }
+  ]
+}

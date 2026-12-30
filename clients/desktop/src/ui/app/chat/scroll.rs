@@ -453,7 +453,7 @@ impl RooftopApp {
         self.chat_px_below()
     }
 
-    /// Page Up / Page Down turn a page of the open thread: 85 % of what is
+    /// Page Up / Page Down turn a page of the thread last touched: 85 % of what is
     /// in view, so the last lines of the old page stay in sight to keep one's place. Works while writing,
     /// where the keys move nothing else.
     pub(in crate::ui) fn page_chat(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
@@ -466,6 +466,12 @@ impl RooftopApp {
             "pagedown" => false,
             _ => return false,
         };
+        if self.active_modal.is_none()
+            && let At::Dock(id) = self.touched.clone()
+        {
+            cx.notify();
+            return self.dm_dock_page(&id, up);
+        }
         if self.active_modal.is_some()
             || !matches!(self.active_view, ActiveView::Room { .. } | ActiveView::Dm { .. })
         {
@@ -556,12 +562,9 @@ impl RooftopApp {
     ) {
         // When hovering an overflowing inline message edit box, let the wheel scroll its own ScrollHandle
         // instead of scrolling the surrounding message list away.
-        if self.editing_msg.is_some()
-            && self
-                .msg_edit_rect
-                .get()
-                .is_some_and(|b| b.contains(&ev.position))
-            && self.msg_edit_view.read(cx).scroll_handle.max_offset().y > px(0.5)
+        if self.writing.editing.is_some()
+            && self.writing.edit_rect.get().is_some_and(|b| b.contains(&ev.position))
+            && self.writing.edit_view.read(cx).scroll_handle.max_offset().y > px(0.5)
         {
             return;
         }

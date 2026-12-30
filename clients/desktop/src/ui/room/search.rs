@@ -47,14 +47,15 @@ pub fn render_msg_search(
 
     let w = Words::new(app.store.lang);
     let is_fr = app.store.lang == crate::i18n::Lang::Fr;
-    let is_dm = matches!(app.active_view, ActiveView::Dm { .. });
-    let is_room_or_space = matches!(app.active_view, ActiveView::Room { .. })
+    let searched = app.msg_search_view();
+    let is_dm = matches!(searched, ActiveView::Dm { .. });
+    let is_room_or_space = matches!(searched, ActiveView::Room { .. })
         || (app.left_tab != LeftTab::Friends && !app.active_server_url.trim().is_empty());
     let is_dm_only_scope = (is_dm && app.msg_search_mode == MsgSearchScopeMode::Current)
         || app.msg_search_mode == MsgSearchScopeMode::AllDms;
     let typed = app.msg_search_input.read(cx).as_str().to_string();
     let vp = window.viewport_size();
-    let anchor_rect = if matches!(app.active_view, ActiveView::Room { .. } | ActiveView::Dm { .. }) {
+    let anchor_rect = if app.msg_search_at == At::Main && matches!(searched, ActiveView::Room { .. } | ActiveView::Dm { .. }) {
         app.prev_search_btn_rect.or_else(|| app.search_btn_rect.get())
     } else {
         None
@@ -65,7 +66,7 @@ pub fn render_msg_search(
         f32::from(vp.height),
     );
 
-    let current_scope_label = match &app.active_view {
+    let current_scope_label = match &searched {
         ActiveView::Dm { with } => format!("@ {}", app.dm_name(with)),
         _ => app
             .server_info
@@ -121,6 +122,8 @@ pub fn render_msg_search(
         let r_end = sug.replace_end;
         let mut box_el = div()
             .id("msg-search-suggest")
+            .role(gpui::Role::ListBox)
+            .aria_label(sug.heading)
             .flex_shrink_0()
             .flex()
             .flex_col()
@@ -147,6 +150,9 @@ pub fn render_msg_search(
             let active = i == sel;
             let mut row = div()
                 .id(("msg-search-suggest-item", i))
+                .role(gpui::Role::ListBoxOption)
+                .aria_label(item.label.clone())
+                .aria_selected(active)
                 .flex()
                 .items_center()
                 .justify_between()
@@ -551,6 +557,9 @@ pub fn render_msg_search(
         let active = app.msg_search_mode == mode;
         div()
             .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label.clone())
+            .aria_selected(active)
             .min_w_0()
             .flex()
             .items_center()

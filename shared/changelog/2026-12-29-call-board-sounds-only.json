@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Depuis un appel, le panneau ne propose que la Soundbox : plus de GIF envoyé dans une conversation cachée.",
+      "en": "From a call, the panel only offers the Soundbox: no more GIF sent to a conversation out of sight.",
+      "es": "Desde una llamada, el panel solo ofrece la Soundbox: ningún GIF va a una conversación oculta.",
+      "es-419": "Desde una llamada, el panel solo ofrece la Soundbox: ningún GIF va a una conversación oculta.",
+      "pt": "Em uma chamada, o painel só oferece a Soundbox: nenhum GIF vai para uma conversa escondida.",
+      "pt-PT": "Numa chamada, o painel só oferece a Soundbox: nenhum GIF vai para uma conversa escondida.",
+      "de": "Im Anruf bietet das Fenster nur die Soundbox: Kein GIF landet mehr in einem verdeckten Chat.",
+      "ja": "通話中のパネルはSoundboxだけになり、見えていない会話にGIFが送られることはなくなりました。",
+      "zh-CN": "通话中的面板只提供 Soundbox，GIF 不再发到看不见的会话。",
+      "zh-TW": "通話中的面板只提供 Soundbox，GIF 不再傳到看不見的對話。",
+      "ar": "من المكالمة، تعرض اللوحة Soundbox فقط: لا تُرسل صور GIF إلى محادثة مخفية."
+    }
+  ]
+}

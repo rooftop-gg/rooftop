@@ -14,11 +14,12 @@ import { noteOf } from '../friends/friend-notes'
 import '../shell'
 import { askFirst } from '../shell/small-window'
 import {
-  awayFromPresent, hasActiveJumpForView, buildE2eeInfoSection, cancelSmoothJump, conversation, decryptDmMessageForUi, dismissNew, distFromBottom, e2eeUiRev, friendState, groupAvatarEl,
+  awayFromPresent, hasActiveJumpForView, buildE2eeInfoSection, cancelSmoothJump, decryptDmMessageForUi, dismissNew, distFromBottom, e2eeUiRev, friendState, groupAvatarEl,
   groupDisplayName, home, iconButton, inviteScope, isAfk, linesBox, menu, myName, newWrap, online,
   openGroupModal, paint, paintLines, presenceOf, readServerText, resolveAttachmentUrl, roomIsNew, roomMembers, rooms, searchState,
-  sendInviteTo, shownRoomId, smoothJumping, stamp, syncJumpBottom, tagCount, tr,
+  sendInviteTo, shownRoomId, mainView, stamp, syncJumpBottom, tagCount, tr,
 } from '../index'
+import type { TalkView } from './talk-view'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const dmInfoState = {} as {
@@ -158,7 +159,7 @@ export function paintDmInfo(person: Person | undefined, group: Group | undefined
     const mlist = make('div', 'dminfo-list grp-members-list')
     const isOwner = group.owner === home.me
     for (const m of group.people) {
-      const isSelf = m.id === home.me
+      const isSelf = m.id === home.owner
       const isMOwner = group.owner === m.id
       const friendRec = home.friends.get(m.id)
       const row = make('div', 'grp-member-row')
@@ -417,36 +418,42 @@ export function paintNewBanner(messages: readonly Message[], mine: string | unde
   bar.append(done)
   newWrap.replaceChildren(bar)
 }
-linesBox.addEventListener('scroll', () => {
-  if (!searchState.holdingEnd) {
-    const wasAtEnd = searchState.atTheEnd
-    const dist = distFromBottom()
-    if (smoothJumping) {
-      if (dist < 24) {
-        cancelSmoothJump()
-        searchState.atTheEnd = true
-        searchState.unreadBelow = 0
-        syncJumpBottom()
+/** Lines scrolled: at the end or not, read once there, and the next ones asked for near either edge. */
+export function wireReading(view: TalkView, seen: () => void): void {
+  const { lines, state } = view
+  lines.addEventListener('scroll', () => {
+    if (!state.holdingEnd) {
+      // On its way there by its button, it was counted at the end before it was.
+      const wasAtEnd = state.atTheEnd && !view.scroll.smooth
+      const dist = distFromBottom(view)
+      if (view.scroll.smooth) {
+        if (dist < 24) {
+          cancelSmoothJump(view)
+          state.atTheEnd = true
+          state.unreadBelow = 0
+          syncJumpBottom(view)
+        }
+      } else {
+        state.atTheEnd = dist < 24
+        if (state.atTheEnd && state.unreadBelow > 0) state.unreadBelow = 0
+        syncJumpBottom(view)
       }
-    } else {
-      searchState.atTheEnd = dist < 24
-      if (searchState.atTheEnd && searchState.unreadBelow > 0) searchState.unreadBelow = 0
-      syncJumpBottom()
+      if (!wasAtEnd && state.atTheEnd && !awayFromPresent(view) && document.hasFocus()) seen()
     }
-    if (!wasAtEnd && searchState.atTheEnd && !awayFromPresent() && document.hasFocus()) {
-      readServerText()
-      const r = shownRoomId()
-      if (searchState.shownChannel && ((r && roomIsNew(net.base, r)) || tagCount(searchState.shownChannel) > 0)) paint()
+    if (hasActiveJumpForView(view)) return
+    const { friend, channel } = view.where()
+    // Away from the present, the bottom brings the next lines toward it.
+    if (awayFromPresent(view) && distFromBottom(view) < 200) {
+      if (friend) home.newer(friend)
+      else if (channel) net.newer(channel)
     }
-  }
-  if (hasActiveJumpForView()) return
-  const friend = conversation()
-  // Away from the present, the bottom brings the next lines toward it.
-  if (awayFromPresent() && distFromBottom() < 200) {
-    if (friend) home.newer(friend)
-    else if (searchState.shownChannel) net.newer(searchState.shownChannel)
-  }
-  if (linesBox.scrollTop >= 20) return
-  if (friend) home.older(friend)
-  else if (searchState.shownChannel) net.older(searchState.shownChannel)
+    if (lines.scrollTop >= 20) return
+    if (friend) home.older(friend)
+    else if (channel) net.older(channel)
+  })
+}
+wireReading(mainView, () => {
+  readServerText()
+  const r = shownRoomId()
+  if (searchState.shownChannel && ((r && roomIsNew(net.base, r)) || tagCount(searchState.shownChannel) > 0)) paint()
 })

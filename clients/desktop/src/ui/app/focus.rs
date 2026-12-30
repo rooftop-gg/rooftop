@@ -13,7 +13,6 @@ impl RooftopApp {
             &self.name_input,
             &self.mood_input,
             &self.mood_emoji_input,
-            &self.chat_input,
             &self.stream_say_input,
             &self.friend_add_input,
             &self.group_rename_input,
@@ -21,7 +20,6 @@ impl RooftopApp {
             &self.room_topic_input,
             &self.topic_edit_input,
             &self.watch_url_input,
-            &self.msg_edit_input,
             &self.gif_input,
             &self.emoji_search_input,
             &self.feedback_input,
@@ -83,8 +81,8 @@ impl RooftopApp {
             &self.event_location_input,
         ]
         .into_iter()
-        .chain(self.dm_dock_inputs.values())
-        .chain(self.alt_inputs.values())
+        .chain(self.writing.fields())
+        .chain(self.open_dock_writings().flat_map(|(_, wr)| wr.fields()))
         .find(|ent| ent.focus_handle(cx).is_focused(window))
         .cloned()
     }
@@ -112,12 +110,14 @@ impl RooftopApp {
     pub fn handle_paste_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_modal == Some(ModalKind::Feedback) {
             self.handle_feedback_paste(window, cx);
-        } else if self.chat_input.focus_handle(cx).is_focused(window) {
-            self.handle_chat_paste(window, cx);
+        } else if let Some(at) = self.focused_at(window, cx).filter(|at| {
+            self.writing_at(at).is_some_and(|wr| wr.input.focus_handle(cx).is_focused(window))
+        }) {
+            self.handle_chat_paste(&at, window, cx);
         } else if self.is_any_text_input_focused(window, cx) {
             window.dispatch_action(Box::new(edit_actions::Paste), cx);
-        } else if self.overlays().type_anywhere_to_chat() && self.can_accept_chat_drop() {
-            self.handle_chat_paste(window, cx);
+        } else if self.overlays().type_anywhere_to_chat() && self.can_accept_chat_drop(&self.touched) {
+            self.handle_chat_paste(&self.touched.clone(), window, cx);
         }
     }
 
@@ -142,10 +142,25 @@ impl RooftopApp {
         self.overlays().blocks_chat()
     }
 
-    /// Focus the chat composer, unless a window is over the app.
-    pub fn focus_chat_input(&self, window: &mut Window, cx: &mut App) {
-        if !self.chat_focus_blocked() {
-            window.focus(&self.chat_input.focus_handle(cx), cx);
+    /// Where the lines read there were painted last.
+    pub(in crate::ui) fn lines_rect_at(&self, at: &At) -> Option<Bounds<Pixels>> {
+        match at {
+            At::Main => self.prev_chat_list_rect,
+            At::Dock(_) => self.writing_at(at).and_then(|wr| wr.lines_rect.get()),
+        }
+    }
+
+    /// Puts the keyboard back in the message being changed there.
+    pub(in crate::ui) fn focus_edit_field(&self, at: &At, window: &mut Window, cx: &mut App) {
+        if let Some(wr) = self.writing_at(at) {
+            window.focus(&wr.edit_input.focus_handle(cx), cx);
+        }
+    }
+
+    /// Puts the keyboard in the field there, unless a window is over the app.
+    pub fn focus_chat_input(&self, at: &At, window: &mut Window, cx: &mut App) {
+        if let Some(wr) = self.writing_at(at).filter(|_| !self.chat_focus_blocked()) {
+            window.focus(&wr.input.focus_handle(cx), cx);
         }
     }
 }

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Les bulles descendent en bas de la fenêtre et ne remontent que si une barre d'écriture ou un appel est dessous.",
+      "en": "Bubbles sit at the bottom of the window and only move up for a writing bar or the buttons of a call.",
+      "es": "Las burbujas quedan al pie de la ventana y solo suben si debajo hay una barra de escritura o una llamada.",
+      "es-419": "Las burbujas quedan al pie de la ventana y solo suben si debajo hay una barra de escritura o una llamada.",
+      "pt": "As bolhas ficam na parte de baixo da janela e só sobem se houver uma barra de escrita ou uma chamada embaixo.",
+      "pt-PT": "As bolhas ficam ao fundo da janela e só sobem se houver uma barra de escrita ou uma chamada por baixo.",
+      "de": "Blasen sitzen unten im Fenster und rücken nur für eine Schreibleiste oder die Tasten eines Anrufs nach oben.",
+      "ja": "バブルはウィンドウの下端に表示され、入力バーや通話ボタンがあるときだけ上に移動します。",
+      "zh-CN": "气泡停在窗口底部，只有下方有输入栏或通话按钮时才会上移。",
+      "zh-TW": "泡泡停在視窗底部，只有下方有輸入列或通話按鈕時才會上移。",
+      "ar": "تستقر الفقاعات أسفل النافذة ولا ترتفع إلا إذا كان تحتها شريط كتابة أو أزرار مكالمة."
+    }
+  ]
+}

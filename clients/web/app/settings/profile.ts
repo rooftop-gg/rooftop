@@ -14,7 +14,7 @@ import { kept, make } from '../core'
 import '../shell'
 import {
   stylePresetChips, accountState, activeProfileForContext, AUTO_AWAY, autoAwayOn, card, defaultAvatar, fontLabel, frameLabel,
-  friendsProfileState, home, kw, lootPanel, modeLabel, paint, paintBanner, paintStyleButton, presenceState,
+  friendsProfileState, home, kw, lootPanel, modeLabel, paint, paintBanner, paintStyle, presenceState,
   PROFILE_BANNER, profileAvatarUrl, readerStyleView, renderDualStudioPreview, segmented, setPrefs, setReaderStyleView, setRow,
   switchRow, tr,
 } from '../index'
@@ -32,7 +32,7 @@ export function profileCards(again: () => void): HTMLElement[] {
     if (patch.color) kept.set(PROFILE_BANNER, bannerColor(patch.color))
     home.saveProfile({ id: DEFAULT_PROFILE_ID, ...patch })
     sound('tick')
-    paintStyleButton()
+    paintStyle()
     again()
   }
 

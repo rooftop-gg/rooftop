@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Le panneau GIF, emoji et Soundbox se ferme quand tu changes de conversation.",
+      "en": "The GIF, emoji and Soundbox panel closes when you change conversation.",
+      "es": "El panel de GIF, emojis y Soundbox se cierra al cambiar de conversación.",
+      "es-419": "El panel de GIF, emojis y Soundbox se cierra al cambiar de conversación.",
+      "pt": "O painel de GIF, emojis e Soundbox fecha quando você muda de conversa.",
+      "pt-PT": "O painel de GIF, emojis e Soundbox fecha quando mudas de conversa.",
+      "de": "Das Feld für GIFs, Emojis und Soundbox schließt sich beim Wechsel der Unterhaltung.",
+      "ja": "GIF・絵文字・Soundbox のパネルは会話を切り替えると閉じます。",
+      "zh-CN": "切换对话时，GIF、表情和 Soundbox 面板会关闭。",
+      "zh-TW": "切換對話時，GIF、表情和 Soundbox 面板會關閉。",
+      "ar": "تُغلق لوحة GIF والرموز وSoundbox عند تغيير المحادثة."
+    }
+  ]
+}

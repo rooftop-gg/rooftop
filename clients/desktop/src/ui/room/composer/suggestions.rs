@@ -4,6 +4,7 @@ use crate::ui::pieces::badge::caps_title;
 
 /// The `@mention` suggestions over the box: faces, names, badges, @here and @everyone.
 pub(in super::super) fn mention_suggestions_box(
+    at: &At,
     app: &RooftopApp,
     t: ThemeTokens,
     w: Words,
@@ -48,7 +49,7 @@ pub(in super::super) fn mention_suggestions_box(
         );
     for (cidx, cand) in mention_candidates.into_iter().enumerate() {
         let c_ins = cand.name.clone();
-        let at_clone = at_tok.clone();
+        let (at_clone, place) = (at_tok.clone(), at.clone());
         let selected = cidx == mention_pick;
         let is_special = cand.special.is_some();
         let leading: AnyElement = if is_special {
@@ -100,11 +101,11 @@ pub(in super::super) fn mention_suggestions_box(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.apply_mention_candidate(at_clone.clone(), &c_ins, for_edit, cx);
+                    this.apply_mention_candidate(&place, at_clone.clone(), &c_ins, for_edit, cx);
                     if for_edit {
-                        window.focus(&this.msg_edit_input.focus_handle(cx), cx);
+                        this.focus_edit_field(&place, window, cx);
                     } else {
-                        this.focus_chat_input(window, cx);
+                        this.focus_chat_input(&place, window, cx);
                     }
                 }),
             )
@@ -174,6 +175,7 @@ pub(in super::super) fn mention_suggestions_box(
 
 /// The `#channel` suggestions over the box.
 pub(in super::super) fn channel_suggestions_box(
+    at: &At,
     t: ThemeTokens,
     w: Words,
     channel_candidates: Vec<crate::ui::ChannelCandidate>,
@@ -217,7 +219,7 @@ pub(in super::super) fn channel_suggestions_box(
         );
     for (cidx, cand) in channel_candidates.into_iter().enumerate() {
         let selected = cidx == mention_pick;
-        let at_clone = ch_at_tok.clone();
+        let (at_clone, place) = (ch_at_tok.clone(), at.clone());
         let slug = cand.slug.clone();
         let row = div()
             .id(SharedString::from(format!("chcand-{cidx}-{}", cand.id)))
@@ -237,11 +239,11 @@ pub(in super::super) fn channel_suggestions_box(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.apply_channel_candidate(at_clone.clone(), &slug, for_edit, cx);
+                    this.apply_channel_candidate(&place, at_clone.clone(), &slug, for_edit, cx);
                     if for_edit {
-                        window.focus(&this.msg_edit_input.focus_handle(cx), cx);
+                        this.focus_edit_field(&place, window, cx);
                     } else {
-                        this.focus_chat_input(window, cx);
+                        this.focus_chat_input(&place, window, cx);
                     }
                 }),
             )
@@ -276,6 +278,7 @@ pub(in super::super) fn channel_suggestions_box(
 
 /// The `:shortcode:` emoji suggestions over the box.
 pub(in super::super) fn emoji_suggestions_box(
+    at: &At,
     app: &RooftopApp,
     t: ThemeTokens,
     w: Words,
@@ -320,7 +323,7 @@ pub(in super::super) fn emoji_suggestions_box(
         );
     for (eidx, sugg) in emoji_suggestions.into_iter().enumerate() {
         let selected = eidx == mention_pick;
-        let m_clone = sc_match.clone();
+        let (m_clone, place) = (sc_match.clone(), at.clone());
         let sugg_clone = sugg.clone();
         let (leading, label, is_custom): (AnyElement, String, bool) = match &sugg {
             crate::emoji_shortcodes::EmojiSuggestion::Custom { code, emoji, .. } => {
@@ -373,11 +376,11 @@ pub(in super::super) fn emoji_suggestions_box(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.apply_emoji_suggestion_choice(m_clone.clone(), &sugg_clone, for_edit, cx);
+                    this.apply_emoji_suggestion_choice(&place, m_clone.clone(), &sugg_clone, for_edit, cx);
                     if for_edit {
-                        window.focus(&this.msg_edit_input.focus_handle(cx), cx);
+                        this.focus_edit_field(&place, window, cx);
                     } else {
-                        this.focus_chat_input(window, cx);
+                        this.focus_chat_input(&place, window, cx);
                     }
                 }),
             )

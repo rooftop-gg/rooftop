@@ -25,7 +25,7 @@ impl RooftopApp {
                 // Another account on the front desk: the previous one's words are not its to send.
                 let account_changed = self.home_me.as_deref().is_some_and(|before| before != me.as_str());
                 if account_changed {
-                    self.forget_unsent();
+                    self.forget_unsent(cx);
                     self.forget_space_layout();
                     self.friend_online_told.clear();
                     self.friend_voice_toasts.clear();
@@ -456,7 +456,7 @@ impl RooftopApp {
             self.store.save();
         }
         self.hub_boot_fallback_gen = self.hub_boot_fallback_gen.wrapping_add(1);
-        self.dm_dock_welcome(&me);
+        self.dm_dock_welcome(&me, cx);
         if self.home_me.as_deref().is_some_and(|before| before != me) {
             self.clear_e2ee_session_caches();
         }

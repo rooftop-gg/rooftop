@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "La recherche de messages se ferme quand tu changes de salon et tient en entier sur l'écran du téléphone.",
+      "en": "The message search closes when you go to another room, and fits whole on a phone screen.",
+      "es": "La búsqueda de mensajes se cierra al cambiar de sala y cabe entera en la pantalla del teléfono.",
+      "es-419": "La búsqueda de mensajes se cierra al cambiar de sala y cabe entera en la pantalla del teléfono.",
+      "pt": "A busca de mensagens fecha quando você muda de sala e cabe inteira na tela do celular.",
+      "pt-PT": "A pesquisa de mensagens fecha quando mudas de sala e cabe inteira no ecrã do telemóvel.",
+      "de": "Die Nachrichtensuche schließt sich beim Raumwechsel und passt ganz auf den Handybildschirm.",
+      "ja": "メッセージ検索は別のルームに移ると閉じ、スマートフォンの画面にも全体が収まります。",
+      "zh-CN": "切换房间时消息搜索会自动关闭，并能完整显示在手机屏幕上。",
+      "zh-TW": "切換房間時訊息搜尋會自動關閉，並能完整顯示在手機螢幕上。",
+      "ar": "يُغلق البحث في الرسائل عند الانتقال إلى غرفة أخرى، ويظهر كاملًا على شاشة الهاتف."
+    }
+  ]
+}

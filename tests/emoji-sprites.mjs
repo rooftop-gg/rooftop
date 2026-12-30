@@ -91,7 +91,7 @@ try {
   check('All 14 WebP emoji sprite sheets (9 cat + 5 skin) fetch and decode cleanly', sheetsCheck.every((s) => s.ok), JSON.stringify(sheetsCheck))
 
   // 4. Open emoji picker and verify grid + Apple 9-category dock use Rooftop DA sprites
-  await ayk.page.click('#emojibutton')
+  await ayk.page.click('#say .say-emoji')
   await ayk.page.waitForSelector('#board:not([hidden]) .emojigrid img.rt-emoji.picker-emoji', { timeout: 5000 })
   const boardCheck = await ayk.page.evaluate(() => ({
     pickerImgs: document.querySelectorAll('#board .emojigrid img.rt-emoji.picker-emoji').length,
@@ -99,7 +99,7 @@ try {
   }))
   check(
     'Emoji picker grid and Apple 9-category dock render Rooftop DA sprites',
-    boardCheck.pickerImgs >= 100 && boardCheck.dockImgs === 10,
+    boardCheck.pickerImgs >= 100 && boardCheck.dockImgs === 9,
     JSON.stringify(boardCheck),
   )
 
@@ -110,7 +110,7 @@ try {
   const pickedVal = await ayk.page.inputValue('#sayinput')
   check('Clicking dock category & picker sprite inserts exact Unicode emoji into composer', pickedVal.includes('👋'), JSON.stringify(pickedVal))
   await ayk.page.fill('#sayinput', '')
-  await ayk.page.click('#emojibutton')
+  await ayk.page.click('#say .say-emoji')
 
   if (shotsDir) {
     await wait(300)

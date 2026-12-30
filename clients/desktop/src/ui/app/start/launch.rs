@@ -376,6 +376,7 @@ impl RooftopApp {
                 self.scroll_settings_to(SettingsTab::Account);
             }
             "modal-board" => {
+                self.picker_target = self.target_at(&At::Main);
                 self.active_modal = Some(ModalKind::PickerBoard(BoardTab::Soundbox));
             }
             "loading-skeleton" => {

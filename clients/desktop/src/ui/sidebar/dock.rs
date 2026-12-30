@@ -357,7 +357,7 @@ pub fn render_user_dock(
                                 this.active_modal,
                                 Some(crate::ui::ModalKind::PickerBoard(crate::ui::BoardTab::Soundbox))
                             ) {
-                                this.active_modal = None;
+                                this.close_picker_board();
                                 cx.notify();
                             } else {
                                 this.open_soundbox_from_voice(cx);
@@ -586,6 +586,8 @@ pub fn render_user_dock(
                 .child({
                     div()
                         .id("udock-mic-split")
+                        .role(gpui::Role::Group)
+                        .aria_label(w.t("Micro", "Microphone"))
                         .relative()
                         .flex_shrink_0()
                         .h(px(30.))
@@ -697,6 +699,8 @@ pub fn render_user_dock(
                 .child(
                     div()
                         .id("udock-head-split")
+                        .role(gpui::Role::Group)
+                        .aria_label(w.t("Casque", "Headset"))
                         .relative()
                         .flex_shrink_0()
                         .h(px(30.))

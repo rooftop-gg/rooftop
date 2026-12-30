@@ -17,9 +17,9 @@ import { addresses, kept, net, norm, rooftop, spacePool, voice, voiceNet } from 
 import { shell } from '../shell'
 import { blockedAs, blockId, verifiedHandle } from '../friends/blocked'
 import {
-  accountState, cancelDeferredHubBoot, clearPeople, conversationsState, dmWizzBlockedReason, goOn, home, inboxState, isDeferredHubBootExpired, joiningState, paint,
+  accountState, cancelDeferredHubBoot, clearPeople, conversationsState, dmWizzBlockedReason, goOn, home, inboxState, isDeferredHubBootExpired, joiningState, leaveGifs, paint,
   paintDoor, paintLines, paintRolePreviewBanner, readTags, renderRoomModal, roomPeopleState, searchState,
-  serverSettings, setTab, showNoticeToast, spacesInOrder, isTrustedRooftopServer, toHome, welcomed,
+  serverSettings, setTab, showNoticeToast, spacesInOrder, isTrustedRooftopServer, toHome, welcomed, paintBars,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -42,7 +42,6 @@ export const navigationState = {} as {
   firstLaunchJustSignedUp: boolean
   answered: boolean
   pauseTick: number
-  draftFor: string
   pendingHubRejoinUntil: number
   closeFirstLaunchChoiceModal: (() => void) | null
 }
@@ -79,7 +78,9 @@ export function openElsewhere(base: string, invite?: string): void {
   void rooftop.open(`${base}/join?lang=${lang}${invite ? `#i=${encodeURIComponent(invite)}` : ''}`)
 }
 export let frontTranslateAvailable = false
-export let frontGifsAvailable = true
+/** Whether a GIF search can find anything: as the front said, else as the server one is on does (they share the service). */
+export let frontGifsAvailable = false
+let frontGifsSaid: boolean | null = null
 export let frontFeedbackAvailable = true
 let frontInfoResolved = false
 let standaloneFront = false
@@ -93,8 +94,10 @@ export const standaloneServerMeta = (): { name: string; icon: string; hasRules: 
 export const frontAuthMethodsInfo = (): AuthMethodsInfo => frontAuthMethods
 
 export function syncFeatureControls(): void {
-  const gifBtn = document.querySelector<HTMLElement>('#gifbutton')
-  if (gifBtn) { gifBtn.hidden = !frontGifsAvailable; gifBtn.style.display = frontGifsAvailable ? '' : 'none' }
+  const gifsBefore = frontGifsAvailable
+  frontGifsAvailable = frontGifsSaid ?? (net.info ? net.info.gifs !== false : false)
+  if (gifsBefore && !frontGifsAvailable) leaveGifs()
+  paintBars()
   const gifTab = document.querySelector<HTMLElement>('#board [data-board="gif"]')
   if (gifTab) { gifTab.hidden = !frontGifsAvailable; gifTab.style.display = frontGifsAvailable ? '' : 'none' }
   const fbBtn = document.querySelector<HTMLElement>('#sbfeedback')
@@ -106,7 +109,6 @@ export async function findShared(): Promise<void> {
   if (!said) return
   frontInfoResolved = true
   const trOn = said.translate === true
-  const gifsOn = said.gifs !== false
   const feedbackOn = said.feedback !== false
   const nextAuth: AuthMethodsInfo | null = said.auth && typeof said.auth === 'object'
     ? {
@@ -118,9 +120,9 @@ export async function findShared(): Promise<void> {
     : null
   const authChanged = Boolean(nextAuth && JSON.stringify(nextAuth) !== JSON.stringify(frontAuthMethods))
   if (nextAuth) frontAuthMethods = nextAuth
-  const changed = trOn !== frontTranslateAvailable || gifsOn !== frontGifsAvailable || feedbackOn !== frontFeedbackAvailable
+  const changed = trOn !== frontTranslateAvailable || feedbackOn !== frontFeedbackAvailable
   frontTranslateAvailable = trOn
-  frontGifsAvailable = gifsOn
+  frontGifsSaid = said.gifs !== false
   frontFeedbackAvailable = feedbackOn
   syncFeatureControls()
   if (changed) {
@@ -775,7 +777,6 @@ export const textOf = (room: Channel | undefined): { channel: Channel | undefine
 // One draft per room and per conversation (swapDraft): held from the start, the screen is painted before the field's code runs.
 export const DRAFTS = 'rooftop.drafts'
 export const drafts = new Map<string, string>((() => { try { return Object.entries(JSON.parse(localStorage.getItem(DRAFTS) ?? '{}') as Record<string, string>).filter(([, v]) => typeof v === 'string') } catch { return [] } })())
-navigationState.draftFor = ''
 
 const appAt = (base: string): Promise<string | undefined> =>
   fetch(`${base}/api/info`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json() as Promise<{ app?: string }>).then((answer) => answer.app).catch(() => undefined)

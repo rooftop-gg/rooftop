@@ -9,6 +9,9 @@ pub enum RoomHistoryReq {
     Delta(u64),
 }
 
+/// The latest page of a private conversation, asked as an older one: the largest number the server takes (2^53 - 1).
+pub(in crate::ui) const OLDER_THAN_ALL: u64 = (1 << 53) - 1;
+
 /// Active post-layout settle guard keeping a jumped-to message centered while GPUI measures rows/media.
 #[derive(Clone, Debug)]
 pub struct ChatJumpSettle {
@@ -103,7 +106,8 @@ pub struct RooftopApp {
     pub view_switch_seq: u64,
     pub(super) last_view_key: String,
     pub pending_focus: Option<FocusHandle>,
-    pub auto_focus_chat: bool,
+    /// The field to put the keyboard in as soon as nothing lies over it.
+    pub auto_focus_chat: Option<At>,
     pub last_door_step: Option<DoorStep>,
     pub chat_drafts: HashMap<String, String>,
     pub reply_drafts: HashMap<String, ((u64, String, String), Option<bool>)>,
@@ -114,18 +118,10 @@ pub struct RooftopApp {
     pub mood_input: Entity<EditableTextState>,
     pub mood_emoji_input: Entity<EditableTextState>,
     pub mood_expiry_choice: String,
-    pub chat_input: Entity<EditableTextState>,
-    pub chat_input_view: Entity<ChatInputView>,
+    /// What is written in the room or the conversation on screen; each bubble has its own (`dock_writing`).
+    pub writing: Writing,
     /// The field over a fullscreen stream: its own words, apart from the composer's draft, files and reply.
     pub stream_say_input: Entity<EditableTextState>,
-    pub mention_index: usize,
-    pub mention_dismissed_at: Option<(usize, String)>,
-    pub channel_dismissed_at: Option<(usize, String)>,
-    pub emoji_dismissed_at: Option<(usize, String)>,
-    pub mention_was_open: bool,
-    /// Tracks whether `chat_input` exceeded `MESSAGE_MAX` on the previous keystroke so the
-    /// over-limit bar updates without triggering full-app redraws on ordinary drafts.
-    pub(in crate::ui) chat_input_was_over_limit: bool,
     pub friend_add_input: Entity<EditableTextState>,
     pub room_name_input: Entity<EditableTextState>,
     pub room_topic_input: Entity<EditableTextState>,
@@ -169,7 +165,9 @@ pub struct RooftopApp {
     pub video_viewer_os_fullscreen: bool,
     pub chat_list_rect: menu::AnchorBoundsSlot,
     pub prev_chat_list_rect: Option<gpui::Bounds<gpui::Pixels>>,
-    pub prev_msg_edit_rect: Option<gpui::Bounds<gpui::Pixels>>,
+    /// How far up from the foot of the window the bar of the text on screen goes, with what it holds: the bubbles stand
+    /// above it.
+    pub bar_top: std::rc::Rc<std::cell::Cell<f32>>,
     pub video_embed_failed: bool,
     pub video_embed_failed_urls: HashSet<String>,
     pub watch_host: crate::watch::WatchHost,
@@ -205,6 +203,8 @@ pub struct RooftopApp {
     /// The search of the place's texts (the magnifier in a room's head): open, its field, what it found.
     pub msg_search_open: bool,
     pub msg_search_open_seq: u64,
+    /// Whose messages it looks through: those on screen, or a bubble's.
+    pub msg_search_at: At,
     pub msg_search_input: Entity<EditableTextState>,
     /// The words asked last, and when the field changed (asked 250 ms after the last key).
     pub msg_search_asked: String,
@@ -249,8 +249,8 @@ pub struct RooftopApp {
     pub ambiance_custom_gen: u64,
     /// Decoded custom wallpaper (crisp thumbnail + cached bokeh backdrop) loaded from disk or user picker.
     pub ambiance_custom_image: Option<Arc<crate::assets::CustomAmbianceImage>>,
-    /// Active async voice message recorder.
-    pub voice_note_rec: Option<crate::voice_note::VoiceNoteRecorder>,
+    /// The voice message being recorded, and the conversation it is for.
+    pub voice_note_rec: Option<app::chat::media::VoiceNoteUnderWay>,
     pub switcher_input: Entity<EditableTextState>,
     /// The search of the page of spaces.
     pub space_search_input: Entity<EditableTextState>,
@@ -352,14 +352,8 @@ pub struct RooftopApp {
     /// The private conversation last opened in the Amis tab.
     pub last_dm: Option<String>,
     pub editing_topic: bool,
-    /// One's own message whose words are being changed in place, and the field that holds them.
-    pub editing_msg: Option<EditingMsg>,
     /// A message just deleted here, still ours to bring back until its time is up.
     pub unsaying: Option<Unsaying>,
-    pub msg_edit_input: Entity<EditableTextState>,
-    pub msg_edit_view: Entity<ChatInputView>,
-    pub msg_edit_rect: menu::AnchorBoundsSlot,
-    pub msg_edit_lines_bucket: u8,
     /// An edit or a deletion sent and not answered yet: a refusal that follows is about it.
     pub(super) msg_action_pending: Option<(MsgAction, bool, String, u64, Instant)>,
     pub active_modal: Option<ModalKind>,
@@ -370,11 +364,9 @@ pub struct RooftopApp {
     /// Active Apple emoji category tab in the picker (`None` = Frequently Used + Smileys).
     pub emoji_active_cat: Option<usize>,
     pub msg_selection: Option<MsgSelection>,
-    pub reply_to: Option<(u64, String, String)>,
-    /// The reply being written, in a room, to someone else's line: whether « @ prévenir » is off (Some(true)) or on
-    /// (Some(false)). None when there is nothing to turn off (a conversation, or one's own line).
-    pub reply_quiet: Option<bool>,
     pub jump_flash_msg: Option<(u64, Instant)>,
+    /// Where that line is lit: the text on screen, or a bubble.
+    pub jump_flash_at: At,
     pub in_dev_menu_open: bool,
     pub out_dev_menu_open: bool,
     pub afk_channel_menu_open: bool,
@@ -435,8 +427,6 @@ pub struct RooftopApp {
     pub clip_cut: Option<ClipCut>,
     pub clip_sure: Option<String>,
     pub clip_nonce: u64,
-    /// The description being written for each file about to be sent (`sync_alt_inputs`).
-    pub alt_inputs: HashMap<u64, Entity<EditableTextState>>,
     /// Long messages explicitly expanded via "Show more", scoped by `(is_dm, msg_id)` and bounded.
     pub expanded_long_msgs: HashSet<(bool, u64)>,
     /// What was new in the text on screen when it opened, said over its lines until Escape.
@@ -497,16 +487,22 @@ pub struct RooftopApp {
     pub dm_dock: dm_dock::DmDock,
     /// The first line of what just arrived, beside the pile until then: (conversation, words, until).
     pub dm_dock_tip: Option<(String, String, Instant)>,
-    pub dm_dock_inputs: HashMap<String, Entity<EditableTextState>>,
-    pub dm_dock_input_views: HashMap<String, Entity<ChatInputView>>,
-    pub dm_dock_replies: HashMap<String, (u64, String, String)>,
-    /// When the Emoji Picker was opened from a floating minichat window, inserts picked emojis there.
-    pub dm_dock_emoji_target: Option<String>,
+    /// What is written in each bubble, kept while it is folded.
+    pub dock_writing: HashMap<String, Writing>,
+    /// The conversation last touched (a click in it, its field taken): what is typed, pasted or searched with no field
+    /// focused is for it. Never a bubble folded or closed.
+    pub touched: At,
+    /// Where the board of GIFs, emoji and sounds puts what is picked.
+    pub picker_for: At,
+    /// Who receives what is written there, when the board was opened: it serves nobody else.
+    pub picker_target: Option<(bool, String)>,
     pub dm_dock_scrolls: HashMap<String, gpui::ScrollHandle>,
     /// Floating minichat windows currently pinned to the bottom (stay at the latest message as lines/embeds lay out).
     pub dm_dock_pinned: HashSet<String>,
     /// Last observed `max_offset.y` per floating minichat window so pinned windows re-pin after layout grows.
     pub dm_dock_scroll_max: HashMap<String, f32>,
+    /// The windows one scrolled up in, and what is read there.
+    pub dm_dock_up: HashMap<String, dm_dock::ScrolledUp>,
     pub dm_dock_pile: gpui::ScrollHandle,
     /// The panel beside a conversation: leaving a group asks at its foot, brought into view.
     pub dm_info_scroll: gpui::ScrollHandle,
@@ -557,11 +553,9 @@ pub struct RooftopApp {
     pub space_text_collapsed: bool,
     pub space_voice_collapsed: bool,
     pub space_voice_chat_open: bool,
-    pub staged_files: Vec<StagedAttachment>,
-    pub staged_for: Option<String>,
-    /// Currently expanded staged attachment card (click to preview/edit alt-text, HD/Original, spoiler).
-    pub editing_staged_id: Option<u64>,
     pub file_drag_over: bool,
+    /// Where the files dragged over the window would go, let go now.
+    pub file_drag_at: At,
     pub file_drag_count: usize,
     /// Active drag-and-drop insertion indicator for channel reordering: `(kind, target_channel_id, insert_before)`.
     pub channel_drag_target: Option<(String, String, bool)>,
@@ -594,7 +588,6 @@ pub struct RooftopApp {
     pub whats_new_filter: Option<&'static str>,
     pub recording_peers: crate::recorder::PeerRecorders,
     pub(super) last_rec_announce: Instant,
-    pub(super) last_typing_sent: Option<Instant>,
     pub(super) last_activity: Instant,
     pub auto_away_active: bool,
     pub(super) last_idle_check: Instant,
@@ -660,10 +653,11 @@ pub struct RooftopApp {
     pub conn_status: ConnStatus,
     pub server_info: Option<ServerInfo>,
     pub front_translate_available: bool,
+    /// What the front said of its GIFs; `None` until it answers.
+    pub front_gifs_available: Option<bool>,
     pub translated_msgs: HashMap<String, TranslatedMsgEntry>,
     pub translating_keys: HashMap<String, (String, String)>,
     pub draft_translating_seq: u64,
-    pub draft_translating: bool,
     pub translate_failed_auto: HashSet<(String, String, String)>,
     pub translate_auto_paused_until: Option<Instant>,
     pub translate_quota_toast_at: Option<Instant>,

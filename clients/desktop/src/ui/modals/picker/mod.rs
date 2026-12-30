@@ -4,42 +4,44 @@ mod emoji;
 mod gifs;
 mod sounds;
 
-use gpui::{Context, Div, FontWeight, Stateful, div, prelude::*, px, rgba};
+use gpui::{BoxShadow, Context, Div, FontWeight, Stateful, div, point, prelude::*, px, rgba};
 
 use crate::{
-    assets::icon,
     i18n::Words,
     theme::ThemeTokens,
     ui::{BoardTab, RooftopApp},
 };
-use crate::ui::pieces::button::icon_button;
 
 pub(super) fn render_picker_board(
     app: &mut RooftopApp,
     tab: BoardTab,
-    card_w: f32,
-    card_h: f32,
+    (card_w, card_h): (f32, f32),
+    searching: bool,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
 ) -> impl IntoElement {
     let w = Words::new(app.store.lang);
     let reacting_mode = app.react_target.is_some();
-    let gifs_allowed = app.dm_dock_emoji_target.is_some()
-        || !matches!(app.active_view, crate::ui::ActiveView::Place)
-        || app.server_info.as_ref().map_or(true, |i| i.gifs);
-    let effective_tab = if !gifs_allowed && tab == BoardTab::Gifs {
-        BoardTab::Emoji
-    } else {
-        tab
+    let from_voice = app.soundbox_opened_from_voice;
+    let gifs = !from_voice && app.gifs_available();
+    let tab = app.board_tab(tab);
+    let sounds = from_voice || tab == BoardTab::Soundbox || app.sounds_at(&app.picker_for);
+
+    let content = match tab {
+        BoardTab::Soundbox => sounds::sounds_tab(app, searching, w, t, cx),
+        BoardTab::Emoji => emoji::emoji_tab(app, searching, w, t, cx),
+        BoardTab::Gifs => gifs::gifs_tab(app, card_w, searching, w, t, cx),
     };
 
-    let content = match effective_tab {
-        BoardTab::Soundbox => sounds::sounds_tab(app, w, t, cx),
-        BoardTab::Emoji => emoji::emoji_tab(app, w, t, cx),
-        BoardTab::Gifs => gifs::gifs_tab(app, card_w, w, t, cx),
-    };
-
+    // No cross: Escape, a press beside it and the button that opened it put it away, as on the site.
     div()
+        .id("picker-board")
+        .role(gpui::Role::Dialog)
+        .aria_label(match tab {
+            BoardTab::Soundbox => "Soundbox",
+            BoardTab::Emoji => "Emojis",
+            BoardTab::Gifs => "GIF",
+        })
         .w(px(card_w))
         .h(px(card_h))
         .rounded(px(16.))
@@ -49,36 +51,37 @@ pub(super) fn render_picker_board(
         .shadow(t.floating_shadow())
         .flex()
         .flex_col()
+        .p(px(8.))
+        .gap(px(8.))
         .overflow_hidden()
         .when(!reacting_mode, |card| {
             card.child(
                 div()
-                    .p_2()
-                    .border_b_1()
-                    .border_color(t.c(t.border))
+                    .flex_none()
                     .flex()
                     .items_center()
-                    .gap_1()
-                    .when(gifs_allowed, |row| {
-                        row.child(tab_btn("bt-gif", BoardTab::Gifs, "GIF", effective_tab, t, cx))
+                    .gap(px(4.))
+                    .when(gifs, |row| {
+                        row.child(tab_btn("bt-gif", BoardTab::Gifs, "GIF", tab, t, cx))
                     })
-                    .child(tab_btn("bt-em", BoardTab::Emoji, "Emojis", effective_tab, t, cx))
-                    .when(app.dm_dock_emoji_target.is_none(), |row| {
-                        row.child(tab_btn("bt-sbx", BoardTab::Soundbox, "Soundbox", effective_tab, t, cx))
-                    })
-                    .child(
-                        icon_button("bt-close", 28., icon("x", 14., t.c(t.t3)), t.c(t.s3))
-                            .role(gpui::Role::Button)
-                            .aria_label(w.t("Fermer", "Close"))
-                            .flex_shrink_0()
-                            .rounded(px(8.))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.close_active_modal(cx);
-                            })),
-                    ),
+                    .when(!from_voice, |row| row.child(tab_btn("bt-em", BoardTab::Emoji, "Emojis", tab, t, cx)))
+                    .when(sounds, |row| row.child(tab_btn("bt-sbx", BoardTab::Soundbox, "Soundbox", tab, t, cx))),
             )
         })
         .child(content)
+}
+
+/// The edge of a tab's search field: the accent's while one writes in it, as the bar's.
+fn field_edge<E: Styled>(field: E, searching: bool, t: ThemeTokens) -> E {
+    let halo = BoxShadow {
+        color: gpui::rgb_to_hsla(t.ca(t.accent, 0x2E)).into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: false,
+    };
+    let field = field.border_1().border_color(if searching { t.c(t.accent_soft) } else { t.hairline() });
+    if searching { field.shadow(vec![halo]) } else { field }
 }
 
 fn tab_btn(
@@ -92,15 +95,20 @@ fn tab_btn(
     let on = tab == kind;
     div()
         .id(id)
-        .flex_1()
-        .py_2()
+        .role(gpui::Role::Tab)
+        .aria_label(label)
+        .aria_selected(on)
+        .flex_none()
+        .h(px(28.))
+        .px(px(10.))
         .rounded(px(8.))
         .bg(if on { t.c(t.chosen) } else { rgba(0) })
+        .when(!on, |d| d.hover(|s| s.bg(t.c(t.s2)).text_color(t.c(t.t1))))
         .flex()
-        .justify_center()
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(if on { t.c(t.t1) } else { t.c(t.t3) })
+        .items_center()
+        .text_size(crate::theme::fsz(13.))
+        .font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+        .text_color(if on { t.c(t.t1) } else { t.c(t.t2) })
         .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
             this.switch_picker_board_tab(kind, cx);

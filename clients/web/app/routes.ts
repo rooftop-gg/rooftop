@@ -19,10 +19,10 @@ import { addresses, isUniversalLobbyRoom, kept, make, net, rooftop, spacePool, v
 import { shell } from './shell'
 import {
   accountState, activeSettingsTab, applySettingsSection, askFresh, cancelDeferredHubBoot, checkVoiceMicError, clearAllE2eeOnLogout, clearAvatarCache, clearBookmarksOnLogout, clearPendingSpaceAction, clearPeople, closeDm,
-  closeSpaces, conversationsState, discoverPanel, drafts, DRAFTS, enter, feedbackUi, friendNamed, heldHere, home, inboxState, isStandaloneServer, lootPanel,
+  closeSpaces, conversationsState, desk, discoverPanel, drafts, DRAFTS, enter, feedbackUi, friendNamed, heldHere, home, inboxState, isStandaloneServer, lootPanel,
   joiningState, joinRoom, knownRoomTopics, leaveLinkAddress, navigationState, notesOpen, online, roomToOpen,
   openDm, openNotificationKey, paint, paintDoor, paintSettings, PHOTO, PHOTO_DIRTY, PHOTO_HOME, PHOTO_ID, recordRecentRoom, reportError, resolvePendingFriendLink,
-  resetTranslationSession, roomActionsState, roomIsNew, roomPeopleState, rooms, runMeters, searchState, setLogin, setNotes, setPrefs,
+  forgetVoiceNote, resetTranslationSession, roomActionsState, roomIsNew, roomPeopleState, rooms, runMeters, searchState, setLogin, setNotes, setPrefs,
   setTab, settingsControlsState, setWatching, shared, showNoticeToast, sidebarState, SPACE_FOLDERS_KEY, SPACE_FOLDERS_OPEN_KEY, SPACE_ORDER_KEY, SPACE_SYNC_KEY, startPairReview, tagCount,
   takePendingOpenLobby, talksHere, textOf, thumb, toHome, tr, voiceAway, voiceRoom, WEB_ONBOARD_CHOICE_DONE_KEY,
   WEB_ONBOARDED_KEY,
@@ -500,6 +500,7 @@ export async function switchAccount(): Promise<void> {
   // A card still up from leaving voice is answered with what it holds; then maybe the moment to ask how it went:
   // the server says so within 1.5 s, or the app goes on without asking.
   closeRate()
+  forgetVoiceNote()
   const ask = await home.rateCheck()
   await rooftop.account.signOut()
   if (ask) {
@@ -517,6 +518,7 @@ export async function switchAccount(): Promise<void> {
   leaveNothing()
 }
 export function leaveNothing(): void {
+  forgetVoiceNote()
   feedbackUi.reset()
   resetTranslationSession()
   accountState.mailing = ''
@@ -535,6 +537,7 @@ export function leaveNothing(): void {
     localStorage.removeItem('rooftop.recentTranslateLangs')
     for (const key of Object.keys(localStorage)) if (key === 'rooftop.identity' || key === 'rooftop.servers' || key === 'rooftop.current' || key === 'rooftop.hubLeft' || key === 'rooftop.guest' || key === SPACE_ORDER_KEY || key === SPACE_SYNC_KEY || key === SPACE_FOLDERS_KEY || key === SPACE_FOLDERS_OPEN_KEY || key === 'rooftop.name' || key === FRIEND_NICKNAMES_KEY || key === FRIEND_NOTES_KEY || key === IGNORED_KEY || key === 'rooftop.blocked' || key === PHOTO || key === PHOTO_ID || key === PHOTO_HOME || key === PHOTO_DIRTY || key === WEB_ONBOARD_CHOICE_DONE_KEY || key === WEB_ONBOARDED_KEY || key === DRAFTS || key === 'rooftop.bookmarks' || key.startsWith('rooftop.room.') || key.startsWith('rooftop.lastNotes.') || key.startsWith('rooftop.e2eeTargets:') || key.startsWith('rooftop.outbox:') || key === 'rooftop.dmoutbox') localStorage.removeItem(key)
     drafts.clear()
+    desk.clear()
     clearBookmarksOnLogout()
   } catch { /* nothing kept to clear */ }
   try {

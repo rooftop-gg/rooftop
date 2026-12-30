@@ -3,19 +3,19 @@
 @layer look {
   html.sober .cb-events-btn {
     display: flex; align-items: center; gap: 8px; width: 100%;
-    padding: 7px 10px; margin-bottom: 6px; border-radius: 8px;
+    padding: 6px 8px; margin-bottom: 4px; border-radius: 8px;
     background: var(--s2); border: 1px solid var(--hairline); color: var(--t1);
-    font: 600 calc(13px * var(--font-scale, 1))/1.2 var(--body);
+    font: 600 calc(13px * var(--font-scale, 1))/calc(21px * var(--font-scale, 1)) var(--body);
     cursor: pointer; transition: background-color .12s, border-color .12s;
   }
   html.sober .cb-events-btn:hover { background: var(--s3); border-color: var(--hairline-strong) }
   html.sober .cb-events-btn.live { border-color: color-mix(in oklab, var(--green) 42%, transparent) }
-  html.sober .cb-events-ico { display: inline-flex; width: 16px; height: 16px; color: var(--accent-soft); flex: none }
+  html.sober .cb-events-ico { display: inline-flex; width: 14px; height: 14px; color: var(--accent-soft); flex: none }
   html.sober .cb-events-btn.live .cb-events-ico { color: var(--green) }
   html.sober .cb-events-label { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   html.sober .cb-events-badge {
-    padding: 2px 7px; border-radius: 999px; background: var(--s3); color: var(--t2);
-    font: 600 calc(11px * var(--font-scale, 1))/1.1 var(--body);
+    padding: 1px 8px; border-radius: 999px; background: var(--s3); color: var(--t2);
+    font: 600 calc(11px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body);
   }
   html.sober .cb-events-btn.live .cb-events-badge {
     background: color-mix(in oklab, var(--green) 18%, var(--s2)); color: var(--green);

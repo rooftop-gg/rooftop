@@ -26,7 +26,7 @@ import {
   setMyStatus, setNotifyGloballyMuted, settingsControlsState, shared, showNoticeToast, spaceCutUntil, stamp, statusDotClass, statusLabel, switchRows, tagCount,
   notifyMuteRemainingLabel,
   textOf, tr, unmuteSpace,
-  openRoomWindow,
+  openRoomWindow, syncPlus,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -44,6 +44,7 @@ export const menu = createMenuController($('#menu'), () => {
     $('#me')?.classList.remove('on')
   }
   syncDockMenuButtons()
+  syncPlus()
 })
 export function syncDockMenuButtons(): void {
   const micOpen = menu.open && menu.tag === 'dock:mic'

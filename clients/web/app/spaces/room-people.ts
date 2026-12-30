@@ -113,7 +113,7 @@ roomPeopleState.browseHall = false
 export const DM_INFO_PREF = 'rooftop.dmInfoPanel'
 export const EXPANDED_LONG_MSGS_CAP = 256
 export const expandedLongMsgs = new Set<string>()
-export const longMsgKey = (isDm: boolean, id: number): string => `${isDm ? 'dm' : 'room'}:${id}`
+export const longMsgKey = (friend: string | null, id: number): string => `${friend ? `dm:${friend}` : 'room'}:${id}`
 export const dmInfoOpenNow = (): boolean => dmInfoEffectiveOpen(kept.get(DM_INFO_PREF), window.innerWidth)
 
 export function roomFilterField(onInput: () => void): HTMLElement {

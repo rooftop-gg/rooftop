@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Remonte dans une bulle : les messages plus anciens s'affichent, sans ouvrir Messages.",
+      "en": "Scroll up in a chat bubble to see older messages, without opening Messages.",
+      "es": "Sube en una burbuja para ver los mensajes anteriores, sin abrir Mensajes.",
+      "es-419": "Sube en una burbuja para ver los mensajes anteriores, sin abrir Mensajes.",
+      "pt": "Role para cima em uma bolha para ver as mensagens mais antigas, sem abrir Mensagens.",
+      "pt-PT": "Sobe numa bolha para ver as mensagens mais antigas, sem abrir Mensagens.",
+      "de": "Scrolle in einer Sprechblase nach oben, um ältere Nachrichten zu sehen, ohne Nachrichten zu öffnen.",
+      "ja": "チャットバブルを上にスクロールすると、メッセージ画面を開かずに以前のメッセージを見られます。",
+      "zh-CN": "在聊天气泡里向上滚动即可查看更早的消息，无需打开消息页面。",
+      "zh-TW": "在聊天泡泡裡向上捲動即可查看更早的訊息，不必開啟訊息頁面。",
+      "ar": "مرّر لأعلى داخل فقاعة المحادثة لرؤية الرسائل الأقدم دون فتح الرسائل."
+    }
+  ]
+}

@@ -21,7 +21,7 @@ import { addresses, fileKind, kept, make, net, norm, rooftop, saveAttachment, vi
 import '../shell'
 import {
   canPreviewFile, customEmojiByName, customEmojiImg, downloadUrl, face, followLink, friendNamed, friendState, holdTheEnd,
-  home, inVoiceHere, iconButton, online, openLarge, pauseOtherMedia, presenceOf, type Reacting, readDoor,
+  home, inVoiceHere, iconButton, talkViews, online, openLarge, pauseOtherMedia, presenceOf, type Reacting, readDoor,
   readLink, resolveAvatarUrl, servers, shared, showNoticeToast, tr,
 } from '../index'
 
@@ -506,10 +506,10 @@ export function inviteCard(invite: InviteRef): HTMLElement {
   return card
 }
 
-export function refreshInviteCards(root: ParentNode = document): void {
-  const cards = root.querySelectorAll<HTMLElement>('.lines .invitecard[data-invite]')
-  if (!cards.length) return
-  for (const card of cards) {
+/** Cards of this kind on screen: in Messages or a room's text, and in the open bubbles. */
+const cardsShown = (kind: string): HTMLElement[] => [...talkViews].flatMap(({ lines }) => [...lines.querySelectorAll<HTMLElement>(kind)])
+export function refreshInviteCards(): void {
+  for (const card of cardsShown('.invitecard[data-invite]')) {
     try { renderInviteCard(card, JSON.parse(card.dataset.invite!) as InviteRef) } catch { /* ignore */ }
   }
 }
@@ -548,11 +548,9 @@ export function linkCard(hint: LinkHint, linkKey: string): HTMLElement {
   if (hint.layout !== 'image') linkPreviewer.ensure(hint.href)
   return card
 }
-export function refreshLinkCards(onlyHref?: string, root: ParentNode = document): void {
-  const cards = root.querySelectorAll<HTMLElement>('.lines .linkcard[data-link-href]')
-  if (!cards.length) return
+export function refreshLinkCards(onlyHref?: string): void {
   let changed = false
-  for (const card of cards) {
+  for (const card of cardsShown('.linkcard[data-link-href]')) {
     const href = card.dataset.linkHref
     if (!href || (onlyHref && href !== onlyHref)) continue
     try {

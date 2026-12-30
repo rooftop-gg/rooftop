@@ -9,7 +9,7 @@ use crate::{
     i18n::Words,
     protocol::CustomEmoji,
     theme::ThemeTokens,
-    ui::{ActiveView, RooftopApp, styled_text_input},
+    ui::{RooftopApp, styled_text_input},
 };
 use crate::ui::pieces::button::icon_button;
 use crate::ui::pieces::badge::caps_title;
@@ -18,27 +18,25 @@ const MAX_SEARCH_RESULTS: usize = 120;
 
 pub(super) fn emoji_tab(
     app: &RooftopApp,
+    searching: bool,
     w: Words,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
     let em_q = app.emoji_search_input.read(cx).as_str().trim().to_string();
     let search_bar = div()
-        .px_3()
-        .pt_2()
-        .pb_1()
+        .flex_none()
         .child(
-            div()
+            super::field_edge(div(), searching, t)
+                .id("em-search")
+                .role(gpui::Role::Group)
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_2()
-                .h(px(30.))
+                .px(px(2.))
+                .h(px(36.))
                 .rounded(px(8.))
                 .bg(t.c(t.input_well))
-                .border_1()
-                .border_color(t.c(t.border))
-                .child(icon("search", 12., t.c(t.t3)))
                 .child(
                     styled_text_input(
                         "em-search-input",
@@ -50,8 +48,9 @@ pub(super) fn emoji_tab(
                         t.c(t.t3),
                     )
                     .flex_1()
-                    .h(px(26.))
-                    .py(px(4.)),
+                    .h(px(28.))
+                    .py(px(5.))
+                    .text_size(crate::theme::fsz(13.)),
                 )
                 .when(!em_q.is_empty(), |row| {
                     row.child(
@@ -68,11 +67,10 @@ pub(super) fn emoji_tab(
                 }),
         );
 
-    let mut body = div().flex().flex_col().gap(px(10.)).px_3().py_2();
+    let mut body = div().flex().flex_col().gap(px(10.));
 
     // Custom server emojis at the top (in server rooms)
-    let is_dm_ctx = matches!(app.active_view, ActiveView::Dm { .. })
-        || app.dm_dock_emoji_target.is_some()
+    let is_dm_ctx = app.picks_for_dm()
         || app.react_target.as_ref().is_some_and(|(is_dm, _, _)| *is_dm);
     let server_emojis = if is_dm_ctx {
         Vec::new()
@@ -93,6 +91,7 @@ pub(super) fn emoji_tab(
         .min_h_0()
         .flex()
         .flex_col()
+        .gap(px(8.))
         .child(search_bar)
         .child(
             div()
@@ -119,11 +118,9 @@ fn category_dock(
 
     let mut bar = div()
         .flex_shrink_0()
-        .px_2()
-        .py(px(5.))
+        .pt(px(6.))
         .border_t_1()
         .border_color(t.c(t.border))
-        .bg(t.ca(t.s1, 0xFA))
         .flex()
         .items_center()
         .justify_between()
@@ -131,9 +128,11 @@ fn category_dock(
         .child(
             div()
                 .id("em-cat-recent")
+                .role(gpui::Role::Button)
+                .aria_label(w.t("Les plus utilisés", "Frequently used"))
                 .flex_1()
-                .h(px(28.))
-                .rounded(px(7.))
+                .h(px(30.))
+                .rounded(px(8.))
                 .bg(if rec_on { t.c(t.chosen) } else { rgba(0) })
                 .hover(|s| s.bg(if rec_on { t.c(t.chosen) } else { t.c(t.s2) }))
                 .flex()
@@ -160,9 +159,11 @@ fn category_dock(
         bar = bar.child(
             div()
                 .id(SharedString::from(format!("em-cat-{}", cat.id)))
+                .role(gpui::Role::Button)
+                .aria_label(tip.clone())
                 .flex_1()
-                .h(px(28.))
-                .rounded(px(7.))
+                .h(px(30.))
+                .rounded(px(8.))
                 .bg(if on { t.c(t.chosen) } else { rgba(0) })
                 .hover(|s| s.bg(if on { t.c(t.chosen) } else { t.c(t.s2) }))
                 .flex()
@@ -213,6 +214,8 @@ fn render_custom_emoji_cell(
     };
     div()
         .id(SharedString::from(id))
+        .role(gpui::Role::Button)
+        .aria_label(token.clone())
         .w(px(36.))
         .h(px(36.))
         .rounded(px(8.))
@@ -246,6 +249,8 @@ fn render_unicode_emoji_cell(
         .join(" · ");
     div()
         .id(SharedString::from(id))
+        .role(gpui::Role::Button)
+        .aria_label(glyph)
         .w(px(36.))
         .h(px(36.))
         .rounded(px(8.))
@@ -451,6 +456,8 @@ fn category_emojis(
             rgrid = rgrid.child(
                 div()
                     .id(SharedString::from(format!("em-rec-{idx}")))
+                    .role(gpui::Role::Button)
+                    .aria_label(em.clone())
                     .w(px(36.))
                     .h(px(36.))
                     .rounded(px(8.))

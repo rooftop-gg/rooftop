@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Échap dans une bulle ne retire plus la réponse ni les fichiers préparés derrière elle.",
+      "en": "Escape in a chat bubble no longer drops the reply or files waiting in the chat behind it.",
+      "es": "Escape en una burbuja ya no quita la respuesta ni los archivos preparados en el chat de detrás.",
+      "es-419": "Escape en una burbuja ya no quita la respuesta ni los archivos preparados en el chat de atrás.",
+      "pt": "Esc em uma bolha não remove mais a resposta nem os arquivos preparados no chat atrás dela.",
+      "pt-PT": "Esc numa bolha já não remove a resposta nem os ficheiros preparados no chat por trás dela.",
+      "de": "Escape in einer Sprechblase entfernt nicht mehr die Antwort oder Dateien im Chat dahinter.",
+      "ja": "チャットバブルでEscを押しても、後ろのチャットで準備中の返信やファイルが消えなくなりました。",
+      "zh-CN": "在聊天气泡中按 Esc 不会再移除后面聊天中准备好的回复和文件。",
+      "zh-TW": "在聊天泡泡中按 Esc 不會再移除後面聊天中準備好的回覆和檔案。",
+      "ar": "لم يعد زر Escape في الفقاعة يزيل الرد أو الملفات الجاهزة في المحادثة خلفها."
+    }
+  ]
+}

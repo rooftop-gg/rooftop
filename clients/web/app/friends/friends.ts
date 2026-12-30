@@ -50,7 +50,7 @@ export function blockedRow(person: Person): HTMLElement {
 export function groupDisplayName(grp: Group): string {
   const trimmed = grp.name.trim()
   if (trimmed) return trimmed
-  const names = grp.people.filter((p) => p.id !== home.me).map((p) => p.name)
+  const names = grp.people.filter((p) => p.id !== home.owner).map((p) => p.name)
   return names.length ? names.join(', ') : tr('Groupe', 'Group')
 }
 
@@ -67,7 +67,7 @@ export function groupAvatarEl(grp: Group): HTMLElement {
     wrap.append(rooftopEmojiNode(ic, 'grp-rt-emoji'))
     return wrap
   }
-  const others = grp.people.filter((p) => p.id !== home.me).slice(0, 2)
+  const others = grp.people.filter((p) => p.id !== home.owner).slice(0, 2)
   if (others.length >= 2) {
     wrap.classList.add('stacked')
     for (const p of others) {

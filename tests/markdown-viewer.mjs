@@ -49,15 +49,16 @@ try {
   await n.click('#spacerail [data-space-slug]')
   await r.openChat(nina, 'Lobby')
 
-  // Upload and send a `.md` attachment via the real #attach button
-  const [fc1] = await Promise.all([n.waitForEvent('filechooser'), n.click('#attach')])
+  // Upload and send a `.md` attachment via the « + » of the bar
+  await n.click('#say .say-plus')
+  const [fc1] = await Promise.all([n.waitForEvent('filechooser'), n.click('#menu [data-plus="file"]')])
   await fc1.setFiles({
     name: 'guide.md',
     mimeType: 'text/markdown',
     buffer: Buffer.from(SAMPLE_MD, 'utf8'),
   })
-  await until(async () => !(await n.isDisabled('#sendbutton')), 5000)
-  await n.click('#sendbutton')
+  await n.waitForSelector('#tray .tile')
+  await n.press('#sayinput', 'Enter')
   const mdCard = await until(async () => (await n.locator('.filecard[data-file-name="guide.md"]').count()) > 0, 10_000)
   check('attached guide.md appears in chat', !!mdCard)
 
@@ -127,14 +128,15 @@ try {
   await until(async () => !(await n.isVisible('#viewer')), 3000)
 
   // Plain .txt file must stay raw monospace with #viewermode hidden
-  const [fc2] = await Promise.all([n.waitForEvent('filechooser'), n.click('#attach')])
+  await n.click('#say .say-plus')
+  const [fc2] = await Promise.all([n.waitForEvent('filechooser'), n.click('#menu [data-plus="file"]')])
   await fc2.setFiles({
     name: 'notes.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('# Not markdown\nplain text only', 'utf8'),
   })
-  await until(async () => !(await n.isDisabled('#sendbutton')), 5000)
-  await n.click('#sendbutton')
+  await n.waitForSelector('#tray .tile')
+  await n.press('#sayinput', 'Enter')
   await until(async () => (await n.locator('.filecard[data-file-name="notes.txt"]').count()) > 0, 10_000)
   await n.locator('.filecard[data-file-name="notes.txt"]').first().click()
   const txtOpened = await until(async () => await n.isVisible('#viewer pre.viewertext'), 8000)

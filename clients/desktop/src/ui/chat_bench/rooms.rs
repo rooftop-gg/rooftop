@@ -874,7 +874,7 @@ fn a_menu_hides_the_chat_video_only_when_it_lies_over_it() {
         b.window.update(|this, _, _| {
             let at = this.inline_video_embed_rect.get().unwrap().center();
             this.close_menu();
-            this.open_menu_at("chat-input", menu::MenuKind::ChatInput, at, false);
+            this.open_menu_at("chat-input", menu::MenuKind::ChatInput(At::Main), at, false);
         });
         assert!(covered(&mut b), "a menu opened on the video hides it");
 

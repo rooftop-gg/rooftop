@@ -154,7 +154,7 @@ impl RooftopApp {
                     self.ensure_room_history(target_id);
                     self.pin_chat_to_bottom();
                 }
-                self.auto_focus_chat = true;
+                self.auto_focus_chat = Some(At::Main);
             } else if let Some(mid) = msg_id.filter(|&id| id > 0) {
                 self.open_message(target_id, mid);
             } else {

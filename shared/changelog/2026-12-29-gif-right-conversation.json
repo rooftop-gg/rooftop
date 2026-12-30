@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Un GIF choisi depuis la Soundbox de l'appel ne part plus dans la dernière bulle utilisée.",
+      "en": "A GIF picked from the call's Soundbox no longer goes to the last chat bubble you used.",
+      "es": "Un GIF elegido desde la Soundbox de la llamada ya no va a la última burbuja usada.",
+      "es-419": "Un GIF elegido desde la Soundbox de la llamada ya no va a la última burbuja usada.",
+      "pt": "Um GIF escolhido na Soundbox da chamada não vai mais para a última bolha usada.",
+      "pt-PT": "Um GIF escolhido na Soundbox da chamada já não vai para a última bolha usada.",
+      "de": "Ein GIF aus der Soundbox des Anrufs landet nicht mehr in der zuletzt benutzten Sprechblase.",
+      "ja": "通話のSoundboxから選んだGIFが、最後に使ったチャットバブルに送られなくなりました。",
+      "zh-CN": "从通话的 Soundbox 选择的 GIF 不会再发到上次使用的聊天气泡。",
+      "zh-TW": "從通話的 Soundbox 選擇的 GIF 不會再傳到上次使用的聊天泡泡。",
+      "ar": "صورة GIF المختارة من Soundbox المكالمة لم تعد تُرسل إلى آخر فقاعة محادثة استخدمتها."
+    }
+  ]
+}

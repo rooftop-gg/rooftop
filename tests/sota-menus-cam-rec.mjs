@@ -90,8 +90,10 @@ try {
   const mob = await openClient('fr-FR', { width: 390, height: 844 }, true)
 
   await signIn(desk.page, 'alex@example.com', 'Alex')
-  await signIn(mob.page, 'ludo@example.com', 'Ludo')
   check('desktop signed in as Alex', !!(await until(async () => (await desk.page.textContent('#me'))?.includes('Alex'))))
+  // The first to arrive owns the place: Alex, who creates a room below. Signed in together, it was sometimes Ludo.
+  check('Alex owns the place', !!(await until(() => desk.page.evaluate(() => [...window.__rooftop.net.members.values()].some((one) => one.name === 'Alex' && one.admin)))))
+  await signIn(mob.page, 'ludo@example.com', 'Ludo')
   check('mobile signed in as Ludo with .phone class', !!(await until(async () => mob.page.evaluate(() => document.documentElement.classList.contains('phone') && document.querySelector('#me')?.getAttribute('aria-label')?.includes('Ludo')))))
 
   // 2. Desktop opens the place from the rail, then creates a voice room from the « + » of its voice rooms in the column
@@ -255,12 +257,17 @@ try {
     const target = document.elementFromPoint(x, y)
     target?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y }))
   }, { x: msgBox.x + 24, y: msgBox.y + msgBox.height / 2 })
-  await wait(500)
+  // Held until the sheet is there, however slow the machine.
+  await until(() => mob.page.evaluate(() => {
+    const m = document.querySelector('#menu')
+    return !!(m && !m.hidden && m.classList.contains('sheet'))
+  }), 5000)
   await mob.page.evaluate(({ x, y }) => {
     const target = document.elementFromPoint(x, y)
     target?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y }))
   }, { x: msgBox.x + 24, y: msgBox.y + msgBox.height / 2 })
-  await wait(140)
+  // It slides up for 210 ms, more when the first frames are slow: measured once it no longer moves.
+  await mob.page.evaluate(() => Promise.all(document.querySelector('#menu').getAnimations().map((one) => one.finished.catch(() => null))))
   check('touch long-press (420ms) on message opens mobile Bottom Action Sheet directly', await mob.page.evaluate(() => {
     const m = document.querySelector('#menu')
     return !!(m && !m.hidden && m.classList.contains('sheet'))
@@ -476,7 +483,13 @@ try {
   check('mobile had zero unexpected console/page errors', mob.errors.length === 0, mob.errors.join(' | '))
 } finally {
   await browser.close()
-  server.kill('SIGKILL')
+  // Asked to stop, it stops its media server with it; killed at once, it left it running after every test.
+  const gone = new Promise((resolve) => server.once('exit', resolve))
+  if (server.exitCode === null && server.signalCode === null) {
+    server.kill()
+    await Promise.race([gone, wait(5000)])
+    server.kill('SIGKILL')
+  }
   await accounts.close()
   rmSync(work, { recursive: true, force: true })
 }

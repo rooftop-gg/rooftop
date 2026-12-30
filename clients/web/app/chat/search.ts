@@ -5,17 +5,18 @@ import {
   parseSearch,
 } from '../../../../shared/search'
 import { icon } from '../../icons'
-import { glyphButton, iconTextButton, textButton } from '../../buttons'
+import { glyphButton, iconTextButton, plainGlyphButton, textButton } from '../../buttons'
 import { adjacentChannelId } from '../../../../shared/bookmarks'
 import { lang, locale, t } from '../../words'
-import { win } from '../../scene'
+import { clamp, win } from '../../scene'
 import { $, make, net } from '../core'
 import { shell } from '../shell'
 import {
-  accountState, conversation, decryptChannelMessageForUi, face, goToFriend, home, inboxState, markServerAllRead,
-  navigationState, jumpToDm, noteAsMessage, online, openDm, openMessage, openRoomChat, paint, presenceOf, requestJoinRoom,
-  resolveAvatarUrl, roomIsNew, roomMembers, rooms, searchLocalE2ee, setTab, shownRoomId, tagCount, textOf, tr, typing,
+  accountState, closeInbox, closeMenu, closePins, conversation, decryptChannelMessageForUi, discoverPanel, dmDockShows, face, goToFriend, home,
+  inboxState, lootPanel, markServerAllRead, navigationState, notesOpen, jumpToNote, noteAsMessage, online, openDm, openMessage, openRoomChat, paint, presenceOf, requestJoinRoom,
+  resolveAvatarUrl, roomIsNew, roomMembers, rooms, searchLocalE2ee, setTab, settingsControlsState, shownRoomId, tagCount, textOf, tr, typing,
 } from '../index'
+import type { Editing } from './talk-view'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const searchState = {} as {
@@ -31,7 +32,7 @@ export const searchState = {} as {
   lastLine: number
   shownChannel: string | null
   paintedAway: boolean
-  editing: { id: number; target: string; dmId?: string; container?: HTMLElement; field: HTMLTextAreaElement } | null
+  editing: Editing | null
   lastMutualsAskedId: string | null
   lineAsked: { at: number; where: 'room' | 'dm' } | null
   /** A conversation's note asked for (a pin, a search result): followed until painted. */
@@ -42,8 +43,6 @@ export const searchState = {} as {
 
 searchState.shownChannel = null
 searchState.lastLine = 0
-/** One's own line rewritten where it stands: which line, in which text (textTarget), and its field, kept
- * across repaints. */
 searchState.editing = null
 /** An edit or a delete just asked, and where: the refusal that follows is about it, said in words. */
 searchState.lineAsked = null
@@ -79,7 +78,7 @@ searchState.newBanner = null
  * The search of the place's texts: a field, the filters as chips to add, the results the latest first with the words
  * lit up; one opens its room's text on that line.
  */
-export const searchPop = make('div', 'searchpop')
+export const searchPop = make('div', 'searchpop msgsearch')
 searchPop.hidden = true
 searchPop.setAttribute('role', 'dialog')
 document.body.append(searchPop)
@@ -87,19 +86,44 @@ export const searchField = make('input', 'searchfield') as HTMLInputElement
 searchField.type = 'search'
 searchField.autocomplete = 'off'
 searchField.spellcheck = false
+// The highlighted row is told to a screen reader while the focus stays in the field.
+searchField.setAttribute('role', 'combobox')
+searchField.setAttribute('aria-autocomplete', 'list')
+const searchClear = plainGlyphButton('b b-quiet b-icon searchclear', 'x', '', () => {
+  searchField.value = ''
+  askSearch(true)
+  paintSearch()
+  searchField.focus()
+})
+const searchClose = plainGlyphButton('b b-quiet b-icon searchclose', 'x', '', () => closeSearch(true))
+const searchWell = make('div', 'searchwell')
+searchWell.innerHTML = icon('search')
+searchWell.append(searchField, searchClear)
+const searchTop = make('div', 'searchtop')
+searchTop.append(searchWell, searchClose)
 const searchScopes = make('div', 'searchscopes')
 const searchChips = make('div', 'searchchips')
 const searchSuggest = make('div', 'searchsuggest')
+searchSuggest.id = 'searchsuggest'
 searchSuggest.setAttribute('role', 'listbox')
 searchSuggest.hidden = true
 const searchBar = make('div', 'searchbar')
 searchBar.hidden = true
 const searchList = make('div', 'searchlist')
+searchList.id = 'searchlist'
 searchList.setAttribute('role', 'listbox')
-searchPop.append(searchField, searchScopes, searchChips, searchSuggest, searchBar, searchList)
+searchPop.append(searchTop, searchScopes, searchChips, searchSuggest, searchBar, searchList)
 type WebSearchScope = 'current' | 'all_dms' | 'everywhere'
 let searchAsked = ''
 let searchDmTarget: string | null = null
+let searchPlace = ''
+/** The button it is under, and what was on screen when it opened. */
+let searchAnchor: HTMLElement | null = null
+/** The friend whose small window it was asked in, null for what is behind. */
+let searchFriend: string | null = null
+let searchFrom = ''
+/** The highlighted row, among the suggestions or else the results: the arrows move it, Enter takes it. */
+let searchSel = 0
 let searchScope: WebSearchScope = 'current'
 let searchSort: SearchSort = 'newest'
 interface WebSearchOrigin {
@@ -128,7 +152,23 @@ function litUp(text: string, words: readonly string[]): (string | HTMLElement)[]
   out.push(text.slice(at))
   return out
 }
+const searchRows = (): HTMLButtonElement[] => [...(searchSuggest.hidden ? searchList : searchSuggest).querySelectorAll<HTMLButtonElement>('[role="option"]')]
+function paintSearchSel(): void {
+  const rows = searchRows()
+  const at = Math.min(searchSel, rows.length - 1)
+  for (const row of searchList.querySelectorAll('[role="option"]')) { row.removeAttribute('id'); row.setAttribute('aria-selected', 'false') }
+  rows.forEach((row, i) => { row.id = `searchrow-${i}`; row.setAttribute('aria-selected', String(i === at)) })
+  searchField.setAttribute('aria-controls', searchSuggest.hidden ? searchList.id : searchSuggest.id)
+  searchField.setAttribute('aria-expanded', String(rows.length > 0))
+  if (rows[at]) searchField.setAttribute('aria-activedescendant', rows[at].id)
+  else searchField.removeAttribute('aria-activedescendant')
+}
 function paintSearchSuggest(): void {
+  fillSearchSuggest()
+  searchClear.hidden = !searchField.value
+  paintSearchSel()
+}
+function fillSearchSuggest(): void {
   const value = searchField.value
   const cursor = searchField.selectionStart ?? value.length
   const ctx = searchAutocompleteContext(value, cursor)
@@ -141,7 +181,7 @@ function paintSearchSuggest(): void {
   const items: SearchSuggestionItem[] = []
   let heading = ''
   if (ctx.kind === 'empty') {
-    heading = tr('Filtres rapides', 'Quick filters')
+    heading = tr('FILTRES RAPIDES', 'QUICK FILTERS')
     // The filters are typed in French or in English, whatever the language: only what they mean is translated.
     const quick: SearchSuggestionItem[] = ([
       ['de:', 'from:', tr('Messages d’un membre', 'Messages from a member')],
@@ -151,13 +191,13 @@ function paintSearchSuggest(): void {
       ['avec:vidéo', 'has:video', tr('Contient une vidéo', 'Contains a video')],
       ['avec:fichier', 'has:file', tr('Contient un fichier', 'Contains a file')],
       ['épinglé:oui', 'pinned:true', tr('Messages épinglés', 'Pinned messages')],
-    ] as const).map(([french, english, hint]) => {
+    ] as const).filter(([, english]) => !(searchDmTarget && english === 'in:')).map(([french, english, hint]) => {
       const label = lang === 'fr' ? french : english // lang-ok: a filter as it is typed
       return { label, hint, insert: label }
     })
     items.push(...quick)
   } else if (ctx.kind === 'member') {
-    heading = tr('Membres', 'Members')
+    heading = tr('MEMBRES', 'MEMBERS')
     const needle = foldWord(ctx.query)
     const seen = new Set<string>()
     const candidates = [...net.members.values()]
@@ -180,7 +220,7 @@ function paintSearchSuggest(): void {
       items.push({ label: `@${m.name}`, insert: `${ctx.key}:${formatFilterValue(m.name)}` })
     }
   } else if (ctx.kind === 'channel') {
-    heading = tr('Salons', 'Channels')
+    heading = tr('SALONS', 'CHANNELS')
     const needle = foldWord(ctx.query)
     const seen = new Set<string>()
     const names: string[] = []
@@ -211,7 +251,7 @@ function paintSearchSuggest(): void {
       items.push({ label: `# ${n}`, insert: `${ctx.key}:${formatFilterValue(n)}` })
     }
   } else if (ctx.kind === 'has') {
-    heading = tr('Contenu', 'Contains')
+    heading = tr('CONTENU', 'CONTAINS')
     const frKey = ctx.key.toLowerCase() === 'avec'
     const opts = frKey
       ? [
@@ -237,7 +277,7 @@ function paintSearchSuggest(): void {
       }
     }
   } else if (ctx.kind === 'pinned') {
-    heading = tr('Épinglés', 'Pinned')
+    heading = tr('ÉPINGLÉS', 'PINNED')
     const frKey = ctx.key.toLowerCase() !== 'pinned'
     const opts = frKey
       ? [{ val: 'oui', hint: 'Messages épinglés uniquement' }, { val: 'non', hint: 'Messages non épinglés' }]
@@ -260,6 +300,7 @@ function paintSearchSuggest(): void {
   for (const item of items) {
     const btn = make('button', 'searchsuggest-item') as HTMLButtonElement
     btn.type = 'button'
+    btn.setAttribute('role', 'option')
     btn.append(make('span', 'searchsuggest-lbl', item.label))
     if (item.hint) btn.append(make('span', 'searchsuggest-hint', item.hint))
     btn.addEventListener('pointerdown', (e) => e.preventDefault())
@@ -268,6 +309,7 @@ function paintSearchSuggest(): void {
       searchField.value = applied.value
       searchField.focus()
       searchField.setSelectionRange(applied.cursor, applied.cursor)
+      searchSel = 0
       paintSearchSuggest()
       if (!item.insert.endsWith(':')) askSearch(true)
     })
@@ -276,50 +318,63 @@ function paintSearchSuggest(): void {
   searchSuggest.replaceChildren(...nodes)
   searchSuggest.hidden = false
 }
+function nothingFound(): HTMLElement {
+  const node = make('p', 'searchnone')
+  node.innerHTML = icon('search')
+  node.append(t.searchNone)
+  return node
+}
 function paintSearch(): void {
   searchField.placeholder = t.searchHint
   searchPop.setAttribute('aria-label', t.searchMessages)
+  for (const [button, says] of [[searchClear, tr('Effacer la recherche', 'Clear search')], [searchClose, tr('Fermer', 'Close')]] as const) {
+    button.title = says
+    button.setAttribute('aria-label', says)
+  }
   // Scope toggle pills: Current (DM or Server) | All DMs | Everywhere
-  const makeScopeBtn = (mode: WebSearchScope, label: string): HTMLButtonElement => {
-    const b = make('button', `searchscope-btn${searchScope === mode ? ' active' : ''}`, label) as HTMLButtonElement
-    b.type = 'button'
-    b.setAttribute('aria-pressed', String(searchScope === mode))
-    b.addEventListener('click', () => {
+  const makeScopeBtn = (mode: WebSearchScope, glyph: string, label: string): HTMLButtonElement => {
+    const b = iconTextButton(`searchscope-btn${searchScope === mode ? ' active' : ''}`, glyph, label, () => {
       if (searchScope === mode) return
       searchScope = mode
+      searchSel = 0
       searchAsked = ''
       searchOrigins = new Map()
       searchFound = { messages: [], more: false, words: [] }
       paintSearch()
       if (searchField.value.trim()) askSearch(true)
+      searchField.focus()
     })
+    b.setAttribute('aria-pressed', String(searchScope === mode))
     return b
   }
   const scopeButtons: HTMLButtonElement[] = []
   if (searchDmTarget) {
     const dmTitle = home.friends.get(searchDmTarget)?.name ?? home.groups.get(searchDmTarget)?.name ?? ''
     scopeButtons.push(
-      makeScopeBtn('current', `@ ${dmTitle || tr('Ce MP', 'This DM')}`),
-      makeScopeBtn('all_dms', tr('Tous les MPs', 'All DMs')),
-      makeScopeBtn('everywhere', tr('Partout', 'Everywhere')),
+      makeScopeBtn('current', 'message-square', `@ ${dmTitle || tr('Ce MP', 'This DM')}`),
+      makeScopeBtn('all_dms', 'users', tr('Tous les MPs', 'All DMs')),
+      makeScopeBtn('everywhere', 'globe', tr('Partout', 'Everywhere')),
     )
   } else if (online()) {
     const serverName = net.info?.name?.trim() || 'Rooftop'
     scopeButtons.push(
-      makeScopeBtn('current', `# ${serverName}`),
-      makeScopeBtn('everywhere', tr('Partout', 'Everywhere')),
+      makeScopeBtn('current', 'hash', serverName),
+      makeScopeBtn('everywhere', 'globe', tr('Partout', 'Everywhere')),
     )
   } else {
     scopeButtons.push(
-      makeScopeBtn('everywhere', tr('Partout', 'Everywhere')),
-      makeScopeBtn('all_dms', tr('Tous les MPs', 'All DMs')),
+      makeScopeBtn('everywhere', 'globe', tr('Partout', 'Everywhere')),
+      makeScopeBtn('all_dms', 'users', tr('Tous les MPs', 'All DMs')),
     )
   }
   searchScopes.replaceChildren(...scopeButtons)
 
-  if (searchChips.dataset.lang !== lang) {
-    searchChips.dataset.lang = lang
-    searchChips.replaceChildren(...t.searchFilters.map((filter) => {
+  // A conversation has no channels to choose from.
+  const noChannels = searchScope === 'all_dms' || (searchScope === 'current' && !!searchDmTarget)
+  const chipsSig = `${lang}|${noChannels ? 1 : 0}`
+  if (searchChips.dataset.shown !== chipsSig) {
+    searchChips.dataset.shown = chipsSig
+    searchChips.replaceChildren(...t.searchFilters.filter((filter) => !(noChannels && ['dans:', 'in:'].includes(filter))).map((filter) => {
       const chip = textButton('searchchip', filter, () => {
         const value = searchField.value
         const sep = value && !value.endsWith(' ') ? ' ' : ''
@@ -327,6 +382,7 @@ function paintSearch(): void {
         searchField.value = `${value}${sep}${filter}${tail}`
         searchField.focus()
         searchField.setSelectionRange(searchField.value.length, searchField.value.length)
+        searchSel = 0
         paintSearchSuggest()
         if (!filter.endsWith(':')) askSearch(true)
       })
@@ -349,6 +405,7 @@ function paintSearch(): void {
       b.addEventListener('click', () => {
         if (searchSort === mode) return
         searchSort = mode
+        searchSel = 0
         searchFound = { messages: [], more: false, words: [] }
         searchOrigins = new Map()
         paintSearch()
@@ -381,6 +438,7 @@ function paintSearch(): void {
         : `# ${room?.name ?? net.channels.find((one) => one.id === found.channel)?.name ?? ''}`
     const row = make('button', 'searchrow') as HTMLButtonElement
     row.type = 'button'
+    row.setAttribute('role', 'option')
     row.dataset.channel = found.channel
     row.dataset.message = String(found.id)
     const head = make('span', 'searchhead')
@@ -403,6 +461,7 @@ function paintSearch(): void {
       const filesWrap = make('span', 'searchfiles')
       for (const fname of fileNames.slice(0, 3)) {
         const pill = make('span', 'searchfile-pill')
+        pill.innerHTML = icon('paperclip')
         pill.append(...litUp(fname, searchFound.words))
         filesWrap.append(pill)
       }
@@ -413,7 +472,7 @@ function paintSearch(): void {
         const dmId = origin?.targetChannel ?? searchDmTarget
         if (!dmId) return
         closeSearch()
-        jumpToDm(dmId, found.id)
+        jumpToNote(dmId, found.id)
         return
       }
       if (origin?.serverUrl && (!online() || origin.serverUrl.replace(/\/$/, '') !== net.base.replace(/\/$/, ''))) {
@@ -427,12 +486,13 @@ function paintSearch(): void {
     })
     return row
   })
-  if (searchAsked && !searchFound.messages.length) rows.push(make('p', 'searchnone', t.searchNone))
+  if (searchAsked && !searchFound.messages.length) rows.push(nothingFound())
   if (searchFound.more && searchScope === 'current' && !searchDmTarget && searchFound.serverCursorId !== undefined) {
     const more = textButton('b b-quiet b-sm searchmore', t.searchMore, () => net.search(searchAsked, searchFound.serverCursorId, searchSort))
     rows.push(more)
   }
   searchList.replaceChildren(...rows)
+  paintSearchSel()
 }
 function mergeLocalE2eeHits(serverMessages: Message[], words: string[]): { messages: Message[]; words: string[] } {
   const dmTarget = searchScope === 'current' ? searchDmTarget : null
@@ -475,32 +535,86 @@ function askSearch(immediate = false): void {
   if (immediate) run()
   else searchTimer = window.setTimeout(run, 250)
 }
-export function openSearch(anchor: HTMLElement | null, q?: string): void {
-  if (!searchPop.hidden && q === undefined) { closeSearch(); return }
-  const activeDm = conversation()
+/** What is on screen: a page, a server's room, a conversation. */
+const shownPlace = (): string => [
+  searchFriend && dmDockShows(searchFriend), conversation(), net.base, shownRoomId(), inboxState.tab, shell.isHomeOpen(), discoverPanel.isOpen(), lootPanel.isOpen(), !!settingsControlsState.prefs, notesOpen,
+].join('|')
+/** Under its button, inside its border as on the desktop app; without one on screen, at the top of the window. Always whole in it. */
+function placeSearch(): void {
+  const box = searchAnchor?.isConnected && searchAnchor.offsetParent ? searchAnchor.getBoundingClientRect() : null
+  const [wide, high] = [window.innerWidth, window.visualViewport?.height ?? window.innerHeight]
+  const width = Math.min(440, wide - 24)
+  const left = !box ? (wide - width) / 2 : searchAnchor!.id === 'topsearch' ? box.left + (box.width - width) / 2 : box.right - 1 - width
+  const top = Math.floor(clamp(box ? box.bottom + 5 : 72, 46, Math.max(46, high - 180)))
+  searchPop.style.width = `${width}px`
+  searchPop.style.left = `${clamp(left, 12, wide - width - 12)}px`
+  searchPop.style.top = `${top}px`
+  searchPop.style.maxHeight = `${Math.floor(clamp(high - top - 16, 160, 560))}px`
+}
+/** `friend` when it is asked from a small window: its conversation is searched, not the one of Messages behind it. */
+export function openSearch(anchor: HTMLElement | null, q?: string, friend: string | null = null): void {
+  closeSwitch()
+  closePins()
+  closeMenu()
+  closeInbox()
+  const activeDm = friend ?? conversation()
   const nextDmTarget = activeDm && anchor?.id !== 'topsearch' ? activeDm : null
-  if (nextDmTarget !== searchDmTarget) {
+  const nextPlace = nextDmTarget ? `dm:${nextDmTarget}` : `space:${net.base}`
+  // What was searched elsewhere stays there.
+  if (nextPlace !== searchPlace) {
+    searchPlace = nextPlace
     searchDmTarget = nextDmTarget
+    if (q === undefined) searchField.value = ''
     searchScope = (nextDmTarget || online()) ? 'current' : 'everywhere'
     searchAsked = ''
     searchOrigins = new Map()
     searchFound = { messages: [], more: false, words: [] }
   }
-  // Under the magnifier; without it on screen, at the top of the window.
-  const box = anchor?.isConnected && anchor.offsetParent ? anchor.getBoundingClientRect() : null
-  searchPop.style.top = `${Math.round(box ? box.bottom + 6 : 72)}px`
-  const width = Math.min(440, window.innerWidth - 16)
-  const right = !box ? (window.innerWidth - 440) / 2 : anchor!.id === 'topsearch' ? window.innerWidth - (box.left + box.width / 2) - width / 2 : window.innerWidth - box.right
-  searchPop.style.right = `${Math.max(8, Math.round(right))}px`
+  searchAnchor = anchor
+  searchFriend = friend
+  searchFrom = shownPlace()
+  searchSel = 0
   searchPop.hidden = false
-  if (q !== undefined) { searchField.value = q; askSearch(true) }
+  searchAnchor?.setAttribute('aria-expanded', 'true')
+  if (q !== undefined) searchField.value = q
+  askSearch(true)
   paintSearch()
+  placeSearch()
   searchField.focus()
   if (q === undefined) searchField.select()
 }
-export function closeSearch(): void {
+/** `back`: the focus returns to the button it was under, for whoever uses the keyboard. */
+export function closeSearch(back = false): void {
+  if (searchPop.hidden) return
+  const from = searchAnchor
+  clearTimeout(searchTimer)
   searchPop.hidden = true
+  searchAnchor = null
+  from?.setAttribute('aria-expanded', 'false')
+  if (back && from?.checkVisibility()) from.focus()
 }
+/** The magnifier of what is open, a room or a conversation, pressed or asked by Ctrl+F: the same search at every width.
+ * `friend`: asked in their small window, which has no magnifier. */
+export function toggleSearch(friend: string | null = null): void {
+  if (searchPop.hidden && friend) openSearch(null, undefined, friend)
+  else if (searchPop.hidden) openSearch($(conversation() ? '#dmsearchbtn' : '#roomsearch'))
+  else closeSearch(true)
+}
+/** Whether a room or a conversation is what one sees: no page (Home, Discover, Games) and no window over its name. */
+export function chatInFront(): boolean {
+  if (!searchPop.hidden) return true
+  if (!conversation() && !win.classList.contains('inroom')) return false
+  const name = $('#talklabel')
+  const { left, top, width, height } = name.getBoundingClientRect()
+  return name.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+}
+/** Kept in step with what is on screen: closed once one is elsewhere, however one went there. */
+export function syncSearch(): void {
+  if (searchPop.hidden) return
+  if (searchFrom !== shownPlace()) closeSearch()
+  else placeSearch()
+}
+for (const view of [window, window.visualViewport]) view?.addEventListener('resize', syncSearch)
 home.onDmSearchResults(({ with: target, q, results }) => {
   if (searchScope !== 'current' || searchDmTarget !== target || q !== searchAsked) return
   const parsed = parseSearch(q)
@@ -566,43 +680,33 @@ export function paintTopSearch(): void {
   field.title = label
   field.setAttribute('aria-label', label)
 }
-searchField.addEventListener('input', () => { paintSearchSuggest(); askSearch() })
+searchField.addEventListener('input', () => { searchSel = 0; paintSearchSuggest(); askSearch() })
 searchField.addEventListener('click', paintSearchSuggest)
 searchField.addEventListener('keyup', (e) => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') paintSearchSuggest()
 })
-searchField.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSearch() }
-  else if (event.key === 'Tab' && !searchSuggest.hidden) {
-    const first = searchSuggest.querySelector<HTMLButtonElement>('.searchsuggest-item')
-    if (first) { event.preventDefault(); first.click() }
-  } else if (event.key === 'Enter') {
+searchPop.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+  const rows = searchRows()
+  const row = rows[Math.min(searchSel, rows.length - 1)]
+  const typing = event.target === searchField
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSearch(true) }
+  else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && rows.length) {
     event.preventDefault()
-    if (!searchSuggest.hidden && !searchAsked) searchSuggest.querySelector<HTMLButtonElement>('.searchsuggest-item')?.click()
-    else searchList.querySelector<HTMLButtonElement>('.searchrow')?.click()
-  } else if (event.key === 'ArrowDown') {
+    searchSel = (Math.min(searchSel, rows.length - 1) + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+    paintSearchSel()
+    rows[searchSel]!.scrollIntoView({ block: 'nearest' })
+    searchField.focus()
+  } else if (event.key === 'Tab' && typing && !event.shiftKey && !searchSuggest.hidden && row) { event.preventDefault(); row.click() }
+  else if (event.key === 'Enter' && typing) {
     event.preventDefault()
-    const target = (!searchSuggest.hidden ? searchSuggest.querySelector<HTMLButtonElement>('.searchsuggest-item') : null)
-      ?? searchList.querySelector<HTMLButtonElement>('.searchrow')
-    target?.focus()
+    // A suggestion is taken; words not asked yet are; else the highlighted result opens.
+    if (searchSuggest.hidden && searchField.value.trim() !== searchAsked) askSearch(true)
+    else row?.click()
   }
 })
-searchSuggest.addEventListener('keydown', (event) => {
-  const items = [...searchSuggest.querySelectorAll<HTMLButtonElement>('.searchsuggest-item')]
-  const at = items.indexOf(document.activeElement as HTMLButtonElement)
-  if (event.key === 'ArrowDown' && at >= 0) { event.preventDefault(); items[Math.min(items.length - 1, at + 1)]?.focus() }
-  else if (event.key === 'ArrowUp' && at >= 0) { event.preventDefault(); (at === 0 ? searchField : items[at - 1]!).focus() }
-  else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSearch() }
-})
-searchList.addEventListener('keydown', (event) => {
-  const rows = [...searchList.querySelectorAll<HTMLButtonElement>('.searchrow')]
-  const at = rows.indexOf(document.activeElement as HTMLButtonElement)
-  if (event.key === 'ArrowDown' && at >= 0) { event.preventDefault(); rows[Math.min(rows.length - 1, at + 1)]?.focus() }
-  else if (event.key === 'ArrowUp' && at >= 0) { event.preventDefault(); (at === 0 ? searchField : rows[at - 1]!).focus() }
-  else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSearch() }
-})
 document.addEventListener('pointerdown', (event) => {
-  if (!searchPop.hidden && !searchPop.contains(event.target as Node) && !(event.target as Element).closest?.('#roomsearch')) closeSearch()
+  if (!searchPop.hidden && !searchPop.contains(event.target as Node) && !(event.target as Element).closest?.('#roomsearch, #dmsearchbtn')) closeSearch()
 })
 net.on((message) => {
   if (message.t === 'edited' && searchScope === 'current' && !conversation()) {
@@ -812,6 +916,7 @@ function paintSwitch(): void {
   if (!count) switchList.append(make('p', 'searchnone', tr('Aucun ami ni salon trouvé', 'No friend or room found')))
 }
 export function openSwitch(): void {
+  closeSearch()
   const width = Math.min(520, window.innerWidth - 16)
   switchPop.style.top = '64px'
   switchPop.style.right = `${Math.max(8, Math.round((window.innerWidth - width) / 2))}px`

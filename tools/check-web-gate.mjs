@@ -553,7 +553,7 @@ assert.ok(
 assert.ok(
   !readFileSync(join(ROOT, 'clients/web/app/friends/profile.ts'), 'utf8').includes('draft-style-preview')
     && !readFileSync(join(ROOT, 'clients/web/app/chat/composer.css'), 'utf8').includes('draft-style-preview'),
-  'Web composer must render active Aa styles inline inside #sayfield, never in a separate preview bar',
+  'Web composer must render active Aa styles inline inside .say-field, never in a separate preview bar',
 )
 assert.ok(
   readFileSync(join(ROOT, 'clients/desktop/src/ui/composer.rs'), 'utf8').includes('build_composer_highlights'),

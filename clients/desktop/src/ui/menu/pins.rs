@@ -256,7 +256,7 @@ pub(super) fn pins(
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.close_menu();
                                     if is_dm {
-                                        this.jump_to_dm_message(&jump_target, mid);
+                                        this.jump_to_dm_line(&jump_target, mid);
                                     } else {
                                         this.open_message(&jump_target, mid);
                                     }

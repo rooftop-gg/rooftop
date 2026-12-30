@@ -159,7 +159,7 @@ const bumpUi = (): void => {
 export const e2eeUiRev = (): number => uiRev
 
 export const dmScopeFor = (target: string): string => {
-  const meId = home.me
+  const meId = home.owner
   if (!meId || !target) return ''
   return dmMlsScope(home.front || addresses.front, canonicalDmConvKey(meId, target))
 }
@@ -246,6 +246,10 @@ function purgeScopePrefix(prefix: string): void {
     if (k.startsWith(prefix)) decryptedMsgKeys.delete(k)
   }
 }
+
+/** To read only: the keys in hand stay good through a cut, and what was readable stays so. */
+const readingHomeController = (): DmE2eeController | null => ensureHomeController()
+  ?? (!wipingForLogout && !loggedOut && home.owner && homeCtrlKey === `${home.front || addresses.front}|${home.owner}` ? homeCtrl : null)
 
 /** Extracts deduplicated human-readable platform labels without ever exposing raw device IDs. */
 export function ktDevicePlatformLabels(added: readonly string[]): string[] {
@@ -719,7 +723,7 @@ function applyDecrypted(
 export function decryptDmMessageForUi(other: string, base: Message, rawNote: Note): Message {
   const scope = dmScopeFor(other)
   if (!rawNote.e2ee) {
-    if (!rawNote.system && !rawNote.call && scope && isEncryptedDmTarget(other) && liveMsgKeys.has(`${scope}:${rawNote.id}`)) {
+    if (!rawNote.system && !rawNote.call && scope && home.isDmE2eeEnabled(other) && liveMsgKeys.has(`${scope}:${rawNote.id}`)) {
       return {
         ...base,
         text: tr(
@@ -731,7 +735,7 @@ export function decryptDmMessageForUi(other: string, base: Message, rawNote: Not
     }
     return base
   }
-  const ctrl = ensureHomeController()
+  const ctrl = readingHomeController()
   const origin = home.front || addresses.front
   if (!scope || !ctrl) return applyDecrypted(ctrl, origin, scope, { ...base, e2ee: rawNote.e2ee }, null)
   const dec = ctrl.decryptEnvelope(scope, other, rawNote.from, rawNote.e2ee, {
@@ -908,7 +912,8 @@ export async function sendDmTextWithE2ee(
   persona?: MessagePersona,
   signal?: AbortSignal,
 ): Promise<boolean> {
-  if (!isEncryptedDmTarget(target)) {
+  // During a cut too: kept in clear for later, the server would refuse it and it would wait for ever.
+  if (!home.isDmE2eeEnabled(target)) {
     home.say(target, text, undefined, reply, persona)
     return true
   }
@@ -1019,8 +1024,9 @@ export async function sendStagedWithE2ee(params: {
 }): Promise<'handled' | 'plaintext_allowed'> {
   const { friend, channel, items, text, reply, quiet, signal, onFileProgress, nonce, up } = params
   // Without the conversations' connection, whether this one is encrypted is not sure: nothing goes up until it is back.
+  const from = home.owner
   for (const until = Date.now() + 30_000; friend && !home.connected;) {
-    if (signal?.aborted || Date.now() > until) throw new Error('not connected')
+    if (signal?.aborted || home.owner !== from || Date.now() > until) throw new Error('not connected')
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
   const useDm = Boolean(friend && isEncryptedDmTarget(friend))

@@ -5,18 +5,15 @@ use crate::ui::*;
 
 impl RooftopApp {
     /// « Envoyer en fichier texte »: the words, whole, as `message.txt` in the same send.
-    pub fn send_long_as_text_file(&mut self, target: &str, is_dm: bool, cx: &mut Context<Self>) {
-        let text = self.chat_input.read(cx).as_str().to_string();
-        let Some(key) = self.active_thread_draft_key() else { return };
-        if text.trim().is_empty() {
+    pub fn send_long_as_text_file(&mut self, at: &At, cx: &mut Context<Self>) {
+        let Some(input) = self.writing_at(at).map(|wr| wr.input.clone()) else { return };
+        let text = input.read(cx).as_str().to_string();
+        if self.thread_key_at(at).is_none() || text.trim().is_empty() {
             return;
-        }
-        if self.staged_for.as_deref() != Some(key.as_str()) {
-            self.staged_files.clear();
         }
         let bytes = text.into_bytes();
         let id = self.alloc_staged_ids(1);
-        self.staged_files.push(StagedAttachment {
+        self.stage_file(at, StagedAttachment {
             id,
             name: "message.txt".to_string(),
             mime: "text/plain",
@@ -37,12 +34,8 @@ impl RooftopApp {
             orig_mime: None,
             orig_size: 0,
         });
-        self.staged_for = Some(key);
-        self.chat_input.update(cx, |s, cx| {
-            s.emplace("", cx);
-            s.move_to(0, cx);
-        });
-        self.send_active_chat(target, is_dm, cx);
+        input.update(cx, |s, cx| s.emplace("", cx));
+        self.send_chat(at, cx);
     }
 
     /// `/delete N` in a room's text: sent when one may manage its messages, else said in a toast.
@@ -66,13 +59,15 @@ impl RooftopApp {
         }
     }
 
-    pub fn send_active_chat(&mut self, target: &str, is_dm: bool, cx: &mut Context<Self>) {
-        let text = self.chat_input.read(cx).as_str().trim().to_string();
-        let key = self.active_thread_draft_key();
+    /// Sends what is written there, words and files, to whom it is written.
+    pub fn send_chat(&mut self, at: &At, cx: &mut Context<Self>) {
+        let Some((is_dm, target)) = self.target_at(at) else { return };
+        let Some(text) = self.writing_at(at).map(|wr| wr.input.read(cx).as_str().trim().to_string()) else { return };
+        let key = self.thread_key_at(at);
         // Files still being read are part of what is sent: Enter never overtakes a picture just pasted.
         let reading: Vec<u64> =
             self.files_adding.iter().filter(|(ticket, of)| Some(of) == key.as_ref() && !self.outbox.reads(*ticket)).map(|(ticket, _)| *ticket).collect();
-        let has_staged = self.has_active_staged_files() || !reading.is_empty();
+        let has_staged = self.has_staged_files(at) || !reading.is_empty();
         if text.is_empty() && !has_staged {
             return;
         }
@@ -87,56 +82,26 @@ impl RooftopApp {
             return;
         }
         // Parity with web: `/topic` slash command in rooms.
-        if !has_staged && !is_dm {
-            if let Some(next_topic) = parse_topic_command(&text) {
-                if let Some(ch) = self.channels.iter().find(|c| c.id == target).cloned() {
-                    if self.may_edit_room(&ch) {
-                        self.send_server_raw(ClientMessage::Topic {
-                            channel: ch.id,
-                            topic: next_topic,
-                        });
-                    }
-                }
-                self.chat_input.update(cx, |s, cx| {
-                    s.emplace("", cx);
-                    s.move_to(0, cx);
-                });
-                if let Some(ref k) = self.active_draft_key {
-                    if self.chat_drafts.remove(k).is_some() {
-                        self.persist_chat_drafts();
-                    }
-                }
-                self.mention_index = 0;
-                self.mention_dismissed_at = None;
-                self.channel_dismissed_at = None;
-                self.emoji_dismissed_at = None;
-                cx.notify();
-                return;
+        if !has_staged && !is_dm && let Some(next_topic) = parse_topic_command(&text) {
+            if let Some(ch) = self.channels.iter().find(|c| c.id == target).cloned()
+                && self.may_edit_room(&ch)
+            {
+                self.send_server_raw(ClientMessage::Topic { channel: ch.id, topic: next_topic });
             }
+            self.words_left(at, cx);
+            return;
         }
         // `/delete N` (`shared/protocol/messages.ts` parseDeleteCommand): the room text's last N messages, for whoever may
         // manage messages there; the server checks it again.
-        if !has_staged && !is_dm {
-            if let Some(count) = parse_delete_command(&text) {
-                self.run_delete_command(target, count);
-                self.chat_input.update(cx, |s, cx| {
-                    s.emplace("", cx);
-                    s.move_to(0, cx);
-                });
-                if let Some(ref k) = self.active_draft_key {
-                    if self.chat_drafts.remove(k).is_some() {
-                        self.persist_chat_drafts();
-                    }
-                }
-                cx.notify();
-                return;
-            }
+        if !has_staged && !is_dm && let Some(count) = parse_delete_command(&text) {
+            self.run_delete_command(&target, count);
+            self.words_left(at, cx);
+            return;
         }
-        let (out_text, out_persona) = self.prepare_outgoing_message(&text, is_dm);
+        // Nowhere to write it: the draft, the reply and the files stay.
+        let dest = if is_dm { Some(target) } else { self.text_channel_for_room(&target) };
+        let Some(dest) = dest else { return };
         if has_staged {
-            // Nowhere to write it: the draft and the files stay.
-            let dest = if is_dm { Some(target.to_string()) } else { self.text_channel_for_room(target) };
-            let Some(dest) = dest else { return };
             let (link, token) = (self.outbox_link(is_dm), if is_dm { &self.home_upload_token } else { &self.server_upload_token });
             if link.up && token.is_none() {
                 let w = Words::new(self.store.lang);
@@ -144,44 +109,39 @@ impl RooftopApp {
                 cx.notify();
                 return;
             }
-            let files = if self.has_active_staged_files() { std::mem::take(&mut self.staged_files) } else { Vec::new() };
+        }
+        let take_files = self.has_staged_files(at);
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        let files = if take_files { std::mem::take(&mut wr.staged_files) } else { Vec::new() };
+        if has_staged {
+            wr.staged_for = None;
+        }
+        let reply = wr.reply_to.take().map(|(id, _, _)| id);
+        let quiet = wr.reply_quiet.take().unwrap_or(false);
+        if has_staged {
             let files = files.into_iter().map(outbox_file).collect();
-            self.staged_for = None;
-            let reply = self.reply_to.take().map(|(id, _, _)| id);
-            let quiet = self.reply_quiet.take().unwrap_or(false);
+            let (out_text, out_persona) = self.prepare_outgoing_message(&text, is_dm);
             let draft = self.outbox_draft(is_dm, &dest, &out_text, reply, quiet, out_persona);
             self.queue_draft(Draft { files, reading, ..draft });
-            self.chat_input.update(cx, |s, cx| {
-                s.emplace("", cx);
-                s.move_to(0, cx);
-            });
-            if let Some(ref k) = self.active_draft_key
-                && self.chat_drafts.remove(k).is_some()
-            {
-                self.persist_chat_drafts();
-            }
-            self.pin_chat_to_bottom();
-            self.auto_focus_chat = true;
-            cx.notify();
-            return;
+        } else {
+            self.say_words(is_dm, &dest, &text, reply, quiet);
         }
-        // Nowhere to write it: the words stay in the field.
-        let dest = if is_dm { Some(target.to_string()) } else { self.text_channel_for_room(target) };
-        let Some(dest) = dest else { return };
-        let reply_id = self.reply_to.take().map(|(id, _, _)| id);
-        let quiet = self.reply_quiet.take().unwrap_or(false);
-        self.say_words(is_dm, &dest, &text, reply_id, quiet);
-        self.chat_input.update(cx, |s, cx| {
-            s.emplace("", cx);
-            s.move_to(0, cx);
-        });
-        if let Some(ref k) = self.active_draft_key {
-            if self.chat_drafts.remove(k).is_some() {
-                self.persist_chat_drafts();
-            }
+        if matches!(at, At::Dock(_)) {
+            self.audio_shared.push_telemetry("feat_dm_bubble", "bubble_send".to_string());
         }
-        self.pin_chat_to_bottom();
-        self.auto_focus_chat = true;
+        self.words_left(at, cx);
+        self.pin_lines_at(at);
+        self.auto_focus_chat = Some(at.clone());
+    }
+
+    /// The words written there left: an empty field, and no draft kept.
+    fn words_left(&mut self, at: &At, cx: &mut Context<Self>) {
+        if let Some(wr) = self.writing_at_mut(at) {
+            wr.empty_field(cx);
+            wr.forget_suggestions();
+            wr.view.update(cx, |v, cx| v.reset_scroll(cx));
+        }
+        self.forget_draft(at);
         cx.notify();
     }
 
@@ -218,35 +178,22 @@ impl RooftopApp {
         cx.notify();
     }
 
-    pub fn send_gif_to_active_chat(&mut self, gif_text: &str) {
-        if let Some(dock_id) = self.dm_dock_emoji_target.clone() {
-            let (_, persona) = self.prepare_outgoing_message("", true);
-            self.queue_say(true, &dock_id, gif_text, None, false, persona);
-            self.dm_dock_pinned.insert(dock_id.clone());
-            if let Some(s) = self.dm_dock_scrolls.get(&dock_id) {
-                s.scroll_to_bottom();
-            }
-            self.audio_shared
-                .push_telemetry("feat_gif", "dm".to_string());
-            return;
+    /// A GIF picked on the board, to where the board was opened from.
+    pub fn send_picked_gif(&mut self, gif_text: &str) {
+        let at = self.picker_for.clone();
+        let Some((is_dm, target)) = self.target_at(&at) else { return };
+        let dest = if is_dm { Some(target) } else { self.text_channel_for_room(&target) };
+        let Some(dest) = dest else { return };
+        let (_, persona) = self.prepare_outgoing_message("", is_dm);
+        // It answers what one was answering; the words begun wait for their own message.
+        let (reply, quiet) = self
+            .writing_at_mut(&at)
+            .map_or((None, None), |wr| (wr.reply_to.take().map(|(id, _, _)| id), wr.reply_quiet.take()));
+        self.queue_say(is_dm, &dest, gif_text, reply, quiet.unwrap_or(false), persona);
+        if matches!(at, At::Dock(_)) {
+            self.pin_lines_at(&at);
         }
-        let in_dm = matches!(self.active_view, ActiveView::Dm { .. });
-        let (_, persona) = self.prepare_outgoing_message("", in_dm);
-        match self.active_view.clone() {
-            ActiveView::Room { channel_id, .. } => {
-                if let Some(text_ch) = self.text_channel_for_room(&channel_id) {
-                    self.queue_say(false, &text_ch, gif_text, None, false, persona);
-                    self.audio_shared
-                        .push_telemetry("feat_gif", "room".to_string());
-                }
-            }
-            ActiveView::Dm { with } => {
-                self.queue_say(true, &with, gif_text, None, false, persona);
-                self.audio_shared
-                    .push_telemetry("feat_gif", "dm".to_string());
-            }
-            _ => {}
-        }
+        self.audio_shared.push_telemetry("feat_gif", if is_dm { "dm" } else { "room" }.to_string());
     }
 
     /// Words for a room's text or a conversation, by way of the outbox: shown « Envoi… » until the server writes them,
@@ -273,11 +220,12 @@ impl RooftopApp {
         let _ = self.net_cmd_tx.send(routed);
     }
 
-    pub fn insert_emoji_to_chat(&mut self, emoji: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.chat_input.update(cx, |s, cx| {
+    pub fn insert_emoji_to_chat(&mut self, at: &At, emoji: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at(at) else { return };
+        wr.input.update(cx, |s, cx| {
             gpui::EntityInputHandler::replace_text_in_range(s, None, emoji, window, cx);
         });
-        self.auto_focus_chat = true;
+        self.auto_focus_chat = Some(at.clone());
     }
 
     pub fn react_room(&self, msg_id: u64, emoji: &str) {
@@ -297,21 +245,102 @@ impl RooftopApp {
 
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn open_picker_board(&mut self, tab: BoardTab, cx: &mut Context<Self>) {
-        self.open_picker_board_at(tab, None, cx);
+        self.open_picker_board_at(&At::Main, tab, None, cx);
     }
 
+    /// The board of GIFs, emoji and sounds, for what is written there.
     pub fn open_picker_board_at(
         &mut self,
+        at: &At,
         tab: BoardTab,
         anchor: Option<gpui::Point<gpui::Pixels>>,
         cx: &mut Context<Self>,
     ) {
-        self.dm_dock_emoji_target = None;
+        self.picker_for = at.clone();
+        self.picker_target = self.target_at(at);
+        self.soundbox_opened_from_voice = false;
         self.open_picker_board_inner(tab, anchor, cx);
     }
 
-    /// Switch tabs inside an already-open picker without clearing its anchor or minichat target.
+    /// The board is open for a conversation that is no longer the one written to there, or whose bar is not on screen. The
+    /// sounds of the call are for the call, whatever is on screen.
+    pub(in crate::ui) fn board_left_behind(&self) -> bool {
+        match self.active_modal {
+            Some(ModalKind::PickerBoard(_)) if self.soundbox_opened_from_voice => false,
+            Some(ModalKind::PickerBoard(_)) => {
+                self.target_at(&self.picker_for) != self.picker_target || self.react_target.is_none() && !self.has_bar(&self.picker_for)
+            }
+            _ => false,
+        }
+    }
+
+    /// The board goes, and forgets for whom it was opened: the next one is not for them. One writes again where it was
+    /// opened from.
+    pub(in crate::ui) fn close_picker_board(&mut self) {
+        if matches!(self.active_modal, Some(ModalKind::PickerBoard(_))) {
+            self.active_modal = None;
+            if self.react_target.is_none() && !self.soundbox_opened_from_voice {
+                self.auto_focus_chat = Some(self.picker_for.clone());
+            }
+        }
+        self.react_target = None;
+        self.picker_for = At::Main;
+        self.picker_anchor = None;
+        self.emoji_active_cat = None;
+    }
+
+    /// A GIF of the board is clicked: it leaves, and the board with it.
+    pub(in crate::ui) fn pick_gif(&mut self, gif_text: &str, cx: &mut Context<Self>) {
+        if !self.board_left_behind() {
+            self.send_picked_gif(gif_text);
+        }
+        self.close_picker_board();
+        self.gif_input.update(cx, |s, cx| s.emplace("", cx));
+        self.gif_results.clear();
+        self.gif_loading = false;
+        self.gif_in_flight_seq = self.gif_in_flight_seq.wrapping_add(1);
+        cx.notify();
+    }
+
+    /// The tab of the board that can be shown: the emoji in place of the GIFs once there are none, also when it was open on them.
+    pub(in crate::ui) fn board_tab(&self, tab: BoardTab) -> BoardTab {
+        if tab == BoardTab::Gifs && !self.gifs_available() { BoardTab::Emoji } else { tab }
+    }
+
+    /// Whether a sound can go from what is written there: to the conversation, or, from a room, to the voice room one talks
+    /// in (`maySoundIn` of the site).
+    pub(in crate::ui) fn sounds_at(&self, at: &At) -> bool {
+        match self.view_at(at) {
+            ActiveView::Dm { with } => !self.friends.iter().any(|f| f.id == with && f.official),
+            _ => self.active_voice_channel.is_some() && !self.active_voice_is_home && self.may_talk_in_current_voice(),
+        }
+    }
+
+    /// A button of the bar: opens the board on its tab for what is written there, goes to that tab when the board is open
+    /// already, or closes it.
+    pub(in crate::ui) fn toggle_board(&mut self, at: &At, tab: BoardTab, point: Point<Pixels>, cx: &mut Context<Self>) {
+        let open = match self.active_modal {
+            Some(ModalKind::PickerBoard(tab)) if self.picker_for == *at && self.react_target.is_none() && !self.soundbox_opened_from_voice => Some(self.board_tab(tab)),
+            _ => None,
+        };
+        if open == Some(tab) {
+            self.close_active_modal(cx);
+        } else if open.is_some() {
+            self.switch_picker_board_tab(tab, cx);
+        } else {
+            self.react_target = None;
+            // Over its bar, in the same place whichever button opens it (`modals`).
+            self.open_picker_board_at(at, tab, Some(point), cx);
+        }
+        cx.notify();
+    }
+
+    /// Switch tabs inside an already-open picker without clearing its anchor nor where it writes. Opened from the call, it
+    /// has its sounds alone: no bar would take the rest.
     pub fn switch_picker_board_tab(&mut self, tab: BoardTab, cx: &mut Context<Self>) {
+        if self.soundbox_opened_from_voice {
+            return;
+        }
         self.open_picker_board_inner(tab, self.picker_anchor, cx);
     }
 
@@ -321,6 +350,7 @@ impl RooftopApp {
         anchor: Option<gpui::Point<gpui::Pixels>>,
         cx: &mut Context<Self>,
     ) {
+        let tab = self.board_tab(tab);
         const TRENDING_GIFS_CACHE_TTL: Duration = Duration::from_secs(600);
         let was_picker = matches!(self.active_modal, Some(ModalKind::PickerBoard(_)));
         let was_gifs = matches!(self.active_modal, Some(ModalKind::PickerBoard(BoardTab::Gifs)));

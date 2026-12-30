@@ -11,7 +11,6 @@ impl RooftopApp {
             return;
         }
         if !already_viewing {
-            self.dm_dock_close(with);
             self.open_dm(with);
         }
         self.chat_pinned_bottom = false;
@@ -20,6 +19,7 @@ impl RooftopApp {
 
     pub fn jump_to_chat_message(&mut self, msg_id: u64) {
         self.jump_flash_msg = Some((msg_id, Instant::now() + Duration::from_millis(1600)));
+        self.jump_flash_at = At::Main;
         let active_key = match &self.active_view {
             ActiveView::Dm { with } => Some(with.clone()),
             ActiveView::Room { channel_id, .. } => self
@@ -257,8 +257,11 @@ impl RooftopApp {
 
     /// Sends a DM `OpenThread` (fresh latest page when `before` is `None`) or `OlderThread`
     /// (`before: Some(id)`) request and records it in per-thread FIFO order for response matching.
+    /// The server marks read what `OpenThread` sends: in a bubble scrolled up, whose last lines nobody sees, the same page
+    /// is asked as older than all.
     pub(in crate::ui) fn send_dm_history(&mut self, with: String, before: Option<u64>) -> bool {
-        let cmd = match before {
+        let unseen = self.dm_dock.is_open(&with) && !self.dm_dock_pinned.contains(&with) && !self.is_viewing_dm(&with);
+        let cmd = match before.or(unseen.then_some(OLDER_THAN_ALL)) {
             Some(b) => HomeCommand::OlderThread {
                 with: with.clone(),
                 before: b,

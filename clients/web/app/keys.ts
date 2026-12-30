@@ -9,12 +9,12 @@ import { win } from '../scene'
 import { $, net, rooftop, viewer, voice } from './core'
 import { keptKey, keptToggles, shell } from './shell'
 import {
-  accountState, bigStream, boardMode, clearSettingsSearch, closeBoard, closeComposerDrawer, closeRoomModal,
-  closeSotaModal, conversation, discoverPanel, dismissNew, exitTileFullscreen, goBack, heroOf, inboxState, lootPanel,
-  isTileFullscreen, joiningState, menu, newWrap, notesOpen, online, openSearch, paint, paintControls, paintLines,
-  paintPeople, paintSettings, readTags, recUi, replyingTo, roomIsNew, searchState, serverSettings, setBigStream,
+  accountState, bigStream, boardMode, chatInFront, clearSettingsSearch, closeBoard, closeRoomModal,
+  closeSotaModal, conversation, discoverPanel, dismissNew, exitTileFullscreen, filesWait, goBack, heroOf, inboxState, lootPanel,
+  isTileFullscreen, joiningState, menu, newWrap, notesOpen, online, paint, paintControls, paintLines,
+  paintPeople, paintSettings, readTags, recUi, escapeDock, mainView, replyIn, roomIsNew, searchState, serverSettings, setBigStream,
   setHero, setReply, settingsControlsState, shownRoomId, sotaModalMode, tagCount, thumb, toggleHeadControl,
-  toggleMicControl, triggerInstantClip,
+  toggleMicControl, toggleSearch, touchedView, triggerInstantClip, viewAt,
 } from './index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -64,6 +64,19 @@ const tapAllowed = (action: ToggleAction): boolean => {
   const chord = toggleBinds[action]?.code
   return !!chord && !keysState.capturing && !keysState.capturingToggle && !(writes(chord) && writingHere())
 }
+/** Nothing stands over the conversation last touched: what is typed is for it. The home hides Messages, never a bubble. */
+const conversationInFront = (): boolean => !menu.open
+  && !boardMode
+  && !settingsControlsState.prefs
+  && !notesOpen
+  && !sotaModalMode
+  && !joiningState.roomModalId
+  && !recUi.open
+  && !viewer.shown
+  && !discoverPanel.isOpen()
+  && !lootPanel.isOpen()
+  && !(shell.isHomeOpen() && touchedView().main)
+  && !document.querySelector('dialog[open]')
 const heldOf = (event: KeyboardEvent | MouseEvent): { ctrl: boolean; shift: boolean; alt: boolean; meta: boolean } => ({ ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey, meta: event.metaKey })
 export const bindToggle = (action: ToggleAction, key: Hotkey | null): void => {
   const next = rebind(toggleBinds, action, key, binding?.code)
@@ -126,9 +139,14 @@ document.addEventListener('keydown', (event) => {
         searchInput.select()
         return
       }
-    } else if (accountState.inside && conversation()) {
+    } else if (accountState.inside && !touchedView().main) {
+      // A small window last touched: its conversation, not the one behind it.
       event.preventDefault()
-      openSearch(document.getElementById('dmsearchbtn'))
+      toggleSearch(touchedView().where().friend)
+      return
+    } else if (accountState.inside && chatInFront()) {
+      event.preventDefault()
+      toggleSearch()
       return
     }
   }
@@ -157,8 +175,13 @@ document.addEventListener('keydown', (event) => {
     if (sotaModalMode) { event.preventDefault(); closeSotaModal(true); return }
     if (recUi.open) { event.preventDefault(); recUi.close(); return }
     if (boardMode) { event.preventDefault(); closeBoard(); return }
-    if (closeComposerDrawer()) { event.preventDefault(); return }
-    if (replyingTo) { event.preventDefault(); setReply(null); return }
+    // The small window the keys are in, or, with the keyboard nowhere, the one last touched.
+    const at = viewAt(document.activeElement) ?? (document.activeElement === document.body && conversationInFront() ? touchedView() : undefined)
+    // Words selected in a small window are let go first: it stays as it is.
+    const picked = getSelection()
+    if (at && !at.main && picked && !picked.isCollapsed) { event.preventDefault(); picked.removeAllRanges(); return }
+    if (at && escapeDock(at)) { event.preventDefault(); return }
+    if (replyIn(mainView.say)) { event.preventDefault(); setReply(mainView, null); return }
     if (heroOf) { event.preventDefault(); setHero(null); return }
     if (settingsControlsState.prefs && settingsControlsState.settingsSearchQuery.trim()) { event.preventDefault(); clearSettingsSearch(); return }
     if (settingsControlsState.prefs || notesOpen) { event.preventDefault(); goBack(); return }
@@ -194,39 +217,27 @@ document.addEventListener('keydown', (event) => {
     else history.forward()
     return
   }
-  // Magnetic desktop focus: typing a printable key while viewing an active chat routes directly into `#sayinput`.
-  // Never hijack held toggle shortcuts (e.g. holding bare `M` mute key) or push-to-talk keys.
-  const boundToggleHere = actionFor(toggleBinds, chordOf(event.code, heldOf(event)))
-  if (
-    !thumb
-    && !event.repeat
-    && !boundToggleHere
-    && event.code !== binding?.code
-    && !event.defaultPrevented
-    && !event.ctrlKey
-    && !event.metaKey
-    && !event.altKey
-    && event.key.length === 1
-    && !writingHere()
-    && !(event.key === ' ' && document.activeElement?.matches('button, a, [role="button"], [role="tab"]'))
-    && !menu.open
-    && !boardMode
-    && !settingsControlsState.prefs
-    && !notesOpen
-    && !sotaModalMode
-    && !joiningState.roomModalId
-    && !recUi.open
-    && !viewer.shown
-    && !discoverPanel.isOpen()
-    && !lootPanel.isOpen()
-    && !shell.isHomeOpen()
-    && !document.querySelector('dialog[open]')
-  ) {
-    const sayInput = document.getElementById('sayinput') as HTMLTextAreaElement | null
-    if (sayInput && !sayInput.disabled && !sayInput.readOnly && sayInput.checkVisibility()) {
-      sayInput.focus()
+  if ((event.key === 'PageUp' || event.key === 'PageDown') && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && conversationInFront()) {
+    // A page of the conversation last touched, even while writing in it: 85 % of what is in view, so the last lines stay in sight.
+    const { lines, say } = touchedView()
+    if ((!writingHere() || document.activeElement === say.field) && lines.checkVisibility() && lines.scrollHeight > lines.clientHeight) {
+      event.preventDefault()
+      lines.scrollBy({ top: (event.key === 'PageUp' ? -0.85 : 0.85) * lines.clientHeight })
+      return
     }
   }
+  // Magnetic desktop focus: typing a printable key with the keyboard nowhere writes to the conversation last touched, a
+  // bubble as well as Messages. Never hijack held toggle shortcuts (e.g. holding bare `M` mute key) or push-to-talk keys.
+  const boundToggleHere = actionFor(toggleBinds, chordOf(event.code, heldOf(event)))
+  if (thumb || event.repeat || boundToggleHere || event.code === binding?.code || event.defaultPrevented) return
+  if (event.ctrlKey || event.metaKey || event.altKey || writingHere() || !conversationInFront()) return
+  const { say } = touchedView()
+  const onButton = document.activeElement?.matches('button, a, [role="button"], [role="tab"]')
+  if (event.key === 'Enter' && !event.shiftKey && !onButton && filesWait(say) && say.field.checkVisibility()) {
+    // Files wait there and nothing else has the keyboard: it goes back to them. Only Enter in the bar sends.
+    event.preventDefault()
+    say.field.focus()
+  } else if (event.key.length === 1 && !(event.key === ' ' && onButton) && !say.field.disabled && !say.field.readOnly && say.field.checkVisibility()) say.field.focus()
 })
 document.addEventListener('keyup', (event) => {
   if (!event.code) return

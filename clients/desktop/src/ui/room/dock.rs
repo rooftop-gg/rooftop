@@ -300,7 +300,7 @@ pub(super) fn dock_soundbox_button(
                 this.active_modal,
                 Some(ModalKind::PickerBoard(BoardTab::Soundbox))
             ) {
-                this.active_modal = None;
+                this.close_picker_board();
                 cx.notify();
             } else {
                 this.open_soundbox_from_voice(cx);

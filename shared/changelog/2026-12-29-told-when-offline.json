@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Un wizz, un son ou une suppression tentés pendant une coupure te disent qu'ils ne sont pas partis.",
+      "en": "A wizz, a sound or a deletion tried during a network cut now tells you it was not sent.",
+      "es": "Un zumbido, un sonido o un borrado durante un corte de red te avisa de que no se envió.",
+      "es-419": "Un zumbido, un sonido o un borrado durante un corte de red te avisa de que no se envió.",
+      "pt": "Um wizz, um som ou uma exclusão durante uma queda de rede avisa que não foi enviado.",
+      "pt-PT": "Um wizz, um som ou uma eliminação durante uma falha de rede avisa que não foi enviado.",
+      "de": "Wizz, Sound oder Löschen bei einem Netzausfall: Du erfährst, dass es nicht gesendet wurde.",
+      "ja": "ネットワーク切断中のウィズ、サウンド、削除は、送信されなかったことが表示されます。",
+      "zh-CN": "网络中断时发送的 wizz、音效或删除操作，会提示未能送出。",
+      "zh-TW": "網路中斷時傳送的 wizz、音效或刪除操作，會提示未能送出。",
+      "ar": "الهزّة أو الصوت أو الحذف أثناء انقطاع الشبكة يخبرك الآن أنه لم يُرسل."
+    }
+  ]
+}

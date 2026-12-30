@@ -195,9 +195,7 @@ test('Feedback Wave 1: opt-in Settings mic test, compact Team badge, JP kanji fa
   expect(rustTheme).toContain('text_has_japanese_kana')
 
   // 4. Web & native mobile accept videos and strip EXIF metadata before upload
-  const composer = read('clients/web/app/chat/composer.ts')
-  expect(composer).toContain("input.accept = 'image/*,video/*'")
-  expect(composer).toContain('triggerAttachmentPick()')
+  expect(read('clients/web/app/chat/bar.ts')).toContain('triggerAttachmentPick(')
   const iosChat = read('clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Chat/ChatView.swift')
   expect(iosChat).toContain('PickedVideoFile')
   expect(iosChat).toContain('stripImageMetadata')

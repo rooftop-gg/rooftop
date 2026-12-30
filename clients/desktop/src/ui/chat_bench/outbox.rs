@@ -107,16 +107,16 @@ fn enter_never_overtakes_a_picture_just_pasted() {
         let picture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/icon.png");
         let write = |b: &mut Bench, text: &str| {
             b.window.update(|this, _, cx| {
-                this.chat_input.update(cx, |s, cx| s.emplace(text, cx));
-                this.send_active_chat(ROOM, false, cx);
-                assert_eq!(this.chat_input.read(cx).as_str(), "", "the field is free at once");
+                this.writing.input.update(cx, |s, cx| s.emplace(text, cx));
+                this.send_chat(&At::Main, cx);
+                assert_eq!(this.writing.input.read(cx).as_str(), "", "the field is free at once");
             });
         };
         b.window.update(|this, _, cx| {
             this.active_view = ActiveView::Room { channel_id: ROOM.into(), read_only: false };
             this.server_upload_token = Some("token".into());
-            this.stage_paths_for_chat(vec![picture], cx);
-            assert!(this.staged_files.is_empty(), "still being read");
+            this.stage_paths_for_chat(&At::Main, vec![picture], cx);
+            assert!(this.writing.staged_files.is_empty(), "still being read");
         });
         write(&mut b, "la photo");
         write(&mut b, "et la suite");
@@ -132,7 +132,7 @@ fn enter_never_overtakes_a_picture_just_pasted() {
         b.window.read(|this, _| {
             let shown: Vec<_> = this.pending_of(false, ROOM).iter().map(|one| one.shown()).collect();
             assert_eq!(shown, ["la photo\nicon.png", "et la suite"]);
-            assert!(this.staged_files.is_empty() && this.files_adding.is_empty(), "nothing left in the composer");
+            assert!(this.writing.staged_files.is_empty() && this.files_adding.is_empty(), "nothing left in the composer");
         });
     });
 }

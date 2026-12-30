@@ -74,9 +74,8 @@ export const myMentionAliases = (): string[] => {
   return out
 }
 /** The names of the place (plus any active conversation/group participants) that a text can tag. */
-export const placeNames = (): string[] => {
+export const placeNames = (conv: string | null = conversation()): string[] => {
   const out = [...net.members.values()].map((m) => m.name)
-  const conv = conversation()
   if (conv && isGroupId(conv)) {
     const grp = home.groups.get(conv)
     if (grp) {
@@ -106,7 +105,7 @@ export function serverMark(channel: string | undefined): ChannelRead | undefined
   return channel && online() ? net.readOf(channel) : undefined
 }
 /** A text channel's room says how loud it is: all its lines, only the ones that tag you, or nothing at all. */
-function notifyOfChannel(channel: string): RoomNotifyMode {
+export function notifyOfChannel(channel: string): RoomNotifyMode {
   // The room whose own text it is; a room without one only lends the server's first text its setting by default.
   const all = rooms()
   const room = all.find((one) => { const text = textOf(one); return text.own && text.channel?.id === channel }) ?? all.find((one) => textOf(one).channel?.id === channel)

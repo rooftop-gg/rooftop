@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Un message ne part qu'avec Entrée dans sa barre : appuyée ailleurs, elle t'y ramène.",
+      "en": "A message leaves only with Enter in its bar: pressed elsewhere, it takes you back there.",
+      "es": "Un mensaje solo sale con Intro en su barra: pulsada en otro lugar, te lleva a ella.",
+      "es-419": "Un mensaje solo sale con Intro en su barra: presionada en otro lugar, te lleva a ella.",
+      "pt": "Uma mensagem só sai com Enter na sua barra: em outro lugar, ele leva você até ela.",
+      "pt-PT": "Uma mensagem só sai com Enter na sua barra: noutro sítio, leva-te até ela.",
+      "de": "Eine Nachricht geht nur mit Enter in ihrer Leiste raus: Woanders bringt es dich dorthin.",
+      "ja": "メッセージは入力バーで Enter を押したときだけ送信されます。別の場所で押すとバーに戻ります。",
+      "zh-CN": "只有在输入栏按回车才会发送消息：在别处按下会回到输入栏。",
+      "zh-TW": "只有在輸入列按 Enter 才會傳送訊息：在別處按下會回到輸入列。",
+      "ar": "لا تُرسل الرسالة إلا بالضغط على Enter في شريطها، وفي مكان آخر يعيدك إليه."
+    }
+  ]
+}

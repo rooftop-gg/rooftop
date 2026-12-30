@@ -1,26 +1,86 @@
 /* Where one writes: the field, the pictures about to go, who is typing, the reply, and the server's emojis. */
 
 @layer look {
-  /* one field to write in: grows for multiline pastes and Shift+Enter, Enter sends on desktop */
-  html.sober #say { position: relative; align-items: flex-end; gap: 4px; margin-top: 8px; padding: 4px 6px; border-radius: var(--r); background: var(--s2) }
-  html.sober #say:focus-within { box-shadow: 0 0 0 2px var(--s4) }
-  html.sober #say > #composerplus { display: none; flex: none; transition: transform .16s ease, background .14s ease, color .14s ease }
-  html.sober #say > #composerplus.on { background: color-mix(in oklab, var(--accent) 20%, var(--s3)); color: var(--accent-soft); transform: rotate(45deg) }
+  /* The bar one writes in (chat/bar.ts), the same for Messages, a room's text, a call and a bubble. Its own width says how it
+     stands, never the screen's: on one line, or under 560 px the words over their buttons. */
+  html.sober .say { position: relative; margin-top: 8px; border-radius: 14px; --say-x: 8px }
+  html.sober .say-in { container-type: inline-size }
+  html.sober .say-row { display: flex; align-items: flex-end; gap: 4px; padding: 5px }
+  html.sober .say-row > .b { flex: none; width: 34px; height: 34px; border-radius: 8px }
+  html.sober .say-row > .b .ico { width: 17.5px; height: 17.5px }
+  html.sober .say-row > .say-mic { width: 30px; height: 30px; margin-bottom: 2px }
+  html.sober .say-row > .say-mic .ico { width: 15.5px; height: 15.5px }
+  html.sober .say-row > .b:is(.on, [aria-expanded="true"]) { background: var(--s4) !important; color: var(--t1) !important }
+  html.sober .say-plus .ico { transition: transform .16s }
+  html.sober .say-plus[aria-expanded="true"] .ico { transform: rotate(45deg) }
+  html.sober .say.recording .say-row > :not(.voicerec-bar, .say-mic) { display: none }
+  html.sober .say-row > .voicerec-bar {
+    order: -1; flex: 1; min-width: 0; min-height: 36px; display: flex; align-items: center; gap: 8px; padding-inline: 8px; white-space: nowrap;
+    font: 500 calc(13px * var(--font-scale, 1))/1 var(--body); color: var(--t2) }
+  html.sober .voicerec-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--red) }
+  html.sober .voicerec-time { font-weight: 600; color: var(--t1) }
+  html.sober .voicerec-max { font-size: calc(11.5px * var(--font-scale, 1)); color: var(--t3) }
+  html.sober .voicerec-spacer { flex: 1 }
+  html.sober .say-row > [hidden] { display: none !important }
+  /* Enter sends: the button that does is a phone's, where Enter starts a new line. */
+  html.sober .say-row > .say-send { display: none; border-radius: 999px }
 
-  /* On a wide window, the desktop app's sizes; `+` attach sits on the far left for SOTA parity. */
-  html.sober #win.extended #say > .b-icon { width: 34px; height: 34px; border-radius: 8px }
-  html.sober #win.extended #say > .b-icon .ico { width: 17.5px; height: 17.5px }
-  html.sober #win.extended #say > #attach { order: -1; background: var(--s3); color: var(--t1) }
-  html.sober #win.extended #say > #attach:hover { background: var(--s4) }
-  html.sober #win.extended #say > #voicenotebtn { width: 30px; height: 30px; margin-bottom: 2px }
-  html.sober #win.extended #say > #voicenotebtn .ico { width: 15.5px; height: 15.5px }
+  /* The words */
+  html.sober .say-field { flex: 1; min-width: 0; display: flex; align-items: flex-start }
+  html.sober .say-input-wrap { position: relative; flex: 1; min-width: 0 }
+  html.sober .say .say-input {
+    position: relative; z-index: 1; display: block; width: 100%; height: 36px; min-height: 36px; margin: 0; padding: 8px var(--say-x);
+    border: 0; outline: none; background: none; box-shadow: none; resize: none; overflow-y: hidden; user-select: text;
+    color: var(--t1); font: 400 var(--chat-font-size, 14px)/var(--chat-line-height, 20px) var(--body) }
+  html.sober .say .say-input::placeholder { color: var(--t3) }
+
+  /* The style and the language on */
+  html.sober .say-chips { flex: none; display: flex; align-items: center; gap: 4px; height: 34px }
+  html.sober .say-chips[hidden] { display: none }
+  html.sober .say-chip {
+    display: inline-flex; align-items: center; height: 26px; border-radius: 8px; color: var(--chip, var(--accent-soft));
+    background: color-mix(in oklab, var(--chip, var(--accent)) 14%, transparent) }
+  html.sober .say-chip > .b { height: 26px; border-radius: 8px; color: inherit; background: none }
+  html.sober .say-chip > .b:is(:hover, [aria-expanded="true"]) { background: color-mix(in oklab, var(--chip, var(--accent)) 22%, transparent) !important }
+  html.sober .say-chip > .say-chip-go { padding: 0 6px 0 8px; font: 700 calc(12px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .say-chip > .say-chip-x { width: 22px; min-width: 22px }
+  html.sober .say-chip > .say-chip-x .ico { width: 12px; height: 12px }
+  html.sober .say.translating .say-chip-lang { opacity: .55; pointer-events: none }
+
+  @container (width < 560px) {
+    html.sober .say-row { flex-wrap: wrap; align-items: center; gap: 5px 4px; padding: 6px 9px 5px }
+    html.sober .say-row > .b { width: 30px; height: 30px }
+    html.sober .say-row > .b .ico { width: 16px; height: 16px }
+    html.sober .say-row > .say-mic { margin-bottom: 0 }
+    html.sober .say-row > .say-chips { order: -2; flex: 1 0 100%; height: 26px }
+    html.sober .say-row > .say-field { order: -1; flex: 1 0 100%; position: relative }
+    html.sober:not(.phone) .say-field::after {
+      content: ""; position: absolute; inset: auto -2px -2px -6px; height: 1px; background: var(--hairline) }
+    html.sober .say-row > .say-plus { margin-inline-end: auto }
+  }
+
+  /* Fingers. A narrow one keeps one line, so the keyboard leaves room to read: « + », the words with the emojis in their pill
+     (the GIFs and the sounds are the tabs beside them), the wizz and the voice message, which leave their place to Send. */
+  html.sober.phone .say .say-input { height: 40px; min-height: 40px; padding-block: 10px; font-size: max(16px, var(--chat-font-size, 16px)); line-height: 20px }
+  html.sober.phone .say.has-content:not(.recording) .say-send { display: inline-flex }
+  html.sober.phone #win.compact .say { margin-top: 0; border-radius: 0; background: transparent; box-shadow: none; --say-x: 14px }
+  @container (width < 560px) {
+    html.sober.phone .say-row { align-items: flex-end; gap: 6px; padding: 6px 8px }
+    html.sober.phone .say-row > .b { width: 38px; height: 38px; margin: 0 0 1px; border-radius: 999px }
+    html.sober.phone .say-row > .b .ico { width: 18px; height: 18px }
+    html.sober.phone .say-row > .say-field { order: 0; flex: 1 1 0; border-radius: 20px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
+    html.sober.phone .say-row > .say-field:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 62%, transparent) }
+    html.sober.phone .say .say-input { padding-inline-end: 40px }
+    html.sober.phone .say-row > .say-emoji { width: 34px; height: 34px; margin: 0 2px 3px -42px; z-index: 2; background: none }
+    html.sober.phone .say-row > :is(.say-gif, .say-sound), html.sober.phone .say.has-content .say-row > :is(.say-wizz, .say-mic) { display: none }
+  }
 
   /* Nothing said here yet: what this place is, just above where one writes */
   html.sober .emptyroom, html.sober #win.compact .emptyroom { display: none }
-  html.sober #win.extended .lines:empty ~ .emptyroom:not([hidden]) {
+  html.sober #win.extended :where(#talk) .lines:empty ~ .emptyroom:not([hidden]) {
     flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 24px 26px 28px }
-  html.sober #win.extended .lines:empty:has(~ .emptyroom:not([hidden])) { flex: none; height: 0; min-height: 0; padding: 0 }
-  html.sober #win.extended .lines:empty:has(~ .emptyroom:not([hidden]))::before { display: none }
+  html.sober #win.extended :where(#talk) .lines:empty:has(~ .emptyroom:not([hidden])) { flex: none; height: 0; min-height: 0; padding: 0 }
+  html.sober #win.extended :where(#talk) .lines:empty:has(~ .emptyroom:not([hidden]))::before { display: none }
   html.sober .emptyroom .er-ico {
     flex: none; width: 34px; height: 34px; margin-bottom: 8px; border-radius: 10px; display: grid; place-items: center;
     background: var(--s2); border: 1px solid var(--hairline); color: var(--t3) }
@@ -43,133 +103,14 @@
   html.sober .dmnone h2 { margin: 0; font: 600 calc(14px * var(--font-scale, 1))/1.618 var(--body); color: var(--t1) }
   html.sober .dmnone p { margin: 0; max-width: 320px; font: 400 calc(12px * var(--font-scale, 1))/1.618 var(--body); color: var(--t3) }
   html.sober .dmnone .dn-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px }
-  html.sober .dmnone .dn-voice,
-  html.sober .dmnone .dn-add { height: 36px; padding: 0 16px; gap: 8px; border-radius: 10px; font: 600 calc(13px * var(--font-scale, 1))/1 var(--body) }
-  html.sober .dmnone .dn-add { padding: 0 17px }
-  html.sober .dmnone .dn-voice .ico,
-  html.sober .dmnone .dn-add .ico { width: 15px; height: 15px }
+  html.sober .dmnone .dn-actions > .b { height: 36px; padding: 0 16px; gap: 8px; border-radius: 10px; font: 600 calc(13px * var(--font-scale, 1))/1 var(--body) }
+  html.sober .dmnone .dn-actions > .b-soft { padding: 0 17px }
+  html.sober .dmnone .dn-actions > .b .ico { width: 15px; height: 15px }
   html.sober .dmnone .dn-wait {
     height: 32px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 999px;
     background: var(--s2); border: 1px solid var(--hairline); font: 500 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t2) }
 
-  /* Narrow side-by-side desktop chat: single clean row with secondary actions folded inside `+` */
-  html.sober #win.extended.inroom:not(.chanread) #say {
-    flex-wrap: nowrap; align-items: flex-end; gap: 4px; padding: 5px 6px;
-  }
-  html.sober #win.extended.inroom:not(.chanread) #say > #composerplus {
-    display: inline-flex; order: 0; width: 32px; height: 32px; border-radius: 9px;
-  }
-  html.sober #win.extended.inroom:not(.chanread) #say > #sayfield {
-    order: 1; flex: 1 1 auto; min-width: 0;
-  }
-  html.sober #win.extended.inroom:not(.chanread) #say #sayinput {
-    width: 100%; padding: 7px 6px; border-bottom: 0; margin-bottom: 0;
-  }
-  html.sober #win.extended.inroom:not(.chanread) #say > :is(#attach, #stylebutton, #translatebutton, #gifbutton, #soundbutton, #wizz) {
-    display: none !important;
-  }
-  html.sober #win.extended.inroom:not(.chanread) #say > #emojibutton { order: 2; width: 32px; height: 32px }
-  html.sober #win.extended.inroom:not(.chanread) #say > #voicenotebtn { order: 3; width: 32px; height: 32px }
-  html.sober #win.extended.inroom:not(.chanread) #say > #saylong,
-  html.sober #win.compact #say > #saylong {
-    position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 6;
-    padding: 6px 10px; border-radius: 10px; background: var(--s1);
-    box-shadow: 0 0 0 1px var(--hairline-strong), 0 8px 24px oklch(0 0 0 / .45);
-  }
-
-  /* mobile single-pill composer: [ + ] [ Message... 😊 ] [ 🎙️ / ↑ ] */
-  html.sober #win.compact #say {
-    flex-wrap: nowrap; align-items: flex-end; gap: 6px;
-    margin-top: 6px; padding: 6px 8px;
-    background: transparent; box-shadow: none; border-radius: 0;
-  }
-  html.sober #win.compact #say:focus-within { box-shadow: none }
-  html.sober #win.compact #say > :is(#attach, #stylebutton, #translatebutton, #gifbutton, #soundbutton, #wizz) {
-    display: none !important;
-  }
-  html.sober #win.compact #say > #composerplus {
-    display: inline-flex; order: 0; width: 38px; height: 38px; min-width: 38px;
-    border-radius: 999px; background: var(--s2);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--t1);
-  }
-  html.sober #win.compact #say > #sayfield {
-    order: 1; flex: 1 1 auto; width: auto; min-width: 0;
-    border-radius: 20px; background: var(--s2);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong);
-    transition: box-shadow .14s ease;
-  }
-  html.sober #win.compact #say > #sayfield:focus-within {
-    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 62%, transparent);
-  }
-  html.sober #win.compact #say #sayinput {
-    width: 100%; min-width: 0;
-    padding: 9px 40px 9px 14px;
-    border-radius: 20px; background: transparent; box-shadow: none;
-  }
-  html.sober #win.compact #say #sayinput:focus {
-    box-shadow: none;
-  }
-  html.sober #win.compact #say > #emojibutton {
-    order: 2; width: 34px; height: 34px; min-width: 34px;
-    margin-left: -42px; margin-right: 2px; margin-bottom: 2px;
-    border-radius: 999px; z-index: 2; color: var(--t2); background: transparent;
-  }
-  html.sober #win.compact #say > #voicenotebtn {
-    order: 3; display: inline-flex; width: 38px; height: 38px; min-width: 38px;
-    border-radius: 999px; background: var(--s2);
-    box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--t1);
-  }
-  html.sober #win.compact #say.has-content > #voicenotebtn { display: none !important }
-  html.sober #win.compact #say:not(.has-content) > #sendbutton { display: none !important }
-  html.sober #win.compact #say.recording > :is(#composerplus, #sayfield, #emojibutton, #sendbutton) { display: none !important }
-
-  /* Dedicated tactile Send button: circular violet pill on compact/mobile, shown when ready on desktop */
-  html.sober #say > #sendbutton {
-    order: 4; width: 32px; height: 32px; min-width: 32px; border-radius: 9px; flex: none;
-    transition: opacity .12s ease, transform .1s ease, background .12s ease }
-  html.sober #win.extended #say > #sendbutton:not(.ready) { display: none }
-  html.sober #win.compact #say > #sendbutton {
-    order: 3; width: 38px; height: 38px; min-width: 38px; margin-left: 0; border-radius: 999px;
-    background: var(--accent); color: #fff; box-shadow: 0 3px 12px color-mix(in oklab, var(--accent) 42%, transparent) }
-  html.sober #win.compact #say > #sendbutton.ready:active { transform: scale(.92) }
-
-  /* Zero-jump `+` drawer on mobile (matches exact memorized keyboard height) & crisp popover on narrow desktop */
-  html.sober .composer-drawer {
-    flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px 8px; align-content: start;
-    height: var(--kb-height, 250px); overflow-y: auto;
-    padding: 14px 12px calc(14px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))));
-    background: var(--s1); border-top: 1px solid var(--hairline);
-    animation: sober-fade .14s ease-out;
-  }
-  html.sober .composer-drawer[hidden] { display: none !important }
-  html.sober .composer-drawer.popover {
-    position: absolute; left: 10px; bottom: 58px; z-index: 40;
-    width: min(300px, calc(100% - 20px)); height: auto; max-height: 260px;
-    padding: 10px; border-radius: 14px;
-    background: var(--s1); border: 1px solid var(--hairline-strong);
-    box-shadow: 0 14px 36px oklch(0 0 0 / .5);
-  }
-  html.sober .composer-drawer-item {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 6px; padding: 8px 4px; height: auto; border-radius: 12px;
-    background: transparent; color: var(--t2);
-  }
-  html.sober .composer-drawer-item:hover,
-  html.sober .composer-drawer-item:active { background: var(--s2); color: var(--t1) }
-  html.sober .composer-drawer-item .cd-ic {
-    width: 44px; height: 44px; border-radius: 14px;
-    background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong);
-    display: flex; align-items: center; justify-content: center;
-    font: 700 calc(15px * var(--font-scale, 1))/1 var(--body); color: var(--t1);
-  }
-  html.sober .composer-drawer.popover .composer-drawer-item .cd-ic { width: 38px; height: 38px; border-radius: 11px }
-  html.sober .composer-drawer-item .cd-ic .ico { width: 19px; height: 19px }
-  html.sober .composer-drawer-item .cd-lbl {
-    font: 500 calc(11.5px * var(--font-scale, 1))/1.2 var(--body);
-    color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
-  }
-  /* SOTA horizontal staged attachment tray: compact cards, hover actions, click to preview/edit, HD toggle */
+  /* What waits to go, over the text: a card each, side by side; pressed, it says more (name, description, HD, spoiler). */
   html.sober .tray {
     display: flex; flex-direction: column; gap: 8px;
     margin-top: 8px; padding: 10px 10px 8px;
@@ -239,7 +180,7 @@
   html.sober .tray-add-more:hover { border-color: var(--accent); color: var(--t1) }
   html.sober .tray-add-more .ico { width: 16px; height: 16px }
   html.sober .tray-foot {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px;
     padding-top: 6px; border-top: 1px solid var(--hairline);
     font: 500 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t3);
   }
@@ -258,7 +199,6 @@
     padding: 3px 6px; border-radius: 6px; cursor: pointer;
   }
   html.sober .tray-clear-btn:hover { color: var(--red-hi); background: color-mix(in oklab, var(--red) 15%, transparent) }
-  html.sober .tray:not([hidden]) + #say { margin-top: 4px }
 
   /* Click-to-edit attachment dialog (preview, filename, optional alt-text, HD/Original, spoiler) */
   dialog.att-edit-dlg {
@@ -294,7 +234,7 @@
     font: 600 calc(12.5px * var(--font-scale, 1))/1.25 var(--body); color: var(--t1); cursor: pointer;
   }
   .att-edit-foot { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px }
-  /* Live "is typing…" bar right above #say, plus inline animated dots in DM header, Friends list & Hall */
+  /* Live "is typing…" bar right above the bar, plus inline animated dots in DM header, Friends list & Hall */
   html.sober .typingbar {
     flex: none; display: flex; align-items: center; gap: 7px; padding: 4px 4px 0;
     font: 500 calc(12px * var(--font-scale, 1))/calc(16px * var(--font-scale, 1)) var(--body); color: var(--accent-soft);
@@ -310,8 +250,8 @@
   @media (prefers-reduced-motion: reduce) { html.sober .tdots i { animation: none; opacity: .8 } }
   html.sober :is(.what small.is-typing, .fchip-txt small.is-typing, #talklabel.person .what small.is-typing) {
     display: inline-flex; align-items: center; gap: 5px; color: var(--accent-soft); font-weight: 500 }
-  html.sober .typingbar:not([hidden]) + #say { margin-top: 4px }
-  /* Composer reply banner right above #say */
+  html.sober :is(.tray, .typingbar, .replybar):not([hidden]) + .say { margin-top: 4px }
+  /* Composer reply banner right above the bar */
   html.sober .replybar {
     flex: none; display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 6px 5px 11px;
     border-radius: 10px; background: var(--s2);
@@ -326,15 +266,9 @@
   html.sober .replybar-x:hover { color: var(--t1) }
   html.sober .replybar-ping { flex: none; font-weight: 600; color: var(--t3); text-decoration: line-through }
   html.sober .replybar-ping[aria-pressed="true"] { color: var(--accent, var(--t1)); text-decoration: none }
-  html.sober .replybar:not([hidden]) + #say { margin-top: 4px }
   /* files carried over the conversation: it lights up where they will land */
   html.sober #win:not(.extended.reading) #talk { position: relative }
-  html.sober #talk.dropping::after { content: attr(data-drop); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--r); background: color-mix(in oklab, var(--s0) 82%, transparent); box-shadow: inset 0 0 0 2px var(--t2); font: 600 calc(15px * var(--font-scale, 1))/1 var(--body); color: var(--t1); pointer-events: none; z-index: 5 }
-  html.sober #say #sayfield { flex: 1; min-width: 0; display: flex; align-items: flex-start }
-  html.sober #say .say-input-wrap { position: relative; flex: 1; min-width: 0 }
-  html.sober #say #sayinput { position: relative; z-index: 1; display: block; width: 100%; height: 36px; min-height: 36px; max-height: 260px; padding: 8px 14px; background: none; box-shadow: none; font: 400 calc(15px * var(--font-scale, 1))/calc(20px * var(--font-scale, 1)) var(--body); resize: none; overflow-y: hidden }
-  html.sober #say #sayinput:focus { box-shadow: none }
-  html.sober.phone #say #sayinput { height: 40px; min-height: 40px; padding: 10px 14px; line-height: 20px }
+  html.sober :is(#talk, .dmd-win).dropping::after { content: attr(data-drop); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--r); background: color-mix(in oklab, var(--s0) 82%, transparent); box-shadow: inset 0 0 0 2px var(--t2); font: 600 calc(15px * var(--font-scale, 1))/1 var(--body); color: var(--t1); pointer-events: none; z-index: 5 }
 }
 
 /* Custom Server Emojis & :shortcode: Autocomplete */
@@ -494,7 +428,7 @@
 }
 
 /* In-place multicolor draft layer & inline frame glyphs merged directly inside the writing box. */
-html.sober #say .composer-frame {
+html.sober .say .composer-frame {
   flex: none;
   font-size: var(--chat-font-size, 14px);
   line-height: var(--chat-line-height, 20px);
@@ -503,18 +437,16 @@ html.sober #say .composer-frame {
   pointer-events: none;
   opacity: 0.45;
 }
-html.sober #say .composer-frame[hidden] { display: none }
-html.sober #say #sayfield.has-text .composer-frame { opacity: 1 }
-html.sober #say .composer-frame-open { padding: 8px 2px 0 14px }
-html.sober #say .composer-frame-close { padding: 8px 14px 0 2px }
-html.sober #win.compact #say .composer-frame-open { padding: 9px 2px 0 14px }
-html.sober #win.compact #say .composer-frame-close { padding: 9px 40px 0 2px }
-html.sober.phone #say .composer-frame-open { padding-top: 10px; font-size: max(16px, var(--chat-font-size, 16px)); line-height: 22px }
-html.sober.phone #say .composer-frame-close { padding-top: 10px; font-size: max(16px, var(--chat-font-size, 16px)); line-height: 22px }
-html.sober #say #sayfield.has-frame-open #sayinput { padding-left: 2px }
-html.sober #say #sayfield.has-frame-close #sayinput { padding-right: 2px }
+html.sober .say .composer-frame[hidden] { display: none }
+html.sober .say-field.has-text .composer-frame { opacity: 1 }
+html.sober .say .composer-frame-open { padding: 8px 2px 0 var(--say-x) }
+html.sober .say .composer-frame-close { padding: 8px var(--say-x) 0 2px }
+html.sober .say .say-field.has-frame-open .say-input { padding-left: 2px }
+html.sober .say .say-field.has-frame-close .say-input { padding-right: 2px }
+html.sober.phone .say .composer-frame { padding-top: 10px; font-size: max(16px, var(--chat-font-size, 16px)) }
+@container (width < 560px) { html.sober.phone .say .composer-frame-close { padding-right: 40px } }
 
-html.sober #say .draft-style-layer {
+html.sober .say .draft-style-layer {
   position: absolute;
   top: 0;
   left: 0;
@@ -527,18 +459,18 @@ html.sober #say .draft-style-layer {
   word-break: normal;
   box-sizing: border-box;
 }
-html.sober #say .draft-style-layer[hidden] { display: none }
-html.sober #say #sayinput.has-style-layer {
+html.sober .say .draft-style-layer[hidden] { display: none }
+html.sober .say .say-input.has-style-layer {
   color: transparent !important;
   caret-color: var(--cs-caret, var(--t1));
   text-decoration: none !important;
 }
-html.sober #say #sayinput.has-style-layer::selection {
+html.sober .say .say-input.has-style-layer::selection {
   background: color-mix(in oklab, var(--accent) 34%, transparent);
   color: transparent;
 }
-html.sober #say.recording .draft-style-layer,
-html.sober #say.recording .composer-frame { display: none }
+html.sober .say.recording .draft-style-layer,
+html.sober .say.recording .composer-frame { display: none }
 
 /* A read-only conversation must not inherit the flex layout of the composer. */
 #talk > #say[hidden] { display: none !important }

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Le bouton Événements a la même hauteur et les mêmes espaces que dans l'app ordinateur.",
+      "en": "The Events button has the same height and spacing as in the desktop app.",
+      "es": "El botón Eventos tiene la misma altura y los mismos espacios que en la app de escritorio.",
+      "es-419": "El botón Eventos tiene la misma altura y los mismos espacios que en la app de escritorio.",
+      "pt": "O botão Eventos tem a mesma altura e os mesmos espaços do app para computador.",
+      "pt-PT": "O botão Eventos tem a mesma altura e os mesmos espaços da app para computador.",
+      "de": "Der Button Events hat dieselbe Höhe und dieselben Abstände wie in der Desktop-App.",
+      "ja": "「イベント」ボタンの高さと余白がデスクトップアプリと同じになりました。",
+      "zh-CN": "“活动”按钮的高度和间距现与桌面应用一致。",
+      "zh-TW": "「活動」按鈕的高度和間距現在與桌面應用程式一致。",
+      "ar": "أصبح زر الأحداث بنفس الارتفاع والمسافات كما في تطبيق سطح المكتب."
+    }
+  ]
+}

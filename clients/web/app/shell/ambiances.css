@@ -117,7 +117,7 @@
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
   }
-  html.sober[data-ambiance] #win:not(.login) #say {
+  html.sober[data-ambiance] #win:not(.login) .say {
     background: rgba(var(--amb-tint-rgb, 11, 10, 20), var(--amb-composer-alpha, 0.76));
     backdrop-filter: blur(22px);
     -webkit-backdrop-filter: blur(22px);

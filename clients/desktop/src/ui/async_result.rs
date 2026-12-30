@@ -269,8 +269,8 @@ pub enum AsyncResult {
         title: String,
         subtitle: String,
     },
-    /// Whether the connected front server offers `/api/translate`.
-    FrontTranslateAvailable(bool),
+    /// What the connected front server offers: `/api/translate`, `/api/gifs`.
+    FrontServices { translate: bool, gifs: bool },
     /// Bounded fallback to connect Hub if Home welcome hasn't arrived yet on cold launch.
     HubBootFallback(u64),
     /// Chat message translation finished.

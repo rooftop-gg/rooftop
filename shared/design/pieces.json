@@ -4,7 +4,7 @@
  "clients/desktop/src/ui/chrome/banners.rs": 3,
  "clients/desktop/src/ui/chrome/live_dock.rs": 6,
  "clients/desktop/src/ui/chrome/top_bar.rs": 1,
- "clients/desktop/src/ui/dm_dock.rs": 2,
+ "clients/desktop/src/ui/dm_dock.rs": 1,
  "clients/desktop/src/ui/door.rs": 1,
  "clients/desktop/src/ui/home_view/hero.rs": 2,
  "clients/desktop/src/ui/loot/stage.rs": 2,

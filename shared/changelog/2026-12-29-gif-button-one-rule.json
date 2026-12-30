@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "fixed",
+      "fr": "Si le serveur n'a pas de GIF, leur bouton est masqué aussi en conversation privée. Les autres restent à leur place.",
+      "en": "When a server has no GIFs, their button is hidden in direct messages too. The others stay in place.",
+      "es": "Si el servidor no tiene GIF, su botón también se oculta en los mensajes directos. Los demás siguen en su sitio.",
+      "es-419": "Si el servidor no tiene GIF, su botón también se oculta en los mensajes directos. Los demás siguen en su lugar.",
+      "pt": "Se o servidor não tem GIFs, o botão também some nas mensagens diretas. Os outros ficam no lugar.",
+      "pt-PT": "Se o servidor não tiver GIFs, o botão também fica oculto nas mensagens diretas. Os outros ficam no lugar.",
+      "de": "Hat ein Server keine GIFs, ist ihr Button auch in Direktnachrichten ausgeblendet. Die anderen bleiben an ihrem Platz.",
+      "ja": "サーバーにGIFがない場合、ダイレクトメッセージでもGIFボタンを表示しません。他のボタンの位置は変わりません。",
+      "zh-CN": "服务器不提供 GIF 时，私信中也会隐藏 GIF 按钮，其他按钮保持原位。",
+      "zh-TW": "伺服器不提供 GIF 時，私訊中也會隱藏 GIF 按鈕，其他按鈕保持原位。",
+      "ar": "إذا لم يوفر الخادم صور GIF، يُخفى زرها في الرسائل الخاصة أيضًا، وتبقى الأزرار الأخرى في مكانها."
+    }
+  ]
+}

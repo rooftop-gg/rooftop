@@ -25,6 +25,9 @@ mod outbox;
 mod reconnect;
 mod messages;
 mod dm_dock;
+mod keyboard;
+mod outage;
+mod bar;
 mod encrypted;
 mod feedback;
 mod folders;
@@ -44,6 +47,8 @@ struct Bench {
     home_rx: mpsc::UnboundedReceiver<HomeCommand>,
     /// Feed simulated Home WebSocket events into the window.
     home_evt_tx: mpsc::UnboundedSender<HomeEvent>,
+    /// And what a server said.
+    net_evt_tx: mpsc::UnboundedSender<NetEvent>,
     /// What the window asked of the call.
     media_rx: mpsc::UnboundedReceiver<MediaCommand>,
 }
@@ -110,7 +115,7 @@ fn open_room_with(
     let recorder = CallRecorder::new(false, 30);
     let audio_shared = AudioShared::new(false, sounds.clone(), recorder.clone());
     let (net_cmd_tx, net_rx) = mpsc::unbounded_channel();
-    let (_net_evt_tx, net_evt_rx) = mpsc::unbounded_channel();
+    let (net_evt_tx, net_evt_rx) = mpsc::unbounded_channel();
     let (home_cmd_tx, home_rx) = mpsc::unbounded_channel();
     let (home_evt_tx, home_evt_rx) = mpsc::unbounded_channel();
     let (media_cmd_tx, media_rx) = mpsc::unbounded_channel();
@@ -148,11 +153,13 @@ fn open_room_with(
             .insert(ROOM.into(), (1..=n).map(|id| line(id, (id as usize / 3) % 7, start + id * 60_000)).collect());
         this.room_history_synced.insert(ROOM.into());
         this.rooms_synced = true;
+        // The front answered, and has GIFs.
+        this.front_gifs_available = Some(true);
         this.active_view = ActiveView::Room { channel_id: ROOM.into(), read_only: true };
         this
     });
     drop(_rt_guard);
-    Bench { window, _app: app, _rt: rt, net_rx, home_rx, home_evt_tx, media_rx }
+    Bench { window, _app: app, _rt: rt, net_rx, home_rx, home_evt_tx, net_evt_tx, media_rx }
 }
 
 impl Bench {
@@ -588,7 +595,11 @@ fn drag_and_copy(b: &mut Bench, from: Point<Pixels>, to: Point<Pixels>) -> Optio
 
 /// A bench with three friends who can write, signed in as "me".
 fn dm_dock_bench() -> Bench {
-    let mut b = open_room_sized(5, 1280., 800.);
+    dm_dock_bench_sized(1280., 800.)
+}
+
+fn dm_dock_bench_sized(width: f32, height: f32) -> Bench {
+    let mut b = open_room_sized(5, width, height);
     b.frame(|this| {
         this.home_me = Some("me".into());
         this.dm_dock_account = Some("me".into());

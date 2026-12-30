@@ -311,6 +311,18 @@ impl RooftopApp {
         }
     }
 
+    /// Whether the server a GIF search goes to has any to offer: without, no GIF button nor tab, in a room or a conversation.
+    /// The front did not answer: a server of its own speaks for it. Nobody did: no button that would find nothing.
+    pub(in crate::ui) fn gifs_available(&self) -> bool {
+        let here = self.server_info.as_ref().map(|i| i.gifs);
+        if self.active_service_origin() != self.http.front_url {
+            return here.unwrap_or(false);
+        }
+        let of_the_front = crate::store::same_server_url(&self.active_server_url, &self.http.front_url)
+            || self.is_place_server(&self.active_server_url);
+        self.front_gifs_available.or(here.filter(|_| of_the_front)).unwrap_or(false)
+    }
+
     pub fn ensure_link_preview(&mut self, url: String) {
         if let Some(existing) = self.link_previews.get(&url) {
             if existing.is_some() {

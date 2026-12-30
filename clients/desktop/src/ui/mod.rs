@@ -30,6 +30,7 @@ pub mod home_view;
 pub mod stream_view;
 pub mod toast;
 pub mod watch;
+mod writing;
 mod app;
 // What is not the window's state, one file per subject (it was here: what was private is pub(super)).
 mod selection;
@@ -51,6 +52,7 @@ mod viewer;
 mod first_launch;
 pub use self::{
     selection::*,
+    writing::*,
     notify::*,
     staged::*,
     updates::*,
@@ -333,7 +335,8 @@ pub enum ModalKind {
     Report {
         account_id: String,
         target_name: String,
-        message_id: Option<u64>,
+        /// The line it is about, if one: whether it is a private message, and its number.
+        message: Option<(bool, u64)>,
         reason: String,
     },
     /// A room's settings, from its « ⋯ »: « Salon » and « Membres ».

@@ -57,14 +57,12 @@ import { startViewer } from '../viewer'
 import { t, tr } from '../words'
 import { type ThemeChoice, normalizeThemeChoice, resolveTheme } from '../themes'
 import '../scene'
-import { applyAmbiance, asBlob, iconButton, paint, paintStyleButton, reportTelemetry, rooms, showNotice, showNoticeToast, shownRoomId, viewerDeps } from './index'
+import { applyAmbiance, asBlob, iconButton, paint, paintStyle, reportTelemetry, rooms, showNotice, showNoticeToast, shownRoomId, viewerDeps } from './index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const coreState = {} as {
   dockCamPreviewOn: boolean
   inAppPipDismissedKey: string
-  stagedFor: string
-  staged: StagedFile[]
 }
 
 declare global { interface Window { rooftop: RooftopApi; __rooftop: unknown } }
@@ -286,9 +284,6 @@ export function toggleLobbyGuide(): void {
 }
 /** Files waiting above the text to go out with it (the tray, under « files pasted, dropped or chosen »). */
 export interface StagedFile { file: File; url: string; image: boolean; video: boolean; width?: number; height?: number; duration?: number; poster?: string; spoiler?: boolean; alt?: string; hd?: boolean }
-coreState.staged = []
-/** The conversation the files were put in: another one on screen leaves them behind. */
-coreState.stagedFor = ''
 
 /** Palette or the system's, chosen in Settings → Appearance. Obsidian (dark) unless asked: a Linux desktop that states
  *  no preference reads as light, which would have turned everyone light. The sign-in keeps its scene, dark, in all themes. */
@@ -302,7 +297,7 @@ export function applyTheme(): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (meta) meta.content = resolved.swatch.bg
   try { applyAmbiance() } catch { /* early boot before ambiances module initializes */ }
-  try { paintStyleButton() } catch { /* early boot before DOM ready */ }
+  try { paintStyle() } catch { /* early boot before DOM ready */ }
 }
 lightSystem.addEventListener('change', applyTheme)
 applyTheme()

@@ -99,9 +99,10 @@ impl RooftopApp {
                     }
                 }
                 AsyncResult::InviteServerInfoLoaded { key, info } => self.on_invite_server_info_loaded(key, info),
-                AsyncResult::FrontTranslateAvailable(avail) => {
-                    self.front_translate_available = avail;
-                    if avail {
+                AsyncResult::FrontServices { translate, gifs } => {
+                    self.front_translate_available = translate;
+                    self.front_gifs_available = Some(gifs);
+                    if translate {
                         self.backfill_active_scope_if_enabled();
                     }
                 }
@@ -175,7 +176,7 @@ impl RooftopApp {
                     Err(e) => self.push_toast(format!("Suppression refusée : {e}")),
                 },
                 AsyncResult::FilesPicked { target_key, ticket } => self.files_adding.push((ticket, target_key)),
-                AsyncResult::FilesStaged { target_key, ticket, batch } => self.on_files_staged(target_key, ticket, batch, cx),
+                AsyncResult::FilesStaged { target_key, ticket, batch } => self.on_files_staged(target_key, ticket, batch, window, cx),
                 AsyncResult::Outbox(news) => self.on_outbox_news(news),
                 AsyncResult::EncryptedAttachmentOpened { e2ee_gen, path, saved_only, error } => {
                     self.on_encrypted_attachment_opened(e2ee_gen, path, saved_only, error);

@@ -45,32 +45,34 @@ impl RooftopApp {
         true
     }
 
-    /// Its words become a field in their place, holding them as they are.
-    pub fn start_msg_edit(&mut self, is_dm: bool, target: String, id: u64, text: &str, cx: &mut Context<Self>) {
+    /// Its words become a field in their place, holding them as they are, among the lines shown there.
+    pub fn start_msg_edit(&mut self, at: &At, is_dm: bool, target: String, id: u64, text: &str, cx: &mut Context<Self>) {
         self.clear_hovered_msg();
-        self.editing_msg = Some(EditingMsg { is_dm, target, id });
         self.recent_msg_ids.remove(&id);
-        self.msg_edit_lines_bucket = msg_edit_height_bucket(text);
-        self.mention_index = 0;
-        self.mention_dismissed_at = None;
-        self.channel_dismissed_at = None;
-        self.emoji_dismissed_at = None;
-        self.mention_was_open = false;
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        wr.editing = Some(EditingMsg { is_dm, target, id });
+        wr.edit_lines_bucket = msg_edit_height_bucket(text);
+        wr.forget_suggestions();
+        wr.mention_was_open = false;
         let end = text.len();
-        self.msg_edit_input.update(cx, |s, cx| {
+        wr.edit_input.update(cx, |s, cx| {
             s.emplace(text, cx);
             s.move_to(end, cx);
         });
-        self.msg_edit_view.update(cx, |v, cx| v.reset_scroll(cx));
-        self.pending_focus = Some(self.msg_edit_input.focus_handle(cx));
+        wr.edit_view.update(cx, |v, cx| v.reset_scroll(cx));
+        let fh = wr.edit_input.focus_handle(cx);
+        self.pending_focus = Some(fh);
     }
 
     /// Up in an empty composer: one's last line of what is on screen, rewritten; false when there is none to take.
-    pub fn edit_last_own_line(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.chat_input.read(cx).as_str().is_empty() || !self.staged_files.is_empty() || self.editing_msg.is_some() {
+    pub fn edit_last_own_line(&mut self, at: &At, cx: &mut Context<Self>) -> bool {
+        let free = self
+            .writing_at(at)
+            .is_some_and(|wr| wr.input.read(cx).as_str().is_empty() && wr.staged_files.is_empty() && wr.editing.is_none());
+        if !free {
             return false;
         }
-        let found = match self.active_view.clone() {
+        let found = match self.view_at(at) {
             ActiveView::Dm { with } => {
                 let me = self.home_me.clone();
                 self.dm_notes.get(&with).and_then(|notes| {
@@ -97,31 +99,28 @@ impl RooftopApp {
         let Some((is_dm, target, id, text)) = found else {
             return false;
         };
-        self.start_msg_edit(is_dm, target, id, &text, cx);
+        self.start_msg_edit(at, is_dm, target, id, &text, cx);
         cx.notify();
         true
     }
 
-    pub fn cancel_msg_edit(&mut self) {
-        self.editing_msg = None;
-        self.msg_edit_rect.set(None);
-        self.prev_msg_edit_rect = None;
-        self.msg_edit_lines_bucket = 0;
-        self.mention_index = 0;
-        self.mention_dismissed_at = None;
-        self.channel_dismissed_at = None;
-        self.emoji_dismissed_at = None;
-        self.mention_was_open = false;
-        self.auto_focus_chat = true;
+    pub fn cancel_msg_edit(&mut self, at: &At) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        wr.forget_edit();
+        wr.forget_suggestions();
+        wr.mention_was_open = false;
+        self.auto_focus_chat = Some(at.clone());
     }
 
     /// Enter in the field: the new words go to the server; the same words change nothing; no words at all (and no
     /// file) ask to delete the message instead.
-    pub fn save_msg_edit(&mut self, cx: &mut Context<Self>) {
-        if self.editing_msg.is_none() {
+    pub fn save_msg_edit(&mut self, at: &At, cx: &mut Context<Self>) {
+        let Some((e, text)) = self
+            .writing_at(at)
+            .and_then(|wr| Some((wr.editing.clone()?, wr.edit_input.read(cx).as_str().trim().to_string())))
+        else {
             return;
-        }
-        let text = self.msg_edit_input.read(cx).as_str().trim().to_string();
+        };
         if text.encode_utf16().count() > crate::protocol::MESSAGE_MAX {
             let w = Words::new(self.store.lang);
             self.push_toast(w.t(
@@ -133,16 +132,14 @@ impl RooftopApp {
         }
         // A message from before the encryption can only be rewritten in clear: not while the conversation is encrypted,
         // nor while that is not sure (no connection). The words stay in the field.
-        let kept_open = self.editing_msg.as_ref().is_some_and(|e| {
-            e.is_dm
-                && !text.is_empty()
-                && (!self.home_live || self.is_dm_e2ee_enabled(&e.target))
-                && self
-                    .dm_notes
-                    .get(&e.target)
-                    .and_then(|l| l.iter().find(|n| n.id == e.id))
-                    .is_some_and(|n| n.e2ee.is_none() && n.text.trim() != text)
-        });
+        let kept_open = e.is_dm
+            && !text.is_empty()
+            && (!self.home_live || self.is_dm_e2ee_enabled(&e.target))
+            && self
+                .dm_notes
+                .get(&e.target)
+                .and_then(|l| l.iter().find(|n| n.id == e.id))
+                .is_some_and(|n| n.e2ee.is_none() && n.text.trim() != text);
         if kept_open {
             let w = Words::new(self.store.lang);
             self.push_toast(if self.home_live {
@@ -156,16 +153,7 @@ impl RooftopApp {
             cx.notify();
             return;
         }
-        let Some(e) = self.editing_msg.take() else { return };
-        self.msg_edit_rect.set(None);
-        self.prev_msg_edit_rect = None;
-        self.msg_edit_lines_bucket = 0;
-        self.mention_index = 0;
-        self.mention_dismissed_at = None;
-        self.channel_dismissed_at = None;
-        self.emoji_dismissed_at = None;
-        self.mention_was_open = false;
-        self.auto_focus_chat = true;
+        self.cancel_msg_edit(at);
         let line = if e.is_dm {
             self.dm_notes
                 .get(&e.target)
@@ -217,15 +205,20 @@ impl RooftopApp {
 
     /// A message gone for good: nothing on screen keeps pointing at it.
     pub(in crate::ui) fn forget_msg_line(&mut self, is_dm: bool, target: &str, msg_id: u64) {
-        if self
-            .editing_msg
-            .as_ref()
-            .is_some_and(|e| e.is_dm == is_dm && e.target == target && e.id == msg_id)
-        {
-            self.cancel_msg_edit();
+        for at in self.places() {
+            let edited = self.writing_at(&at).and_then(|wr| wr.editing.as_ref());
+            if edited.is_some_and(|e| e.is_dm == is_dm && e.target == target && e.id == msg_id) {
+                self.cancel_msg_edit(&at);
+            }
         }
-        if self.reply_to.as_ref().is_some_and(|(id, _, _)| *id == msg_id) {
-            self.reply_to = None;
+        // Numbers start again in each conversation: only a reply written to this one answered it.
+        for at in self.places() {
+            let here = self.target_at(&at).is_some_and(|(dm, id)| {
+                dm == is_dm && if dm { id == target } else { self.text_channel_for_room(&id).as_deref() == Some(target) }
+            });
+            if here && let Some(wr) = self.writing_at_mut(&at) {
+                wr.reply_to.take_if(|(id, _, _)| *id == msg_id);
+            }
         }
         if self
             .msg_selection
@@ -265,19 +258,19 @@ impl RooftopApp {
     }
 
     /// The window that asks why, about someone or about one message of theirs.
-    pub fn open_report(&mut self, who: &str, name: &str, message_id: Option<u64>, cx: &mut Context<Self>) {
+    pub fn open_report(&mut self, who: &str, name: &str, message: Option<(bool, u64)>, cx: &mut Context<Self>) {
         self.report_submitting = false;
         self.report_submit_is_home = None;
         self.report_submit_nonce = None;
         self.report_submit_gen = self.report_submit_gen.wrapping_add(1);
         self.report_detail_input.update(cx, |s, cx| s.emplace("", cx));
-        if message_id.is_none() {
+        if message.is_none() {
             self.pending_focus = Some(self.report_detail_input.focus_handle(cx));
         }
         self.active_modal = Some(ModalKind::Report {
             account_id: who.to_string(),
             target_name: name.to_string(),
-            message_id,
+            message,
             reason: "spam".to_string(),
         });
     }
@@ -285,7 +278,7 @@ impl RooftopApp {
     pub fn submit_report(
         &mut self,
         author_id: &str,
-        message_id: Option<u64>,
+        message: Option<(bool, u64)>,
         reason: &str,
         detail: Option<String>,
         cx: &mut Context<Self>,
@@ -294,9 +287,11 @@ impl RooftopApp {
             return;
         }
         let detail = detail.filter(|s| !s.trim().is_empty());
-        // A message is where one reads it; a person is of this server, or of the front desk, whatever is on screen.
-        let is_home = match message_id {
-            Some(_) => matches!(&self.active_view, ActiveView::Dm { .. }),
+        // A private message is the front desk's, wherever one reads it (a bubble over a room too); a person is of this
+        // server, or of the front desk, whatever is on screen.
+        let message_id = message.map(|(_, id)| id);
+        let is_home = match message {
+            Some((is_dm, _)) => is_dm,
             None => !self.members.contains_key(author_id),
         };
         let online = if is_home {

@@ -72,7 +72,8 @@ try {
   // An image described beside its thumbnail, and hidden, before it leaves.
   await p.click('#contactbook .cb-room.text-only .cb-room-go:has-text("raid-du-samedi")')
   await p.waitForSelector('#sayinput', { state: 'visible' })
-  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#attach')])
+  await p.click('#say .say-plus')
+  const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#menu [data-plus="file"]')])
   const picture = await p.evaluate(async () => {
     const c = document.createElement('canvas'); c.width = 320; c.height = 320
     const g = c.getContext('2d'); const sky = g.createLinearGradient(0, 0, 0, 320); sky.addColorStop(0, '#28306a'); sky.addColorStop(1, '#e58a5b')
@@ -80,12 +81,14 @@ try {
     return c.toDataURL('image/png').split(',')[1]
   })
   await chooser.setFiles({ name: 'toit.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') })
-  await p.locator('#tray .tile-alt').click()
+  await p.click('#tray [data-edit-file]')
+  await p.locator('.att-edit-field input').nth(1).click()
   await p.keyboard.type('Un toit au coucher du soleil', { delay: 5 })
-  check('the description is written beside the thumbnail, letter after letter', (await p.inputValue('#tray .tile-alt')) === 'Un toit au coucher du soleil')
   await shot(8)
+  await p.click('.att-edit-foot .b-main')
+  check('described, its card says so', await p.isVisible('#tray .tile-alt-tag') && !(await p.isVisible('.att-edit-dlg')))
   await p.click('#tray [data-toggle-spoiler]')
-  check('hidden, it keeps its description', (await p.inputValue('#tray .tile-alt')) === 'Un toit au coucher du soleil')
+  check('hidden, it keeps its description', await p.isVisible('#tray .tile-alt-tag') && await p.isVisible('#tray .tile-sp-tag'))
   await p.click('#sayinput')
   await p.keyboard.press('Enter')
   const sent = await until(() => p.evaluate(() => { const one = document.querySelector('#lines [data-message] img[alt="Un toit au coucher du soleil"]'); return one ? !!one.closest('[class*="spoiler" i], [class*="-sp" i]') || !!document.querySelector('#lines [class*="spoil" i]') : null }))

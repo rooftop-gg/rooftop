@@ -193,13 +193,14 @@
   html.sober :is(#door, #friends, #people) .friendfind .friendfind-in:focus,
   html.sober .friendfind .friendfind-in:focus {
     box-shadow: inset 0 0 0 1px var(--accent-soft), 0 0 0 2px color-mix(in oklab, var(--accent) 18%, transparent) }
-  html.sober #say {
+  html.sober .say {
     background: var(--input-well);
     box-shadow: inset 0 0 0 1px var(--hairline);
     transition: box-shadow 120ms ease }
-  html.sober #say:hover {
+  html.sober .say:hover {
     box-shadow: inset 0 0 0 1px var(--hairline-strong) }
-  html.sober #say:focus-within {
+  /* One writes: its field has the keyboard, not one of its buttons or their menu. A button keeps its own ring. */
+  html.sober .say:has(.say-input:focus) {
     box-shadow: inset 0 0 0 1px var(--accent-soft), 0 0 0 2px color-mix(in oklab, var(--accent) 16%, transparent) }
 
   /* 2-Material Calm Solid Sheets: single crisp hairline + subtle top edge */
