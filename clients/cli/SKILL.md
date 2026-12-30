@@ -34,8 +34,8 @@ For full server configuration (editing settings, categories, channels, and roles
 - `rooftop thread "<target>" [--max 30] [--before ID] [--json]`: read a DM, group, or server text channel
 - `rooftop search "<query>" [--max 20] [--json]`: search across all DMs, groups, and readable server text channels
 - `rooftop draft "<target>" "<text>" [--reply ID]`: pre-fill a live draft directly inside the user's open Rooftop composer (nothing sent until the user presses Enter)
-- `rooftop send "<target>" "<text>" [--reply ID] --dry`: preview message and print confirmation code
-- `rooftop send "<target>" "<text>" [--reply ID] --confirm <CODE>`: send only after explicit user approval of the dry run
+- `rooftop send "<target>" "[text]" [--file PATH]... [--reply ID] --dry`: preview message + attachments and print confirmation code
+- `rooftop send "<target>" "[text]" [--file PATH]... [--reply ID] --confirm <CODE>`: upload files and send only after explicit user approval of the dry run
 - `rooftop read "<target>"`: mark conversation or server text channel as read
 - `rooftop servers [--json]`: list servers you own or belong to
 - `rooftop server <slug> [--json]`: inspect a server's categories, channels, roles, and invite link

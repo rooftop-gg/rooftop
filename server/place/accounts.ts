@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 import type { RoomNotifyMode } from '../../shared/home'
 import { cleanMessagePersona, isPresetAvatar } from '../../shared/profiles'
-import { cleanMessageText, cleanName, isImageType, MESSAGE_MAX, type Message, type ServerMessage } from '../../shared/protocol'
-import { SYSTEM_ROLE_IDS } from '../../shared/roles'
+import { cleanMessageText, cleanName, FILES_MAX, isImageType, isSpoilerFileName, isVideoType, MESSAGE_MAX, type FileRef, type Message, type ServerMessage } from '../../shared/protocol'
+import { canIn, PERM, SYSTEM_ROLE_IDS } from '../../shared/roles'
 import { foldWord, parseSearchTerms, searchAsks, type SearchSort } from '../../shared/search'
 import type { AgentChannelHit, AgentChannelNote, AgentChannelSummary, Live, Place } from './types'
 
@@ -490,13 +490,55 @@ export const accountsOf = (place: Place) => {
       const perm = checkWritePermission(account, channelId)
       return perm.ok ? { ok: true } : perm
     },
-    agentSendChannel(account, channelId, rawText, reply, rawPersona) {
+    async agentUploadChannelFile(account, channelId, request, url) {
+      const perm = checkWritePermission(account, channelId)
+      if (!perm.ok) return perm
+      const { found, rich, pairedRoom } = perm
+      const ch = store.channel(channelId)
+      const policyRoom = pairedRoom ?? ch
+      if (policyRoom && ((rich ?? found).player || given.open) && !canIn(rich ?? found, policyRoom, PERM.ATTACH_FILES, store.roles(), store.channelOverrides(policyRoom.id))) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      const cleanUrl = new URL('/api/files', 'http://localhost')
+      for (const k of ['name', 'w', 'h'] as const) {
+        const v = url.searchParams.get(k)
+        if (v !== null) cleanUrl.searchParams.set(k, v)
+      }
+      const res = await place.files.upload(request, cleanUrl, { member: found.id, allowDirect: false })
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          error: String(data.error ?? 'upload_failed'),
+          ...(typeof data.code === 'string' ? { code: data.code } : {}),
+        }
+      }
+      return { ok: true, file: data as unknown as FileRef }
+    },
+    agentSendChannel(account, channelId, rawText, reply, rawPersona, rawFiles) {
       const perm = checkWritePermission(account, channelId)
       if (!perm.ok) return perm
       const { found, rich, pairedRoom } = perm
       const text = cleanMessageText(rawText)
-      if (!text) return { ok: false, status: 400, error: 'empty' }
+      const wanted = Array.isArray(rawFiles) ? rawFiles : []
+      if (wanted.length > FILES_MAX) return { ok: false, status: 400, error: 'too_many_files' }
+      const files: FileRef[] = []
+      for (const fileId of wanted) {
+        const kept = typeof fileId === 'string' ? store.file(fileId) : null
+        if (!kept || kept.encrypted) return { ok: false, status: 400, error: 'bad_file' }
+        const spoiler = isSpoilerFileName(kept.name ?? undefined)
+        files.push(isImageType(kept.type)
+          ? { id: kept.id, type: kept.type, width: kept.width, height: kept.height, size: kept.size, ...(spoiler ? { spoiler: true } : {}) }
+          : { id: kept.id, type: kept.type, width: isVideoType(kept.type) ? kept.width : 0, height: isVideoType(kept.type) ? kept.height : 0, ...(kept.name ? { name: kept.name } : {}), size: kept.size, ...(isVideoType(kept.type) && kept.poster ? { poster: kept.poster } : {}), ...(spoiler ? { spoiler: true } : {}) })
+      }
+      if (!text && !files.length) return { ok: false, status: 400, error: 'empty' }
       if (text.length > MESSAGE_MAX) return { ok: false, status: 400, error: 'too_long' }
+      const ch = store.channel(channelId)
+      const policyRoom = pairedRoom ?? ch
+      if (files.length > 0 && policyRoom && ((rich ?? found).player || given.open) && !canIn(rich ?? found, policyRoom, PERM.ATTACH_FILES, store.roles(), store.channelOverrides(policyRoom.id))) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
       const policyChId = pairedRoom?.id ?? channelId
       const guard = place.safety.screenBeforeWrite({
         id: found.id,
@@ -520,7 +562,7 @@ export const accountsOf = (place: Place) => {
         if (!ok) delete persona.avatar
       }
       const broadcast = place.notify.broadcastOf(found.id, text, false)
-      const said = store.write(channelId, found.id, text, [], validReply, undefined, undefined, false, persona ?? null, undefined, broadcast)
+      const said = store.write(channelId, found.id, text, files, validReply, undefined, undefined, false, persona ?? null, undefined, broadcast)
       if (guard.outcome === 'shadow_echo') {
         store.unsay(said.id, false)
         return { ok: true, note: toAgentNote(said) }
@@ -531,15 +573,17 @@ export const accountsOf = (place: Place) => {
       place.reads.tellRead(found.id, channelId)
       const taggedAccounts = place.notify.tellTagged(said, broadcast)
       place.notify.tellRoomMessage(said, taggedAccounts)
-      place.safety.reviewAfterWrite({
-        id: found.id,
-        me: rich ?? found,
-        channelId,
-        scopedChannelId: channelId,
-        policyChannelId: policyChId,
-        messageId: said.id,
-        text,
-      })
+      if (text) {
+        place.safety.reviewAfterWrite({
+          id: found.id,
+          me: rich ?? found,
+          channelId,
+          scopedChannelId: channelId,
+          policyChannelId: policyChId,
+          messageId: said.id,
+          text,
+        })
+      }
       return { ok: true, note: toAgentNote(said) }
     },
   } satisfies Partial<Live>

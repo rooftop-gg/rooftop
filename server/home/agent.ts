@@ -1,6 +1,6 @@
 import { readPass, type AgentScope } from '../../shared/account'
 import type { Group, Note, Person, RoomNotifyMode } from '../../shared/home'
-import { cleanMessageText, MESSAGE_MAX } from '../../shared/protocol'
+import { cleanMessageText, FILES_MAX, MESSAGE_MAX, type FileRef } from '../../shared/protocol'
 import { foldWord } from '../../shared/search'
 import { AGENT_BANNER_MAX_BYTES, AGENT_EMOJI_MAX_BYTES, AGENT_ICON_MAX_BYTES } from '../place/agent-servers'
 import type {
@@ -751,6 +751,87 @@ export const agentOf = (home: Home) => {
       }
 
       if (request.method !== 'POST') return answer(404, { error: 'not_found' })
+
+      if (sub === '/files') {
+        if (!allow('send')) return answer(403, { error: 'scope_required', scope: 'send' })
+        if (!takeRateSlot(`files:${me}`, 30)) return answer(429, { error: 'slow' })
+        const ct = (request.headers.get('content-type') ?? '').toLowerCase()
+        const isJson = internal?.body !== undefined || ct.includes('application/json')
+        let rawTarget = (url.searchParams.get('to') ?? url.searchParams.get('with') ?? '').trim()
+        let fileName = url.searchParams.get('name') ?? ''
+        let widthParam = url.searchParams.get('w')
+        let heightParam = url.searchParams.get('h')
+        let uploadReq: Request = request
+        if (isJson) {
+          const maxB64Bytes = 4 * 1024 * 1024
+          const jsonMax = Math.ceil(maxB64Bytes / 3) * 4 + 8192
+          let parsed: Record<string, unknown> | null = internal?.body ?? null
+          if (!parsed) {
+            const raw = await readBoundedBytes(request, jsonMax)
+            if (!raw.ok) return answer(raw.status, { error: raw.error })
+            try {
+              const obj = JSON.parse(new TextDecoder().decode(raw.bytes)) as unknown
+              parsed = obj && typeof obj === 'object' && !Array.isArray(obj) ? (obj as Record<string, unknown>) : null
+            } catch {
+              parsed = null
+            }
+          }
+          if (!parsed) return answer(400, { error: 'bad_json' })
+          rawTarget = String(parsed.to ?? parsed.with ?? rawTarget).trim()
+          if (typeof parsed.name === 'string') fileName = parsed.name
+          if (typeof parsed.width === 'number' && Number.isFinite(parsed.width) && parsed.width > 0) widthParam = String(Math.round(parsed.width))
+          if (typeof parsed.height === 'number' && Number.isFinite(parsed.height) && parsed.height > 0) heightParam = String(Math.round(parsed.height))
+          const rawB64 = typeof parsed.dataBase64 === 'string' ? parsed.dataBase64.trim() : ''
+          if (!rawB64) return answer(400, { error: 'missing_file' })
+          const cleaned = rawB64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '')
+          if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned) || cleaned.length % 4 === 1) return answer(400, { error: 'bad_base64' })
+          const est = Math.floor((cleaned.length * 3) / 4)
+          if (est > maxB64Bytes) return answer(413, { error: 'too_large' })
+          const bytes = new Uint8Array(Buffer.from(cleaned, 'base64'))
+          if (!bytes.length) return answer(400, { error: 'empty_file' })
+          if (bytes.length > maxB64Bytes) return answer(413, { error: 'too_large' })
+          uploadReq = new Request(url.toString(), {
+            method: 'POST',
+            headers: { 'content-type': 'application/octet-stream', 'content-length': String(bytes.length) },
+            body: bytes,
+          })
+        }
+        const res = resolveChat(rawTarget)
+        if (!res.ok) return answer(res.status, { error: res.error, ...(res.matches ? { matches: res.matches } : {}) })
+        const { chat } = res
+        const cleanUrl = new URL('/api/files', 'http://localhost')
+        if (fileName) cleanUrl.searchParams.set('name', fileName)
+        if (widthParam) cleanUrl.searchParams.set('w', widthParam)
+        if (heightParam) cleanUrl.searchParams.set('h', heightParam)
+        if (chat.kind === 'channel') {
+          if (!places.agentUploadChannelFile) return answer(503, { error: 'unsupported' })
+          const up = await places.agentUploadChannelFile(chat.slug, chat.channelId, me, uploadReq, cleanUrl)
+          if (!up.ok) return answer(up.status, { error: up.error, ...(up.code ? { code: up.code } : {}) })
+          return answer(200, {
+            ok: true,
+            with: chat.id,
+            kind: 'channel',
+            name: chat.name,
+            serverSlug: chat.slug,
+            serverName: chat.serverName,
+            channelName: chat.channelName,
+            file: up.file,
+          })
+        }
+        if (!home.rights.othersIn(me, chat.id)) return answer(403, { error: 'friends' })
+        if (home.e2ee.isDmE2eeEnabled(me, chat.id)) return answer(400, { error: 'e2ee_required' })
+        const homeUrl = new URL('/api/home/files', 'http://localhost')
+        if (fileName) homeUrl.searchParams.set('name', fileName)
+        if (widthParam) homeUrl.searchParams.set('w', widthParam)
+        if (heightParam) homeUrl.searchParams.set('h', heightParam)
+        const upRes = await home.files.upload(uploadReq, homeUrl, { member: me, allowDirect: false })
+        const upData = (await upRes.json().catch(() => ({}))) as Record<string, unknown>
+        if (!upRes.ok) {
+          return answer(upRes.status, { error: String(upData.error ?? 'upload_failed'), ...(typeof upData.code === 'string' ? { code: upData.code } : {}) })
+        }
+        return answer(200, { ok: true, with: chat.id, kind: chat.kind, name: chat.name, file: upData as unknown as FileRef })
+      }
+
       const body = internal?.body !== undefined
         ? internal.body
         : ((await request.json().catch(() => null)) as Record<string, unknown> | null)
@@ -814,10 +895,19 @@ export const agentOf = (home: Home) => {
         if (!res.ok) return answer(res.status, { error: res.error, ...(res.matches ? { matches: res.matches } : {}) })
         const { chat } = res
         const rawText = String(body.text ?? '')
+        let fileIds: string[] = []
+        if (body.files !== undefined) {
+          if (!Array.isArray(body.files)) return answer(400, { error: 'bad_files' })
+          if (body.files.length > FILES_MAX) return answer(400, { error: 'too_many_files' })
+          for (const entry of body.files) {
+            if (typeof entry !== 'string' || !/^[a-f0-9]{32}$/.test(entry)) return answer(400, { error: 'bad_file' })
+            fileIds.push(entry)
+          }
+        }
         const reply = typeof body.reply === 'number' && Number.isInteger(body.reply) && body.reply > 0 ? body.reply : undefined
         const persona = home.profiles.activePersonaOf(me)
         if (chat.kind === 'channel') {
-          const sent = places.agentSendChannel?.(chat.slug, chat.channelId, me, rawText, reply, persona) ?? { ok: false as const, status: 404, error: 'not_found' }
+          const sent = places.agentSendChannel?.(chat.slug, chat.channelId, me, rawText, reply, persona, fileIds) ?? { ok: false as const, status: 404, error: 'not_found' }
           if (!sent.ok) return answer(sent.status, { error: sent.error, ...(sent.wait ? { wait: sent.wait } : {}) })
           home.prefs.clearDraft(me, chat.id)
           return answer(200, {
@@ -832,14 +922,17 @@ export const agentOf = (home: Home) => {
           })
         }
         const said = cleanMessageText(rawText).slice(0, MESSAGE_MAX)
-        if (!said) return answer(400, { error: 'empty' })
+        if (!said && !fileIds.length) return answer(400, { error: 'empty' })
         const reached = home.rights.othersIn(me, chat.id)
         if (!reached) return answer(403, { error: 'friends' })
         if (home.e2ee.isDmE2eeEnabled(me, chat.id)) {
           return answer(400, { error: 'e2ee_required' })
         }
-        const note = home.say.post(me, chat.id, { text: said, ...(reply ? { reply } : {}), ...(persona ? { persona } : {}) })
-        home.say.notifyPosted(me, chat.id, reached, said, [], null, persona?.name)
+        for (const fid of fileIds) {
+          if (!home.files.isAttachment(fid)) return answer(400, { error: 'bad_file' })
+        }
+        const note = home.say.post(me, chat.id, { text: said, ...(fileIds.length ? { files: fileIds } : {}), ...(reply ? { reply } : {}), ...(persona ? { persona } : {}) })
+        home.say.notifyPosted(me, chat.id, reached, said, fileIds, null, persona?.name)
         return answer(200, { ok: true, with: chat.id, kind: chat.kind, name: chat.name, note: hydrate(note) })
       }
 

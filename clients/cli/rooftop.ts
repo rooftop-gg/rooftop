@@ -12,8 +12,8 @@
  *   rooftop thread <name-or-id> [--max 30] [--before ID] [--json]
  *   rooftop search <query> [--max 20] [--json]
  *   rooftop draft <name-or-id> <text> [--reply ID]
- *   rooftop send <name-or-id> <text> [--reply ID] --dry
- *   rooftop send <name-or-id> <text> [--reply ID] --confirm <CODE>
+ *   rooftop send <name-or-id> <text> [--file PATH]... [--reply ID] --dry
+ *   rooftop send <name-or-id> <text> [--file PATH]... [--reply ID] --confirm <CODE>
  *   rooftop read <name-or-id>
  *   rooftop servers [--json]
  *   rooftop server <slug> [--json]
@@ -21,9 +21,9 @@
  *   rooftop logout
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { nextPollDelayMs, parseRetryAfterSec, resolveBasePollMs } from './pair-poll'
 
 const DEFAULT_SITE = 'https://rooftop.gg'
@@ -100,9 +100,19 @@ const opt = (name: string): string | undefined => {
   const i = args.indexOf(name)
   return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined
 }
+const optAll = (name: string): string[] => {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === name && i + 1 < args.length) {
+      out.push(args[i + 1]!)
+      i++
+    }
+  }
+  return out
+}
 const positional = (): string[] => {
   const out: string[] = []
-  const withVal = new Set(['--max', '--before', '--reply', '--confirm', '--name', '--scopes', '--access', '--about', '--tags', '--lang'])
+  const withVal = new Set(['--max', '--before', '--reply', '--confirm', '--file', '--name', '--scopes', '--access', '--about', '--tags', '--lang'])
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!
     if (withVal.has(a)) { i++; continue }
@@ -194,11 +204,48 @@ async function frontApi(path: string, pass: string, body?: unknown, method = bod
   return data
 }
 
+async function frontUpload(path: string, pass: string, bytes: Uint8Array): Promise<Record<string, unknown>> {
+  const res = await fetch(`${FRONT}${path}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${pass}`,
+      'content-type': 'application/octet-stream',
+      'content-length': String(bytes.byteLength),
+    },
+    body: Buffer.from(bytes),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(60_000),
+  })
+  if (res.status >= 300 && res.status < 400) {
+    const loc = res.headers.get('location') ?? 'unknown'
+    fail(`Rooftop server redirected ${path} (${res.status} -> ${loc}).`)
+  }
+  const contentType = res.headers.get('content-type') ?? ''
+  const isJson = contentType.toLowerCase().includes('application/json')
+  const data = (isJson ? await res.json().catch(() => null) : null) as Record<string, unknown> | null
+  if (!res.ok) {
+    if (data?.error === 'scope_required') fail(`Missing permission "${String(data.scope)}" on this agent token.`)
+    if (res.status === 401) fail('Agent session expired or revoked.')
+    const code = typeof data?.code === 'string' ? ` (${data.code})` : ''
+    fail(`File upload failed (${res.status}): ${String(data?.error ?? (isJson ? 'unknown' : contentType || 'non-JSON response'))}${code}`)
+  }
+  if (!isJson || !data || typeof data !== 'object') {
+    fail(`Rooftop server returned unexpected non-JSON response for ${path} (${res.status}).`)
+  }
+  return data
+}
+
 const fmtTime = (ms: number): string =>
   new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-function sendCode(targetId: string, text: string, reply?: number): string {
-  return createHash('sha256').update(JSON.stringify({ targetId, text, reply: reply ?? null })).digest('hex').slice(0, 8)
+const fmtSize = (bytes: number): string =>
+  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} B`
+
+function sendCode(targetId: string, text: string, reply?: number, fileDigests?: string[]): string {
+  const payload = fileDigests?.length
+    ? { targetId, text, reply: reply ?? null, files: fileDigests }
+    : { targetId, text, reply: reply ?? null }
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 8)
 }
 
 function usage(): void {
@@ -213,8 +260,8 @@ function usage(): void {
   rooftop thread <target> [--max N]     Read recent messages (friend, group, or Server/#channel)
   rooftop search <query> [--max N]      Search across DMs, groups, and readable server channels
   rooftop draft <target> <text>         Push a live draft to your Rooftop composer
-  rooftop send <target> <text> --dry    Preview send and print confirmation code
-  rooftop send <target> <text> --confirm CODE
+  rooftop send <target> [text] [--file PATH] --dry    Preview send and print confirmation code
+  rooftop send <target> [text] [--file PATH] --confirm CODE
   rooftop read <target>                 Mark a conversation or server channel as read
   rooftop servers [--json]              List your servers and permissions
   rooftop server <slug> [--json]        Inspect a server (categories, channels, roles, invite)
@@ -448,7 +495,21 @@ if (cmd === 'draft') {
 if (cmd === 'send') {
   const target = pos[1]
   const text = pos.slice(2).join(' ').trim()
-  if (!target || !text) fail('Usage: rooftop send <target> <text> --dry | --confirm CODE')
+  const rawFiles = optAll('--file')
+  if (!target || (!text && !rawFiles.length)) fail('Usage: rooftop send <target> [text] [--file PATH]... [--reply ID] --dry | --confirm CODE')
+  if (rawFiles.length > 10) fail('Too many files (maximum 10 per message).')
+  const stagedFiles: Array<{ path: string; name: string; bytes: Uint8Array; sha256: string }> = []
+  for (const fp of rawFiles) {
+    if (!existsSync(fp)) fail(`File not found: ${fp}`)
+    let st
+    try { st = statSync(fp) } catch { fail(`Cannot read file: ${fp}`) }
+    if (!st.isFile()) fail(`Not a regular file: ${fp}`)
+    if (st.size <= 0) fail(`File is empty: ${fp}`)
+    const bytes = new Uint8Array(readFileSync(fp))
+    const name = basename(fp)
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    stagedFiles.push({ path: fp, name, bytes, sha256 })
+  }
   const reply = opt('--reply') ? Number(opt('--reply')) : undefined
   const resolved = await frontApi(`/api/agent/thread?${new URLSearchParams({ with: target, limit: '1' })}`, pass)
   if (resolved.kind === 'channel' && resolved.canWrite === false) {
@@ -456,22 +517,47 @@ if (cmd === 'send') {
   }
   const targetId = String(resolved.with)
   const targetName = `${safeTerm(resolved.name)} (${safeTerm(resolved.kind)})`
-  const code = sendCode(targetId, text, reply)
+  const fileDigests = stagedFiles.map((f) => `${f.name}:${f.sha256}`)
+  const code = sendCode(targetId, text, reply, fileDigests)
   const dry = hasFlag('--dry')
   const confirm = opt('--confirm')
   if (dry) {
-    const out = { dry: true, to: targetName, with: targetId, text, ...(reply ? { reply } : {}), confirm: code }
+    const out = {
+      dry: true,
+      to: targetName,
+      with: targetId,
+      text,
+      ...(stagedFiles.length ? { files: stagedFiles.map((f) => ({ name: f.name, size: f.bytes.byteLength })) } : {}),
+      ...(reply ? { reply } : {}),
+      confirm: code,
+    }
     if (JSON_OUT) console.log(JSON.stringify(out, null, 2))
     else {
-      console.log(`DRY RUN (nothing sent)\n  To:   ${targetName}\n  Text: ${safeTerm(text)}${reply ? `\n  Reply: #${reply}` : ''}\n\nRe-run with --confirm ${code} after user approval.`)
+      const filesLine = stagedFiles.length
+        ? `\n  Files: ${stagedFiles.map((f) => `${safeTerm(f.name)} (${fmtSize(f.bytes.byteLength)})`).join(', ')}`
+        : ''
+      console.log(`DRY RUN (nothing sent)\n  To:   ${targetName}${text ? `\n  Text: ${safeTerm(text)}` : ''}${filesLine}${reply ? `\n  Reply: #${reply}` : ''}\n\nRe-run with --confirm ${code} after user approval.`)
     }
     process.exit(0)
   }
   if (confirm !== code) {
     fail(`Refused: run with --dry first, show the message to the user, then re-run with --confirm ${code}.`)
   }
-  const data = await frontApi('/api/agent/send', pass, { to: targetId, text, ...(reply ? { reply } : {}) })
-  console.log(JSON_OUT ? JSON.stringify(data, null, 2) : `Sent to ${safeTerm(data.name)}.`)
+  const uploadedIds: string[] = []
+  for (const f of stagedFiles) {
+    const qs = new URLSearchParams({ to: targetId, name: f.name })
+    const up = await frontUpload(`/api/agent/files?${qs}`, pass, f.bytes)
+    const fileObj = up.file as { id?: unknown } | undefined
+    if (!fileObj || typeof fileObj.id !== 'string') fail(`Unexpected upload response for ${f.name}.`)
+    uploadedIds.push(fileObj.id)
+  }
+  const data = await frontApi('/api/agent/send', pass, {
+    to: targetId,
+    text,
+    ...(uploadedIds.length ? { files: uploadedIds } : {}),
+    ...(reply ? { reply } : {}),
+  })
+  console.log(JSON_OUT ? JSON.stringify(data, null, 2) : `Sent to ${safeTerm(data.name)}${uploadedIds.length ? ` (${uploadedIds.length} file${uploadedIds.length > 1 ? 's' : ''})` : ''}.`)
   process.exit(0)
 }
 

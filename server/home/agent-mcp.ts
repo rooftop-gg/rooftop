@@ -155,18 +155,43 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
     annotations: { readOnlyHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
-    name: 'rooftop_send',
-    title: 'Send a Rooftop message',
-    description: 'Sends a message as the user to a DM, group, or writable server text channel. Always show the exact recipient and text to the user and get explicit approval before calling.',
+    name: 'rooftop_upload_file',
+    title: 'Upload a file attachment',
+    description: 'Uploads a PDF, image, video, or document (base64, max 4 MiB over MCP; use HTTP POST /api/agent/files for larger binaries) for a DM, group, or writable server text channel, returning a file ID to pass to rooftop_send. Runs full antivirus and permission checks.',
     requiredScope: 'send',
     inputSchema: {
       type: 'object',
       properties: {
         target: { type: 'string', description: 'Friend name/id, group name/id, or writable server text channel.' },
-        text: { type: 'string', minLength: 1, description: 'Message text to send.' },
+        name: { type: 'string', minLength: 1, description: 'Filename including extension (e.g. "report.pdf", "shot.png").' },
+        dataBase64: { type: 'string', minLength: 1, description: 'Base64-encoded file bytes (max 4 MiB over MCP).' },
+        width: { type: 'integer', minimum: 1, maximum: 20000, description: 'Optional image/video width in pixels.' },
+        height: { type: 'integer', minimum: 1, maximum: 20000, description: 'Optional image/video height in pixels.' },
+      },
+      required: ['target', 'name', 'dataBase64'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  {
+    name: 'rooftop_send',
+    title: 'Send a Rooftop message',
+    description: 'Sends a message (text and/or uploaded file IDs from rooftop_upload_file) as the user to a DM, group, or writable server text channel. Always show the exact recipient, text, and attachments to the user and get explicit approval before calling.',
+    requiredScope: 'send',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: 'Friend name/id, group name/id, or writable server text channel.' },
+        text: { type: 'string', description: 'Message text to send (optional when files are attached).' },
+        files: {
+          type: 'array',
+          items: { type: 'string', pattern: '^[a-f0-9]{32}$' },
+          maxItems: 10,
+          description: 'Optional list of file IDs returned by rooftop_upload_file for the same target.',
+        },
         reply: { type: 'integer', minimum: 1, description: 'Optional message ID to reply to.' },
       },
-      required: ['target', 'text'],
+      required: ['target'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -545,12 +570,27 @@ async function runTool(
     return finish(await auth.dispatch('POST', '/draft', undefined, payload))
   }
 
+  if (tool.name === 'rooftop_upload_file') {
+    const target = strArg(args, 'target')
+    const name = strArg(args, 'name')
+    const dataBase64 = typeof args.dataBase64 === 'string' ? args.dataBase64 : ''
+    if (!target) return failInput('missing_target', 'Provide target for file upload.')
+    if (!name) return failInput('missing_name', 'Provide a filename with extension.')
+    if (!dataBase64.trim()) return failInput('missing_file', 'Provide base64-encoded file bytes.')
+    const payload: Record<string, unknown> = { to: target, name, dataBase64 }
+    if (typeof args.width === 'number') payload.width = args.width
+    if (typeof args.height === 'number') payload.height = args.height
+    return finish(await auth.dispatch('POST', '/files', undefined, payload))
+  }
+
   if (tool.name === 'rooftop_send') {
     const target = strArg(args, 'target')
     const text = typeof args.text === 'string' ? args.text : ''
+    const files = Array.isArray(args.files) ? args.files.filter((x): x is string => typeof x === 'string') : []
     if (!target) return failInput('missing_target', 'Provide target to send to.')
-    if (!text.trim()) return failInput('empty', 'Message text cannot be empty.')
+    if (!text.trim() && !files.length) return failInput('empty', 'Provide message text or at least one uploaded file ID.')
     const payload: Record<string, unknown> = { to: target, text }
+    if (files.length) payload.files = files
     if (typeof args.reply === 'number') payload.reply = args.reply
     return finish(await auth.dispatch('POST', '/send', undefined, payload))
   }

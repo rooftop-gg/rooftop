@@ -1,5 +1,5 @@
 import { afterAll, expect, test, setDefaultTimeout } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PublicKeyJwk } from '../../shared/account'
@@ -75,7 +75,7 @@ test('standalone rooftop CLI: login, whoami, chats, unread, thread, search, draf
         return fetch(`http://127.0.0.1:${realServer.port}${url.pathname}${url.search}`, {
           method: req.method,
           headers: fwdHeaders,
-          body: req.method === 'POST' || req.method === 'PATCH' ? await req.text() : undefined,
+          body: req.method === 'POST' || req.method === 'PATCH' ? await req.arrayBuffer() : undefined,
         })
       }
       return new Response('not found', { status: 404 })
@@ -166,6 +166,36 @@ test('standalone rooftop CLI: login, whoami, chats, unread, thread, search, draf
   const sent = await runCli(['send', 'Bob', 'Oui tout est bon !', '--confirm', code, '--json'])
   expect(sent.code).toBe(0)
   expect((await bob.next('note')).note.text).toBe('Oui tout est bon !')
+
+  // 4b. Send with --file PDF attachment: --dry hashes file bytes, tampering invalidates --confirm, valid confirm uploads & delivers
+  const pdfPath = join(cliDir, 'roles-ux-en-es.pdf')
+  writeFileSync(pdfPath, '%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n')
+  const dryFile = await runCli(['send', 'Bob', 'Voici le comparatif', '--file', pdfPath, '--dry', '--json'])
+  expect(dryFile.code).toBe(0)
+  const dryFileJson = JSON.parse(dryFile.out) as { confirm: string; files: Array<{ name: string; size: number }> }
+  expect(dryFileJson.files).toEqual([{ name: 'roles-ux-en-es.pdf', size: 51 }])
+  expect(dryFileJson.confirm).toMatch(/^[a-f0-9]{8}$/)
+
+  // Swapping file bytes after --dry must be refused by the old confirm code
+  writeFileSync(pdfPath, '%PDF-1.7\n1 0 obj << /Type /Catalog /Mod 1 >> endobj\n%%EOF\n')
+  expect((await runCli(['send', 'Bob', 'Voici le comparatif', '--file', pdfPath, '--confirm', dryFileJson.confirm, '--json'])).code).toBe(1)
+
+  // Re-dry with updated bytes and confirm -> uploads PDF and delivers live with attachment
+  const dryFile2 = await runCli(['send', 'Bob', 'Voici le comparatif', '--file', pdfPath, '--dry', '--json'])
+  expect(dryFile2.code).toBe(0)
+  const fileCode = (JSON.parse(dryFile2.out) as { confirm: string }).confirm
+  const sentFile = await runCli(['send', 'Bob', 'Voici le comparatif', '--file', pdfPath, '--confirm', fileCode, '--json'])
+  expect(sentFile.code).toBe(0)
+  const recvFileNote = (await bob.next('note')).note
+  expect(recvFileNote.text).toBe('Voici le comparatif')
+  expect(recvFileNote.files?.[0]).toMatchObject({ type: 'application/pdf', name: 'roles-ux-en-es.pdf' })
+
+  // File-only send (empty text) works too
+  const dryOnly = await runCli(['send', 'Bob', '', '--file', pdfPath, '--dry', '--json'])
+  expect(dryOnly.code).toBe(0)
+  const sentOnly = await runCli(['send', 'Bob', '', '--file', pdfPath, '--confirm', (JSON.parse(dryOnly.out) as { confirm: string }).confirm, '--json'])
+  expect(sentOnly.code).toBe(0)
+  expect((await bob.next('note')).note.files?.[0]?.name).toBe('roles-ux-en-es.pdf')
 
   // 5. Create & inspect a server via CLI (`servers` scope)
   const madeSrv = await runCli(['server', 'create', 'CLI Squad', '--private', '--about', 'Made by AI', '--tags', 'gaming,ai', '--json'])

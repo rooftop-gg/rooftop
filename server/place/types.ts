@@ -514,13 +514,21 @@ export interface Live {
   agentMarkChannelRead: (account: string, channelId: string) => boolean
   /** Verify read + write + unpaused permissions on a text channel before saving an agent draft or posting. */
   agentCanWriteChannel: (account: string, channelId: string) => { ok: true } | { ok: false; status: number; error: string }
-  /** Post a message to a readable, writable text channel as an active member account (enforces slowmode & broadcasts live). */
+  /** Upload an attachment to a readable, writable, non-encrypted text channel as an active member account (enforces PERM.ATTACH_FILES & full antivirus scan). */
+  agentUploadChannelFile: (
+    account: string,
+    channelId: string,
+    request: Request,
+    url: URL,
+  ) => Promise<{ ok: true; file: FileRef } | { ok: false; status: number; error: string; code?: string }>
+  /** Post a message (text and/or uploaded attachments) to a readable, writable text channel as an active member account (enforces slowmode & broadcasts live). */
   agentSendChannel: (
     account: string,
     channelId: string,
     text: string,
     reply?: number,
     persona?: MessagePersona,
+    files?: string[],
   ) => { ok: true; note: AgentChannelNote } | { ok: false; status: number; error: string; wait?: number }
   /** Summary of this server for an authenticated AI agent (null if account is neither member nor owner). */
   agentServerSummary: (account: string) => AgentServerSummary | null

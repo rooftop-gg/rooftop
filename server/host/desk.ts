@@ -226,9 +226,13 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         const live = placeForSlug(slug)
         return live ? live.agentCanWriteChannel(account, channelId) : { ok: false, status: 404, error: 'not_found' }
       },
-      agentSendChannel(slug, channelId, account, text, reply, persona) {
+      async agentUploadChannelFile(slug, channelId, account, request, url) {
         const live = placeForSlug(slug)
-        return live ? live.agentSendChannel(account, channelId, text, reply, persona) : { ok: false, status: 404, error: 'not_found' }
+        return live ? live.agentUploadChannelFile(account, channelId, request, url) : { ok: false, status: 404, error: 'not_found' }
+      },
+      agentSendChannel(slug, channelId, account, text, reply, persona, files) {
+        const live = placeForSlug(slug)
+        return live ? live.agentSendChannel(account, channelId, text, reply, persona, files) : { ok: false, status: 404, error: 'not_found' }
       },
       agentListServers(slugs, account) {
         const out: AgentServerSummary[] = []

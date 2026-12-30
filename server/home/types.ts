@@ -109,6 +109,13 @@ export interface PlacesView {
   ): Array<{ slug: string; serverName: string; channelId: string; channelName: string; parentChannelId?: string; id: number; from: string; authorName: string; text: string; at: number; files?: FileRef[]; embeds?: WebhookEmbed[] }>
   agentMarkChannelRead?(slug: string, channelId: string, account: string): boolean
   agentCanWriteChannel?(slug: string, channelId: string, account: string): { ok: true } | { ok: false; status: number; error: string }
+  agentUploadChannelFile?(
+    slug: string,
+    channelId: string,
+    account: string,
+    request: Request,
+    url: URL,
+  ): Promise<{ ok: true; file: FileRef } | { ok: false; status: number; error: string; code?: string }>
   agentSendChannel?(
     slug: string,
     channelId: string,
@@ -116,6 +123,7 @@ export interface PlacesView {
     text: string,
     reply?: number,
     persona?: MessagePersona,
+    files?: string[],
   ): { ok: true; note: AgentChannelNote } | { ok: false; status: number; error: string; wait?: number }
   /** List servers owned by or containing this account, for `/api/agent/servers`. */
   agentListServers?(slugs: readonly string[], account: string): AgentServerSummary[]

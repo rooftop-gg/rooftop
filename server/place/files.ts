@@ -38,19 +38,20 @@ export const openFiles = (place: Place) => {
   }
   /** A file posted by a connected member: kept under the digest of its bytes, so the same one is kept once. */
   const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '86400' }
-  async function upload(request: Request, url: URL): Promise<Response> {
+  async function upload(request: Request, url: URL, opts?: { member?: string; allowDirect?: boolean }): Promise<Response> {
     const answer = (status: number, body: unknown): Response => Response.json(body, { status, headers: CORS })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
     if (request.method !== 'POST') return answer(405, { error: 'POST a file' })
-    const member = uploads.get((request.headers.get('authorization') ?? '').replace(/^Bearer /, ''))
+    const member = opts?.member ?? uploads.get((request.headers.get('authorization') ?? '').replace(/^Bearer /, ''))
     if (!member) return answer(401, { error: 'not connected' })
+    const agentMode = Boolean(opts?.member)
     const clientIp = trustedRecordedClientIp(request)
     const memberAccount = store.member(member)?.account ?? ''
     const trusted = given.uploadTrusted ? (memberAccount ? given.uploadTrusted(memberAccount) : false) : true
-    const isDirectOp = url.searchParams.get('presign') === '1'
+    const isDirectOp = opts?.allowDirect !== false && !agentMode && (url.searchParams.get('presign') === '1'
       || url.searchParams.get('presign_part') === '1'
       || url.searchParams.get('abort') === '1'
-      || url.searchParams.get('confirm') === '1'
+      || url.searchParams.get('confirm') === '1')
     if (isDirectOp) {
       const directRes = await handleDirectUpload(request, url, {
         blob: given.blob,
@@ -88,7 +89,7 @@ export const openFiles = (place: Place) => {
       if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
       const actualCheck = lease.checkActual(bytes.length)
       if (!actualCheck.ok) return answer(429, { error: actualCheck.error })
-      if (url.searchParams.get('encrypted') === '1') {
+      if (!agentMode && url.searchParams.get('encrypted') === '1') {
         // Only allow opaque encrypted blob uploads when the member can access at least one encrypted channel here.
         const hasEncryptedAccess = store
           .channels()

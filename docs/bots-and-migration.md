@@ -26,11 +26,11 @@ Like [cryptography.md](cryptography.md), every core protocol and server claim be
 | GitHub Webhooks (`/github`) | `POST /api/webhooks/:id/:token/github` | `[Shipped]` | Native `X-GitHub-Event` formatter (`ping`, `release`, `push`, `pull_request`, `workflow_run`, `issues`, `deployment_status`) + constant-time `X-Hub-Signature-256`. |
 | REST API (send/read/search messages) | `https://new.rooftop.gg/api/agent/*` | `[Shipped]` | Scoped personal agent tokens (`rta_`) exchanged for 5-min ES256 passes; supports DMs, groups, and readable/writable server text channels. |
 | Server / Channel / Role / Emoji Management | `/api/agent/servers/*` (`read` for reads, `servers` for mutations) | `[Shipped]` | Inspect via `GET /servers` & `GET /servers/:slug`; create/update/delete + reorder categories, text/voice channels, roles (12 permission names), icon/banner/emojis, and atomic 1-shot declarative server creation (server deletion is blocked by design). |
-| Remote MCP (AI agents & dev tools) | `POST /api/agent/mcp` (managed proxy: `POST https://rooftop.gg/mcp`) | `[Shipped]` | Streamable HTTP JSON-RPC 2.0 with 17 scope-filtered tools; managed `rooftop.gg/mcp` auto-mints ES256 passes from `Authorization: Bearer <rta_token>`. |
+| Remote MCP (AI agents & dev tools) | `POST /api/agent/mcp` (managed proxy: `POST https://rooftop.gg/mcp`) | `[Shipped]` | Streamable HTTP JSON-RPC 2.0 with 18 scope-filtered tools (including `rooftop_upload_file`); managed `rooftop.gg/mcp` auto-mints ES256 passes from `Authorization: Bearer <rta_token>`. |
 | Bot Accounts & OAuth2 App Install | User-scoped `rta_` agent tokens only | `[Not yet shipped]` | Tokens act under the authorizing user's account and permissions; dedicated multi-server bot app identities and OAuth2 install flows are planned. |
 | Gateway WebSocket / Intents | HTTP polling (`/api/agent/unread`, `/thread`) | `[Not yet shipped]` | No public bot event Gateway or outbound HTTP Interaction callbacks yet. |
 | Slash Commands, Buttons, Modals | Webhook HTTPS link buttons & live `PATCH` cards | `[Not yet shipped]` | No slash-command registry or interactive component callbacks yet. |
-| File Uploads / Embed Images from Bots | Server icon/banner/emojis only (`servers` scope) | `[Partial]` | Incoming webhooks strip external image/avatar URLs by design (anti-IP-leak); `/api/agent/send` is text-only today. |
+| File Uploads / Embed Images from Bots | `POST /api/agent/files` (`send` scope) + server media (`servers` scope) | `[Partial]` | Agents can upload & attach PDFs, images, videos, and documents to DMs, groups, and server channels (with full antivirus + `PERM.ATTACH_FILES` checks); incoming webhooks strip external image/avatar URLs by design (anti-IP-leak). |
 | Voice Bots (music / TTS / STT) | None (E2EE voice by design) | `[Not yet shipped]` | All voice/video/screen rooms use always-on post-quantum OpenMLS X-Wing + SFrame E2EE, so server-side bots cannot listen to calls. |
 | Bots in E2EE Private Channels & E2EE DMs | Writes, drafts & webhooks rejected by design | `[By design]` | Opt-in Encrypted Private Channels (`closed: true, encrypted: true`) reject webhooks and plaintext agent writes (`400 encrypted_channel`), and opt-in E2EE DMs / Group DMs reject plaintext agent `/send` and `/draft` calls (`400 e2ee_required`); reads return empty `text` with zero plaintext exposed. |
 
@@ -180,8 +180,8 @@ await fetch('https://new.rooftop.gg/api/agent/send', {
 })
 ```
 
-- **Rate limits**: **60 req/min** per account for REST, **20 req/min** for server media/emoji uploads, **5/hour** for server creation.
-- **Messaging routes**: `GET /me` (`read`), `GET /unread` (`read`), `GET /thread?with=&limit=&before=` (`read`), `GET /search?q=&limit=` (`read`), `POST /read` (`read`), `POST /draft` (`draft`), `POST /send` (`send`). Targets accept a friend name/id, group `g:...`, `Server/#channel`, or canonical `c:<slug>:<channelId>`.
+- **Rate limits**: **60 req/min** per account for REST, **30 req/min** for `/api/agent/files` attachments, **20 req/min** for server media/emoji uploads, **5/hour** for server creation.
+- **Messaging routes**: `GET /me` (`read`), `GET /unread` (`read`), `GET /thread?with=&limit=&before=` (`read`), `GET /search?q=&limit=` (`read`), `POST /read` (`read`), `POST /draft` (`draft`), `POST /files?to=&name=` (`send`, raw binary or JSON `{ to, name, dataBase64 }`), `POST /send` (`send`, accepts `text`, optional `files: string[]` up to 10 uploaded file IDs, and optional `reply`). Targets accept a friend name/id, group `g:...`, `Server/#channel`, or canonical `c:<slug>:<channelId>`.
 - **Server inspection routes (`read` scope)**: `GET /servers`, `GET /servers/:slug` (returns settings, categories, channels, roles, and emojis; includes private `inviteUrl` only with scope `servers` and invite permission), `GET /servers/:slug/emojis`.
 - **Server mutation routes (`servers` scope)**:
   - `POST /servers` (supports atomic 1-shot declarative setup of categories, channels, roles, rules, tags, and AFK channel), `PATCH /servers/:slug` (no `DELETE /servers/:slug`).
@@ -193,7 +193,7 @@ await fetch('https://new.rooftop.gg/api/agent/send', {
 - **Core server (`rooftop-server`)**: `POST /api/agent/mcp` (Streamable HTTP JSON-RPC 2.0, authenticated with a 5-minute ES256 `Authorization: Bearer <PASS>`).
 - **Managed cloud proxy (`rooftop.gg`)**: `POST https://rooftop.gg/mcp` accepts `Authorization: Bearer <rta_token>` directly and auto-mints short-lived ES256 passes for each call.
 - **Rate limits**: **120 req/min** per authenticated account (anonymous discovery capped at 30 req/min per IP).
-- Dynamically filters `tools/list` to granted scopes across 17 built-in tools: `rooftop_guide`, `rooftop_whoami`, `rooftop_unread`, `rooftop_thread`, `rooftop_search`, `rooftop_mark_read`, `rooftop_draft`, `rooftop_send`, `rooftop_servers_list`, `rooftop_server_get`, `rooftop_server_create`, `rooftop_server_update`, `rooftop_server_media`, `rooftop_emoji_manage`, `rooftop_category_manage`, `rooftop_channel_manage`, and `rooftop_role_manage`.
+- Dynamically filters `tools/list` to granted scopes across 18 built-in tools: `rooftop_guide`, `rooftop_whoami`, `rooftop_unread`, `rooftop_thread`, `rooftop_search`, `rooftop_mark_read`, `rooftop_draft`, `rooftop_upload_file`, `rooftop_send`, `rooftop_servers_list`, `rooftop_server_get`, `rooftop_server_create`, `rooftop_server_update`, `rooftop_server_media`, `rooftop_emoji_manage`, `rooftop_category_manage`, `rooftop_channel_manage`, and `rooftop_role_manage`.
 
 ---
 
@@ -204,7 +204,7 @@ If you maintain verified multi-server Discord bots (for example via `discord.js`
 1. **No dedicated OAuth2 Bot Accounts yet**: `rta_` tokens act as the paired user account rather than a separate installable bot identity that third-party server owners add via an OAuth2 invite link.
 2. **No real-time Bot Gateway WebSocket or HTTP Interactions**: there is no persistent Gateway with Intents or outbound signed interaction webhooks yet. Two-way bots today must poll `GET /api/agent/unread` or `GET /api/agent/thread`.
 3. **No Slash Commands, Buttons, Select Menus, or Modals**: webhook cards support clickable public `https://` links and live-editable `workflow` steps, not interactive callback components.
-4. **No bot file attachments or embed image URLs**: incoming webhooks strip external image/avatar URLs by design to prevent IP leaks, and `/api/agent/send` sends text only (server icon, banner, and emoji uploads exist under `servers`).
+4. **External embed image URLs on webhooks**: incoming webhooks strip external image/avatar URLs by design to prevent IP leaks (authenticated agents can upload & attach PDFs, images, videos, and documents via `POST /api/agent/files` + `/api/agent/send`).
 5. **No Voice Bot SDK**: all voice, video, and screen-share rooms use always-on post-quantum E2EE (OpenMLS RFC 9420 + X-Wing ML-KEM-768 + X25519 + LiveKit SFrame), so server-side audio bots cannot listen to or stream into calls.
 6. **E2EE Private Channels exclude bots by design**: opt-in Encrypted Private Channels (`closed: true, encrypted: true`) strictly reject incoming webhooks and plaintext bot writes (`400 encrypted_channel`; reads expose no plaintext).
 

@@ -711,3 +711,148 @@ test('an agent names channels under the same rules as people, and a channel it d
   ada.close()
   await server.stop()
 })
+
+test('agent file attachments: binary/JSON/MCP upload + send on DMs and server channels with full PERM.ATTACH_FILES & scan enforcement', async () => {
+  const dir = folder()
+  const server = start({ port: 0, data: dir, quiet: true, places: 'places.test', accountKey, presenceGraceMs: 0 })
+  const adaHome = await device(server.port, 'ada-id', 'Ada')
+  await adaHome.next('welcome')
+  const matHome = await device(server.port, 'mat-id', 'Mat')
+  await matHome.next('welcome')
+  const eveHome = await device(server.port, 'eve-id', 'Eve')
+  await eveHome.next('welcome')
+
+  // Ada and Mat become friends; Eve is NOT a friend.
+  adaHome.send({ t: 'add', name: 'Mat' })
+  await matHome.next('person')
+  matHome.send({ t: 'accept', id: 'ada-id' })
+  await adaHome.next('person')
+  await matHome.next('person')
+
+  const sign = async (sub: string, name: string, scopes: string[]) => {
+    const body = `${b64(JSON.stringify({ alg: 'ES256' }))}.${b64(JSON.stringify({ sub, name, aud: FRONT, sid: 'f100000000000001', agent: true, scopes, exp: Math.floor(Date.now() / 1000) + 300 }))}`
+    return `${body}.${b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, new TextEncoder().encode(body)))}`
+  }
+  const adaRead = await sign('ada-id', 'Ada', ['read'])
+  const adaDraft = await sign('ada-id', 'Ada', ['read', 'draft'])
+  const adaSend = await sign('ada-id', 'Ada', ['read', 'draft', 'send', 'servers'])
+  const matSend = await sign('mat-id', 'Mat', ['read', 'draft', 'send'])
+  const eveSend = await sign('eve-id', 'Eve', ['read', 'send'])
+
+  const validPdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n')
+  const evilPdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj << /S /JavaScript /JS (alert(1)) >> endobj\n%%EOF\n')
+  const exeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00])
+
+  const uploadBin = (jwt: string, to: string, name: string, bytes: Uint8Array) =>
+    fetch(`http://localhost:${server.port}/api/agent/files?${new URLSearchParams({ to, name })}`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${jwt}`, 'content-type': 'application/octet-stream' },
+      body: bytes,
+    })
+  const sendJson = (jwt: string, payload: Record<string, unknown>) =>
+    fetch(`http://localhost:${server.port}/api/agent/send`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${jwt}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+
+  // 1) Scope enforcement: read & draft tokens cannot upload files
+  expect((await uploadBin(adaRead, 'Mat', 'guide.pdf', validPdf)).status).toBe(403)
+  expect((await uploadBin(adaDraft, 'Mat', 'guide.pdf', validPdf)).status).toBe(403)
+
+  // 2) Non-friend cannot upload into a DM
+  expect((await uploadBin(eveSend, 'Ada', 'guide.pdf', validPdf)).status).toBe(404)
+
+  // 3) Security scan & MIME enforcement: .exe (415) and JS-bearing PDF (422) rejected
+  expect((await uploadBin(adaSend, 'Mat', 'app.exe', exeBytes)).status).toBe(415)
+  expect((await uploadBin(adaSend, 'Mat', 'evil.pdf', evilPdf)).status).toBe(422)
+
+  // 4) Valid PDF uploaded to DM & sent with text, plus file-only message
+  const dmUp = await uploadBin(adaSend, 'Mat', 'guide-en-es.pdf', validPdf)
+  expect(dmUp.status).toBe(200)
+  const dmFile = ((await dmUp.json()) as { ok: boolean; file: { id: string; type: string; name: string } }).file
+  expect(dmFile.type).toBe('application/pdf')
+  expect(dmFile.name).toBe('guide-en-es.pdf')
+
+  const dmSent = await sendJson(adaSend, { to: 'Mat', text: 'Here is the bilingual guide', files: [dmFile.id] })
+  expect(dmSent.status).toBe(200)
+  const dmNote = (await matHome.next('note')).note
+  expect(dmNote.text).toBe('Here is the bilingual guide')
+  expect(dmNote.files?.[0]?.id).toBe(dmFile.id)
+
+  // File-only DM message (empty text with valid file) succeeds
+  const dmFileOnly = await sendJson(adaSend, { to: 'Mat', text: '', files: [dmFile.id] })
+  expect(dmFileOnly.status).toBe(200)
+  const dmNote2 = (await matHome.next('note')).note
+  expect(dmNote2.text).toBe('')
+  expect(dmNote2.files?.[0]?.id).toBe(dmFile.id)
+
+  // Invalid / unknown / >10 file IDs rejected cleanly
+  expect((await sendJson(adaSend, { to: 'Mat', text: 'bad', files: ['0'.repeat(32)] })).status).toBe(400)
+  expect((await sendJson(adaSend, { to: 'Mat', text: 'bad', files: Array(11).fill(dmFile.id) })).status).toBe(400)
+
+  // 5) Server channel: upload + send with reply, plus PERM.ATTACH_FILES denial & cross-target isolation
+  const mkRes = await fetch(`http://localhost:${server.port}/api/agent/servers`, {
+    method: 'POST',
+    headers: { host: FRONT, authorization: `Bearer ${adaSend}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Docs Guild', access: 'private' }),
+  })
+  expect(mkRes.status).toBe(201)
+  const { server: srv } = (await mkRes.json()) as { server: { slug: string; inviteUrl: string; channels: Array<{ id: string; kind: string }> } }
+  const textCh = srv.channels.find((c) => c.kind === 'text')!
+  const chTarget = `c:${srv.slug}:${textCh.id}`
+
+  // Connect Ada & Mat to the place
+  const inviteKey = srv.inviteUrl.split('#')[1]!
+  const adaPlace = await placeSocket(server.port, `${srv.slug}.places.test`, 'ada-id', 'Ada')
+  const matPlace = await placeSocket(server.port, `${srv.slug}.places.test`, 'mat-id', 'Mat', undefined, inviteKey)
+
+  // Seed a message from Mat to reply to
+  const seed = await sendJson(matSend, { to: chTarget, text: 'Can you share the PDF?' })
+  expect(seed.status).toBe(200)
+  const seedId = ((await seed.json()) as { note: { id: number } }).note.id
+
+  // DM file ID cannot be smuggled into a server channel (cross-store isolation -> 400 bad_file)
+  expect((await sendJson(adaSend, { to: chTarget, text: 'smuggle', files: [dmFile.id] })).status).toBe(400)
+
+  // Upload PDF to server channel and send as reply to Mat's message
+  const chUp = await uploadBin(adaSend, chTarget, 'roles-ux-en-es.pdf', validPdf)
+  expect(chUp.status).toBe(200)
+  const chFile = ((await chUp.json()) as { file: { id: string; type: string; name: string } }).file
+  expect(chFile.type).toBe('application/pdf')
+  const chSent = await sendJson(adaSend, { to: chTarget, text: 'Here you go', files: [chFile.id], reply: seedId })
+  expect(chSent.status).toBe(200)
+  const chSentBody = (await chSent.json()) as { note: { reply?: { id: number }; files?: Array<{ id: string; name?: string }> } }
+  expect(chSentBody.note.reply?.id).toBe(seedId)
+  expect(chSentBody.note.files?.[0]?.id).toBe(chFile.id)
+
+  // Revoke PERM.ATTACH_FILES from Member role -> Mat is blocked from uploading AND attaching existing files!
+  const revokeAttach = await fetch(`http://localhost:${server.port}/api/agent/servers/${srv.slug}/roles/member`, {
+    method: 'PATCH',
+    headers: { host: FRONT, authorization: `Bearer ${adaSend}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ permissions: ['send_messages', 'connect_speak'] }),
+  })
+  expect(revokeAttach.status).toBe(200)
+  expect((await uploadBin(matSend, chTarget, 'blocked.pdf', validPdf)).status).toBe(403)
+  expect((await sendJson(matSend, { to: chTarget, text: 'reuse', files: [chFile.id] })).status).toBe(403)
+
+  // 6) MCP rooftop_upload_file + rooftop_send with files works end-to-end
+  const mcpCall = async (name: string, args: Record<string, unknown>) => {
+    const r = await fetch(`http://localhost:${server.port}/api/agent/mcp`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${adaSend}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    })
+    const j = (await r.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }
+    return { isError: Boolean(j.result.isError), data: JSON.parse(j.result.content[0]!.text) as Record<string, unknown> }
+  }
+  const mcpUp = await mcpCall('rooftop_upload_file', { target: chTarget, name: 'mcp-doc.pdf', dataBase64: Buffer.from(validPdf).toString('base64') })
+  expect(mcpUp.isError).toBe(false)
+  const mcpFileId = (mcpUp.data.file as { id: string }).id
+  const mcpSend = await mcpCall('rooftop_send', { target: chTarget, text: 'Sent via MCP', files: [mcpFileId] })
+  expect(mcpSend.isError).toBe(false)
+  expect(((mcpSend.data.note as { files?: Array<{ id: string }> }).files ?? [])[0]?.id).toBe(mcpFileId)
+
+  adaPlace.close(); matPlace.close(); eveHome.close(); matHome.close(); adaHome.close()
+  await server.stop()
+})

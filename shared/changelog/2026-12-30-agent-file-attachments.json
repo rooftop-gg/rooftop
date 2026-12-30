@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "kind": "new",
+      "on": "all",
+      "fr": "Agent IA : envoi de fichiers (PDF, images, documents) dans les MP, groupes et salons via API, MCP et CLI.",
+      "en": "AI Agent: upload and send files (PDFs, images, docs) in DMs, groups, and channels via API, MCP, and CLI.",
+      "es": "Agente IA: envío de archivos (PDF, imágenes, docs) en mensajes, grupos y canales vía API, MCP y CLI.",
+      "es-419": "Agente IA: envío de archivos (PDF, imágenes, docs) en mensajes, grupos y canales vía API, MCP y CLI.",
+      "pt": "Agente IA: envio de arquivos (PDF, imagens, docs) em MPs, grupos e canais via API, MCP e CLI.",
+      "pt-PT": "Agente IA: envio de ficheiros (PDF, imagens, docs) em MPs, grupos e canais via API, MCP e CLI.",
+      "de": "KI-Agent: Dateien (PDF, Bilder, Dokumente) in DMs, Gruppen und Kanälen per API, MCP und CLI senden.",
+      "ja": "AIエージェント：API・MCP・CLIからDMやチャンネルへPDFや画像ファイルを送信可能に。",
+      "zh-CN": "AI 代理：支持通过 API、MCP 和 CLI 在私信、群组和频道中上传并发送文件。",
+      "zh-TW": "AI 代理：支援透過 API、MCP 與 CLI 在私訊、群組與頻道中上傳並傳送檔案。",
+      "ar": "وكيل الذكاء الاصطناعي: إرسال الملفات (PDF والصور والمستندات) في الرسائل والقنوات عبر API وMCP وCLI."
+    }
+  ]
+}

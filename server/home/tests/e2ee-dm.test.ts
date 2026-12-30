@@ -642,6 +642,14 @@ test('opt-in dm_e2ee toggle persists across reconnect, posts system line, and re
     expect(agentDraft.status).toBe(400)
     expect(await agentDraft.json()).toMatchObject({ error: 'e2ee_required' })
 
+    const agentUpload = await fetch(`http://localhost:${server.port}/api/agent/files?to=mat-id&name=secret.pdf`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${agentJwt}`, 'content-type': 'application/octet-stream' },
+      body: new TextEncoder().encode('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n'),
+    })
+    expect(agentUpload.status).toBe(400)
+    expect(await agentUpload.json()).toMatchObject({ error: 'e2ee_required' })
+
     // Revoking a non-existent device MUST be rejected with `bad_request` (never appending phantom KT leaves).
     ada.send({ t: 'e2ee', op: 'revoke_device', deviceId: 'dev-never-existed-999' })
     const revErr = await ada.next('e2ee', (m) => m.op === 'e2ee_error')
