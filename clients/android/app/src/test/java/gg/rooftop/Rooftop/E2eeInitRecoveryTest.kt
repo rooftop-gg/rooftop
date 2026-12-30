@@ -1,7 +1,9 @@
 package gg.rooftop.Rooftop
 
+import gg.rooftop.Rooftop.core.crypto.E2EE_FILES
 import gg.rooftop.Rooftop.core.crypto.diagnoseE2eeOpenFailure
 import gg.rooftop.Rooftop.core.crypto.e2eeStateFileName
+import gg.rooftop.Rooftop.core.crypto.hasStatesToOpen
 import gg.rooftop.Rooftop.core.crypto.normalizeKtOrigin
 import gg.rooftop.Rooftop.core.crypto.openPlaceE2eeWithKeyFallback
 import gg.rooftop.Rooftop.core.crypto.setUnsealedStateAside
@@ -88,14 +90,27 @@ class E2eeInitRecoveryTest {
         fun old(key: String) = """{"v":1,"origin":"$origin","owner_id":"acc-1","device_id":"android-1","amk_b64":"AA==","recovery_key":$key,"vault_version":1,"sealed_client":null}"""
 
         stateFile.writeText(old("\"KEY-1\""))
-        assertTrue(setUnsealedStateAside(dir.absolutePath, "$origin/", "acc-1"))
+        assertTrue(setUnsealedStateAside(dir.absolutePath, "$origin/", "acc-1", "acc-1"))
         assertFalse(stateFile.exists())
-        assertFalse("Nothing left to set aside", setUnsealedStateAside(dir.absolutePath, origin, "acc-1"))
+        assertFalse("Nothing left to set aside", setUnsealedStateAside(dir.absolutePath, origin, "acc-1", "acc-1"))
 
         // One already set aside is never written over.
         stateFile.writeText(old("null"))
-        assertTrue(setUnsealedStateAside(dir.absolutePath, origin, "acc-1"))
+        assertTrue(setUnsealedStateAside(dir.absolutePath, origin, "acc-1", "acc-1"))
         assertEquals(setOf(old("\"KEY-1\""), old("null")), dir.listFiles().orEmpty().map { it.readText() }.toSet())
+    }
+
+    /** What was set aside has no key: it must not keep the phone from making one. */
+    @Test
+    fun onlyAStateToOpenKeepsAKeyFromBeingMade() {
+        val states = File(dir, E2EE_FILES).apply { mkdirs() }
+        val origin = "https://hub.rooftop.gg"
+        val stateFile = File(states, e2eeStateFileName(origin, "acc-1"))
+        stateFile.writeText("""{"v":1,"origin":"$origin","owner_id":"acc-1"}""")
+        assertTrue(setUnsealedStateAside(states.absolutePath, origin, "acc-1", "acc-1"))
+        assertFalse(hasStatesToOpen(dir))
+        File(states, e2eeStateFileName(origin, "acc-2")).writeText(sealV2Envelope(origin, "acc-2", keyB64(1)))
+        assertTrue("Someone else's", hasStatesToOpen(dir))
     }
 
     @Test
@@ -108,7 +123,7 @@ class E2eeInitRecoveryTest {
             """{"v":1,"origin":"https://other.test","owner_id":"acc-1"}""", """{"v":1,"origin":"$origin","owner_id":"acc-2"}""", """{"v":3,"origin":"$origin","owner_id":"acc-1"}""",
         )) {
             stateFile.writeText(text)
-            assertFalse(text, setUnsealedStateAside(dir.absolutePath, origin, "acc-1"))
+            assertFalse(text, setUnsealedStateAside(dir.absolutePath, origin, "acc-1", "acc-1"))
             assertEquals(text, stateFile.readText())
         }
     }

@@ -276,8 +276,10 @@ fun wipeE2eeFiles(filesDir: File, leaving: String, keyOwners: Set<String>, their
         // A broken state opens with no key, and one from before the keys with any.
         val state = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
         if ("sealed" !in state) {
-            // Its keys are in clear: the private messages' one bears the account's name, and goes with it.
-            if (state["owner_id"]?.jsonPrimitive?.content == leaving && !file.delete()) keyGoes = false
+            // Its keys are in clear. The private messages' one names the account; a server's names a member, and only
+            // what was written down when it was set aside tells whose it is. One nobody can tell stays.
+            val hers = state["owner_id"]?.jsonPrimitive?.content == leaving || file.name.endsWith(asideOf(leaving))
+            if (hers && !file.delete()) keyGoes = false
             continue
         }
         when (theirs(state)) {
@@ -357,7 +359,15 @@ fun e2eeStateFileName(origin: String, ownerId: String): String {
     return "e2ee-$hex.json"
 }
 
-private const val UNSEALED = ".unsealed"
+private const val UNSEALED = ".unsealed-"
+
+/** The end of the name of what is set aside for [account]. */
+private fun asideOf(account: String): String =
+    MessageDigest.getInstance("SHA-256").digest(account.toByteArray()).take(8).joinToString("", ".", ".json") { "%02x".format(it) }
+
+/** Whether anything on this phone still needs its key. What was set aside never had one. */
+fun hasStatesToOpen(filesDir: File): Boolean =
+    File(filesDir, E2EE_FILES).listFiles()?.any { it.isFile && it.name.endsWith(".json") && UNSEALED !in it.name } == true
 
 private fun unsealedState(file: File, origin: String, ownerId: String): JsonObject? = runCatching {
     Json.parseToJsonElement(file.readText()).jsonObject.takeIf {
@@ -370,13 +380,14 @@ private fun unsealedState(file: File, origin: String, ownerId: String): JsonObje
  * Versions 2842 to 2998 wrote their state unsealed. The engine no longer takes one, since anybody able to write the file
  * could have made it, and would stay closed at every start. It is set aside whole: never erased, and nothing in it is
  * used, its keys no more than the rest. The engine then starts as on a new phone, just what it does when the file is not
- * there. Any other state that does not open stays where it is.
+ * there. Any other state that does not open stays where it is. Its name says which [account] it goes with; blank, not known.
  */
-fun setUnsealedStateAside(storageDir: String, origin: String, ownerId: String): Boolean {
+fun setUnsealedStateAside(storageDir: String, origin: String, ownerId: String, account: String): Boolean {
     val file = File(storageDir, e2eeStateFileName(origin, ownerId))
     if (!file.isFile || unsealedState(file, origin, ownerId) == null) return false
-    val aside = generateSequence(1) { it + 1 }.map { File(storageDir, "${file.nameWithoutExtension}$UNSEALED-$it.json") }.first { !it.exists() }
-    return file.renameTo(aside)
+    val names = File(storageDir).list() ?: return false
+    val aside = generateSequence(1) { it + 1 }.map { "${file.nameWithoutExtension}$UNSEALED$it" }.first { free -> names.none { it.startsWith("$free.") } }
+    return file.renameTo(File(storageDir, aside + if (account.isBlank()) ".json" else asideOf(account)))
 }
 
 /**
@@ -457,6 +468,8 @@ class E2eeEngineHandle(
     devicePrefix: String = "android",
     val withVault: Boolean = true,
     storageKeyB64: String? = null,
+    account: String = "",
+    onSetAside: () -> Unit = {},
 ) : Closeable {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private val lock = Any()
@@ -465,7 +478,7 @@ class E2eeEngineHandle(
     init {
         check(NativeE2eeEngine.isLoaded) { "librooftop_crypto.so not loaded" }
         handle = if (!storageKeyB64.isNullOrBlank()) {
-            setUnsealedStateAside(storageDir, origin, ownerId)
+            if (setUnsealedStateAside(storageDir, origin, ownerId, account)) onSetAside()
             NativeE2eeEngine.nativeOpenSealed(origin, ownerId, storageDir, devicePrefix, withVault, storageKeyB64)
         } else {
             NativeE2eeEngine.nativeOpen(origin, ownerId, storageDir, devicePrefix, withVault)

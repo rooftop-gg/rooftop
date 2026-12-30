@@ -113,6 +113,16 @@ class AndroidWave1GuardsTest {
         }
     }
 
+    /** How many phones it happens to, and nothing about them. */
+    @Test
+    fun aStateSetAsideIsSaidWithoutAnyData() {
+        val vm = File(findMainDir(), "java/gg/rooftop/Rooftop/ui/RooftopViewModel.kt").readText()
+        assertTrue(vm.contains("""fun unsealedStateSetAside() = AndroidErrorReporter.report("android_e2ee", "unsealed_state_set_aside")"""))
+        val opened = vm.split("E2eeEngineHandle(\n").drop(1).map { it.substringBefore("\n                    )").substringBefore("\n            )") }
+        assertEquals(3, opened.size)
+        for (one in opened) assertTrue(one, one.contains("onSetAside = ::unsealedStateSetAside") && one.contains("account = "))
+    }
+
     @Test
     fun theSameNotificationLineIsCountedNotRepeated() {
         assertEquals("sent you a message", PushService.countedLine("sent you a message", 1))
