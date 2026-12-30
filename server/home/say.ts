@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun'
 import { isValidEncryptedEnvelope, type EncryptedMessageEnvelope } from '../../shared/e2ee'
-import { isGroupId, SUPPORT_BOT_ID, type Note } from '../../shared/home'
+import { hasLinkInDmRequest, isGroupId, SUPPORT_BOT_ID, type Note } from '../../shared/home'
 import { cleanMessagePersona, isPresetAvatar, type MessagePersona } from '../../shared/profiles'
 import {
   cleanFileMeta, cleanMessageText, extractInvites, FILES_MAX, gifIn, inviteTargetName, MESSAGE_MAX,
@@ -102,6 +102,8 @@ export const openSay = (home: Home) => {
     let isDmRequest = false
     if (!reached) {
       if (!sound && !call && home.rights.maySendDmRequest(me, to)) {
+        const gateErr = home.rights.dmRequestGate(me, to)
+        if (gateErr) return tell(ws, { t: 'error', code: gateErr, ...(nonce ? { nonce } : {}) })
         isDmRequest = true
         reached = home.rights.isHidden(me, to) || home.rights.isRequestIgnored(me, to) ? [] : [to]
       } else {
@@ -160,6 +162,12 @@ export const openSay = (home: Home) => {
     const said = e2ee ? '' : played ? `🔊 ${'box' in played ? STARTERS.find((one) => one.id === played.box)!.en : played.name.replaceAll('@', '＠')}` : cleanMessageText(text).slice(0, MESSAGE_MAX)
     const files = played ? [] : asked.slice(0, FILES_MAX).filter(e2ee ? home.files.isEncryptedAttachment : home.files.isAttachment)
     const fileMeta = played || e2ee ? {} : cleanFileMeta(rawFileMeta)
+    if (isDmRequest) {
+      // Cold message requests allow 1 plain-text message only: zero attachments, zero E2EE, zero links or invites.
+      if (asked.length > 0 || files.length > 0 || e2ee || hasLinkInDmRequest(said) || extractInvites(said).invites.length > 0) {
+        return tell(ws, { t: 'error', code: 'request_text_only', ...(nonce ? { nonce } : {}) })
+      }
+    }
     if (!e2ee && !said && !files.length) return nonce ? tell(ws, { t: 'error', code: 'bad', nonce }) : undefined
     if (to === SUPPORT_BOT_ID && me !== SUPPORT_BOT_ID) {
       const now = Date.now()
@@ -209,7 +217,8 @@ export const openSay = (home: Home) => {
       }
     }
     // The call's line rings no one: who was in the call heard it, who was not sees it when they look.
-    if (!heard) notifyPosted(me, to, reached, said, files, played, cleanedPersona?.name, Boolean(e2ee))
+    // Pending cold DM requests are strictly silent (zero phone push before acceptance).
+    if (!heard && !isDmRequest) notifyPosted(me, to, reached, said, files, played, cleanedPersona?.name, Boolean(e2ee))
   }
   /** Ephemeral typing signal in a DM or group: throttled per sender/conversation, never stored or pushed. */
   const typed = new Map<string, number>()

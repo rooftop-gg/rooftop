@@ -17,8 +17,8 @@ export const openPeople = (home: Home) => {
     if (home.given.internal?.(account)) return
     db.query('INSERT OR IGNORE INTO activity_days (account, day) VALUES (?, ?)').run(account, utcDay(at))
   }
-  interface Row { account: string; name: string; avatar: string | null; mood: string | null; mood_emoji: string | null; mood_until: number | null; status: string | null; color: string | null; bio: string | null; display_name: string | null; handle_exp: number | null; active_profile: string | null; onboarded_at: number; dm_privacy: string | null; friend_privacy: string | null }
-  const ROW_COLS = 'account, name, avatar, mood, mood_emoji, mood_until, status, color, bio, display_name, handle_exp, active_profile, onboarded_at, dm_privacy, friend_privacy'
+  interface Row { account: string; name: string; avatar: string | null; mood: string | null; mood_emoji: string | null; mood_until: number | null; status: string | null; color: string | null; bio: string | null; display_name: string | null; handle_exp: number | null; active_profile: string | null; onboarded_at: number; dm_privacy: string | null; friend_privacy: string | null; created_at: number }
+  const ROW_COLS = 'account, name, avatar, mood, mood_emoji, mood_until, status, color, bio, display_name, handle_exp, active_profile, onboarded_at, dm_privacy, friend_privacy, created_at'
   const row = (account: string): Row | null => db.query(`SELECT ${ROW_COLS} FROM people WHERE account = ?`).get(account) as Row | null
   const byName = (name: string): Row | null => db.query(`SELECT ${ROW_COLS} FROM people WHERE name_key = ? ORDER BY seen DESC`).get(key(name)) as Row | null
   const activeMoodOf = (r: Pick<Row, 'mood' | 'mood_emoji' | 'mood_until'> | null, now = Date.now()): { mood: string; moodEmoji?: string; moodUntil?: number } => {
@@ -134,7 +134,7 @@ export const openPeople = (home: Home) => {
     if (isAgent) {
       // Agent tokens carry a frozen handle snapshot and must never overwrite or revert a human account's handle.
       if (!prevRow) {
-        db.query('INSERT OR IGNORE INTO people (account, name, name_key, seen, dm_privacy) VALUES (?, ?, ?, ?, ?)').run(account, name, key(name), now, DEFAULT_DM_PRIVACY)
+        db.query('INSERT OR IGNORE INTO people (account, name, name_key, seen, dm_privacy, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(account, name, key(name), now, DEFAULT_DM_PRIVACY, now)
       }
       return { renamed: false, prevName: prevRow?.name ?? '' }
     }
@@ -146,12 +146,12 @@ export const openPeople = (home: Home) => {
     }
     if (updateSeen) {
       db.query(
-        'INSERT INTO people (account, name, name_key, seen, handle_exp, dm_privacy) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account) DO UPDATE SET name = excluded.name, name_key = excluded.name_key, seen = excluded.seen, handle_exp = MAX(COALESCE(handle_exp, 0), excluded.handle_exp)',
-      ).run(account, name, key(name), now, nextExp, DEFAULT_DM_PRIVACY)
+        'INSERT INTO people (account, name, name_key, seen, handle_exp, dm_privacy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account) DO UPDATE SET name = excluded.name, name_key = excluded.name_key, seen = excluded.seen, handle_exp = MAX(COALESCE(handle_exp, 0), excluded.handle_exp)',
+      ).run(account, name, key(name), now, nextExp, DEFAULT_DM_PRIVACY, now)
     } else {
       db.query(
-        'INSERT INTO people (account, name, name_key, seen, handle_exp, dm_privacy) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account) DO UPDATE SET name = excluded.name, name_key = excluded.name_key, handle_exp = MAX(COALESCE(handle_exp, 0), excluded.handle_exp)',
-      ).run(account, name, key(name), now, nextExp, DEFAULT_DM_PRIVACY)
+        'INSERT INTO people (account, name, name_key, seen, handle_exp, dm_privacy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account) DO UPDATE SET name = excluded.name, name_key = excluded.name_key, handle_exp = MAX(COALESCE(handle_exp, 0), excluded.handle_exp)',
+      ).run(account, name, key(name), now, nextExp, DEFAULT_DM_PRIVACY, now)
     }
     const prevName = prevRow?.name ?? ''
     const renamed = Boolean(prevRow && prevName !== name)

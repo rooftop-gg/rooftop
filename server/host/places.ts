@@ -116,6 +116,7 @@ export interface Hosting<T> {
   slugsWithAccount(account: string): string[]
   /** True when two accounts share at least one closed hosted space (open spaces are checked live). */
   shareClosedSpace(a: string, b: string): boolean
+  shareClosedPrivateSpace(a: string, b: string): boolean
   /** The accounts of the places that are closed now, from the index (an open place is read from itself). */
   closedMembers(): (PlaceMember & { folder: string; space: string })[]
   /** Every place kept, from the index: nothing is opened. An open place's card is read from it, fresh. */
@@ -465,6 +466,20 @@ export function hostPlaces<T>(given: HostingOptions<T>): Hosting<T> {
         'SELECT m1.folder FROM space_members m1 JOIN space_members m2 ON m1.folder = m2.folder WHERE m1.account = ? AND m2.account = ? AND m1.gone = 0 AND m2.gone = 0',
       ).all(a, b) as { folder: string }[]
       return rows.some((r) => !open.has(r.folder) && kept(r.folder))
+    },
+    shareClosedPrivateSpace(a, b) {
+      const rows = index.query(
+        'SELECT m1.folder, s.card FROM space_members m1 JOIN space_members m2 ON m1.folder = m2.folder JOIN spaces s ON s.folder = m1.folder WHERE m1.account = ? AND m2.account = ? AND m1.gone = 0 AND m2.gone = 0',
+      ).all(a, b) as { folder: string; card: string }[]
+      return rows.some((r) => {
+        if (open.has(r.folder) || !kept(r.folder)) return false
+        try {
+          const card = JSON.parse(r.card) as PlaceCard
+          return !card.shared && card.access !== 'public'
+        } catch {
+          return false
+        }
+      })
     },
     closedMembers() {
       const rows = index.query('SELECT m.folder, s.name AS space, m.account, m.name, m.admin, m.mod, m.gone, m.joined FROM space_members m JOIN spaces s ON s.folder = m.folder').all() as { folder: string; space: string; account: string; name: string; admin: number; mod: number; gone: number; joined: number }[]

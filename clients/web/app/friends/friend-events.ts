@@ -451,6 +451,18 @@ home.onError((code) => {
     return
   }
   if (lineRefused('dm', code)) return
+  if (code === 'request_pending') {
+    showNoticeToast(tr('Demande déjà envoyée : attends que la personne accepte.', 'Request already sent: wait for them to accept.'), 'warn')
+    return
+  }
+  if (code === 'request_text_only') {
+    showNoticeToast(tr('Une demande de message ne peut contenir que du texte (sans lien ni fichier).', 'Message requests allow plain text only (no links or attachments).'), 'warn')
+    return
+  }
+  if (code === 'request_too_new') {
+    showNoticeToast(tr('Les nouveaux comptes doivent attendre 48 h avant d\'envoyer une demande de message.', 'New accounts must wait 48 hours before sending message requests.'), 'warn')
+    return
+  }
   // Unrelated Home WS errors (rate-limit bursts on reconnect, soundbox cooldowns, re-ring cooldowns, etc.)
   // must never pop open the Add Friend box or display the daily friend-request limit banner.
   const isFriendAddError = code === 'nobody' || code === 'self' || code === 'unsure'

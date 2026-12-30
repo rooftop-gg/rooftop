@@ -5134,7 +5134,7 @@ public final class AppModel: ObservableObject {
         "forbidden", "readonly", "banned", "banned_room", "private", "full",
         "invite_required", "kicked", "limit", "rate_limit", "taken",
         "private_room", "no_guests", "call_full", "no_media", "call_moved",
-        "paused", "sound_limit",
+        "paused", "sound_limit", "request_pending", "request_text_only", "request_too_new",
     ]
 
     private func wireWatching() {

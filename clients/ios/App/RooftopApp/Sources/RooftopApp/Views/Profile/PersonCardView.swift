@@ -244,6 +244,11 @@ struct PersonCard: View {
             case .asks(let id):
                 CardButton(app.l10n.t("Accepter", "Accept"), "checkmark", .main) { app.homeSocket.acceptFriend(id: id) }
             case .asked(let id):
+                if let account = who.account, !who.official, !who.bot {
+                    CardButton(app.l10n.t("Écrire", "Write"), "bubble.left") {
+                        leave { app.homeSocket.startDm(name: account) }
+                    }
+                }
                 CardButton(app.l10n.t("Annuler la demande", "Cancel the request"), "xmark") { app.homeSocket.removeFriend(id: id) }
             case .none:
                 if let account = who.account, !who.official {

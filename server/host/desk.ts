@@ -141,7 +141,7 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
       return res
     },
     rating: host.accounts.rating,
-    push: options.push ?? pushFromSettings(), ...(options.deskHold ? { deskHold: options.deskHold } : {}), ...(options.presenceGraceMs !== undefined ? { presenceGraceMs: options.presenceGraceMs } : {}), onPushFailed: pushFailed, report: host.accounts.report, isNewReporter: host.accounts.isNewReporter, reportWaitSeconds: host.accounts.reportWaitSeconds, reportSame: host.accounts.reportSame, barred: host.accounts.barred, hiddenFrom: (author, viewer) => host.admin?.isHiddenFrom(author, viewer) ?? false, onSignal: host.accounts.onSignal, onProfile: host.accounts.onProfile, onArrived: host.accounts.onArrived, isStaff: host.accounts.isStaff, hasEarly26: host.accounts.hasEarly26, hasO4bBadge: host.accounts.hasO4bBadge, hasWerewolfBadge: host.accounts.hasWerewolfBadge, inspectAccount: (actor, target) => host.admin ? host.admin.inspectAccount(target, { includePii: host.admin.hasPermission(actor, 'users.pii') }) : null, media: prefixMedia(media, host.mediaNamespace ? `h:${host.mediaNamespace}:` : ''),
+    push: options.push ?? pushFromSettings(), ...(options.deskHold ? { deskHold: options.deskHold } : {}), ...(options.presenceGraceMs !== undefined ? { presenceGraceMs: options.presenceGraceMs } : {}), onPushFailed: pushFailed, report: host.accounts.report, isNewReporter: host.accounts.isNewReporter, accountCreatedAt: (account) => host.admin?.accountCreatedAt(account) ?? null, ...(options.dmRequestMinAgeMs !== undefined ? { dmRequestMinAgeMs: options.dmRequestMinAgeMs } : {}), reportWaitSeconds: host.accounts.reportWaitSeconds, reportSame: host.accounts.reportSame, barred: host.accounts.barred, hiddenFrom: (author, viewer) => host.admin?.isHiddenFrom(author, viewer) ?? false, onSignal: host.accounts.onSignal, onProfile: host.accounts.onProfile, onArrived: host.accounts.onArrived, isStaff: host.accounts.isStaff, hasEarly26: host.accounts.hasEarly26, hasO4bBadge: host.accounts.hasO4bBadge, hasWerewolfBadge: host.accounts.hasWerewolfBadge, inspectAccount: (actor, target) => host.admin ? host.admin.inspectAccount(target, { includePii: host.admin.hasPermission(actor, 'users.pii') }) : null, media: prefixMedia(media, host.mediaNamespace ? `h:${host.mediaNamespace}:` : ''),
     places: {
       describe(base, room, viewer) {
         const place = host.spaces.placeAt(base) ?? (!hosted ? root : null)
@@ -174,6 +174,19 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         if (activeIn(root)) return true
         for (const live of hosted?.each() ?? []) if (activeIn(live)) return true
         return hosted?.shareClosedSpace(a, b) ?? false
+      },
+      sharesPrivateServer(a, b) {
+        if (!a || !b || a === b) return false
+        const activePrivateIn = (live: Live): boolean => {
+          if (live.info().open || live.store.setting('access_mode') === 'public') return false
+          const ma = live.store.memberOfAccount(a)
+          if (!ma || ma.banned || ma.left) return false
+          const mb = live.store.memberOfAccount(b)
+          return !!mb && !mb.banned && !mb.left
+        }
+        if (activePrivateIn(root)) return true
+        for (const live of hosted?.each() ?? []) if (activePrivateIn(live)) return true
+        return hosted?.shareClosedPrivateSpace(a, b) ?? false
       },
       defaultRoomNotify(room) {
         if (main) {

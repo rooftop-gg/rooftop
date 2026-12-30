@@ -1,5 +1,5 @@
-import { DEFAULT_DM_PRIVACY, isDmPrivacy, isFriendPrivacy, isGroupId, SUPPORT_BOT_ID, type DmPrivacy, type DmRequest, type FriendPrivacy, type HomeServer } from '../../shared/home'
-import { pair } from './keys'
+import { DEFAULT_DM_PRIVACY, DM_REQUEST_MIN_AGE_MS, DM_REQUESTS_PER_DAY, isDmPrivacy, isFriendPrivacy, isGroupId, SUPPORT_BOT_ID, type DmPrivacy, type DmRequest, type FriendPrivacy, type HomeError, type HomeServer } from '../../shared/home'
+import { DAY, pair } from './keys'
 import type { Home } from './types'
 
 /** Who may write to whom, and the requests of those who are not friends yet. */
@@ -29,7 +29,21 @@ export const openRights = (home: Home) => {
     const mode = dmPrivacyOf(to)
     if (mode === 'everyone') return true
     if (mode === 'servers') return home.friends.sharesServer(from, to)
+    if (mode === 'private_servers') return home.friends.sharesPrivateServer(from, to)
     return false
+  }
+  /** Anti-spam gate on cold DM message requests before acceptance (48 h age, 1 msg max, 5 new requests/24 h). */
+  const dmRequestGate = (from: string, to: string, now = Date.now()): HomeError | null => {
+    const minAgeMs = home.given.dmRequestMinAgeMs ?? DM_REQUEST_MIN_AGE_MS
+    if (minAgeMs > 0) {
+      const createdAt = home.given.accountCreatedAt?.(from) ?? home.people.row(from)?.created_at ?? 0
+      if (createdAt > 0 && now - createdAt < minAgeMs) return 'request_too_new'
+    }
+    // Identical refusal for pending AND silently ignored requests so senders can neither flood nor probe ignore state.
+    if (hasPendingRequest(from, to) || isRequestIgnored(from, to)) return 'request_pending'
+    const sentToday = (db.query('SELECT COUNT(*) AS n FROM dm_requests WHERE from_id = ? AND at >= ?').get(from, now - DAY) as { n: number } | null)?.n ?? 0
+    if (sentToday >= DM_REQUESTS_PER_DAY) return 'slow'
+    return null
   }
   const dmRequestsOf = (account: string): DmRequest[] => {
     const rows = db.query("SELECT from_id, at FROM dm_requests WHERE to_id = ? AND status = 'pending' ORDER BY at DESC").all(account) as { from_id: string; at: number }[]
@@ -98,7 +112,7 @@ export const openRights = (home: Home) => {
   }
 
   return {
-    dmPrivacyOf, friendPrivacyOf, hasPendingRequest, isRequestIgnored, mayDm, maySendDmRequest, dmRequestsOf, historyLimit, historyOf, tellDmRequests, mayRead, isHidden,
+    dmPrivacyOf, friendPrivacyOf, hasPendingRequest, isRequestIgnored, mayDm, maySendDmRequest, dmRequestGate, dmRequestsOf, historyLimit, historyOf, tellDmRequests, mayRead, isHidden,
     othersIn, tellIn,
   }
 }

@@ -532,7 +532,8 @@ fn dm_privacy(
     let cur_priv = app.dm_privacy.clone();
     let options = [
         ("friends", w.t("Amis uniquement", "Friends only")),
-        ("servers", w.t("Membres d'un même serveur", "Shared server members")),
+        ("private_servers", w.t("Serveurs privés", "Private servers")),
+        ("servers", w.t("Tous mes serveurs", "All shared servers")),
         ("everyone", w.t("Tout le monde", "Everyone")),
     ];
     let mut pills = div().flex().items_center().gap(px(8.)).flex_wrap();

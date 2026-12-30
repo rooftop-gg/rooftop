@@ -189,10 +189,12 @@ export const messagesOf = (home: Home) => {
         }
         case 'dm_start': {
           const peer = home.people.byName(String(message.name ?? '').trim())
-          if (!peer || !home.friends.sharesServer(me, peer.account) || !home.rights.maySendDmRequest(me, peer.account)
+          if (!peer || !home.rights.maySendDmRequest(me, peer.account)
             || home.rights.isHidden(peer.account, me) || home.rights.hasPendingRequest(peer.account, me)) {
             return tell(ws, { t: 'error', code: 'friends' })
           }
+          const gateErr = home.rights.dmRequestGate(me, peer.account)
+          if (gateErr) return tell(ws, { t: 'error', code: gateErr })
           return tell(ws, {
             t: 'dm_requests', requests: home.rights.dmRequestsOf(me), dmHistory: home.rights.historyOf(me),
             start: { from: peer.account, name: peer.name, mode: 'compose', preview: '', at: 0, unread: 0 },

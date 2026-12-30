@@ -48,7 +48,8 @@ function blockedPeople(again: () => void): HTMLElement {
 function dmPrivacyRow(again: () => void): HTMLElement {
   const labels: Record<DmPrivacy, string> = {
     friends: tr('Amis uniquement', 'Friends only'),
-    servers: tr('Membres d\'un même serveur', 'Shared server members'),
+    private_servers: tr('Serveurs privés', 'Private servers'),
+    servers: tr('Tous mes serveurs', 'All shared servers'),
     everyone: tr('Tout le monde', 'Everyone'),
   }
   const pills = make('div', 'dm-pills')
@@ -62,7 +63,7 @@ function dmPrivacyRow(again: () => void): HTMLElement {
     pill.addEventListener('click', () => { home.setPrivacy({ dmPrivacy: mode }); again() })
     pills.append(pill)
   }
-  const row = setRow(tr("Qui peut m'écrire ?", 'Who can send you a direct message?'), tr('Les messages des autres arrivent en demande de message.', 'Messages from non-friends arrive as message requests.'), pills)
+  const row = setRow(tr("Qui peut m'écrire ?", 'Who can send you a direct message?'), tr('Les messages des autres arrivent silencieusement en demande de message (1 message texte sans lien).', 'Messages from non-friends arrive silently as message requests (1 plain-text message, no links).'), pills)
   row.classList.add('dm-privacy')
   return row
 }

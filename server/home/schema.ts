@@ -65,7 +65,8 @@ export const openSchema = (folder: string) => {
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'handle_exp'").get()) db.exec('ALTER TABLE people ADD COLUMN handle_exp REAL')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'active_profile'").get()) db.exec('ALTER TABLE people ADD COLUMN active_profile TEXT')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'onboarded_at'").get()) db.exec('ALTER TABLE people ADD COLUMN onboarded_at INTEGER NOT NULL DEFAULT 0')
-  if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'dm_privacy'").get()) db.exec("ALTER TABLE people ADD COLUMN dm_privacy TEXT NOT NULL DEFAULT 'friends'")
+  if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'dm_privacy'").get()) db.exec("ALTER TABLE people ADD COLUMN dm_privacy TEXT NOT NULL DEFAULT 'private_servers'")
+  if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'created_at'").get()) db.exec('ALTER TABLE people ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'friend_privacy'").get()) db.exec("ALTER TABLE people ADD COLUMN friend_privacy TEXT NOT NULL DEFAULT 'everyone'")
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'space_order'").get()) db.exec('ALTER TABLE people ADD COLUMN space_order TEXT')
   // Groups: a conversation of several, its notes kept under its id twice (one = other = 'g:…').
@@ -166,6 +167,15 @@ export const openSchema = (folder: string) => {
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.who=n.one AND b.whom=n.other) OR (b.who=n.other AND b.whom=n.one));
         PRAGMA user_version = 3;
       `)
+    })()
+  }
+  // One-shot migration (v4): upgrade legacy 'friends' default to 'private_servers' so members of
+  // shared private servers can exchange silent 1-message DM requests by default, while keeping the
+  // open public Rooftop Hub OFF by default (and preserving explicit 'servers' / 'everyone' choices).
+  if (schemaVersion < 4) {
+    db.transaction(() => {
+      db.query("UPDATE people SET dm_privacy = 'private_servers' WHERE dm_privacy = 'friends'").run()
+      db.exec('PRAGMA user_version = 4')
     })()
   }
   return { db, homeFileSalt }

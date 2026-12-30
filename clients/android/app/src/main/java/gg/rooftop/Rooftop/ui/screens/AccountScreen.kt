@@ -147,7 +147,7 @@ fun AccountScreen(
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) {
                     Text(words.whoCanWrite, color = p.t1, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 14.dp))
                     Text(words.whoCanWriteAbout, color = p.t3, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
-                    listOf("friends" to words.friendsOnly, "servers" to words.sharedServers, "everyone" to words.everyone).forEach { (mode, label) ->
+                    listOf("friends" to words.friendsOnly, "private_servers" to words.privateServers, "servers" to words.sharedServers, "everyone" to words.everyone).forEach { (mode, label) ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable(enabled = ui.dmPrivacy != null) { onSetDmPrivacy(mode) }.padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,

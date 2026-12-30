@@ -99,7 +99,8 @@ struct AccountSettingsView: View {
                 }
             )) {
                 Text(app.l10n.t("Amis uniquement", "Friends only")).tag(DmPrivacy?.some(.friends))
-                Text(app.l10n.t("Membres d'un même serveur", "Shared server members")).tag(DmPrivacy?.some(.servers))
+                Text(app.l10n.t("Serveurs privés", "Private servers")).tag(DmPrivacy?.some(.privateServers))
+                Text(app.l10n.t("Tous mes serveurs", "All shared servers")).tag(DmPrivacy?.some(.servers))
                 Text(app.l10n.t("Tout le monde", "Everyone")).tag(DmPrivacy?.some(.everyone))
             } label: {
                 Text(app.l10n.t("Qui peut m'écrire ?", "Who can send you a direct message?")).foregroundColor(palette.textPrimary)

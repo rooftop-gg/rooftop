@@ -409,7 +409,12 @@ private fun MainActs(
             SheetButton(strings.accept, Icons.Rounded.Check, Kind.MAIN, Modifier.weight(1f), onClick = onAccept)
             SheetButton(strings.decline, Icons.Rounded.Close, modifier = Modifier.weight(1f), onClick = onRemove)
         }
-        Relation.ASKED -> SheetButton(cancelAsk, Icons.Rounded.Close, modifier = wide, onClick = onRemove)
+        Relation.ASKED -> {
+            if (card.addHandle != null) {
+                SheetButton(write, Icons.AutoMirrored.Rounded.Chat, modifier = wide, onClick = onWrite)
+            }
+            SheetButton(cancelAsk, Icons.Rounded.Close, modifier = wide, onClick = onRemove)
+        }
         Relation.NONE -> card.addHandle?.let { handle ->
             SheetButton(write, Icons.AutoMirrored.Rounded.Chat, modifier = wide, onClick = onWrite)
             SheetButton(strings.addFriend, Icons.Rounded.PersonAdd, Kind.MAIN, wide) { onAdd(handle) }

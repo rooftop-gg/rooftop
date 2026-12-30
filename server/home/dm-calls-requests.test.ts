@@ -81,7 +81,7 @@ async function device(
 
 const nap = (ms = 120): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function joinHubServer(port: number, host: string, account: string, name: string): Promise<WebSocket> {
+async function joinHubServer(port: number, host: string, account: string, name: string, invite?: string): Promise<WebSocket> {
   const devKey = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const pub = (await crypto.subtle.exportKey('jwk', devKey.publicKey)) as PublicKeyJwk
   const ws = new WebSocket(`ws://localhost:${port}/ws`, { headers: { host } } as unknown as string[])
@@ -108,8 +108,9 @@ async function joinHubServer(port: number, host: string, account: string, name: 
   })
   const ch = await next('challenge')
   const sig = b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, devKey.privateKey, new TextEncoder().encode(String(ch.nonce))))
-  ws.send(JSON.stringify({ t: 'hello', protocol: PROTOCOL, name, key: { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y }, signature: sig, account: await pass(account, name, host) }))
-  await next('welcome')
+  ws.send(JSON.stringify({ t: 'hello', protocol: PROTOCOL, name, key: { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y }, signature: sig, account: await pass(account, name, host), ...(invite ? { invite } : {}) }))
+  const welcome = await next('welcome')
+  ;(ws as unknown as { inviteCode?: string }).inviteCode = typeof welcome.invite === 'string' ? welcome.invite : undefined
   return ws
 }
 
@@ -259,33 +260,33 @@ test('answered call records callDurationSec; unanswered call records callMissed 
   }
 })
 
-test('DM privacy & message requests: friends-only default, shared server opt-in request, read-only preview, accept, ignore, and block', async () => {
+test('DM privacy & message requests: private_servers default (public hub OFF, private server ON), read-only preview, accept, ignore, and block', async () => {
   const HUB = 'hub.places.test'
-  const server = hosting({ main: 'hub' })
+  const server = hosting({ main: 'hub', dmRequestMinAgeMs: 0 })
   try {
     const ada = await device(server.port, 'ada-id', 'Ada')
     const wAda = await ada.next('welcome')
-    expect(wAda.dmPrivacy).toBe('friends')
+    expect(wAda.dmPrivacy).toBe('private_servers')
     expect(wAda.friendPrivacy).toBe('everyone')
     expect(wAda.dmRequests).toEqual([])
 
     const mat = await device(server.port, 'mat-id', 'Mat')
     await mat.next('welcome')
 
-    // Not friends and no shared server -> refused under default 'friends'
+    // Not friends and no shared server -> refused under default 'private_servers'
     ada.send({ t: 'say', to: 'mat-id', text: 'stranger without shared server' })
     expect((await ada.next('error')).code).toBe('friends')
 
-    // Both join the same hosted server -> STILL refused under default 'friends'
+    // Both join the open public Hub -> STILL refused under default 'private_servers'
     const wsAda = await joinHubServer(server.port, HUB, 'ada-id', 'Ada')
     const wsMat = await joinHubServer(server.port, HUB, 'mat-id', 'Mat')
 
-    ada.send({ t: 'say', to: 'mat-id', text: 'stranger on shared hub under default friends' })
+    ada.send({ t: 'say', to: 'mat-id', text: 'stranger on public hub under default private_servers' })
     expect((await ada.next('error')).code).toBe('friends')
 
     ada.send({ t: 'dm_start', name: 'Mat' })
     expect((await ada.next('error')).code).toBe('friends')
-    // Mat opts into 'servers' -> now Ada can send a DM message request to Mat!
+    // Mat opts into 'servers' (all shared servers including public Hub) -> now Ada can send a DM message request to Mat!
     mat.send({ t: 'set_privacy', dmPrivacy: 'servers' })
     await mat.next('privacy', (m) => m.dmPrivacy === 'servers')
 
@@ -297,6 +298,10 @@ test('DM privacy & message requests: friends-only default, shared server opt-in 
     expect(reqList.requests[0]!.name).toBe('Ada')
     expect(reqList.requests[0]!.preview).toContain('Salut depuis le serveur')
     expect(reqList.requests[0]!.unread).toBe(1)
+
+    // Second message before acceptance is refused (1 message max before acceptance)
+    ada.send({ t: 'say', to: 'mat-id', text: 'second message before accept' })
+    expect((await ada.next('error')).code).toBe('request_pending')
 
     // Opening the request displays notes in read-only preview WITHOUT marking read
     mat.send({ t: 'open', with: 'ada-id' })
@@ -343,9 +348,10 @@ test('DM privacy & message requests: friends-only default, shared server opt-in 
     await nap(80)
     // Zoe is NOT notified of the ignore
     expect(zoe.inbox).toEqual([])
-    // Subsequent message from ignored Zoe does NOT re-pop in Mat's pending requests
+    // Subsequent message from ignored Zoe gets identical 'request_pending' refusal (no leak of ignore state) and NEVER re-pops in Mat's requests
     mat.inbox.length = 0
     zoe.send({ t: 'say', to: 'mat-id', text: 'encore moi' })
+    expect((await zoe.next('error')).code).toBe('request_pending')
     await nap(100)
     expect(mat.inbox.some((m) => m.t === 'dm_requests')).toBe(false)
 
@@ -374,7 +380,7 @@ test('DM privacy & message requests: friends-only default, shared server opt-in 
   }
 })
 
-test('DM privacy v2 migration: upgrades legacy servers default to friends, keeps everyone, defaults new inserts to friends, and preserves post-migration servers opt-in', async () => {
+test('DM privacy v4 migration: upgrades legacy defaults to private_servers, keeps everyone, and preserves explicit friends and servers choices', async () => {
   const dir = folder()
   mkdirSync(join(dir, 'home'), { recursive: true })
   const seed = new Database(join(dir, 'home', 'home.db'), { create: true })
@@ -389,28 +395,30 @@ test('DM privacy v2 migration: upgrades legacy servers default to friends, keeps
   const s1 = hosting({ data: dir, main: 'hub' })
   try {
     const legacySrv = await device(s1.port, 'legacy-srv', 'LegacySrv')
-    expect((await legacySrv.next('welcome')).dmPrivacy).toBe('friends')
+    expect((await legacySrv.next('welcome')).dmPrivacy).toBe('private_servers')
 
     const legacyAll = await device(s1.port, 'legacy-all', 'LegacyAll')
     expect((await legacyAll.next('welcome')).dmPrivacy).toBe('everyone')
 
-    // Brand-new account inserted via WebSocket (updateSeen=true) still gets 'friends' despite legacy column default 'servers'
+    // Brand-new account inserted via WebSocket (updateSeen=true) gets 'private_servers'
     const fresh = await device(s1.port, 'fresh-id', 'Fresh')
-    expect((await fresh.next('welcome')).dmPrivacy).toBe('friends')
+    expect((await fresh.next('welcome')).dmPrivacy).toBe('private_servers')
 
-    // Brand-new account inserted first via HTTP API (updateSeen=false) also gets 'friends'
+    // Brand-new account inserted first via HTTP API (updateSeen=false) also gets 'private_servers'
     const freshHttpTok = await pass('fresh-http', 'FreshHttp')
     const httpRes = await fetch(`http://127.0.0.1:${s1.port}/api/agent/me`, {
       headers: { host: FRONT, authorization: `Bearer ${freshHttpTok}` },
     })
     expect(httpRes.status).toBe(200)
     const freshHttp = await device(s1.port, 'fresh-http', 'FreshHttp')
-    expect((await freshHttp.next('welcome')).dmPrivacy).toBe('friends')
+    expect((await freshHttp.next('welcome')).dmPrivacy).toBe('private_servers')
     freshHttp.close()
 
-    // User explicitly opts back into 'servers' after upgrade
+    // Explicit choices after upgrade persist across restarts
     legacySrv.send({ t: 'set_privacy', dmPrivacy: 'servers' })
     expect((await legacySrv.next('privacy')).dmPrivacy).toBe('servers')
+    fresh.send({ t: 'set_privacy', dmPrivacy: 'friends' })
+    expect((await fresh.next('privacy')).dmPrivacy).toBe('friends')
 
     legacySrv.close()
     legacyAll.close()
@@ -419,7 +427,7 @@ test('DM privacy v2 migration: upgrades legacy servers default to friends, keeps
     await s1.stop()
   }
 
-  // Restarting the server does NOT re-run the v2 migration or reset the explicit 'servers' choice
+  // Restarting the server does NOT re-run v4 migration or reset explicit 'servers' / 'friends' choices
   const s2 = hosting({ data: dir, main: 'hub' })
   try {
     const legacySrv2 = await device(s2.port, 'legacy-srv', 'LegacySrv')
@@ -467,7 +475,7 @@ test('a group called again: whoever is not rung this time still hears the call e
 })
 
 test('someone blocked from their message request is on the list of blocked people at once, on every device', async () => {
-  const server = hosting({ main: 'hub' })
+  const server = hosting({ main: 'hub', dmRequestMinAgeMs: 0 })
   try {
     const mat = await device(server.port, 'mat-id', 'Mat')
     await mat.next('welcome')
@@ -569,7 +577,7 @@ test('DM call seats and timer survive a graceful server restart without re-ringi
 })
 
 test('unfriending keeps both histories read-only, including after reconnect, until a block', async () => {
-  const server = hosting()
+  const server = hosting({ dmRequestMinAgeMs: 0 })
   try {
     const [ada, mat] = await befriend(server.port)
     ada.send({ t: 'say', to: 'mat-id', text: 'before' })
@@ -634,6 +642,122 @@ test('upgrading an existing history skips ignored requests, blocked peers and cu
     ada.send({ t: 'open', with: 'b' })
     expect((await ada.next('notes')).notes[0]?.text).toBe('old')
     ada.close()
+  } finally {
+    await server.stop()
+  }
+})
+
+test('DM requests anti-spam guards: private server allowed by default, 48h new-account gate, 1 plain-text msg (no links/files), 5/day cap, and silent push suppression', async () => {
+  const pushed: Array<{ token: string; body: string }> = []
+  const fakePush = {
+    send: async (d: { token: string }, p: { body: string }) => { pushed.push({ token: d.token, body: p.body }); return { result: 'sent' as const } },
+  }
+  const dir = folder()
+  const server = start({ port: 0, data: dir, quiet: true, places: 'places.test', main: 'hub', accountKey, reconcileEvery: 0, push: fakePush })
+  try {
+    // 1. Brand-new account (< 48h) cannot send DM requests -> 'request_too_new'
+    const newbie = await device(server.port, 'newbie-id', 'Newbie')
+    await newbie.next('welcome')
+    const target = await device(server.port, 'target-id', 'Target')
+    await target.next('welcome')
+    target.send({ t: 'set_privacy', dmPrivacy: 'everyone' })
+    await target.next('privacy')
+    newbie.send({ t: 'dm_start', name: 'Target' })
+    expect((await newbie.next('error')).code).toBe('request_too_new')
+    newbie.send({ t: 'say', to: 'target-id', text: 'hello from brand new account' })
+    expect((await newbie.next('error')).code).toBe('request_too_new')
+
+    // 2. Aged accounts (>= 48h) sharing a PRIVATE server can send a silent DM request under default 'private_servers'
+    const ada = await device(server.port, 'ada-id', 'Ada')
+    await ada.next('welcome')
+    const mat = await device(server.port, 'mat-id', 'Mat')
+    await mat.next('welcome')
+    // Age Ada & Mat past 48h in home.db
+    const agedAt = Date.now() - 49 * 60 * 60 * 1000
+    const hdb = new Database(join(dir, 'home', 'home.db'))
+    hdb.query("UPDATE people SET created_at = ? WHERE account IN ('ada-id', 'mat-id')").run(agedAt)
+    hdb.close()
+
+    // Register a push device for Mat (offline phone) to verify pending requests are 100% SILENT (0 pushes)
+    mat.send({ t: 'device', token: 'mat-ios-silent', platform: 'ios', key: b64(new Uint8Array(32).fill(7).buffer), lang: 'en', text: true, sandbox: false })
+    await nap(50)
+
+    // Create a PRIVATE hosted server via POST /api/places and join both Ada and Mat
+    const createRes = await fetch(`http://127.0.0.1:${server.port}/api/places`, {
+      method: 'POST',
+      headers: { host: FRONT, 'content-type': 'application/json', authorization: `Bearer ${await pass('ada-id', 'Ada')}` },
+      body: JSON.stringify({ name: 'Private Squad', access: 'private' }),
+    })
+    expect(createRes.status).toBe(200)
+    const created = await createRes.json() as { address?: string; slug?: string; name?: string; invite?: string }
+    const privHost = created.address ? new URL(created.address).host : `${created.slug || created.name}.places.test`
+    const wsAdaPriv = await joinHubServer(server.port, privHost, 'ada-id', 'Ada')
+    const inviteCode = (wsAdaPriv as unknown as { inviteCode?: string }).inviteCode
+    const wsMatPriv = await joinHubServer(server.port, privHost, 'mat-id', 'Mat', inviteCode)
+
+    // Under default 'private_servers', Ada CAN start a DM request with Mat!
+    ada.send({ t: 'dm_start', name: 'Mat' })
+    expect((await ada.next('dm_requests')).start).toMatchObject({ from: 'mat-id', mode: 'compose' })
+
+    // Links & files are refused before acceptance -> 'request_text_only'
+    ada.send({ t: 'say', to: 'mat-id', text: 'check https://evil.example/phish' })
+    expect((await ada.next('error')).code).toBe('request_text_only')
+    ada.send({ t: 'say', to: 'mat-id', text: 'visit scam.com/free' })
+    expect((await ada.next('error')).code).toBe('request_text_only')
+    ada.send({ t: 'say', to: 'mat-id', text: 'pic', files: ['fake-file-id'] })
+    expect((await ada.next('error')).code).toBe('request_text_only')
+
+    // Disconnect Mat's active desktop socket so push notifications WOULD fire if not suppressed
+    mat.close()
+    await nap(50)
+    pushed.length = 0
+
+    // Clean plain-text 1st message succeeds and triggers ZERO push notifications!
+    ada.send({ t: 'say', to: 'mat-id', text: 'Hey Mat, want to play tonight?' })
+    await ada.next('note', (m) => m.note.text === 'Hey Mat, want to play tonight?')
+    await nap(100)
+    expect(pushed).toEqual([])
+
+    // 2nd message before acceptance is refused -> 'request_pending'
+    ada.send({ t: 'say', to: 'mat-id', text: 'ping again' })
+    expect((await ada.next('error')).code).toBe('request_pending')
+
+    // Once Mat accepts the request, subsequent DMs DO fire push notifications normally
+    const matAccept = await device(server.port, 'mat-id', 'Mat')
+    await matAccept.next('welcome')
+    matAccept.send({ t: 'dm_request_action', from: 'ada-id', action: 'accept' })
+    await matAccept.next('dm_requests', (m) => m.requests.length === 0)
+    matAccept.close()
+    await nap(50)
+    pushed.length = 0
+    ada.send({ t: 'say', to: 'mat-id', text: 'awesome see you at 9' })
+    await ada.next('note', (m) => m.note.text === 'awesome see you at 9')
+    await nap(100)
+    expect(pushed.length).toBeGreaterThanOrEqual(1)
+
+    // 3. Daily cap: max 5 new DM requests per 24h (Ada already sent 1 to Mat; send 4 more, 6th is refused with 'slow')
+    const extraPeers: Awaited<ReturnType<typeof device>>[] = []
+    for (let i = 1; i <= 5; i += 1) {
+      const p = await device(server.port, `peer-${i}`, `Peer${i}`)
+      await p.next('welcome')
+      p.send({ t: 'set_privacy', dmPrivacy: 'everyone' })
+      await p.next('privacy')
+      extraPeers.push(p)
+    }
+    for (let i = 1; i <= 4; i += 1) {
+      ada.send({ t: 'say', to: `peer-${i}`, text: `hi peer ${i}` })
+      await ada.next('note', (m) => m.with === `peer-${i}`)
+    }
+    // 6th new DM request within 24h -> refused with 'slow'
+    ada.send({ t: 'say', to: 'peer-5', text: 'hi peer 5 over cap' })
+    expect((await ada.next('error')).code).toBe('slow')
+
+    wsAdaPriv.close()
+    wsMatPriv.close()
+    newbie.close()
+    target.close()
+    ada.close()
+    for (const p of extraPeers) p.close()
   } finally {
     await server.stop()
   }

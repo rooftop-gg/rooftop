@@ -1859,7 +1859,10 @@ public struct AccountDevice: Decodable, Identifiable, Equatable, Sendable {
 
 /// Who may write to one in private (`shared/home.ts` DM_PRIVACY_MODES).
 public enum DmPrivacy: String, CaseIterable, Sendable {
-    case friends, servers, everyone
+    case friends
+    case privateServers = "private_servers"
+    case servers
+    case everyone
 }
 
 public struct LootCrate: Codable, Identifiable, Equatable, Sendable {

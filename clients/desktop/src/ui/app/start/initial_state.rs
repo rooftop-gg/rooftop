@@ -643,7 +643,7 @@ impl RooftopApp {
             dm_prefs: HashMap::new(),
             dm_e2ee_enabled: HashSet::new(),
             dm_e2ee_local_disabled: HashSet::new(),
-            dm_privacy: "friends".to_string(),
+            dm_privacy: "private_servers".to_string(),
             friend_privacy: "everyone".to_string(),
             dm_requests: Vec::new(),
             dm_notes: HashMap::new(),

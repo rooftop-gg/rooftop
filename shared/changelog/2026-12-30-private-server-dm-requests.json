@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Demandes de messages activées par défaut sur les serveurs privés (1 message texte sans lien, silencieux).",
+      "en": "Message requests are now on by default in private servers (1 silent plain-text message, no links).",
+      "es": "Solicitudes de mensaje activadas por defecto en servidores privados (1 mensaje de texto sin enlaces, silencioso).",
+      "es-419": "Solicitudes de mensaje activadas por defecto en servidores privados (1 mensaje de texto sin enlaces, silencioso).",
+      "pt": "Pedidos de mensagem ativados por padrão em servidores privados (1 mensagem de texto sem links, silenciosa).",
+      "pt-PT": "Pedidos de mensagem ativados por predefinição em servidores privados (1 mensagem de texto sem ligações, silenciosa).",
+      "de": "Nachrichtenanfragen auf privaten Servern standardmäßig aktiv (1 stille Textnachricht ohne Links).",
+      "ja": "プライベートサーバーでメッセージリクエストが既定で有効になりました（リンクなしテキスト1通・通知なし）。",
+      "zh-CN": "私人服务器默认开启消息请求（仅限 1 条无链接纯文本，静音送达）。",
+      "zh-TW": "私人伺服器預設開啟訊息請求（僅限 1 則無連結純文字，靜音送達）。",
+      "ar": "طلبات المراسلة مفعّلة افتراضيًا في الخوادم الخاصة (رسالة نصية واحدة بدون روابط وبصمت)."
+    }
+  ]
+}

@@ -23,6 +23,10 @@ export const openFriends = (home: Home) => {
     if (places.sharesServer?.(a, b)) return true
     return !!db.query('SELECT 1 FROM spaces s1 JOIN spaces s2 ON s1.slug = s2.slug WHERE s1.account = ? AND s2.account = ? LIMIT 1').get(a, b)
   }
+  const sharesPrivateServer = (a: string, b: string): boolean => {
+    if (!a || !b || a === b) return false
+    return Boolean(places.sharesPrivateServer?.(a, b))
+  }
   /** Accounts blocked by `me`, with basic display info so clients can render a Blocked list with 1-click Unblock. */
   const blockedOf = (me: string): Person[] => {
     const rows = db.query('SELECT whom FROM blocks WHERE who = ? ORDER BY rowid DESC').all(me) as { whom: string }[]
@@ -249,7 +253,7 @@ export const openFriends = (home: Home) => {
     tellAll(me, { t: 'blocked', blocked: blockedOf(me) })
   }
 
-  return { link, linksOf, blocked, friends, otherOf, sharesServer, blockedOf, friendsOf, add, accept, remove, block, setBlock, sendMutuals }
+  return { link, linksOf, blocked, friends, otherOf, sharesServer, sharesPrivateServer, blockedOf, friendsOf, add, accept, remove, block, setBlock, sendMutuals }
 }
 
 /** And what the rest of the server asks of it. */

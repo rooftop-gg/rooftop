@@ -81,6 +81,8 @@ export interface PlacesView {
   defaultRoomNotify?(room: string): RoomNotifyMode
   /** True when two accounts currently share at least one server. */
   sharesServer?(a: string, b: string): boolean
+  /** True when two accounts share at least one private (non-open, non-public) server. */
+  sharesPrivateServer?(a: string, b: string): boolean
   /** Mark every readable text channel of a space as read for an account (returns false when unknown or not a member). */
   markAllRead?(slug: string, account: string): boolean
   /** Readable server text channels across this account's active spaces, for `/api/agent/*`. */
@@ -233,6 +235,10 @@ export interface Options {
   report?: (given: ReportInput) => boolean
   /** True when this reporter is an account younger than 24 h (tightened report quota + mandatory profile reason). */
   isNewReporter?: (by: string) => boolean
+  /** Authoritative account signup timestamp (ms) for anti-spam gates such as 48 h new-account DM request gating. */
+  accountCreatedAt?: (account: string) => number | null
+  /** Minimum account age in ms before sending cold DM message requests (defaults to DM_REQUEST_MIN_AGE_MS = 48 h; overridable in tests). */
+  dmRequestMinAgeMs?: number
   /** Seconds left in the 30 s anti-burst report cooldown for `by` (0 when clear or exempt). */
   reportWaitSeconds?: (by: string, now?: number) => number
   /** True when `given` duplicates an already-open report by the same reporter. */

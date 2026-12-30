@@ -66,6 +66,18 @@ pub(super) fn server_error_text(code: &str, w: Words) -> Option<&'static str> {
             "Chiffrement de bout en bout actif : message en clair refusé par le serveur.",
             "End-to-end encryption is active: plaintext message rejected by server.",
         )),
+        "request_pending" => Some(w.t(
+            "Demande déjà envoyée : attends que la personne accepte.",
+            "Request already sent: wait for them to accept.",
+        )),
+        "request_text_only" => Some(w.t(
+            "Une demande de message ne peut contenir que du texte (sans lien ni fichier).",
+            "Message requests allow plain text only (no links or attachments).",
+        )),
+        "request_too_new" => Some(w.t(
+            "Les nouveaux comptes doivent attendre 48 h avant d'envoyer une demande de message.",
+            "New accounts must wait 48 hours before sending message requests.",
+        )),
         "bad" => Some(server_error_fallback(w)),
         _ => None,
     }
@@ -107,6 +119,18 @@ pub(super) fn home_error_text(code: &str, w: Words) -> Option<&'static str> {
         "e2ee_required" => Some(w.t(
             "Chiffrement de bout en bout actif : message en clair refusé par le serveur.",
             "End-to-end encryption is active: plaintext message rejected by server.",
+        )),
+        "request_pending" => Some(w.t(
+            "Demande déjà envoyée : attends que la personne accepte.",
+            "Request already sent: wait for them to accept.",
+        )),
+        "request_text_only" => Some(w.t(
+            "Une demande de message ne peut contenir que du texte (sans lien ni fichier).",
+            "Message requests allow plain text only (no links or attachments).",
+        )),
+        "request_too_new" => Some(w.t(
+            "Les nouveaux comptes doivent attendre 48 h avant d'envoyer une demande de message.",
+            "New accounts must wait 48 hours before sending message requests.",
         )),
         "bad" => Some(server_error_fallback(w)),
         _ if code.starts_with("Home WS :") => Some(w.t(
@@ -155,6 +179,9 @@ pub(crate) fn pending_failure_reason(code: Option<&str>, wait: Option<u32>, w: W
         }),
         "friends" => Some(w.t("Plus amis", "No longer friends").to_string()),
         "e2ee_required" => Some(w.t("Chiffrement requis", "Encryption required").to_string()),
+        "request_pending" => Some(w.t("En attente d'acceptation", "Waiting for acceptance").to_string()),
+        "request_text_only" => Some(w.t("Texte seul (sans lien ni fichier)", "Plain text only (no links or files)").to_string()),
+        "request_too_new" => Some(w.t("Compte trop récent (48 h)", "Account too new (48 h)").to_string()),
         "timeout" => Some(w.t("Délai dépassé", "Timed out").to_string()),
         "banned_room" => Some(w.t("Banni du salon", "Banned from room").to_string()),
         "closed" => Some(w.t("Salon fermé", "Room closed").to_string()),

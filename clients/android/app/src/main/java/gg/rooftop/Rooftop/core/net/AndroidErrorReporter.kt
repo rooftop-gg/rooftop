@@ -87,7 +87,7 @@ object AndroidErrorReporter {
         // What our servers answer to say no (shared/protocol.ts ErrorCode, shared/home.ts HomeError), but « bad ».
         "call_full", "no_media", "call_moved", "slow_down", "detail_required", "name_taken", "banned_room", "private_room",
         "paused", "no_guests", "pins_max", "webhooks_max", "emojis_max", "roles_max", "events_max",
-        "nobody", "self", "friends", "unsure", "sound_limit",
+        "nobody", "self", "friends", "unsure", "sound_limit", "request_pending", "request_text_only", "request_too_new",
     )
 
     private val json = Json { ignoreUnknownKeys = true }

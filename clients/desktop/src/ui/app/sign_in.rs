@@ -480,7 +480,7 @@ impl RooftopApp {
         self.loot_open_confirmed = false;
         self.loot_anim_done = false;
         self.loot_revealed_crate = None;
-        self.dm_privacy = "friends".to_string();
+        self.dm_privacy = "private_servers".to_string();
         self.friend_privacy = "everyone".to_string();
         self.dm_notes.clear();
         self.last_room = None;

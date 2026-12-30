@@ -76,6 +76,8 @@ export interface Options {
   deskHold?: { locked: number; idle: number }
   /** How long an account stays online after its last front-desk socket closes or across a graceful restart (0 disables grace in tests). */
   presenceGraceMs?: number
+  /** Minimum account age in ms before sending cold DM message requests (defaults to 48 h; overridable in tests). */
+  dmRequestMinAgeMs?: number
   /** Optional per-game server-to-server secrets for authoritative achievement unlocks (defaults to ROOFTOP_GAME_KEY_<ID>). */
   gameSecrets?: Record<string, string>
   /** Optional external admin extension path or in-process factory (defaults to ROOFTOP_ADMIN_EXTENSION). */

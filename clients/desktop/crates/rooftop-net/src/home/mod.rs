@@ -357,7 +357,7 @@ async fn run_home_ws(
                                     space_layout: SpaceLayout::in_welcome(&v),
                                     hub_left: v["hubLeft"].as_bool().unwrap_or(false),
                                     profiles,
-                                    dm_privacy: v["dmPrivacy"].as_str().unwrap_or("friends").to_string(),
+                                    dm_privacy: v["dmPrivacy"].as_str().unwrap_or("private_servers").to_string(),
                                     friend_privacy: v["friendPrivacy"].as_str().unwrap_or("everyone").to_string(),
                                     dm_requests: {
                                         let mut rows: Vec<DmRequest> = parse_vec_lossy(&v["dmRequests"], "dmRequest");
@@ -426,7 +426,7 @@ async fn run_home_ws(
                                 }
                             }
                             "privacy" => {
-                                let dm_privacy = v["dmPrivacy"].as_str().unwrap_or("friends").to_string();
+                                let dm_privacy = v["dmPrivacy"].as_str().unwrap_or("private_servers").to_string();
                                 let friend_privacy = v["friendPrivacy"].as_str().unwrap_or("everyone").to_string();
                                 let _ = evt_tx.send(HomeEvent::Privacy { dm_privacy, friend_privacy });
                             }

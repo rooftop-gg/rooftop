@@ -1282,6 +1282,7 @@ test('live rename is recorded in admin history and shadowbanning evicts messages
     accountKey,
     quiet: true,
     media: false,
+    dmRequestMinAgeMs: 0,
   })
   srv.admin.setRole('system', 'acc-ayk', 'owner')
   try {

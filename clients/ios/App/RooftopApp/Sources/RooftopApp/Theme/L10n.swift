@@ -546,7 +546,11 @@ public struct L10n: Sendable {
         "Who can send you a direct message?": .init(es: "¿Quién puede enviarte un mensaje directo?", de: "Wer darf dir Direktnachrichten schicken?", pt: "Quem pode te mandar mensagem direta?", ja: "ダイレクトメッセージを送信できるのは？", zh: "谁可以给你发送私信？", zhTw: "誰可以傳送私訊給你？", ar: "من يمكنه إرسال رسالة خاصة إليك؟"),
         "Messages from non-friends arrive as message requests.": .init(es: "Los mensajes de quienes no son tus amigos llegan como solicitudes de mensaje.", de: "Nachrichten von Nicht-Freunden kommen als Nachrichtenanfragen an.", pt: "Mensagens de quem não é seu amigo chegam como pedidos de mensagem.", ja: "フレンド以外からのメッセージはメッセージリクエストとして届きます。", zh: "非好友发来的消息将作为消息请求送达。", zhTw: "非好友傳來的訊息將以訊息請求送達。", ar: "تصل رسائل غير الأصدقاء كطلبات مراسلة."),
         "Friends only": .init(es: "Solo amigos", de: "Nur Freunde", pt: "Só amigos", ja: "フレンドのみ", zh: "仅限好友", zhTw: "僅限好友", ar: "الأصدقاء فقط"),
-        "Shared server members": .init(es: "Miembros de un servidor en común", de: "Mitglieder gemeinsamer Server", pt: "Membros de um servidor em comum", ja: "共通サーバーのメンバー", zh: "共同服务器成员", zhTw: "共同伺服器成員", ar: "أعضاء الخوادم المشتركة"),
+        "Private servers": .init(es: "Servidores privados", de: "Private Server", pt: "Servidores privados", ja: "プライベートサーバー", zh: "私人服务器", zhTw: "私人伺服器", ar: "الخوادم الخاصة"),
+        "All shared servers": .init(es: "Todos mis servidores", de: "Alle gemeinsamen Server", pt: "Todos os meus servidores", ja: "すべての共通サーバー", zh: "所有共同服务器", zhTw: "所有共同伺服器", ar: "جميع الخوادم المشتركة"),
+        "Waiting for acceptance": .init(es: "Esperando aceptación", de: "Wartet auf Annahme", pt: "Aguardando aceitação", ja: "承認待ち", zh: "等待接受", zhTw: "等待接受", ar: "بانتظار القبول"),
+        "Plain text only (no links or files)": .init(es: "Solo texto (sin enlaces ni archivos)", de: "Nur Text (ohne Links oder Dateien)", pt: "Só texto (sem links ou arquivos)", ja: "テキストのみ（リンク・ファイル不可）", zh: "仅限纯文本（不含链接或文件）", zhTw: "僅限純文字（不含連結或檔案）", ar: "نص فقط (بدون روابط أو ملفات)"),
+        "Account too new (48 h)": .init(es: "Cuenta demasiado reciente (48 h)", de: "Konto zu neu (48 Std.)", pt: "Conta muito recente (48 h)", ja: "アカウント作成から48時間未満", zh: "账号注册不足 48 小时", zhTw: "帳號註冊未滿 48 小時", ar: "الحساب حديث جدًا (48 ساعة)"),
         "Everyone": .init(es: "Todos", de: "Alle", pt: "Todos", ja: "全員", zh: "所有人", zhTw: "所有人", ar: "الجميع"),
         "Blocked people": .init(es: "Personas bloqueadas", de: "Blockierte Personen", pt: "Pessoas bloqueadas", ja: "ブロックした人", zh: "已屏蔽的人", zhTw: "已封鎖的人", ar: "الأشخاص المحظورون"),
         "No one is blocked.": .init(es: "No has bloqueado a nadie.", de: "Niemand ist blockiert.", pt: "Ninguém está bloqueado.", ja: "ブロックしている人はいません。", zh: "没有屏蔽任何人。", zhTw: "沒有封鎖任何人。", ar: "لا يوجد أي شخص محظور."),
@@ -1231,6 +1235,9 @@ public struct L10n: Sendable {
         case "friends": return errFriends
         case "timeout": return errTimeout
         case "e2ee_required": return errE2eeRequired
+        case "request_pending": return t("En attente d'acceptation", "Waiting for acceptance")
+        case "request_text_only": return t("Texte seul (sans lien ni fichier)", "Plain text only (no links or files)")
+        case "request_too_new": return t("Compte trop récent (48 h)", "Account too new (48 h)")
         default: return nil
         }
     }

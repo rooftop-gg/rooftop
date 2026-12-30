@@ -2908,6 +2908,9 @@ fun UiStrings.sendFailedReason(code: String?): String = when (code?.trim()?.lowe
     "paused" -> sendFailedPaused
     "slow_down", "slow", "rate_limited", "rate" -> sendFailedSlowDown
     "e2ee_required" -> sendFailedE2eeRequired
+    "request_pending" -> if (this === FrStrings) "En attente d'acceptation" else "Waiting for acceptance"
+    "request_text_only" -> if (this === FrStrings) "Texte seul (sans lien ni fichier)" else "Plain text only (no links or files)"
+    "request_too_new" -> if (this === FrStrings) "Compte trop récent (48 h)" else "Account too new (48 h)"
     "forbidden", "denied", "not_allowed", "banned", "banned_room" -> sendFailedForbidden
     "friends", "not_friends", "blocked" -> sendFailedFriends
     else -> sendFailed
@@ -2978,6 +2981,9 @@ fun localizeServerError(code: String, lang: String, strings: UiStrings = strings
         "timeout" -> strings.sendFailedTimeout
         "paused" -> strings.sendFailedPaused
         "e2ee_required" -> strings.sendFailedE2eeRequired
+        "request_pending" -> if (isFr) "Demande déjà envoyée : attends que la personne accepte." else "Request already sent: wait for them to accept."
+        "request_text_only" -> if (isFr) "Une demande de message ne peut contenir que du texte (sans lien ni fichier)." else "Message requests allow plain text only (no links or attachments)."
+        "request_too_new" -> if (isFr) "Les nouveaux comptes doivent attendre 48 h avant d'envoyer une demande de message." else "New accounts must wait 48 hours before sending message requests."
         "slow_down" -> strings.sendFailedSlowDown
         "slow", "rate_limited", "rate" -> if (isFr) "Doucement, réessaie dans un instant." else "Too fast, please wait a moment."
         "offline", "unavailable" -> strings.offlineTitle

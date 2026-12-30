@@ -65,11 +65,20 @@ export interface SpaceLayout {
 export const SPACE_LAYOUT_MAX = 100
 
 /** Who may initiate a direct message with this account. */
-export const DM_PRIVACY_MODES = ['friends', 'servers', 'everyone'] as const
+export const DM_PRIVACY_MODES = ['friends', 'private_servers', 'servers', 'everyone'] as const
 export type DmPrivacy = (typeof DM_PRIVACY_MODES)[number]
-export const DEFAULT_DM_PRIVACY: DmPrivacy = 'friends'
+export const DEFAULT_DM_PRIVACY: DmPrivacy = 'private_servers'
 export const isDmPrivacy = (raw: unknown): raw is DmPrivacy =>
   (DM_PRIVACY_MODES as readonly unknown[]).includes(raw)
+
+/** Anti-spam caps on cold DM message requests before acceptance. */
+export const DM_REQUESTS_PER_DAY = 5
+export const DM_REQUEST_MIN_AGE_MS = 48 * 60 * 60 * 1000
+
+const DM_LINK_RE = /(?:https?:\/\/|www\.|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|io|gg|app|dev|co|fr|de|es|uk|jp|cn|ru|me|tv|xyz|info|biz|ai|sh|ly|to|cc|link|click|site|online|top|shop|store|pro|live|cloud|page|vip)\b(?:\/[^\s]*)?)/i
+
+/** True when a cold DM message request contains a URL or domain link (disallowed before acceptance). */
+export const hasLinkInDmRequest = (text: string): boolean => DM_LINK_RE.test(text)
 
 /** Who may send a friend request to this account. */
 export const FRIEND_PRIVACY_MODES = ['everyone', 'servers', 'nobody'] as const
@@ -371,7 +380,7 @@ export const isGroupId = (id: string): boolean => id.startsWith('g:')
 export interface InCall { id: string; muted: boolean; deafened: boolean; listen?: boolean; cam?: boolean; screen?: boolean; layers?: string; noClips?: true; recording?: true }
 
 /** `forbidden`: the note is someone else's (to `edit` or `unsay` it). */
-export type HomeError = 'nobody' | 'self' | 'friends' | 'slow' | 'slow_down' | 'unsure' | 'bad' | 'detail_required' | 'full' | 'no_media' | 'forbidden' | 'sound_limit' | 'e2ee_required'
+export type HomeError = 'nobody' | 'self' | 'friends' | 'slow' | 'slow_down' | 'unsure' | 'bad' | 'detail_required' | 'full' | 'no_media' | 'forbidden' | 'sound_limit' | 'e2ee_required' | 'request_pending' | 'request_text_only' | 'request_too_new'
 
 /** The pseudo in what someone typed or pasted: MaT, @MaT, rooftop.gg/i/@MaT, rooftop.gg/player/MaT. */
 export function pseudoIn(typed: string): string {
