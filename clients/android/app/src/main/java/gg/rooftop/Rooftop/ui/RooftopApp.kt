@@ -509,7 +509,13 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                         subScreen = ProfileSubScreen.NONE
                         viewModel.signOut()
                     },
-                    onDeleteAccount = viewModel::deleteAccount,
+                    onAskGoodbye = viewModel::goodbye,
+                    onDeleteAccount = { answer, onDone ->
+                        viewModel.deleteAccount(answer) { deleted, why ->
+                            if (deleted) subScreen = ProfileSubScreen.NONE
+                            onDone(deleted, why)
+                        }
+                    },
                 )
             }
 

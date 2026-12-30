@@ -1,5 +1,6 @@
 package gg.rooftop.Rooftop.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -56,8 +59,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,10 +72,10 @@ import androidx.compose.ui.unit.sp
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 import gg.rooftop.Rooftop.ui.theme.RooftopBarlowFamily
 
-/** A window from the bottom: its name, a cross, and what it holds, above the keyboard. */
+/** A window from the bottom: its name, a cross, and what it holds, above the keyboard. [locked]: nothing closes it meanwhile. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: Boolean = true, titleLines: Int = 1, locked: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalRooftopPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var height by remember { mutableIntStateOf(0) }
@@ -77,7 +83,10 @@ internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: B
     LaunchedEffect(height) { if (state.targetValue == SheetValue.Expanded) state.show() }
     ModalBottomSheet(
         onDismissRequest = onClose,
+        modifier = Modifier.semantics { paneTitle = title },
         sheetState = state,
+        sheetGesturesEnabled = !locked,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !locked, shouldDismissOnClickOutside = !locked),
         containerColor = p.s1,
         contentColor = p.t1,
         dragHandle = {
@@ -85,9 +94,16 @@ internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: B
         },
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
+        // The window keeps the answer to « back » it was opened with, whatever `properties` says since.
+        BackHandler(enabled = locked) {}
+        // Full, it stops under the clock, its handle (18 dp) included. Read here: only this window is told of its keyboard.
+        val density = LocalDensity.current
+        val taken = WindowInsets.statusBars.getTop(density) + WindowInsets.ime.getBottom(density)
+        val tallest = with(density) { (LocalWindowInfo.current.containerSize.height - taken).toDp() } - 18.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = tallest)
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 // Without the keyboard, that the sheet follows by itself.
                 .onSizeChanged { height = it.height }
@@ -96,8 +112,8 @@ internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: B
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = p.t1, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                IconButton(onClick = onClose, modifier = Modifier.offset(x = 10.dp)) {
+                Text(title, color = p.t1, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = titleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose, enabled = !locked, modifier = Modifier.offset(x = 10.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = close, tint = p.t2, modifier = Modifier.size(20.dp))
                 }
             }

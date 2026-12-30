@@ -95,6 +95,7 @@ data class AccountInfo(
     val retryAfter: Int? = null,
     val cooldownSec: Int? = null,
     val attemptsLeft: Int? = null,
+    val goodbye: Goodbye? = null,
 )
 
 @Serializable
