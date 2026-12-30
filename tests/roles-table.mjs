@@ -56,11 +56,48 @@ try {
   const start = await memberPerms(owner)
   check('Membre starts with Écrire and Inviter', (start & SEND) !== 0 && (start & INVITE) !== 0, String(start))
 
-  // 1. Computer: the real way in, space menu › Paramètres du serveur › Rôles
+  // 1. Computer: default view is 1 role at a time with grouped switches + optional Compare matrix
   await owner.page.click('#contactbook .cb-srv-head')
   await until(() => owner.page.isVisible('.menu'), 4000)
   await owner.page.locator('.menu button', { hasText: /Paramètres du serveur|Server settings/i }).click()
   await owner.page.click('#ssm-tab-roles')
+  await until(() => owner.page.isVisible('.rl-panel .rl-single'), 5000)
+
+  const singleHead = await owner.page.evaluate(() => ({
+    railRoles: [...document.querySelectorAll('.rl-list .rl-row')].map((el) => el.dataset.role),
+    groups: [...document.querySelectorAll('.rl-single .rl-grp-title')].map((el) => el.textContent),
+    switches: document.querySelectorAll('.rl-single .rl-switch').length,
+    hasCompare: Boolean(document.querySelector('.rl-mcompare')),
+  }))
+  check('Desktop default: left rail shows roles by rank', JSON.stringify(singleHead.railRoles) === JSON.stringify(['owner', 'admin', 'mod', 'member']), JSON.stringify(singleHead.railRoles))
+  check('Desktop default: 13 switches in 3 groups (Modération first)', singleHead.switches === 13 && singleHead.groups.join('|') === 'Modération|Texte|Général' && singleHead.hasCompare, JSON.stringify(singleHead))
+
+  // Select Membre in the left rail and toggle Écrire via single-role switch
+  await owner.page.locator('.rl-list .rl-row[data-role="member"]').click()
+  await until(() => owner.page.isVisible(`.rl-single .rl-switch[data-role="member"][data-bit="${SEND}"]`), 3000)
+  await owner.page.locator(`.rl-single .rl-switch[data-role="member"][data-bit="${SEND}"]`).click()
+  await until(() => owner.page.isVisible('.rl-savebar'), 3000)
+  const pending = await owner.page.evaluate((bit) => {
+    const sw = document.querySelector(`.rl-single .rl-switch[data-role="member"][data-bit="${bit}"]`)
+    const row = sw?.closest('.rl-prow')
+    return {
+      bar: document.querySelector('.rl-savebar')?.textContent ?? '',
+      changed: Boolean(row?.classList.contains('changed')),
+      modPill: Boolean(row?.querySelector('.rl-mod-pill')),
+      checked: sw?.checked,
+    }
+  }, SEND)
+  check('Untoggled switch is highlighted with Modified pill and counted, nothing sent yet', pending.changed && pending.modPill && pending.checked === false && /1 modification non enregistrée/.test(pending.bar), JSON.stringify(pending))
+  check('Server still holds the old rights before saving', (await memberPerms(mod)) === start)
+  if (shots) await owner.page.locator('.rl-panel').screenshot({ path: join(shots, 'roles-single-desktop.png') })
+  await owner.page.locator('.rl-savebar .rl-save').click()
+  const applied = await until(async () => ((await memberPerms(mod)) & SEND) === 0, 8000)
+  check('Enregistrer: the server takes Écrire from Membre', !!applied, String(await memberPerms(mod)))
+  await until(async () => !(await owner.page.isVisible('.rl-savebar')), 4000)
+  check('Save bar gone once the server holds it', !(await owner.page.isVisible('.rl-savebar')))
+
+  // Toggle Compare matrix view on desktop
+  await owner.page.locator('.rl-mcompare').click()
   await until(() => owner.page.isVisible('.rl-panel .rl-mtable'), 5000)
   const head = await owner.page.evaluate(() => ({
     cols: [...document.querySelectorAll('.rl-mtable thead th.rl-mcol')].map((th) => th.dataset.role),
@@ -69,32 +106,13 @@ try {
     rank: document.querySelector('.rl-rank')?.textContent ?? '',
     ownerLocked: [...document.querySelectorAll('.rl-cell[data-role="owner"]')].every((b) => b.disabled && b.classList.contains('on')),
     othersOpen: [...document.querySelectorAll('.rl-cell:not([data-role="owner"])')].every((b) => !b.disabled),
-    phoneHidden: getComputedStyle(document.querySelector('.rl-mphone')).display === 'none',
     modCount: document.querySelector('th.rl-mcol[data-role="mod"]')?.textContent ?? '',
   }))
-  check('Columns are the roles by rank', JSON.stringify(head.cols) === JSON.stringify(['owner', 'admin', 'mod', 'member']), JSON.stringify(head.cols))
-  check('12 rights in 3 groups', head.rows === 12 && head.groups.join('|') === 'Général|Texte|Vocal & Modération', `${head.rows} ${head.groups.join('|')}`)
-  check('Rank line above the table', /Rang :\s*Propriétaire›Admin›Modérateur›Membre/.test(head.rank.replace(/\s*›\s*/g, '›')), head.rank)
-  check('Owner column locked and full; the others open to the owner', head.ownerLocked && head.othersOpen)
-  check('Mod column shows its badge and member count', /MOD/.test(head.modCount) && /1 membre/.test(head.modCount), head.modCount)
-  check('No phone list on a computer', head.phoneHidden)
-
-  const cell = owner.page.locator(`.rl-cell[data-role="member"][data-bit="${SEND}"]`)
-  await cell.click()
-  await until(() => owner.page.isVisible('.rl-savebar'), 3000)
-  const pending = await owner.page.evaluate((bit) => ({
-    bar: document.querySelector('.rl-savebar')?.textContent ?? '',
-    changed: document.querySelector(`.rl-cell[data-role="member"][data-bit="${bit}"]`)?.classList.contains('changed'),
-    on: document.querySelector(`.rl-cell[data-role="member"][data-bit="${bit}"]`)?.getAttribute('aria-pressed'),
-  }), SEND)
-  check('Unticked box is circled and counted, nothing sent yet', pending.changed && pending.on === 'false' && /1 modification non enregistrée/.test(pending.bar), JSON.stringify(pending))
-  check('Server still holds the old rights before saving', (await memberPerms(mod)) === start)
-  if (shots) await owner.page.locator('.rl-panel').screenshot({ path: join(shots, 'roles-table-desktop.png') })
-  await owner.page.locator('.rl-savebar .rl-save').click()
-  const applied = await until(async () => ((await memberPerms(mod)) & SEND) === 0, 8000)
-  check('Enregistrer: the server takes Écrire from Membre', !!applied, String(await memberPerms(mod)))
-  await until(async () => !(await owner.page.isVisible('.rl-savebar')), 4000)
-  check('Save bar gone once the server holds it', !(await owner.page.isVisible('.rl-savebar')))
+  check('Compare view: columns are the roles by rank', JSON.stringify(head.cols) === JSON.stringify(['owner', 'admin', 'mod', 'member']), JSON.stringify(head.cols))
+  check('Compare view: 13 rights in 3 groups', head.rows === 13 && head.groups.join('|') === 'Modération|Texte|Général', `${head.rows} ${head.groups.join('|')}`)
+  check('Compare view: rank line above the table', /Rang :\s*Propriétaire›Admin›Modérateur›Membre/.test(head.rank.replace(/\s*›\s*/g, '›')), head.rank)
+  check('Compare view: Owner column locked and full; the others open to the owner', head.ownerLocked && head.othersOpen)
+  check('Compare view: Mod column shows its badge and member count', /MOD/.test(head.modCount) && /1 membre/.test(head.modCount), head.modCount)
 
   // 2. Computer: a moderator without « Gérer les rôles » has no such tab; with it, only the roles under theirs open
   await mod.page.evaluate(() => window.__rooftop.rolesModal.open())
@@ -106,30 +124,32 @@ try {
   })
   await until(() => mod.page.isVisible('#ssm-tab-roles'), 5000)
   await mod.page.click('#ssm-tab-roles')
+  await until(() => mod.page.isVisible('.rl-panel .rl-single'), 5000)
+  await mod.page.locator('.rl-mcompare').click()
   await until(() => mod.page.isVisible('.rl-panel .rl-mtable'), 5000)
   const modView = await mod.page.evaluate(() => {
     const cells = [...document.querySelectorAll('.rl-cell:not([data-role="member"])')]
     return { n: cells.length, locked: cells.filter((b) => b.disabled && b.classList.contains('lock')).length }
   })
-  check('Mod (computer): their own role and those above are locked', modView.n === 36 && modView.locked === 36, JSON.stringify(modView))
+  check('Mod (computer): their own role and those above are locked', modView.n === 39 && modView.locked === 39, JSON.stringify(modView))
   await mod.page.locator('.rl-cell[data-role="admin"]').first().click({ force: true }).catch(() => {})
   check('Mod (computer): a click on a lock changes nothing', !(await mod.page.isVisible('.rl-savebar')))
 
-  // 3. Phone: one role at a time
-  await ownerPhone.page.evaluate(() => window.__rooftop.rolesModal.open('member'))
-  await until(() => ownerPhone.page.isVisible('.rl-mphone'), 5000)
+  // 3. Phone: 2-screen native flow (Role list -> tap Membre -> Single-role detail)
+  await ownerPhone.page.evaluate(() => window.__rooftop.rolesModal.open())
+  await until(() => ownerPhone.page.isVisible('.rl-panel.is-mob-list .rl-list'), 5000)
+  await ownerPhone.page.locator('.rl-list .rl-row[data-role="member"]').click()
+  await until(() => ownerPhone.page.isVisible('.rl-panel.is-mob-detail .rl-single'), 5000)
   const phone = await ownerPhone.page.evaluate(() => ({
-    grid: getComputedStyle(document.querySelector('.rl-mgrid')).display,
-    pills: [...document.querySelectorAll('.rl-mpill')].map((p) => p.dataset.role),
-    on: document.querySelector('.rl-mpill.on')?.dataset.role,
-    sum: document.querySelector('.rl-msum')?.textContent ?? '',
-    box: document.querySelector('.rl-mchk')?.getBoundingClientRect().width ?? 0,
+    asideHidden: getComputedStyle(document.querySelector('.rl-aside')).display === 'none',
+    backVisible: getComputedStyle(document.querySelector('.rl-back')).display !== 'none',
+    tabText: document.querySelector('.rl-tab.on')?.textContent ?? '',
+    swWidth: document.querySelector('.rl-single .rl-switch')?.getBoundingClientRect().width ?? 0,
     width: document.documentElement.scrollWidth,
   }))
-  check('Phone: role pills, Membre picked, no grid', phone.pills.length === 4 && phone.on === 'member' && phone.grid === 'none', JSON.stringify(phone))
-  check('Phone: « Membre · 4 droits sur 12 » after the save', /Membre · 4 droits sur 12/.test(phone.sum), phone.sum)
-  check('Phone: big boxes, nothing wider than the screen', phone.box >= 28 && phone.width <= 390, `${phone.box} ${phone.width}`)
-  await ownerPhone.page.locator(`.rl-mchk[data-bit="${INVITE}"]`).click()
+  check('Phone: tapping Membre opens full-width detail with back button and zero overflow', phone.asideHidden && phone.backVisible && phone.swWidth >= 34 && phone.width <= 390, JSON.stringify(phone))
+  check('Phone: Permissions tab shows live count (4 / 13) after saving Écrire off', /4\s*\/\s*13/.test(phone.tabText), phone.tabText)
+  await ownerPhone.page.locator(`.rl-single .rl-switch[data-role="member"][data-bit="${INVITE}"]`).click()
   await until(() => ownerPhone.page.isVisible('.rl-savebar'), 3000)
   const bar = await ownerPhone.page.evaluate(() => {
     const b = document.querySelector('.rl-savebar').getBoundingClientRect()
@@ -142,7 +162,7 @@ try {
   const lastRow = await ownerPhone.page.evaluate(() => {
     const box = document.querySelector('.rl-panel .rl-content')
     box.scrollTop = box.scrollHeight
-    const rows = [...document.querySelectorAll('.rl-mrowp')]
+    const rows = [...document.querySelectorAll('.rl-prow')]
     const last = rows[rows.length - 1].getBoundingClientRect()
     const bar = document.querySelector('.rl-savebar').getBoundingClientRect()
     box.scrollTop = 0
@@ -159,19 +179,19 @@ try {
     const g = document.querySelector('.rl-mgrid')
     g.scrollLeft = 400
     const first = document.querySelector('.rl-mperm')
-    return { list: getComputedStyle(document.querySelector('.rl-mphone')).display, sticky: getComputedStyle(first).position, scrolls: g.scrollWidth > g.clientWidth, left: Math.round(first.getBoundingClientRect().left - g.getBoundingClientRect().left) }
+    return { single: Boolean(document.querySelector('.rl-single')), sticky: getComputedStyle(first).position, scrolls: g.scrollWidth > g.clientWidth, left: Math.round(first.getBoundingClientRect().left - g.getBoundingClientRect().left) }
   })
-  check('Phone « Comparer »: the whole grid scrolls sideways, first column fixed', cmp.list === 'none' && cmp.sticky === 'sticky' && cmp.scrolls && cmp.left <= 2, JSON.stringify(cmp))
+  check('Phone « Comparer »: the whole grid scrolls sideways, first column fixed', !cmp.single && cmp.sticky === 'sticky' && cmp.scrolls && cmp.left <= 2, JSON.stringify(cmp))
   if (shots) await ownerPhone.page.screenshot({ path: join(shots, 'roles-table-phone-compare.png') })
 
-  // 4. Phone: the moderator again, locked
+  // 4. Phone: the moderator again, locked on Admin
   await modPhone.page.evaluate(() => window.__rooftop.rolesModal.open('admin'))
-  await until(() => modPhone.page.isVisible('.rl-mphone'), 5000)
+  await until(() => modPhone.page.isVisible('.rl-panel.is-mob-detail .rl-single'), 5000)
   const modPh = await modPhone.page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('.rl-mchk')]
-    return { n: boxes.length, locked: boxes.filter((b) => b.disabled).length, note: document.querySelector('.rl-mphone .rl-lock-note')?.textContent ?? '' }
+    const boxes = [...document.querySelectorAll('.rl-single .rl-switch')]
+    return { n: boxes.length, locked: boxes.filter((b) => b.disabled).length, note: document.querySelector('.rl-single .rl-lock-note')?.textContent ?? '' }
   })
-  check('Mod (phone): every box locked, with the reason', modPh.n === 12 && modPh.locked === 12 && modPh.note !== '', JSON.stringify(modPh))
+  check('Mod (phone): every switch locked, with the reason', modPh.n === 13 && modPh.locked === 13 && modPh.note !== '', JSON.stringify(modPh))
 
   // 5. Computer with 8 roles: scrolling both down and right keeps thead pinned at top, left permission column pinned at left, and cells aligned with role headers.
   for (const extra of ['Guilde', 'VIP', 'Live', 'Bot']) {

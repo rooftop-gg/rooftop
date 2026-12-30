@@ -310,7 +310,7 @@ const BASE_RARITY_SWATCHES = [
   WOW_RARITY.poor,
 ]
 
-interface PermsTableArgs {
+interface PermsEditorArgs {
   deps: RolesUiDeps
   /** In their order of rank, the highest first. */
   roles: Role[]
@@ -318,20 +318,19 @@ interface PermsTableArgs {
   self: Member | undefined
   draft: PermDraft
   compare: boolean
-  pickedId: string
-  pick: (id: string) => void
-  setCompare: (on: boolean) => void
+  picked: Role
   redraw: () => void
 }
 
 /**
- * The roles table: roles side by side with rights grouped cleanly, toggles staged until « Enregistrer ».
- * On mobile, one role at a time with large tap targets and a « Comparer » view for the full table.
+ * The permissions editor (`Paramètres du serveur › Rôles › Permissions`):
+ * default view edits one role at a time with grouped toggle switches; « Comparer » opens the full side-by-side matrix.
+ * Both views share the same staged draft until « Enregistrer ».
  */
-function buildPermsTable(a: PermsTableArgs): HTMLElement {
-  const { deps, roles, members, self, draft } = a
+function buildPermsEditor(a: PermsEditorArgs): HTMLElement {
+  const { deps, roles, members, self, draft, picked } = a
   const lang = deps.lang()
-  const wrap = el('div', `rl-matrix${a.compare ? ' compare' : ''}`)
+  const wrap = el('div', `rl-matrix${a.compare ? ' compare' : ' single'}`)
   const lockOf = new Map<string, RoleLock>(roles.map((r) => [r.id, roleLock(self, r, roles)]))
   const lockWord = (lock: RoleLock): string =>
     lock === 'owner' ? deps.tr('Le Propriétaire garde tous les droits.', 'The Owner keeps every right.')
@@ -346,153 +345,155 @@ function buildPermsTable(a: PermsTableArgs): HTMLElement {
     a.redraw()
   }
 
-  // Rang : Propriétaire › Admin › … · un rôle n'agit que sur ceux placés après lui
-  const rank = el('div', 'rl-rank')
-  rank.append(el('span', '', deps.tr('Rang :', 'Rank:')))
-  roles.forEach((r, i) => {
-    if (i) rank.append(el('span', 'rl-rank-arrow', '›'))
-    const b = el('b', '', roleDisplayName(r, lang))
-    b.style.color = r.color
-    rank.append(b)
-  })
-  rank.append(el('span', 'rl-rank-dot', '·'), el('span', 'rl-rank-note', deps.tr("un rôle n'agit que sur ceux placés après lui", 'a role only acts on those below it')))
-  wrap.append(rank)
+  if (a.compare) {
+    // Full side-by-side matrix view (audit / multi-role comparison)
+    const rank = el('div', 'rl-rank')
+    rank.append(el('span', '', deps.tr('Rang :', 'Rank:')))
+    roles.forEach((r, i) => {
+      if (i) rank.append(el('span', 'rl-rank-arrow', '›'))
+      const b = el('b', '', roleDisplayName(r, lang))
+      b.style.color = r.color
+      rank.append(b)
+    })
+    rank.append(el('span', 'rl-rank-dot', '·'), el('span', 'rl-rank-note', deps.tr("un rôle n'agit que sur ceux placés après lui", 'a role only acts on those below it')))
+    wrap.append(rank)
 
-  const roleHead = (r: Role, cls: string): HTMLElement => {
-    const head = el('div', cls)
-    const nm = el('span', 'rl-mh-name')
-    nm.style.color = r.color
-    const dot = el('i', 'rl-dot')
-    dot.style.background = r.color
-    nm.append(dot, el('span', '', roleDisplayName(r, lang)))
-    const tag = el('span', 'rl-mh-tag')
-    if (r.badge) {
-      const pill = el('span', 'rb-pill', r.badge)
-      pill.style.color = r.color
-      pill.style.background = hexToRgba(r.color, 0.16)
-      pill.style.borderColor = hexToRgba(r.color, 0.34)
-      tag.append(pill)
-    } else if (r.icon === 'crown' || r.icon === 'shield') {
-      tag.style.color = r.color
-      tag.innerHTML = roleGlyphHtml(r.icon, 12)
-    }
-    const n = memberCountFor(r, members)
-    head.append(nm, tag, el('span', 'rl-mh-n', n === 1 ? tr('1 membre', '1 member') : tr(`${n} membres`, `${n} members`)))
-    return head
-  }
-
-  // The whole table (the computer; « Comparer » on a phone)
-  const scroll = el('div', 'rl-mgrid')
-  const table = el('table', 'rl-mtable')
-  const thead = el('thead')
-  const hr = el('tr')
-  hr.append(el('th', 'rl-mperm-h'))
-  for (const r of roles) {
-    const th = el('th', 'rl-mcol')
-    th.dataset.role = r.id
-    th.append(roleHead(r, 'rl-mhead'))
-    hr.append(th)
-  }
-  thead.append(hr)
-  const tbody = el('tbody')
-  for (const grp of PERM_GROUPS) {
-    const gr = el('tr', 'rl-mgrp')
-    const gtd = el('td')
-    gtd.append(el('span', '', tr(grp.labelFr, grp.labelEn)))
-    gtd.colSpan = roles.length + 1
-    gr.append(gtd)
-    tbody.append(gr)
-    for (const item of grp.items) {
-      const tr = el('tr')
-      const label = el('td', 'rl-mperm')
-      label.append(el('b', '', deps.tr(item.labelFr, item.labelEn)), el('small', '', deps.tr(item.descFr, item.descEn)))
-      tr.append(label)
-      for (const r of roles) {
-        const lock = lockAt(r, item.bit)
-        const on = (shownPerms(r, draft) & item.bit) !== 0
-        const td = el('td', 'rl-mcell')
-        const b = el('button', `rl-cell${on ? ' on' : ''}${lock ? ' lock' : ''}${isChanged(r, draft, item.bit) ? ' changed' : ''}`) as HTMLButtonElement
-        b.type = 'button'
-        b.dataset.role = r.id
-        b.dataset.bit = String(item.bit)
-        b.disabled = Boolean(lock)
-        b.setAttribute('aria-pressed', String(on))
-        b.setAttribute('aria-label', `${roleDisplayName(r, lang)} · ${deps.tr(item.labelFr, item.labelEn)}`)
-        if (lock) b.title = lockWord(lock)
-        b.innerHTML = on ? icon('check') : lock ? icon('lock') : ''
-        b.addEventListener('click', () => flip(r, item.bit))
-        td.append(b)
-        tr.append(td)
+    const roleHead = (r: Role, cls: string): HTMLElement => {
+      const head = el('div', cls)
+      const nm = el('span', 'rl-mh-name')
+      nm.style.color = r.color
+      const dot = el('i', 'rl-dot')
+      dot.style.background = r.color
+      nm.append(dot, el('span', '', roleDisplayName(r, lang)))
+      const tag = el('span', 'rl-mh-tag')
+      if (r.badge) {
+        const pill = el('span', 'rb-pill', r.badge)
+        pill.style.color = r.color
+        pill.style.background = hexToRgba(r.color, 0.16)
+        pill.style.borderColor = hexToRgba(r.color, 0.34)
+        tag.append(pill)
+      } else if (r.icon === 'crown' || r.icon === 'shield') {
+        tag.style.color = r.color
+        tag.innerHTML = roleGlyphHtml(r.icon, 12)
       }
-      tbody.append(tr)
+      const n = memberCountFor(r, members)
+      head.append(nm, tag, el('span', 'rl-mh-n', n === 1 ? tr('1 membre', '1 member') : tr(`${n} membres`, `${n} members`)))
+      return head
     }
-  }
-  table.append(thead, tbody)
-  scroll.append(table)
 
-  // A phone: one role at a time
-  const phone = el('div', 'rl-mphone')
-  const pills = el('div', 'rl-mpills')
-  for (const r of roles) {
-    const p = el('button', `rl-mpill${r.id === a.pickedId ? ' on' : ''}`) as HTMLButtonElement
-    p.type = 'button'
-    p.dataset.role = r.id
-    const dot = el('i', 'rl-dot')
-    dot.style.background = r.color
-    p.append(dot, el('span', '', roleDisplayName(r, lang)))
-    if (r.id === a.pickedId) {
-      p.style.borderColor = hexToRgba(r.color, 0.55)
-      p.style.background = hexToRgba(r.color, 0.16)
-      p.style.color = r.color
+    const scroll = el('div', 'rl-mgrid')
+    const table = el('table', 'rl-mtable')
+    const thead = el('thead')
+    const hr = el('tr')
+    hr.append(el('th', 'rl-mperm-h'))
+    for (const r of roles) {
+      const th = el('th', 'rl-mcol')
+      th.dataset.role = r.id
+      th.append(roleHead(r, 'rl-mhead'))
+      hr.append(th)
     }
-    p.addEventListener('click', () => a.pick(r.id))
-    pills.append(p)
-    if (r.id === a.pickedId) queueMicrotask(() => { if (p.isConnected) pills.scrollLeft = Math.max(0, p.offsetLeft - pills.offsetLeft - 12) })
-  }
-  phone.append(pills)
-  const picked = roles.find((r) => r.id === a.pickedId) ?? roles[0]
-  if (picked) {
-    const lock = lockOf.get(picked.id) ?? ''
-    const held = heldCount(shownPerms(picked, draft))
-    const sum = el('div', 'rl-msum')
-    const who = el('b', '', roleDisplayName(picked, lang))
-    who.style.color = picked.color
-    sum.append(who, el('span', '', deps.tr(` · ${held} droit${held > 1 ? 's' : ''} sur ${TABLE_BITS.length}`, ` · ${held} of ${TABLE_BITS.length} rights`)))
-    phone.append(sum)
-    if (lock) phone.append(el('p', 'rl-lock-note', lockWord(lock)))
+    thead.append(hr)
+    const tbody = el('tbody')
     for (const grp of PERM_GROUPS) {
-      phone.append(el('div', 'rl-grp-title', tr(grp.labelFr, grp.labelEn)))
+      const gr = el('tr', 'rl-mgrp')
+      const gtd = el('td')
+      gtd.append(el('span', '', tr(grp.labelFr, grp.labelEn)))
+      gtd.colSpan = roles.length + 1
+      gr.append(gtd)
+      tbody.append(gr)
+      for (const item of grp.items) {
+        const row = el('tr')
+        const label = el('td', 'rl-mperm')
+        label.append(el('b', '', deps.tr(item.labelFr, item.labelEn)), el('small', '', deps.tr(item.descFr, item.descEn)))
+        row.append(label)
+        for (const r of roles) {
+          const lock = lockAt(r, item.bit)
+          const on = (shownPerms(r, draft) & item.bit) !== 0
+          const td = el('td', 'rl-mcell')
+          const b = el('button', `rl-cell${on ? ' on' : ''}${lock ? ' lock' : ''}${isChanged(r, draft, item.bit) ? ' changed' : ''}`) as HTMLButtonElement
+          b.type = 'button'
+          b.dataset.role = r.id
+          b.dataset.bit = String(item.bit)
+          b.disabled = Boolean(lock)
+          b.setAttribute('aria-pressed', String(on))
+          b.setAttribute('aria-label', `${roleDisplayName(r, lang)} · ${deps.tr(item.labelFr, item.labelEn)}`)
+          if (lock) b.title = lockWord(lock)
+          b.innerHTML = on ? icon('check') : lock ? icon('lock') : ''
+          b.addEventListener('click', () => flip(r, item.bit))
+          td.append(b)
+          row.append(td)
+        }
+        tbody.append(row)
+      }
+    }
+    table.append(thead, tbody)
+    scroll.append(table)
+    wrap.append(scroll)
+  } else {
+    // Default view: 1 role at a time with grouped switch cards (desktop + mobile)
+    const single = el('div', 'rl-single')
+    const lock = lockOf.get(picked.id) ?? ''
+    if (lock) single.append(el('p', 'rl-lock-note', lockWord(lock)))
+
+    for (const grp of PERM_GROUPS) {
+      single.append(el('div', 'rl-grp-title', tr(grp.labelFr, grp.labelEn)))
+      const card = el('div', 'rl-pcard')
       for (const item of grp.items) {
         const on = (shownPerms(picked, draft) & item.bit) !== 0
         const boxLock = lockAt(picked, item.bit)
-        const row = el('label', `rl-mrowp${boxLock ? ' dis' : ''}${isChanged(picked, draft, item.bit) ? ' changed' : ''}`)
+        const changed = isChanged(picked, draft, item.bit)
+        const row = el('label', `rl-prow${boxLock ? ' dis' : ''}${changed ? ' changed' : ''}`)
         const txt = el('div', 'rl-perm-txt')
-        txt.append(el('b', '', tr(item.labelFr, item.labelEn)), el('small', '', tr(item.descFr, item.descEn)))
-        const chk = el('input', 'rl-mchk') as HTMLInputElement
-        chk.type = 'checkbox'
-        chk.checked = on
-        chk.disabled = Boolean(boxLock)
+        const head = el('div', 'rl-perm-head')
+        head.append(el('b', '', tr(item.labelFr, item.labelEn)))
+        if (changed) head.append(el('span', 'rl-mod-pill', deps.tr('Modifié', 'Modified')))
+        txt.append(head, el('small', '', tr(item.descFr, item.descEn)))
+
+        const ctrl = el('div', 'rl-prow-ctrl')
+        if (boxLock) {
+          const lockIco = el('i', 'rl-lock-ico')
+          lockIco.innerHTML = icon('lock')
+          ctrl.append(lockIco)
+        }
+        const sw = el('input', 'rl-switch') as HTMLInputElement
+        sw.type = 'checkbox'
+        sw.checked = on
+        sw.disabled = Boolean(boxLock)
+        sw.dataset.role = picked.id
+        sw.dataset.bit = String(item.bit)
+        sw.setAttribute('aria-label', `${roleDisplayName(picked, lang)} · ${deps.tr(item.labelFr, item.labelEn)}`)
         if (boxLock) row.title = lockWord(boxLock)
-        chk.dataset.bit = String(item.bit)
-        chk.addEventListener('change', () => flip(picked, item.bit))
-        row.append(txt, chk)
-        phone.append(row)
+        sw.addEventListener('change', () => flip(picked, item.bit))
+        ctrl.append(sw)
+        row.append(txt, ctrl)
+        card.append(row)
       }
+      single.append(card)
     }
+    wrap.append(single)
   }
 
-  const cmp = textButton('b b-soft b-sm rl-mcompare', a.compare ? deps.tr('Un rôle à la fois', 'One role at a time') : deps.tr('Comparer', 'Compare'), () => a.setCompare(!a.compare))
-  wrap.append(cmp, phone, scroll)
-
-  // N modifications non enregistrées · Annuler · Enregistrer
+  // Sticky save bar: N unsaved changes · Undo · Save
   const n = pendingCount(draft, roles)
   if (n > 0) {
     const bar = el('div', 'rl-savebar')
     bar.setAttribute('role', 'status')
-    bar.append(el('span', 'rl-save-n', deps.tr(`${n} modification${n > 1 ? 's' : ''} non enregistrée${n > 1 ? 's' : ''}`, `${n} unsaved change${n > 1 ? 's' : ''}`)))
+    const draftRoles = [...draft.keys()].map((id) => roles.find((r) => r.id === id)).filter((r): r is Role => Boolean(r))
+    const left = el('div', 'rl-save-left')
+    const dot = el('i', 'rl-dot sm')
+    dot.style.background = draftRoles.length === 1 ? draftRoles[0]!.color : '#8A7CFF'
+    const summary = el('span', 'rl-save-n', deps.tr(`${n} modification${n > 1 ? 's' : ''} non enregistrée${n > 1 ? 's' : ''}`, `${n} unsaved change${n > 1 ? 's' : ''}`))
+    left.append(dot, summary)
+    if (draftRoles.length === 1) {
+      const who = el('strong', 'rl-save-role', roleDisplayName(draftRoles[0]!, lang))
+      who.style.color = draftRoles[0]!.color
+      left.append(el('span', 'rl-save-sep', '·'), who)
+    }
+    const acts = el('div', 'rl-save-acts')
     const undo = textButton('b b-quiet b-sm rl-undo', deps.tr('Annuler', 'Undo'), () => { draft.clear(); a.redraw() })
     const save = textButton('b b-main b-sm rl-save', deps.tr('Enregistrer', 'Save'), () => { for (const msg of pendingUpdates(draft, roles)) deps.send(msg) })
-    bar.append(undo, save)
+    acts.append(undo, save)
+    bar.append(left, acts)
     wrap.append(bar)
   }
   return wrap
@@ -503,6 +504,8 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
   const host = el('div', 'rl-panel')
   let selectedId: string | null = null
   let activeTab: 'perms' | 'look' | 'members' = 'perms'
+  let roleQuery = ''
+  let restoreRoleFilterFocus = false
   let memberQuery = ''
   let restoreSearchFocus = false
   let deleteArmedId: string | null = null
@@ -510,6 +513,8 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
   let pendingSelectPrevIds: Set<string> | null = null
   const draft: PermDraft = new Map()
   let compare = false
+  let mobileView: 'list' | 'detail' = 'list'
+  let mobileReorder = false
 
   const render = (): void => {
     const roles = [...deps.roles()].sort((a, b) => b.position - a.position || a.name.localeCompare(b.name))
@@ -523,6 +528,7 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
       const added = roles.find((r) => !pendingSelectPrevIds!.has(r.id))
       if (added) {
         selectedId = added.id
+        mobileView = 'detail'
         pendingSelectPrevIds = null
       }
     }
@@ -532,11 +538,13 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
     const selected = roles.find((r) => r.id === selectedId) ?? null
     const editable = Boolean(selected && canManageRole(self, selected, roles))
 
-    host.classList.toggle('rl-wide', activeTab === 'perms')
+    host.classList.toggle('rl-wide', activeTab === 'perms' && compare)
+    host.classList.toggle('is-mob-list', mobileView === 'list')
+    host.classList.toggle('is-mob-detail', mobileView === 'detail')
     const body = el('div', 'rl-body')
 
-    // ---- Left column: role list + templates
-    const aside = el('aside', 'rl-aside')
+    // ---- Left column: role list + filter + templates
+    const aside = el('aside', `rl-aside${mobileReorder ? ' is-reordering' : ''}`)
     const newBtn = el('button', 'b b-main b-sm rl-new', `+ ${deps.tr('Nouveau rôle', 'New role')}`) as HTMLButtonElement
     newBtn.type = 'button'
     newBtn.disabled = !canRoles
@@ -553,7 +561,29 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
       })
       activeTab = 'look'
     })
-    aside.append(newBtn, el('div', 'rl-hint', deps.tr("Glisser pour ordonner l'autorité", 'Drag to order hierarchy')))
+    aside.append(newBtn)
+
+    const filterIn = el('input', 'rl-rfilter') as HTMLInputElement
+    filterIn.type = 'search'
+    filterIn.value = roleQuery
+    filterIn.placeholder = deps.tr('Filtrer les rôles…', 'Filter roles…')
+    filterIn.addEventListener('input', () => { roleQuery = filterIn.value; restoreRoleFilterFocus = true; render() })
+    aside.append(filterIn)
+    if (restoreRoleFilterFocus) {
+      restoreRoleFilterFocus = false
+      queueMicrotask(() => { filterIn.focus(); filterIn.setSelectionRange(roleQuery.length, roleQuery.length) })
+    }
+
+    const asideHead = el('div', 'rl-aside-head')
+    asideHead.append(el('span', 'rl-hint', deps.tr('Hiérarchie · Plus haut en haut', 'Hierarchy · Highest first')))
+    if (canRoles) {
+      const reorderBtn = textButton('rl-reorder-btn', mobileReorder ? deps.tr('Terminé', 'Done') : deps.tr('Réordonner', 'Reorder'), () => {
+        mobileReorder = !mobileReorder
+        render()
+      })
+      asideHead.append(reorderBtn)
+    }
+    aside.append(asideHead)
 
     const list = el('div', 'rl-list')
     const moveRole = (rid: string, dir: -1 | 1): void => {
@@ -567,12 +597,16 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
       deps.send({ t: 'role', op: 'reorder', ids: reordered.map((r) => r.id) })
     }
 
-    for (const r of roles) {
+    const rq = roleQuery.trim().toLowerCase()
+    const visibleRoles = rq ? roles.filter((r) => roleDisplayName(r, lang).toLowerCase().includes(rq) || (r.badge ?? '').toLowerCase().includes(rq)) : roles
+
+    for (const r of visibleRoles) {
       const locked = r.id === SYSTEM_ROLE_IDS.OWNER || Boolean(r.isDefault) || !canManageRole(self, r, roles)
       const row = el('div', `rl-row${r.id === selected?.id ? ' on' : ''}${locked ? ' locked' : ''}`)
+      row.dataset.role = r.id
       row.tabIndex = 0
-      row.draggable = !locked
-      if (!locked) {
+      row.draggable = !locked && !rq
+      if (!locked && !rq) {
         row.addEventListener('dragstart', () => { dragId = r.id; row.classList.add('dragging') })
         row.addEventListener('dragend', () => { dragId = null; row.classList.remove('dragging') })
         row.addEventListener('dragover', (ev) => { ev.preventDefault(); row.classList.add('over') })
@@ -601,9 +635,16 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
         marker.append(dot)
       }
       const name = el('span', 'rl-rname', roleDisplayName(r, lang))
-      const cnt = el('span', 'rl-rcnt', String(memberCountFor(r, members)))
+      name.style.color = r.color
       row.append(grip, marker, name)
-      if (!locked) {
+      if (r.badge) {
+        const pill = el('span', 'rb-pill rl-row-badge', r.badge)
+        pill.style.color = r.color
+        pill.style.background = hexToRgba(r.color, 0.16)
+        pill.style.borderColor = hexToRgba(r.color, 0.34)
+        row.append(pill)
+      }
+      if (!locked && !rq) {
         const arrows = el('span', 'rl-arrows')
         const up = textButton('rl-arr', '↑', (e) => { e.stopPropagation(); moveRole(r.id, -1) })
         up.title = deps.tr('Monter', 'Move up')
@@ -612,8 +653,13 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
         arrows.append(up, dn)
         row.append(arrows)
       }
-      row.append(cnt)
-      row.addEventListener('click', () => { selectedId = r.id; deleteArmedId = null; render() })
+      row.append(el('span', 'rl-rcnt', String(memberCountFor(r, members))), el('span', 'rl-rchev', '›'))
+      row.addEventListener('click', () => {
+        selectedId = r.id
+        deleteArmedId = null
+        mobileView = 'detail'
+        render()
+      })
       list.append(row)
     }
     aside.append(list)
@@ -629,7 +675,7 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
       b.addEventListener('click', () => {
         const label = lang === 'fr' ? tpl.nameFr : tpl.nameEn // lang-ok: the name kept by the server, compared with those there
         const existing = roles.find((r) => r.name.toLowerCase() === label.toLowerCase())
-        if (existing) { selectedId = existing.id; render(); return }
+        if (existing) { selectedId = existing.id; mobileView = 'detail'; render(); return }
         pendingSelectPrevIds = new Set(roles.map((r) => r.id))
         deps.send({
           t: 'role',
@@ -652,18 +698,47 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
     if (selected) {
       const top = el('div', 'rl-top')
       const titleWrap = el('div', 'rl-title-wrap')
+      const backBtn = textButton('rl-back', `‹ ${deps.tr('Rôles', 'Roles')}`, () => {
+        mobileView = 'list'
+        compare = false
+        render()
+      })
+      titleWrap.append(backBtn)
       const dot = el('i', 'rl-dot lg')
       dot.style.background = selected.color
       const h2 = el('h2', '', roleDisplayName(selected, lang))
       h2.style.color = selected.color
       titleWrap.append(dot, h2)
+      if (selected.badge) {
+        const badge = el('span', 'rb-pill', selected.badge)
+        badge.style.color = selected.color
+        badge.style.background = hexToRgba(selected.color, 0.16)
+        badge.style.borderColor = hexToRgba(selected.color, 0.34)
+        titleWrap.append(badge)
+      }
+      const rankIdx = roles.findIndex((r) => r.id === selected.id) + 1
+      const below = roles.slice(rankIdx).map((r) => roleDisplayName(r, lang))
+      const rankText = below.length && below.length <= 2
+        ? `${deps.tr('Rang', 'Rank')} ${rankIdx} / ${roles.length} · ${below.join(' & ')}`
+        : `${deps.tr('Rang', 'Rank')} ${rankIdx} / ${roles.length}`
+      titleWrap.append(el('span', 'rl-rank-pill', rankText))
+
+      const topActs = el('div', 'rl-top-acts')
+      if (activeTab === 'perms') {
+        const cmpBtn = textButton(`b b-sm ${compare ? 'b-main' : 'b-soft'} rl-mcompare`, compare ? deps.tr('Un rôle à la fois', 'One role at a time') : deps.tr('Comparer', 'Compare'), () => {
+          compare = !compare
+          render()
+        })
+        topActs.append(cmpBtn)
+      }
       const isPreviewing = deps.previewRoleId() === selected.id
       const prevBtn = textButton(`b b-sm ${isPreviewing ? 'b-main' : 'b-soft'}`, isPreviewing ? deps.tr("Quitter l'aperçu", 'Exit preview') : deps.tr('Voir comme ce rôle', 'View as role'), () => {
         deps.setPreviewRoleId(isPreviewing ? null : selected.id)
         if (!isPreviewing) deps.close()
         else render()
       })
-      top.append(titleWrap, prevBtn)
+      topActs.append(prevBtn)
+      top.append(titleWrap, topActs)
       main.append(top)
 
       // Tabs
@@ -672,8 +747,9 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
         const b = textButton(`rl-tab${activeTab === id ? ' on' : ''}`, label, () => { activeTab = id; render() })
         return b
       }
+      const held = heldCount(shownPerms(selected, draft))
       tabs.append(
-        mkTab('perms', deps.tr('Permissions', 'Permissions')),
+        mkTab('perms', `${deps.tr('Permissions', 'Permissions')} (${held} / ${TABLE_BITS.length})`),
         mkTab('look', deps.tr('Apparence', 'Appearance')),
         mkTab('members', `${deps.tr('Membres', 'Members')} · ${memberCountFor(selected, members)}`),
       )
@@ -681,27 +757,23 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
 
       const content = el('div', 'rl-content')
       if (activeTab === 'perms') {
-        // the table says, box by box, what is locked
-      } else if (!editable && selected.id === SYSTEM_ROLE_IDS.OWNER) {
-        content.append(el('p', 'rl-lock-note', deps.tr('Le rôle Propriétaire détient toujours tous les droits et reste protégé.', 'The Owner role always holds all permissions and stays protected.')))
-      } else if (!editable) {
-        content.append(el('p', 'rl-lock-note', deps.tr('Ce rôle est égal ou supérieur au tien : lecture seule.', 'This role is equal to or above yours: read-only.')))
-      }
-
-      if (activeTab === 'perms') {
-        content.append(buildPermsTable({
+        content.append(buildPermsEditor({
           deps,
           roles,
           members,
           self,
           draft,
           compare,
-          pickedId: selected.id,
-          pick: (id) => { selectedId = id; render() },
-          setCompare: (on) => { compare = on; render() },
+          picked: selected,
           redraw: render,
         }))
-      } else if (activeTab === 'look') {
+      } else {
+        if (!editable && selected.id === SYSTEM_ROLE_IDS.OWNER) {
+          content.append(el('p', 'rl-lock-note', deps.tr('Le rôle Propriétaire détient toujours tous les droits et reste protégé.', 'The Owner role always holds all permissions and stays protected.')))
+        } else if (!editable) {
+          content.append(el('p', 'rl-lock-note', deps.tr('Ce rôle est égal ou supérieur au tien : lecture seule.', 'This role is equal to or above yours: read-only.')))
+        }
+        if (activeTab === 'look') {
         const fields = el('div', 'rl-fields')
         const nameWrap = el('label', 'rl-field')
         nameWrap.append(el('span', '', deps.tr('Nom du rôle', 'Role name')))
@@ -851,6 +923,7 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
           }
           content.append(mlist)
         }
+        }
       }
       main.append(content)
     }
@@ -863,18 +936,22 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
     host,
     panel() { render(); return host },
     focus({ role, member }) {
-      if (role) { selectedId = role; activeTab = 'perms' }
+      if (role) { selectedId = role; activeTab = 'perms'; mobileView = 'detail' }
       if (member !== undefined) {
         const roles = deps.roles()
         const assignable = roles.filter((r) => !r.isDefault && canManageRole(deps.me(), r, roles))
         if (!assignable.some((r) => r.id === selectedId)) selectedId = assignable[0]?.id ?? selectedId
         activeTab = 'members'
         memberQuery = member
+        mobileView = 'detail'
       }
     },
     reset() {
       draft.clear()
       compare = false
+      mobileView = 'list'
+      mobileReorder = false
+      roleQuery = ''
       deleteArmedId = null
       pendingSelectPrevIds = null
       memberQuery = ''

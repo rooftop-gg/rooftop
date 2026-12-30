@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "better",
+      "fr": "Éditeur des rôles repensé : un rôle à la fois avec interrupteurs, vue Comparer et navigation mobile en deux écrans.",
+      "en": "Redesigned Roles editor: edit one role at a time with switches, optional Compare matrix, and a 2-screen mobile flow.",
+      "es": "Editor de roles rediseñado: edita un rol a la vez con interruptores, vista Comparar y flujo móvil en dos pantallas.",
+      "es-419": "Editor de roles rediseñado: edita un rol a la vez con interruptores, vista Comparar y flujo móvil en dos pantallas.",
+      "pt": "Editor de cargos redesenhado: edite um cargo por vez com chaves, visão Comparar e fluxo móvel em duas telas.",
+      "pt-PT": "Editor de cargos redesenhado: edita um cargo de cada vez com interruptores, vista Comparar e fluxo móvel em dois ecrãs.",
+      "de": "Rollen-Editor überarbeitet: eine Rolle auf einmal mit Schaltern, Vergleichsansicht und zweistufigem Mobil-Menü.",
+      "ja": "ロール設定を刷新：スイッチで1つずつ編集でき、比較表への切替とモバイル2画面表示に対応しました。",
+      "zh-CN": "全新角色编辑界面：一次编辑单个角色开关，支持切换对比矩阵和移动端双屏浏览。",
+      "zh-TW": "全新角色編輯介面：一次編輯單個角色開關，支援切換對比矩陣和行動端雙頁瀏覽。",
+      "ar": "تحديث محرر الأدوار: تعديل دور واحد في كل مرة بمفاتيح تبديل، مع عرض المقارنة وتصفح الهاتف بشاشتين."
+    }
+  ]
+}

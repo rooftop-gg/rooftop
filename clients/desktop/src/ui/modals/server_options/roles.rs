@@ -26,26 +26,26 @@ pub(crate) struct PermItem {
     pub desc_en: &'static str,
 }
 
-/// The rights grouped as the site shows them: Général, Texte, Vocal & Modération.
+/// The rights grouped as the site shows them: Modération, Texte, Général.
 pub(crate) const PERM_GROUPS: [(&str, &str, &[PermItem]); 3] = [
-    ("Général", "General", &[
-        PermItem { bit: 1 << 0, fr: "Gérer les salons et catégories", en: "Manage channels & categories", desc_fr: "Créer, renommer, déplacer ou supprimer les salons du serveur.", desc_en: "Create, rename, move, or delete server channels." },
-        PermItem { bit: 1 << 1, fr: "Gérer les rôles inférieurs", en: "Manage lower roles", desc_fr: "Modifier ou attribuer les rôles placés sous ce rang.", desc_en: "Edit or assign roles positioned below this rank." },
-        PermItem { bit: 1 << 2, fr: "Inviter des amis", en: "Create invites", desc_fr: "Copier et partager le lien d’invitation du serveur.", desc_en: "Copy and share the server invite link." },
-        PermItem { bit: 1 << 3, fr: "Voir le journal de modération", en: "View moderation log", desc_fr: "Consulter l’historique des sanctions et suppressions.", desc_en: "Review the history of bans, kicks, and deletions." },
-    ]),
-    ("Texte", "Text", &[
-        PermItem { bit: 1 << 4, fr: "Écrire et répondre", en: "Send messages", desc_fr: "Poster dans les salons ouverts et les fils.", desc_en: "Post messages in open channels and threads." },
-        PermItem { bit: 1 << 5, fr: "Envoyer des fichiers et médias", en: "Attach files & media", desc_fr: "Joindre images, vidéos, audio ou documents.", desc_en: "Upload images, videos, audio, or documents." },
-        PermItem { bit: 1 << 6, fr: "Épingler des messages", en: "Pin messages", desc_fr: "Mettre en avant un message important en haut du salon.", desc_en: "Highlight an important message at the top of a channel." },
-        PermItem { bit: 1 << 7, fr: "Supprimer et mentionner le salon", en: "Manage messages", desc_fr: "Retirer le message d’un tiers et alerter les actifs.", desc_en: "Delete other people’s messages and ping active members." },
-    ]),
-    ("Vocal & Modération", "Voice & Moderation", &[
-        PermItem { bit: 1 << 8, fr: "Parler et rejoindre un vocal", en: "Connect & speak", desc_fr: "Entrer dans les salons vocaux autorisés.", desc_en: "Join and speak in allowed voice channels." },
-        PermItem { bit: 1 << 9, fr: "Partager l’écran et la caméra", en: "Share screen & video", desc_fr: "Lancer un flux vidéo en appel.", desc_en: "Stream your screen or camera in a call." },
-        PermItem { bit: 1 << 10, fr: "Couper micro, déplacer et expulser", en: "Moderate voice", desc_fr: "Gérer les participants d’un rang inférieur en vocal.", desc_en: "Mute, move, or kick lower-ranked participants in voice." },
+    ("Modération", "Moderation", &[
         PermItem { bit: 1 << 13, fr: "Mettre en pause", en: "Timeout members", desc_fr: "Suspendre temporairement un membre sans le bannir.", desc_en: "Temporarily pause a member without banning them." },
         PermItem { bit: 1 << 11, fr: "Bannir et expulser", en: "Ban & remove", desc_fr: "Bannir d’un salon ou du serveur, ou expulser du serveur.", desc_en: "Ban from a room or server, or remove from the server." },
+        PermItem { bit: 1 << 10, fr: "Couper micro, déplacer et expulser", en: "Moderate voice", desc_fr: "Gérer les participants d’un rang inférieur en vocal.", desc_en: "Mute, move, or kick lower-ranked participants in voice." },
+    ]),
+    ("Texte", "Text", &[
+        PermItem { bit: 1 << 7, fr: "Supprimer et mentionner le salon", en: "Manage messages", desc_fr: "Retirer le message d’un tiers et alerter les actifs.", desc_en: "Delete other people’s messages and ping active members." },
+        PermItem { bit: 1 << 6, fr: "Épingler des messages", en: "Pin messages", desc_fr: "Mettre en avant un message important en haut du salon.", desc_en: "Highlight an important message at the top of a channel." },
+        PermItem { bit: 1 << 0, fr: "Gérer les salons et catégories", en: "Manage channels & categories", desc_fr: "Créer, renommer, déplacer ou supprimer les salons du serveur.", desc_en: "Create, rename, move, or delete server channels." },
+        PermItem { bit: 1 << 4, fr: "Écrire et répondre", en: "Send messages", desc_fr: "Poster dans les salons ouverts et les fils.", desc_en: "Post messages in open channels and threads." },
+        PermItem { bit: 1 << 5, fr: "Envoyer des fichiers et médias", en: "Attach files & media", desc_fr: "Joindre images, vidéos, audio ou documents.", desc_en: "Upload images, videos, audio, or documents." },
+    ]),
+    ("Général", "General", &[
+        PermItem { bit: 1 << 3, fr: "Voir le journal de modération", en: "View moderation log", desc_fr: "Consulter l’historique des sanctions et suppressions.", desc_en: "Review the history of bans, kicks, and deletions." },
+        PermItem { bit: 1 << 1, fr: "Gérer les rôles inférieurs", en: "Manage lower roles", desc_fr: "Modifier ou attribuer les rôles placés sous ce rang.", desc_en: "Edit or assign roles positioned below this rank." },
+        PermItem { bit: 1 << 8, fr: "Parler et rejoindre un vocal", en: "Connect & speak", desc_fr: "Entrer dans les salons vocaux autorisés.", desc_en: "Join and speak in allowed voice channels." },
+        PermItem { bit: 1 << 9, fr: "Partager l’écran et la caméra", en: "Share screen & video", desc_fr: "Lancer un flux vidéo en appel.", desc_en: "Stream your screen or camera in a call." },
+        PermItem { bit: 1 << 2, fr: "Inviter des amis", en: "Create invites", desc_fr: "Copier et partager le lien d’invitation du serveur.", desc_en: "Copy and share the server invite link." },
     ]),
 ];
 

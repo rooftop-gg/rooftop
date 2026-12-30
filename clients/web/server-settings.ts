@@ -509,7 +509,7 @@ export function createServerSettingsController(deps: ServerSettingsDeps): Server
   const tabName = (id: ServerTab): { ico: string; label: string; sub: string } => {
     switch (id) {
       case 'overview': return { ico: 'settings', label: deps.tr('Général', 'Overview'), sub: deps.tr("Identité, bannière, accès et lien d'invitation du serveur.", 'Server identity, banner, access policy, and invite link.') }
-      case 'roles': return { ico: 'shield', label: deps.tr('Rôles', 'Roles'), sub: deps.tr('Hiérarchie, couleurs et matrice complète des permissions.', 'Hierarchy, colors, and full permission matrix.') }
+      case 'roles': return { ico: 'shield', label: deps.tr('Rôles', 'Roles'), sub: deps.tr('Choisis un rôle pour modifier ses droits, ou glisse la liste pour ordonner la hiérarchie.', 'Select a role to edit its permissions, or drag the list to set hierarchy.') }
       case 'voice_emojis': return { ico: 'smile', label: deps.tr('Vocal & Émojis', 'Voice & Emojis'), sub: deps.tr("Salon d'inactivité AFK et bibliothèque d'émojis du serveur.", 'AFK inactivity channel and custom server emoji library.') }
       case 'members': return { ico: 'users', label: deps.tr('Membres', 'Members'), sub: deps.tr('Pseudos, rôles, propriété du serveur et bannissements.', 'Names, roles, server ownership, and bans.') }
       case 'audit': return { ico: 'file-text', label: deps.tr('Journal', 'Audit log'), sub: deps.tr('Historique complet des actions de modération et configuration.', 'Full history of moderation and configuration actions.') }

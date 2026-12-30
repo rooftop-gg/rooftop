@@ -353,14 +353,13 @@ export const ROLE_TEMPLATES = [
 
 export const PERM_GROUPS = [
   {
-    key: 'general',
-    labelFr: 'Général',
-    labelEn: 'General',
+    key: 'moderation',
+    labelFr: 'Modération',
+    labelEn: 'Moderation',
     items: [
-      { bit: PERM.MANAGE_CHANNELS, labelFr: 'Gérer les salons et catégories', labelEn: 'Manage channels & categories', descFr: 'Créer, renommer, déplacer ou supprimer les salons du serveur.', descEn: 'Create, rename, move, or delete server channels.' },
-      { bit: PERM.MANAGE_ROLES, labelFr: 'Gérer les rôles inférieurs', labelEn: 'Manage lower roles', descFr: 'Modifier ou attribuer les rôles placés sous ce rang.', descEn: 'Edit or assign roles positioned below this rank.' },
-      { bit: PERM.CREATE_INVITE, labelFr: 'Inviter des amis', labelEn: 'Create invites', descFr: 'Copier et partager le lien d’invitation du serveur.', descEn: 'Copy and share the server invite link.' },
-      { bit: PERM.VIEW_MOD_LOG, labelFr: 'Voir le journal de modération', labelEn: 'View moderation log', descFr: 'Consulter l’historique des sanctions et suppressions.', descEn: 'Review the history of bans, kicks, and deletions.' },
+      { bit: PERM.TIMEOUT, labelFr: 'Mettre en pause', labelEn: 'Timeout members', descFr: 'Suspendre temporairement un membre sans le bannir.', descEn: 'Temporarily pause a member without banning them.' },
+      { bit: PERM.TIMEOUT_BAN, labelFr: 'Bannir et expulser', labelEn: 'Ban & remove', descFr: 'Bannir d’un salon ou du serveur, ou expulser du serveur.', descEn: 'Ban from a room or server, or remove from the server.' },
+      { bit: PERM.MODERATE_VOICE, labelFr: 'Couper micro, déplacer et expulser', labelEn: 'Moderate voice', descFr: 'Gérer les participants d’un rang inférieur en vocal.', descEn: 'Mute, move, or kick lower-ranked participants in voice.' },
     ],
   },
   {
@@ -368,22 +367,23 @@ export const PERM_GROUPS = [
     labelFr: 'Texte',
     labelEn: 'Text',
     items: [
+      { bit: PERM.MANAGE_MESSAGES, labelFr: 'Supprimer et mentionner le salon', labelEn: 'Manage messages', descFr: 'Retirer le message d’un tiers et alerter les actifs.', descEn: 'Delete other people’s messages and ping active members.' },
+      { bit: PERM.PIN_MESSAGES, labelFr: 'Épingler des messages', labelEn: 'Pin messages', descFr: 'Mettre en avant un message important en haut du salon.', descEn: 'Highlight an important message at the top of a channel.' },
+      { bit: PERM.MANAGE_CHANNELS, labelFr: 'Gérer les salons et catégories', labelEn: 'Manage channels & categories', descFr: 'Créer, renommer, déplacer ou supprimer les salons du serveur.', descEn: 'Create, rename, move, or delete server channels.' },
       { bit: PERM.SEND_MESSAGES, labelFr: 'Écrire et répondre', labelEn: 'Send messages', descFr: 'Poster dans les salons ouverts et les fils.', descEn: 'Post messages in open channels and threads.' },
       { bit: PERM.ATTACH_FILES, labelFr: 'Envoyer des fichiers et médias', labelEn: 'Attach files & media', descFr: 'Joindre images, vidéos, audio ou documents.', descEn: 'Upload images, videos, audio, or documents.' },
-      { bit: PERM.PIN_MESSAGES, labelFr: 'Épingler des messages', labelEn: 'Pin messages', descFr: 'Mettre en avant un message important en haut du salon.', descEn: 'Highlight an important message at the top of a channel.' },
-      { bit: PERM.MANAGE_MESSAGES, labelFr: 'Supprimer et mentionner le salon', labelEn: 'Manage messages', descFr: 'Retirer le message d’un tiers et alerter les actifs.', descEn: 'Delete other people’s messages and ping active members.' },
     ],
   },
   {
-    key: 'voice',
-    labelFr: 'Vocal & Modération',
-    labelEn: 'Voice & Moderation',
+    key: 'general',
+    labelFr: 'Général',
+    labelEn: 'General',
     items: [
+      { bit: PERM.VIEW_MOD_LOG, labelFr: 'Voir le journal de modération', labelEn: 'View moderation log', descFr: 'Consulter l’historique des sanctions et suppressions.', descEn: 'Review the history of bans, kicks, and deletions.' },
+      { bit: PERM.MANAGE_ROLES, labelFr: 'Gérer les rôles inférieurs', labelEn: 'Manage lower roles', descFr: 'Modifier ou attribuer les rôles placés sous ce rang.', descEn: 'Edit or assign roles positioned below this rank.' },
       { bit: PERM.CONNECT_SPEAK, labelFr: 'Parler et rejoindre un vocal', labelEn: 'Connect & speak', descFr: 'Entrer dans les salons vocaux autorisés.', descEn: 'Join and speak in allowed voice channels.' },
       { bit: PERM.STREAM_VIDEO, labelFr: 'Partager l’écran et la caméra', labelEn: 'Share screen & video', descFr: 'Lancer un flux vidéo en appel.', descEn: 'Stream your screen or camera in a call.' },
-      { bit: PERM.MODERATE_VOICE, labelFr: 'Couper micro, déplacer et expulser', labelEn: 'Moderate voice', descFr: 'Gérer les participants d’un rang inférieur en vocal.', descEn: 'Mute, move, or kick lower-ranked participants in voice.' },
-      { bit: PERM.TIMEOUT, labelFr: 'Mettre en pause', labelEn: 'Timeout members', descFr: 'Suspendre temporairement un membre sans le bannir.', descEn: 'Temporarily pause a member without banning them.' },
-      { bit: PERM.TIMEOUT_BAN, labelFr: 'Bannir et expulser', labelEn: 'Ban & remove', descFr: 'Bannir d’un salon ou du serveur, ou expulser du serveur.', descEn: 'Ban from a room or server, or remove from the server.' },
+      { bit: PERM.CREATE_INVITE, labelFr: 'Inviter des amis', labelEn: 'Create invites', descFr: 'Copier et partager le lien d’invitation du serveur.', descEn: 'Copy and share the server invite link.' },
     ],
   },
 ] as const
