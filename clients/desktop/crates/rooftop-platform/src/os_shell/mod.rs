@@ -79,3 +79,90 @@ static OS_CMD_TX: std::sync::OnceLock<mpsc::UnboundedSender<OsCommand>> = std::s
 pub fn register_os_cmd_sender(tx: mpsc::UnboundedSender<OsCommand>) {
     let _ = OS_CMD_TX.set(tx);
 }
+
+#[cfg(unix)]
+const TARGET_NOFILE_LIMIT: u64 = 10_240;
+
+#[cfg(unix)]
+fn choose_nofile_target(cur: u64, max: u64, infinity: u64, desired: u64) -> Option<u64> {
+    let cap = if max == infinity {
+        desired
+    } else {
+        desired.min(max)
+    };
+    (cur < cap).then_some(cap)
+}
+
+/// Raise the soft open-file descriptor limit on Unix hosts whose default is too low for
+/// multi-interface WebRTC ICE restarts alongside GPUI, audio, WebSockets, and E2EE state
+/// persistence (notably macOS, where Finder and SSH default to `RLIMIT_NOFILE = 256`).
+/// Never lowers an already higher limit and steps down cleanly if the kernel rejects `OPEN_MAX`.
+#[cfg(unix)]
+pub fn raise_open_file_limit() -> Option<u64> {
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+        return None;
+    }
+    let cur = lim.rlim_cur as u64;
+    let max = lim.rlim_max as u64;
+    let inf = libc::RLIM_INFINITY as u64;
+    for desired in [TARGET_NOFILE_LIMIT, 4_096, 1_024] {
+        let Some(target) = choose_nofile_target(cur, max, inf, desired) else {
+            return Some(cur);
+        };
+        let next = libc::rlimit {
+            rlim_cur: target as libc::rlim_t,
+            rlim_max: lim.rlim_max,
+        };
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &next) } == 0 {
+            return Some(target);
+        }
+    }
+    Some(cur)
+}
+
+#[cfg(not(unix))]
+pub fn raise_open_file_limit() -> Option<u64> {
+    None
+}
+
+#[cfg(all(test, unix))]
+mod nofile_tests {
+    use super::*;
+
+    #[test]
+    fn choose_nofile_target_handles_infinity_caps_and_already_high_limits() {
+        let inf = u64::MAX;
+        assert_eq!(choose_nofile_target(256, inf, inf, 10_240), Some(10_240));
+        assert_eq!(choose_nofile_target(1_024, 1_048_576, inf, 10_240), Some(10_240));
+        assert_eq!(choose_nofile_target(256, 4_096, inf, 10_240), Some(4_096));
+        assert_eq!(choose_nofile_target(65_536, 1_048_576, inf, 10_240), None);
+        assert_eq!(choose_nofile_target(256, 256, inf, 10_240), None);
+    }
+
+    #[test]
+    fn raise_open_file_limit_lifts_low_unix_soft_limit() {
+        let raised = raise_open_file_limit().expect("getrlimit(RLIMIT_NOFILE) must succeed");
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) }, 0);
+        let cur = lim.rlim_cur as u64;
+        let max = lim.rlim_max as u64;
+        let inf = libc::RLIM_INFINITY as u64;
+        let expected_floor = if max == inf {
+            1_024
+        } else {
+            1_024u64.min(max)
+        };
+        assert!(
+            cur >= expected_floor,
+            "soft RLIMIT_NOFILE ({cur}) stayed below floor ({expected_floor}); raised={raised:?}"
+        );
+        assert_eq!(cur, raised);
+    }
+}
