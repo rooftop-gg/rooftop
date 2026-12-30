@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Sur Mac, les appels vocaux se reconnectent sans coupure même après une perte temporaire du serveur.",
+      "en": "On Mac, voice calls reconnect cleanly without long audio drops after a brief server outage.",
+      "es": "En Mac, las llamadas de voz se reconectan sin cortes largos tras una caída breve del servidor.",
+      "es-419": "En Mac, las llamadas de voz se reconectan sin cortes largos tras una caída breve del servidor.",
+      "pt": "No Mac, as chamadas de voz se reconectam sem longas quedas de áudio após uma queda rápida do servidor.",
+      "pt-PT": "No Mac, as chamadas de voz voltam a ligar sem cortes longos após uma falha breve do servidor.",
+      "de": "Auf dem Mac verbinden sich Sprachanrufe nach einem kurzen Serverausfall wieder ohne lange Tonaussetzer.",
+      "ja": "Macでサーバーが一時的に落ちた後でも、通話の音声が長く途切れず再接続されるようになりました。",
+      "zh-CN": "在 Mac 上，服务器短暂中断后语音通话也能顺畅重连，不再长时间无声。",
+      "zh-TW": "在 Mac 上，伺服器短暫中斷後語音通話也能順暢重連，不再長時間無聲。",
+      "ar": "على نظام ماك، تعيد المكالمات الصوتية الاتصال بسلاسة دون انقطاع طويل للصوت بعد توقف قصير للخادم."
+    }
+  ]
+}
