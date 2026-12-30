@@ -3637,7 +3637,7 @@ public final class AppModel: ObservableObject {
     /// What the encryption states on this phone are made of, for a report: how many of each form, nothing of what they hold.
     private static func e2eeStatesOnPhone() -> String {
         let dir = e2eeStorageFolder()
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".json") }
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".json") && !E2eeStorage.isAside($0) }
         return E2eeStorage.forms(of: names.map { try? Data(contentsOf: dir.appendingPathComponent($0)) })
     }
 
@@ -3734,6 +3734,7 @@ public final class AppModel: ObservableObject {
                 homeE2ee = nil
                 return
             }
+            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: api.frontURL, ownerID: ownerID)
             do {
                 homeE2ee = try E2eeEngine(
                     origin: api.frontURL,
@@ -3802,6 +3803,7 @@ public final class AppModel: ObservableObject {
                 placeE2ee = nil
                 return
             }
+            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: serverURL, ownerID: memberID)
             do {
                 placeE2ee = try E2eeEngine(
                     origin: serverURL,

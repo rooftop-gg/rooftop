@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// What a leaving account takes with it from the phone. The states of every account are in one folder, one file for each
@@ -16,6 +17,72 @@ enum E2eeStorage {
         guard !account.isEmpty, let keyAccounts else { return ([], false) }
         if keyAccounts.subtracting([account]).isEmpty { return (files.map(\.name), true) }
         return (files.filter { $0.account == account }.map(\.name), files.allSatisfy { $0.account != nil })
+    }
+
+    private static let asideMark = ".unsealed-"
+
+    static func isAside(_ name: String) -> Bool { name.contains(asideMark) }
+
+    /// Versions 2842 to 2998 wrote their state unsealed. The engine no longer takes one, since anybody able to write the
+    /// file could have made it, and would stay closed at every start. It is set aside whole: never erased here, and nothing
+    /// in it is used. The engine then starts as on a new phone. Any other state that does not open stays where it is, and
+    /// so does this one when a step fails. A rename keeps the file's own protection, and keeps it out of the backups.
+    @discardableResult
+    static func setUnsealedStateAside(in dir: URL, origin: String, ownerID: String) -> Bool {
+        let name = stateFileName(origin: origin, ownerID: ownerID)
+        var file = dir.appendingPathComponent(name)
+        guard let data = try? Data(contentsOf: file), isUnsealed(data, origin: origin, ownerID: ownerID) else { return false }
+        let files = FileManager.default
+        let stem = file.deletingPathExtension().lastPathComponent
+        var turn = 1
+        while files.fileExists(atPath: dir.appendingPathComponent("\(stem)\(asideMark)\(turn).json").path) { turn += 1 }
+        do {
+            // Its keys are in clear: said on the file itself, before it moves, and not on its folder alone.
+            var kept = URLResourceValues()
+            kept.isExcludedFromBackup = true
+            try file.setResourceValues(kept)
+            // Never over another file: the move fails when there is one.
+            try files.moveItem(at: file, to: dir.appendingPathComponent("\(stem)\(asideMark)\(turn).json"))
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The first form exactly, of this server and this person.
+    static func isUnsealed(_ data: Data, origin: String, ownerID: String) -> Bool {
+        struct FirstForm: Decodable {
+            let v: Int
+            let origin: String
+            let owner_id: String
+            let device_id: String
+            let vault_version: UInt64
+        }
+        guard let state = try? JSONDecoder().decode(FirstForm.self, from: data),
+              let frame = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return state.v == 1 && frame["sealed"] == nil && state.origin == plainOrigin(origin) && state.owner_id == ownerID
+    }
+
+    /// The name the engine gives a state (`partition_hash` in `mobile_engine.rs`).
+    static func stateFileName(origin: String, ownerID: String) -> String {
+        let clean = plainOrigin(origin)
+        let told = "rooftop-mobile-e2ee-v1:\(clean.utf8.count):\(clean):\(ownerID.utf8.count):\(ownerID)"
+        let hex = SHA256.hash(data: Data(told.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return "e2ee-\(hex).json"
+    }
+
+    /// An address as the engine writes it (`normalize_kt_origin` in `kt.rs`). One written otherwise finds no file.
+    private static func plainOrigin(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let whole = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let mark = whole.range(of: "://") else { return "" }
+        let scheme = whole[..<mark.lowerBound].lowercased()
+        let authority = whole[mark.upperBound...].prefix { !"/?#".contains($0) }
+        var host = (authority.split(separator: "@", omittingEmptySubsequences: false).last.map(String.init) ?? "").lowercased()
+        guard !host.isEmpty else { return "" }
+        let usual = scheme == "https" ? ":443" : (scheme == "http" ? ":80" : "")
+        if !usual.isEmpty, host.hasSuffix(usual) { host.removeLast(usual.count) }
+        return "\(scheme)://\(host)"
     }
 
     /// How many states are in each form: sealed with the phone's key, kept open as the first versions did, not readable as
