@@ -483,7 +483,32 @@ impl RooftopApp {
             self.video_page_asks.push("rtv.mute()".into());
         } else {
             self.toggle_inline_video_mute(cx);
+            let vol = self.inline_video.volume();
+            if (self.store.sounds.video_volume - vol).abs() > 0.005 {
+                self.store.sounds.video_volume = vol;
+                self.store.save();
+            }
         }
+    }
+
+    pub fn viewer_set_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
+        let clamped = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+        let changed = (self.store.sounds.video_volume - clamped).abs() > 0.005;
+        self.store.sounds.video_volume = clamped;
+        self.inline_video.set_volume(clamped);
+        if self.viewer_plays_page() {
+            self.video_page_asks.push(format!("rtv.volume({clamped:.3})"));
+            if let Some(crate::inline_video::PageSays::State { muted, volume: page_vol, .. }) = self.viewing.page.as_mut() {
+                *page_vol = clamped;
+                if clamped > 0.0 {
+                    *muted = false;
+                }
+            }
+        }
+        if changed {
+            self.store.save();
+        }
+        cx.notify();
     }
 
     /// What the page of the video says: its state, or a key pressed over it.
@@ -494,7 +519,16 @@ impl RooftopApp {
                 crate::inline_video::PageSays::Key(key) => {
                     self.viewer_key(&key, window, cx);
                 }
-                state => self.viewing.page = Some(state),
+                state => {
+                    if let crate::inline_video::PageSays::State { volume, .. } = state
+                        && (self.store.sounds.video_volume - volume).abs() > 0.005
+                    {
+                        self.store.sounds.video_volume = volume.clamp(0.0, 1.0);
+                        self.inline_video.set_volume(self.store.sounds.video_volume);
+                        self.store.save();
+                    }
+                    self.viewing.page = Some(state);
+                }
             }
         }
         cx.notify();
@@ -511,6 +545,8 @@ impl RooftopApp {
         let mut asks = std::mem::take(&mut self.video_page_asks);
         if self.video_page_big != Some(big) {
             self.video_page_big = Some(big);
+            let vol = self.store.sounds.video_volume.clamp(0.0, 1.0);
+            asks.insert(0, format!("rtv.volume({vol:.3})"));
             asks.insert(0, format!("rtv.big({},{})", big.0, big.1));
         }
         asks.into_iter().map(|ask| format!("window.rtv&&{ask}")).collect()

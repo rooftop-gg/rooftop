@@ -140,18 +140,21 @@ fn resume_state_validates_ttl_and_account_match() {
 
 #[test]
 fn mic_muted_and_soundbox_volume_default_and_roundtrip() {
-    // Legacy store JSON without `mic_muted` or `soundbox_volume` must load cleanly with safe defaults.
+    // Legacy store JSON without `mic_muted`, `soundbox_volume` or `video_volume` must load cleanly with safe defaults.
     let legacy: AppStateStore = serde_json::from_str(r#"{"sounds":{"volume":0.5}}"#).unwrap();
     assert!(!legacy.mic_muted);
     assert!((legacy.sounds.soundbox_volume - 0.75).abs() < 1e-5);
+    assert!((legacy.sounds.video_volume - 1.0).abs() < 1e-5);
 
     let mut custom = AppStateStore::default();
     custom.mic_muted = true;
     custom.sounds.soundbox_volume = 0.4;
+    custom.sounds.video_volume = 0.35;
     let json = serde_json::to_string(&custom).unwrap();
     let loaded: AppStateStore = serde_json::from_str(&json).unwrap();
     assert!(loaded.mic_muted);
     assert!((loaded.sounds.soundbox_volume - 0.4).abs() < 1e-5);
+    assert!((loaded.sounds.video_volume - 0.35).abs() < 1e-5);
 }
 
 #[test]

@@ -9,7 +9,7 @@ use std::{
     process::{Command, Stdio},
     sync::{
         Arc, OnceLock,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -83,7 +83,7 @@ pub fn download_url(url: &str) -> String {
 const INLINE_VIDEO_JS: &str = r#"
 var v=document.querySelector('video'),big=false,fsLock=0;
 function post(m){try{if(window.ipc)window.ipc.postMessage(m);}catch(_){}}
-function tell(){if(!big)return;var d=isFinite(v.duration)?v.duration:0;post('video_state:'+[v.paused||v.ended?0:1,v.readyState<3&&!v.paused?1:0,v.muted?1:0,Math.round(v.currentTime*1000),Math.round(d*1000),v.videoWidth,v.videoHeight].join(','));}
+function tell(){if(!big)return;var d=isFinite(v.duration)?v.duration:0;post('video_state:'+[v.paused||v.ended?0:1,v.readyState<3&&!v.paused?1:0,v.muted?1:0,Math.round(v.currentTime*1000),Math.round(d*1000),v.videoWidth,v.videoHeight,Math.round((isFinite(v.volume)?v.volume:1)*100)].join(','));}
 function reqFs(){var now=Date.now();if(now-fsLock<250)return;fsLock=now;post('video_fullscreen');}
 function onFs(){if(document.fullscreenElement||document.webkitFullscreenElement){reqFs();try{if(document.exitFullscreen)document.exitFullscreen().catch(function(){});else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}catch(_){}}}
 window.rtv={
@@ -91,7 +91,8 @@ big:function(on,own){big=on;v.controls=!on||own;tell();},
 toggle:function(){if(v.paused||v.ended){var p=v.play();if(p)p.catch(function(){});}else v.pause();},
 seek:function(f){if(isFinite(v.duration))v.currentTime=f*v.duration;tell();},
 step:function(s){v.currentTime=Math.max(0,Math.min(isFinite(v.duration)?v.duration:1e9,v.currentTime+s));tell();},
-mute:function(){v.muted=!v.muted;tell();}};
+mute:function(){v.muted=!v.muted;if(!v.muted&&v.volume===0)v.volume=0.5;tell();},
+volume:function(x){var g=Math.max(0,Math.min(1,Number(x)||0));v.volume=g;if(g>0&&v.muted)v.muted=false;tell();}};
 v.addEventListener('error',function(){var e=document.getElementById('e');if(e)e.style.display='flex';post('video_error');});
 ['play','playing','pause','waiting','timeupdate','durationchange','loadedmetadata','volumechange','seeked','ended'].forEach(function(n){v.addEventListener(n,tell);});
 v.addEventListener('click',function(){if(big&&!v.controls)rtv.toggle();});
@@ -108,7 +109,7 @@ post('video_ready');
 #[derive(Debug, Clone, PartialEq)]
 pub enum PageSays {
     Ready,
-    State { playing: bool, loading: bool, muted: bool, position_ms: u64, duration_ms: u64, width: u32, height: u32 },
+    State { playing: bool, loading: bool, muted: bool, volume: f32, position_ms: u64, duration_ms: u64, width: u32, height: u32 },
     Key(String),
 }
 
@@ -121,11 +122,16 @@ pub fn page_says(message: &str) -> Option<PageSays> {
         return matches!(key, "escape" | "left" | "right" | "space").then(|| PageSays::Key(key.to_string()));
     }
     let n: Vec<u64> = message.strip_prefix("video_state:")?.split(',').map(|x| x.parse().ok()).collect::<Option<_>>()?;
-    let [playing, loading, muted, position_ms, duration_ms, width, height] = n[..] else { return None };
+    let (playing, loading, muted, position_ms, duration_ms, width, height, volume_pct) = match n[..] {
+        [p, l, m, pos, dur, w, h] => (p, l, m, pos, dur, w, h, 100),
+        [p, l, m, pos, dur, w, h, vol] => (p, l, m, pos, dur, w, h, vol.min(100)),
+        _ => return None,
+    };
     Some(PageSays::State {
         playing: playing == 1,
         loading: loading == 1,
         muted: muted == 1,
+        volume: (volume_pct as f32) / 100.0,
         position_ms,
         duration_ms,
         width: width.min(20_000) as u32,
@@ -163,12 +169,13 @@ pub fn inline_video_html(url: &str) -> String {
     )
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct InlineVideoSnapshot {
     pub active_url: Option<String>,
     pub playing: bool,
     pub loading: bool,
     pub muted: bool,
+    pub volume: f32,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub progress: f32,
@@ -176,6 +183,25 @@ pub struct InlineVideoSnapshot {
     pub height: u32,
     pub frame: Option<Arc<RenderImage>>,
     pub failed: bool,
+}
+
+impl Default for InlineVideoSnapshot {
+    fn default() -> Self {
+        Self {
+            active_url: None,
+            playing: false,
+            loading: false,
+            muted: false,
+            volume: 1.0,
+            position_ms: 0,
+            duration_ms: 0,
+            progress: 0.0,
+            width: 0,
+            height: 0,
+            frame: None,
+            failed: false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -195,6 +221,7 @@ pub struct InlineVideoPlayer {
     state: Mutex<InnerState>,
     generation: AtomicU64,
     muted: Arc<AtomicBool>,
+    volume_pct: Arc<AtomicU32>,
     /// In the viewer, a video that does not play is said there: the browser does not open by itself.
     stays_in: AtomicBool,
 }
@@ -217,6 +244,7 @@ impl InlineVideoPlayer {
             state: Mutex::new(InnerState::default()),
             generation: AtomicU64::new(0),
             muted: Arc::new(AtomicBool::new(false)),
+            volume_pct: Arc::new(AtomicU32::new(100)),
             stays_in: AtomicBool::new(false),
         }
     }
@@ -237,6 +265,7 @@ impl InlineVideoPlayer {
             playing: st.playing,
             loading: st.loading,
             muted: self.muted.load(Ordering::Relaxed),
+            volume: (self.volume_pct.load(Ordering::Relaxed).min(100) as f32) / 100.0,
             position_ms: st.position_ms,
             duration_ms: st.duration_ms,
             progress,
@@ -247,9 +276,33 @@ impl InlineVideoPlayer {
         }
     }
 
+    pub fn set_volume(&self, volume: f32) -> f32 {
+        let clamped = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+        let pct = (clamped * 100.0).round() as u32;
+        self.volume_pct.store(pct, Ordering::Relaxed);
+        if pct > 0 {
+            self.muted.store(false, Ordering::Relaxed);
+        }
+        (pct as f32) / 100.0
+    }
+
+    pub fn volume(&self) -> f32 {
+        (self.volume_pct.load(Ordering::Relaxed).min(100) as f32) / 100.0
+    }
+
     pub fn toggle_mute(&self) -> bool {
-        let prev = self.muted.fetch_xor(true, Ordering::Relaxed);
-        !prev
+        let was_muted = self.muted.load(Ordering::Relaxed);
+        let pct = self.volume_pct.load(Ordering::Relaxed);
+        if was_muted || pct == 0 {
+            if pct == 0 {
+                self.volume_pct.store(50, Ordering::Relaxed);
+            }
+            self.muted.store(false, Ordering::Relaxed);
+            false
+        } else {
+            self.muted.store(true, Ordering::Relaxed);
+            true
+        }
     }
 
     pub fn stop(&self) {
@@ -443,6 +496,7 @@ impl InlineVideoPlayer {
                     url.clone(),
                     start_ms,
                     Arc::clone(&player.muted),
+                    Arc::clone(&player.volume_pct),
                     Arc::clone(&audio_stop),
                 );
 
@@ -774,6 +828,7 @@ fn spawn_audio_thread(
     url: String,
     start_ms: u64,
     muted: Arc<AtomicBool>,
+    volume_pct: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
 ) -> Option<std::thread::JoinHandle<()>> {
     std::thread::Builder::new()
@@ -831,16 +886,21 @@ fn spawn_audio_thread(
             )));
             let ring_cb = Arc::clone(&ring);
             let muted_cb = Arc::clone(&muted);
+            let vol_cb = Arc::clone(&volume_pct);
             let stream_cfg: cpal::StreamConfig = def_cfg.config();
             let stream = match def_cfg.sample_format() {
                 cpal::SampleFormat::F32 => device.build_output_stream(
                     stream_cfg,
                     move |data: &mut [f32], _| {
-                        let is_muted = muted_cb.load(Ordering::Relaxed);
+                        let gain = if muted_cb.load(Ordering::Relaxed) {
+                            0.0
+                        } else {
+                            (vol_cb.load(Ordering::Relaxed).min(100) as f32) / 100.0
+                        };
                         let mut q = ring_cb.lock();
                         for sample in data.iter_mut() {
                             let s = q.pop_front().unwrap_or(0.0);
-                            *sample = if is_muted { 0.0 } else { s };
+                            *sample = s * gain;
                         }
                     },
                     |_| {},
@@ -849,11 +909,15 @@ fn spawn_audio_thread(
                 cpal::SampleFormat::I16 => device.build_output_stream(
                     stream_cfg,
                     move |data: &mut [i16], _| {
-                        let is_muted = muted_cb.load(Ordering::Relaxed);
+                        let gain = if muted_cb.load(Ordering::Relaxed) {
+                            0.0
+                        } else {
+                            (vol_cb.load(Ordering::Relaxed).min(100) as f32) / 100.0
+                        };
                         let mut q = ring_cb.lock();
                         for sample in data.iter_mut() {
-                            let s = q.pop_front().unwrap_or(0.0).clamp(-1.0, 1.0);
-                            *sample = if is_muted { 0 } else { (s * 32767.0) as i16 };
+                            let s = (q.pop_front().unwrap_or(0.0) * gain).clamp(-1.0, 1.0);
+                            *sample = (s * 32767.0) as i16;
                         }
                     },
                     |_| {},
@@ -943,7 +1007,11 @@ mod tests {
     fn the_page_tells_its_video_and_nothing_else_is_read() {
         assert_eq!(
             page_says("video_state:1,0,1,1500,48000,1920,1080"),
-            Some(PageSays::State { playing: true, loading: false, muted: true, position_ms: 1500, duration_ms: 48_000, width: 1920, height: 1080 })
+            Some(PageSays::State { playing: true, loading: false, muted: true, volume: 1.0, position_ms: 1500, duration_ms: 48_000, width: 1920, height: 1080 })
+        );
+        assert_eq!(
+            page_says("video_state:1,0,0,2500,48000,1920,1080,42"),
+            Some(PageSays::State { playing: true, loading: false, muted: false, volume: 0.42, position_ms: 2500, duration_ms: 48_000, width: 1920, height: 1080 })
         );
         assert_eq!(page_says("video_ready"), Some(PageSays::Ready));
         assert_eq!(page_says("video_key:space"), Some(PageSays::Key("space".into())));
@@ -953,12 +1021,21 @@ mod tests {
     }
 
     #[test]
-    fn player_mute_and_bgra_frame_creation() {
+    fn player_mute_volume_and_bgra_frame_creation() {
         let player = InlineVideoPlayer::new();
         assert!(!player.snapshot().muted);
+        assert!((player.snapshot().volume - 1.0).abs() < 1e-5);
         assert!(player.toggle_mute());
         assert!(player.snapshot().muted);
+        // Setting a positive volume unmutes immediately and clamps out-of-range inputs.
+        assert!((player.set_volume(0.35) - 0.35).abs() < 1e-5);
+        assert!(!player.snapshot().muted);
+        assert!((player.snapshot().volume - 0.35).abs() < 1e-5);
+        assert!((player.set_volume(1.8) - 1.0).abs() < 1e-5);
+        assert!((player.set_volume(-0.2) - 0.0).abs() < 1e-5);
+        // Toggling mute while at 0% restores an audible 50% level.
         assert!(!player.toggle_mute());
+        assert!((player.snapshot().volume - 0.5).abs() < 1e-5);
 
         let img = bgra_to_render_image(vec![0u8; 4 * 2 * 2], 2, 2);
         assert!(img.is_some());

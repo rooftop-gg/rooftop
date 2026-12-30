@@ -68,13 +68,16 @@ impl RooftopApp {
             feedback_words_changed.clone(),
         );
         let ephemeral = store.ephemeral;
+        let initial_video_volume = store.sounds.video_volume.clamp(0.0, 1.0);
         let initial_server_url = initial_active_server_url(&cfg.server_url, &http.front_url);
+        let inline_video = Arc::new(crate::inline_video::InlineVideoPlayer::new());
+        inline_video.set_volume(initial_video_volume);
         let app = Self {
             store,
             http,
             images,
             sounds,
-            inline_video: Arc::new(crate::inline_video::InlineVideoPlayer::new()),
+            inline_video,
             recorder,
             audio_shared,
             video_stats,

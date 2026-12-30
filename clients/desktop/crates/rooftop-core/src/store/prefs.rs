@@ -161,6 +161,10 @@ pub(super) fn default_radio_volume() -> f32 {
     0.35
 }
 
+pub(super) fn default_video_volume() -> f32 {
+    1.0
+}
+
 pub const PTT_RELEASE_MS_DEFAULT: u32 = 200;
 
 pub const PTT_RELEASE_MS_MAX: u32 = 2000;
@@ -220,6 +224,8 @@ pub struct SoundSettings {
     pub soundbox_volume: f32,
     #[serde(default = "default_radio_volume")]
     pub radio_volume: f32,
+    #[serde(default = "default_video_volume")]
+    pub video_volume: f32,
     pub presence: bool,
     pub chat: bool,
     #[serde(default = "default_true")]
@@ -250,6 +256,7 @@ impl Default for SoundSettings {
             volume: 0.75,
             soundbox_volume: 0.75,
             radio_volume: 0.35,
+            video_volume: 1.0,
             presence: true,
             chat: true,
             dm: true,

@@ -237,3 +237,68 @@ fn a_file_that_cannot_be_read_says_so() {
         assert!(!open(&mut b, msg, "z"), "an archive is not read here");
     });
 }
+
+#[test]
+fn video_viewer_volume_slider_adjusts_and_unmutes_sound() {
+    on_big_stack(|| {
+        let (_server, f, desc) = sealed(b"not really a video", "clip.mp4", "video/mp4");
+        let id = f.id.clone();
+        let (mut b, msg) = room_with(vec![f]);
+        b.frame(|this| this.record_attachment_descriptors(false, &[desc]));
+        open(&mut b, msg, &id);
+        wait_for(&mut b, |this| this.viewing.lent.is_some());
+        // Stop background ffmpeg decode of the dummy bytes so the viewer stays in playback controls mode.
+        b.window.update(|this, _, _| {
+            this.inline_video.stop();
+            this.viewing.fail = None;
+        });
+        b.window.draw();
+
+        // Click the viewer's mute button (last match — the viewer sits above the room bar).
+        let mute_bounds = labelled_bounds(&mut b, "Couper le son")
+            .into_iter()
+            .filter(|(l, _)| l == "Couper le son")
+            .map(|(_, r)| r)
+            .last()
+            .expect("viewer mute button");
+        b.window.simulate_click(mute_bounds.center(), MouseButton::Left);
+        b.window.draw();
+        assert!(b.window.read(|this, _| this.inline_video.snapshot().muted));
+
+        // Click the real rendered volume slider at 40% of its width -> unmutes & persists to store.
+        let slider_bounds = labelled_bounds(&mut b, "Volume")
+            .into_iter()
+            .find(|(l, _)| l == "Volume")
+            .map(|(_, r)| r)
+            .expect("viewer volume slider");
+        let at_40 = point(slider_bounds.origin.x + slider_bounds.size.width * 0.4, slider_bounds.center().y);
+        b.window.simulate_mouse_down(at_40, MouseButton::Left);
+        b.window.simulate_mouse_up(at_40, MouseButton::Left);
+        b.window.draw();
+        let (muted, vol, saved) = b.window.read(|this, _| {
+            let s = this.inline_video.snapshot();
+            (s.muted, s.volume, this.store.sounds.video_volume)
+        });
+        assert!(!muted, "clicking volume slider > 0 unmutes the player");
+        assert!((vol - 0.4).abs() < 0.08, "expected ~0.4 got {vol}");
+        assert!((saved - vol).abs() < 0.02, "expected saved ~{vol} got {saved}");
+
+        // Setting volume to 0 and clicking unmute restores audible 50%.
+        b.window.update(|this, _, cx| this.viewer_set_volume(0.0, cx));
+        b.window.draw();
+        let unmute_bounds = labelled_bounds(&mut b, "Remettre le son")
+            .into_iter()
+            .filter(|(l, _)| l == "Remettre le son")
+            .map(|(_, r)| r)
+            .last()
+            .expect("viewer unmute button");
+        b.window.simulate_click(unmute_bounds.center(), MouseButton::Left);
+        b.window.draw();
+        let (muted2, vol2) = b.window.read(|this, _| {
+            let s = this.inline_video.snapshot();
+            (s.muted, s.volume)
+        });
+        assert!(!muted2);
+        assert!((vol2 - 0.5).abs() < 0.02, "unmuting from 0% restores 50%, got {vol2}");
+    });
+}

@@ -47,7 +47,27 @@ export interface Viewer {
 
 /** A text longer than this is downloaded, not shown. */
 const TEXT_MOST = 512 * 1024
+const VIDEO_VOL_KEY = 'rooftop.videoVolume'
+const VIDEO_MUTE_KEY = 'rooftop.videoMuted'
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function readSavedVideoAudio(): { volume: number; muted: boolean } {
+  try {
+    const raw = Number(localStorage.getItem(VIDEO_VOL_KEY))
+    const volume = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 1
+    const muted = localStorage.getItem(VIDEO_MUTE_KEY) === '1'
+    return { volume, muted }
+  } catch {
+    return { volume: 1, muted: false }
+  }
+}
+
+function saveVideoAudio(video: HTMLVideoElement): void {
+  try {
+    if (Number.isFinite(video.volume)) localStorage.setItem(VIDEO_VOL_KEY, String(Math.max(0, Math.min(1, video.volume))))
+    localStorage.setItem(VIDEO_MUTE_KEY, video.muted ? '1' : '0')
+  } catch { /* private storage */ }
+}
 
 const dress = (button: HTMLButtonElement, glyph: string, says: string): void => { button.innerHTML = icon(glyph); button.title = says; button.setAttribute('aria-label', says); button.classList.remove('copied', 'saved') }
 
@@ -283,6 +303,10 @@ export function startViewer(box: HTMLElement, deps: ViewerDeps): Viewer {
       const video = slide.video = el('video', 'viewervideo')
       video.playsInline = true
       video.preload = 'metadata'
+      const savedAudio = readSavedVideoAudio()
+      video.volume = savedAudio.volume
+      video.muted = savedAudio.muted
+      video.addEventListener('volumechange', () => saveVideoAudio(video))
       if (file.poster) video.poster = file.poster
       video.addEventListener('error', () => { if (!video.getAttribute('src')) return; deps.failed(file); message(slide, t.videoPlayFailed) })
       video.src = file.url

@@ -16,10 +16,11 @@ use super::{BOTTOM, TOP, bar_bg, bar_line, capsule, gestures, ink, side_room, si
 /// Whether a page plays it (Windows, Mac), and where it is.
 fn state(app: &RooftopApp) -> (bool, InlineVideoSnapshot) {
     let url = app.viewed_video();
+    let saved_vol = app.store.sounds.video_volume.clamp(0.0, 1.0);
     if url.is_some() && app.inline_video_embed_url.as_deref() == url {
-        let mut snap = InlineVideoSnapshot { playing: true, loading: true, ..Default::default() };
-        if let Some(PageSays::State { playing, loading, muted, position_ms, duration_ms, width, height }) = app.viewing.page {
-            snap = InlineVideoSnapshot { playing, loading, muted, position_ms, duration_ms, width, height, ..Default::default() };
+        let mut snap = InlineVideoSnapshot { playing: true, loading: true, volume: saved_vol, ..Default::default() };
+        if let Some(PageSays::State { playing, loading, muted, volume, position_ms, duration_ms, width, height }) = app.viewing.page {
+            snap = InlineVideoSnapshot { playing, loading, muted, volume, position_ms, duration_ms, width, height, ..Default::default() };
             snap.progress = if duration_ms > 0 { (position_ms as f32 / duration_ms as f32).clamp(0., 1.) } else { 0. };
         }
         return (true, snap);
@@ -28,7 +29,7 @@ fn state(app: &RooftopApp) -> (bool, InlineVideoSnapshot) {
     if url.is_some() && snap.active_url.as_deref() == url {
         (false, snap)
     } else {
-        (false, InlineVideoSnapshot { muted: snap.muted, loading: true, ..Default::default() })
+        (false, InlineVideoSnapshot { muted: snap.muted, volume: snap.volume, loading: true, ..Default::default() })
     }
 }
 
@@ -104,9 +105,14 @@ pub(super) fn player(app: &RooftopApp, w: Words, t: ThemeTokens, cx: &mut Contex
     };
     let track = new_anchor_slot();
     let pressed = track.clone();
+    let vol_track = new_anchor_slot();
+    let vol_down = vol_track.clone();
+    let vol_drag = vol_track.clone();
+    let silent = snap.muted || snap.volume <= 0.001;
+    let shown_vol = if silent { 0.0 } else { snap.volume.clamp(0.0, 1.0) };
     let whole = app.video_viewer_os_fullscreen;
     capsule("viewer-tool", cx)
-        .w(px((app.viewing.window.0 - 48.).clamp(260., 680.)))
+        .w(px((app.viewing.window.0 - 48.).clamp(300., 740.)))
         .gap(px(10.))
         .child(
             sign("viewer-play", if snap.playing { "pause" } else { "play" }, if snap.playing { w.t("Pause", "Pause") } else { w.t("Lire la vidéo", "Play video") }, true, t)
@@ -143,11 +149,55 @@ pub(super) fn player(app: &RooftopApp, w: Words, t: ThemeTokens, cx: &mut Contex
         )
         .child(div().flex_shrink_0().text_size(fsz(13.)).font_weight(FontWeight::SEMIBOLD).text_color(ink()).child(clock))
         .child(
-            sign("viewer-mute", if snap.muted { "volume-x" } else { "volume-2" }, if snap.muted { w.t("Remettre le son", "Unmute sound") } else { w.t("Couper le son", "Mute sound") }, true, t)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.viewer_mute(cx);
-                })),
+            div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    sign("viewer-mute", if silent { "volume-x" } else { "volume-2" }, if silent { w.t("Remettre le son", "Unmute sound") } else { w.t("Couper le son", "Mute sound") }, true, t)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.viewer_mute(cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .id("viewer-volume")
+                        .relative()
+                        .w(px(72.))
+                        .h(px(24.))
+                        .px(px(5.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .role(gpui::Role::Slider)
+                        .aria_label(w.t("Volume", "Volume"))
+                        .tooltip(crate::ui::tooltip_pill(format!("{} · {} %", w.t("Volume", "Volume"), (shown_vol * 100.0).round() as u32), t))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
+                                if let Some(b) = vol_down.get().filter(|b| b.size.width > px(1.)) {
+                                    this.viewer_set_volume(((ev.position.x - b.origin.x) / b.size.width).clamp(0., 1.), cx);
+                                }
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(move |this, ev: &gpui::MouseMoveEvent, _, cx| {
+                            if ev.pressed_button == Some(MouseButton::Left)
+                                && let Some(b) = vol_drag.get().filter(|b| b.size.width > px(1.))
+                            {
+                                cx.stop_propagation();
+                                this.viewer_set_volume(((ev.position.x - b.origin.x) / b.size.width).clamp(0., 1.), cx);
+                            }
+                        }))
+                        .child(div().w_full().h(px(4.)).rounded_full().bg(bar_line()).child(
+                            div().relative().h_full().w(gpui::relative(shown_vol)).rounded_full().bg(t.c(t.accent_soft)).child(
+                                div().absolute().right(px(-5.)).top(px(-3.)).size(px(10.)).rounded_full().bg(ink()),
+                            ),
+                        ))
+                        .child(track_anchor_bounds(vol_track)),
+                ),
         )
         .child(
             sign("viewer-whole", if whole { "minimize-2" } else { "maximize-2" }, if whole { w.t("Quitter le plein écran", "Exit fullscreen") } else { w.t("Plein écran", "Fullscreen") }, true, t)

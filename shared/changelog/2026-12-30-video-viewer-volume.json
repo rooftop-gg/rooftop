@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "new",
+      "fr": "Curseur de volume dans le lecteur vidéo pour régler le son et mémoriser ton niveau d'une vidéo à l'autre.",
+      "en": "Volume slider in the video viewer to adjust playback sound and remember your preferred level across videos.",
+      "es": "Control deslizante de volumen en el visor de video para ajustar el sonido y recordar tu nivel preferido.",
+      "es-419": "Control deslizante de volumen en el visor de video para ajustar el sonido y recordar tu nivel preferido.",
+      "pt": "Controle deslizante de volume no visualizador de vídeo para ajustar o som e lembrar seu nível preferido.",
+      "pt-PT": "Controlo deslizante de volume no visualizador de vídeo para ajustar o som e memorizar o teu nível preferido.",
+      "de": "Lautstärkeregler im Video-Viewer, um den Ton anzupassen und die bevorzugte Lautstärke zu merken.",
+      "ja": "動画ビューアーに音量スライダーを追加し、再生音量を調整して次回以降も記憶するようになりました。",
+      "zh-CN": "视频查看器新增音量滑块，可调节播放音量并在不同视频间记住你的设置。",
+      "zh-TW": "影片檢視器新增音量滑桿，可調整播放音量並在不同影片間記住你的設定。",
+      "ar": "شريط تمرير للصوت في عارض الفيديو لضبط مستوى الصوت وحفظ مستواك المفضل بين المقاطع."
+    }
+  ]
+}
