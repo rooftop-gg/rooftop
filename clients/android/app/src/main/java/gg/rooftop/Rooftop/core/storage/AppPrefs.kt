@@ -17,12 +17,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.KeyStore
-import java.security.SecureRandom
 import java.util.Locale
-import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Local persistent settings & session state stored privately on the Android device.
@@ -325,66 +322,37 @@ class AppPrefs(context: Context) {
         prefs.edit().putStringSet(key, next).apply()
     }
 
+    private val e2eeKeys = E2eeStorageKeys(
+        store = object : E2eeStorageKeys.Store {
+            override fun owners() = e2eeKeyOwners()
+            override fun wrapped(owner: String) = prefs.getString("$KEY_E2EE_WRAPPED_STORAGE_PREFIX$owner", null)
+                ?.takeIf { it.isNotBlank() }?.let { Base64.decode(it, Base64.NO_WRAP) }
+            override fun keep(owner: String, wrapped: ByteArray?): Boolean = prefs.edit().run {
+                val name = "$KEY_E2EE_WRAPPED_STORAGE_PREFIX$owner"
+                if (wrapped == null) remove(name) else putString(name, Base64.encodeToString(wrapped, Base64.NO_WRAP))
+                commit()
+            }
+        },
+        keystore = object : E2eeStorageKeys.Keystore {
+            override fun existing(): SecretKey? =
+                KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.getKey(KEYSTORE_E2EE_ALIAS, null) as? SecretKey
+            override fun make() = makeKeystoreMasterKey()
+        },
+        hasStates = {
+            File(appFilesDir, E2EE_FILES).listFiles()?.any { it.isFile && it.name.endsWith(".json") } == true
+        },
+    )
+
+    /** Read-only lookup of an existing per-account E2EE storage key (never creates or rotates keys). */
+    fun readE2eeStorageKeyB64(ownerId: String): String? =
+        e2eeKeys.read(ownerId)?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+
     /**
      * Returns a 32-byte per-account E2EE local storage sealing key (base64) wrapped at rest by a
      * non-exportable AES-256-GCM key inside `AndroidKeyStore`.
      */
-    /** Read-only lookup of an existing per-account E2EE storage key (never creates or rotates keys). */
-    fun readE2eeStorageKeyB64(ownerId: String): String? {
-        if (ownerId.isBlank()) return null
-        val existing = prefs.getString("$KEY_E2EE_WRAPPED_STORAGE_PREFIX$ownerId", null)
-        if (existing.isNullOrBlank()) return null
-        return runCatching {
-            val master = getOrCreateKeystoreMasterKey()
-            decryptWrappedStorageKey(master, existing)
-        }.getOrNull()
-    }
-
-    private fun decryptWrappedStorageKey(master: SecretKey, wrappedB64: String): String? = runCatching {
-        val blob = Base64.decode(wrappedB64, Base64.NO_WRAP)
-        if (blob.size > 12) {
-            val iv = blob.copyOfRange(0, 12)
-            val ct = blob.copyOfRange(12, blob.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, master, GCMParameterSpec(128, iv))
-            val raw = cipher.doFinal(ct)
-            if (raw.size == 32) Base64.encodeToString(raw, Base64.NO_WRAP) else null
-        } else null
-    }.getOrNull()
-
-    fun getOrCreateE2eeStorageKeyB64(ownerId: String): String? {
-        if (ownerId.isBlank()) return null
-        return runCatching {
-            val master = getOrCreateKeystoreMasterKey()
-            val prefKey = "$KEY_E2EE_WRAPPED_STORAGE_PREFIX$ownerId"
-            val existing = prefs.getString(prefKey, null)
-            if (!existing.isNullOrBlank()) {
-                val decoded = decryptWrappedStorageKey(master, existing)
-                if (decoded != null) {
-                    return@runCatching decoded
-                }
-                // Fail closed if local encrypted E2EE state already exists on disk (never overwrite
-                // an existing device identity on Keystore decryption error). If no local state file
-                // exists yet (e.g. fresh install / OS Keystore reset before first use), safely rotate.
-                val hasStateFiles = File(appFilesDir, E2EE_FILES)
-                    .listFiles()
-                    ?.any { it.isFile && it.name.endsWith(".json") } == true
-                if (hasStateFiles) {
-                    return@runCatching null
-                }
-            }
-            val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, master)
-            val iv = cipher.iv
-            val ct = cipher.doFinal(fresh)
-            val combined = ByteArray(iv.size + ct.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(ct, 0, combined, iv.size, ct.size)
-            prefs.edit().putString(prefKey, Base64.encodeToString(combined, Base64.NO_WRAP)).apply()
-            Base64.encodeToString(fresh, Base64.NO_WRAP)
-        }.getOrNull()
-    }
+    fun getOrCreateE2eeStorageKeyB64(ownerId: String): String? =
+        e2eeKeys.readOrMake(ownerId)?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
 
     /** The accounts whose key is still on this phone: signed in now, or whose session ended by itself. */
     fun e2eeKeyOwners(): Set<String> =
@@ -399,9 +367,7 @@ class AppPrefs(context: Context) {
             .apply()
     }
 
-    private fun getOrCreateKeystoreMasterKey(): SecretKey {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getKey(KEYSTORE_E2EE_ALIAS, null) as? SecretKey)?.let { return it }
+    private fun makeKeystoreMasterKey(): SecretKey {
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(
             KEYSTORE_E2EE_ALIAS,
