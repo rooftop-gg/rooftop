@@ -194,7 +194,8 @@ pub enum ExitKind {
 /// A sign-out or quit held while the server answers `rate_check`, then while the card is up.
 #[derive(Debug, Clone)]
 pub struct PendingExit {
-    pub kind: ExitKind,
+    /// Told by `end` alone, so that no way out forgets to look out for crashes again.
+    kind: ExitKind,
     deadline: Instant,
     /// Connections that have not answered yet.
     waiting: u8,
@@ -205,8 +206,21 @@ pub struct PendingExit {
 }
 
 impl PendingExit {
+    /// An installer or the system may end an app that waits to quit: that is no crash.
     pub fn new(kind: ExitKind, waiting: u8, now: Instant) -> Self {
+        if kind == ExitKind::Quit {
+            crate::crash_guard::mark_clean_exit();
+        }
         Self { kind, deadline: now + CHECK_WAIT, waiting, held_by_card: false, go_at: None }
+    }
+
+    /// The wait is over, whatever comes next: a quit puts its things away, or the person signed out and the
+    /// app stays. Stuck or ended from here on, it is told again, unless an update is about to end it.
+    pub fn end(self, is_updating: bool) -> ExitKind {
+        if self.kind == ExitKind::Quit && !is_updating {
+            crate::crash_guard::restore_session_sentinel();
+        }
+        self.kind
     }
 
     /// One connection said `rate_none`.

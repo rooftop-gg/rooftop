@@ -36,6 +36,11 @@ fn record_verified_artifact(path: &Path, version: &str, sha512: &str) {
     );
 }
 
+/// What a message says of a file. Its whole path holds the name of the user, and messages go in reports.
+fn name_of(path: &Path) -> std::borrow::Cow<'_, str> {
+    path.file_name().unwrap_or_default().to_string_lossy()
+}
+
 fn verify_staged_artifact_before_launch(artifact_path: &Path, current_version: &str) -> Result<VerifiedArtifact> {
     if parse_semver(current_version) == (0, 0, 0) {
         return Err(anyhow!(
@@ -45,7 +50,7 @@ fn verify_staged_artifact_before_launch(artifact_path: &Path, current_version: &
     if !artifact_path.exists() {
         return Err(anyhow!(
             "Fichier de mise à jour introuvable : {}",
-            artifact_path.display()
+            name_of(artifact_path)
         ));
     }
     let key = canonical_artifact_key(artifact_path);
@@ -53,7 +58,7 @@ fn verify_staged_artifact_before_launch(artifact_path: &Path, current_version: &
         .lock()
         .get(&key)
         .cloned()
-        .ok_or_else(|| anyhow!("refused unverified update artifact: {}", artifact_path.display()))?;
+        .ok_or_else(|| anyhow!("refused unverified update artifact: {}", name_of(artifact_path)))?;
     if parse_semver(&expected.version) <= parse_semver(current_version) {
         return Err(anyhow!(
             "refused update downgrade or same-version install ({} <= {current_version})",
@@ -76,7 +81,7 @@ fn copy_verified_regular_file(
     use std::io::{Read, Write};
     let meta = std::fs::symlink_metadata(src).context("stat update artifact")?;
     if !meta.is_file() || meta.file_type().is_symlink() {
-        return Err(anyhow!("refused non-regular or symlink update artifact: {}", src.display()));
+        return Err(anyhow!("refused non-regular or symlink update artifact: {}", name_of(src)));
     }
     let mut reader = std::fs::File::open(src).context("open update artifact")?;
     let mut writer = std::fs::OpenOptions::new()
@@ -766,7 +771,7 @@ fn verify_windows_authenticode(
             return Err(anyhow!(
                 "Windows Authenticode signature verification failed (status=0x{:08x}) for {}",
                 status as u32,
-                path.display()
+                name_of(path)
             ));
         }
         signer_info.ok_or_else(|| anyhow!("unable to read Authenticode leaf certificate subject"))
@@ -787,7 +792,7 @@ fn verify_windows_authenticode(
             }
             let mut buf = vec![0u8; size as usize];
             if GetFileVersionInfoW(wide_path.as_ptr(), 0, size, buf.as_mut_ptr().cast::<c_void>()) == 0 {
-                return Err(anyhow!("GetFileVersionInfoW failed for {}", path.display()));
+                return Err(anyhow!("GetFileVersionInfoW failed for {}", name_of(path)));
             }
             let sub_block: [u16; 2] = [b'\\' as u16, 0];
             let mut info_ptr: *mut c_void = std::ptr::null_mut();
@@ -1686,15 +1691,15 @@ pub fn parse_semver(version: &str) -> (u32, u32, u32) {
 pub fn verify_sha512_base64(path: &Path, expected_b64: &str) -> Result<()> {
     let expected = expected_b64.trim();
     if expected.is_empty() {
-        return Err(anyhow!("missing SHA-512 checksum for {}", path.display()));
+        return Err(anyhow!("missing SHA-512 checksum for {}", name_of(path)));
     }
-    let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+    let bytes = std::fs::read(path).with_context(|| format!("read {}", name_of(path)))?;
     let digest = Sha512::digest(&bytes);
     let actual = B64.encode(digest);
     if actual != expected {
         return Err(anyhow!(
             "SHA-512 mismatch for {}: expected {expected}, got {actual}",
-            path.display()
+            name_of(path)
         ));
     }
     Ok(())
@@ -1907,7 +1912,7 @@ where
         .truncate(!goes_on)
         .open(part_path)
         .await
-        .with_context(|| format!("create {}", part_path.display()))
+        .with_context(|| format!("create {}", name_of(part_path)))
         .map_err(DownloadAttemptErr::Fatal)?;
 
     let mut last_pct: u8 = 0;
@@ -2122,16 +2127,18 @@ CUR_VER="$4"
 EXPECTED_SHA="$5"
 STAGE_DIR="$6"
 ERR_FILE="$7"
+FROM="$8"
 TMP=""
 STEP=prepare
-# Stopped halfway: the next launch reads at which step, and the app that quit for this is opened again.
+# Stopped halfway: the next launch reads at which step, and the app that quit for this is opened again,
+# not another version installed elsewhere.
 finish() {
   CODE=$?
   trap - EXIT
   rm -rf "$TMP" "$STAGE_DIR" || true
   if [ "$CODE" -ne 0 ]; then
     printf 'mac_%s\n' "$STEP" > "$ERR_FILE" || true
-    if [ -d "$DEST" ]; then open -n "$DEST" || true; fi
+    if [ -n "$FROM" ] && [ -d "$FROM" ]; then open -n "$FROM" || true; fi
   fi
   exit "$CODE"
 }
@@ -2190,7 +2197,12 @@ if [ -d "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
 if mv "$SRC" "$DEST"; then
   rm -rf "$BACKUP"
 else
-  if [ -d "$BACKUP" ]; then mv "$BACKUP" "$DEST"; fi
+  # What was copied of the new app goes first, or the old one would be put inside it.
+  if [ -d "$BACKUP" ]; then
+    case "$DEST" in
+      /*[!/].app) rm -rf "$DEST"; mv "$BACKUP" "$DEST" ;;
+    esac
+  fi
   exit 1
 fi
 STEP=open
@@ -2382,6 +2394,7 @@ pub fn install_and_relaunch(artifact_path: &Path, current_version: &str) -> Resu
             .arg(verified.sha512.trim())
             .arg(&stage_dir)
             .arg(&err_file)
+            .arg(detected_app.as_deref().unwrap_or(Path::new("")))
             .spawn()
             .context("spawn macOS updater helper")?;
         Ok(())
@@ -2612,38 +2625,113 @@ files:
         assert!(install[replaced - 260..replaced].contains("/F /IM Rooftop.exe"));
     }
 
-    /// The helper runs for real, on files of its own: the update is refused at its checksum.
     #[cfg(unix)]
-    #[test]
-    fn a_mac_update_that_stops_halfway_says_where_and_opens_the_app_again() {
+    struct MacInstall {
+        dir: PathBuf,
+        ended_well: bool,
+        reason: Option<String>,
+        opened: Option<String>,
+    }
+
+    /// Runs the helper for real, on files of its own; what only a Mac has is played by small scripts. `apart`:
+    /// the app that asked runs from another place than the one it is installed in. `is_moved`: whether the new
+    /// app can be put in place; when it cannot, half of it stays there.
+    #[cfg(unix)]
+    fn mac_install(name: &str, apart: Option<&str>, is_right_file: bool, is_moved: bool) -> MacInstall {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("rooftop-mac-install-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rooftop-mac-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (bin, stage, app) = (dir.join("bin"), dir.join("stage"), dir.join("Rooftop.app"));
         for d in [&bin, &stage, &app] {
             std::fs::create_dir_all(d).unwrap();
         }
-        let open = bin.join("open");
-        std::fs::write(&open, "#!/bin/sh\nprintf '%s' \"$*\" > \"$OPENED\"\n").unwrap();
-        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(app.join("which"), "old").unwrap();
+        let from = apart.map_or(app.clone(), |place| dir.join(place).join("Rooftop.app"));
+        std::fs::create_dir_all(&from).unwrap();
+        for (tool, does) in [
+            ("open", "printf '%s' \"$*\" > \"$DIR/opened\""),
+            ("codesign", "exit 0"),
+            ("PlistBuddy", "echo 3911.0.0"),
+            ("zipinfo", "if [ \"$1\" = -1 ]; then echo Rooftop.app/which; else echo '-rw-r--r-- 1'; fi"),
+            ("ditto", "mkdir \"$3/Rooftop.app\" && printf new > \"$3/Rooftop.app/which\""),
+            (
+                "mv",
+                "case \"$MOVES $1\" in no*.old | yes*) exec /bin/mv \"$@\" ;; esac\n\
+                 [ \"$2\" = \"$DIR/Rooftop.app\" ] || exec /bin/mv \"$@\"\n\
+                 mkdir \"$2\" && printf half > \"$2/which\"; exit 1",
+            ),
+        ] {
+            let path = bin.join(tool);
+            std::fs::write(&path, format!("#!/bin/sh\n{does}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let zip = stage.join("update.zip");
-        std::fs::write(&zip, "not the update").unwrap();
+        std::fs::write(&zip, "the update").unwrap();
+        let sum = if is_right_file { B64.encode(Sha512::digest(b"the update")) } else { "another".into() };
+        let script = MAC_INSTALL_SCRIPT.replace("/usr/libexec/PlistBuddy", "PlistBuddy").replace("/usr/bin/zipinfo", "zipinfo");
         let mut gone = std::process::Command::new("true").spawn().unwrap();
         gone.wait().unwrap();
         let run = std::process::Command::new("/bin/sh")
-            .args(["-c", MAC_INSTALL_SCRIPT, "rooftop-updater", &gone.id().to_string()])
+            .args(["-c", &script, "rooftop-updater", &gone.id().to_string()])
             .args([&zip, &app])
-            .args(["3910.0.0", "another checksum"])
-            .args([&stage, &dir.join(POST_QUIT_INSTALL_ERR_FILE)])
+            .args(["3910.0.0", &sum])
+            .args([&stage, &dir.join(POST_QUIT_INSTALL_ERR_FILE), &from])
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .env("OPENED", dir.join("opened"))
+            .env("DIR", &dir)
+            .env("MOVES", if is_moved { "yes" } else { "no" })
             .status()
             .unwrap();
-        assert!(!run.success());
-        assert_eq!(consume_post_quit_install_error_in(&dir).as_deref(), Some("mac_checksum"));
-        assert_eq!(std::fs::read_to_string(dir.join("opened")).unwrap(), format!("-n {}", app.display()));
         assert!(!stage.exists(), "nothing is left of the update");
-        let _ = std::fs::remove_dir_all(&dir);
+        MacInstall {
+            ended_well: run.success(),
+            reason: consume_post_quit_install_error_in(&dir),
+            opened: std::fs::read_to_string(dir.join("opened")).ok(),
+            dir,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_puts_the_new_app_in_place_and_opens_it() {
+        let done = mac_install("whole", Some("image"), true, true);
+        assert!(done.ended_well);
+        assert_eq!(done.reason, None);
+        let app = done.dir.join("Rooftop.app");
+        assert_eq!(std::fs::read_to_string(app.join("which")).unwrap(), "new");
+        assert_eq!(done.opened, Some(format!("-n {}", app.display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_that_stops_halfway_says_where_and_opens_the_app_again() {
+        let done = mac_install("checksum", None, false, true);
+        assert!(!done.ended_well);
+        assert_eq!(done.reason.as_deref(), Some("mac_checksum"));
+        assert_eq!(done.opened, Some(format!("-n {}", done.dir.join("Rooftop.app").display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    /// Opened from a disk image, with another version installed: the one that quit comes back, not the other.
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_that_fails_opens_the_app_that_asked_for_it() {
+        let done = mac_install("image", Some("image"), false, true);
+        assert_eq!(done.opened, Some(format!("-n {}", done.dir.join("image/Rooftop.app").display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_app_half_copied_gives_its_place_back_to_the_old_one() {
+        let done = mac_install("half", None, true, false);
+        assert!(!done.ended_well);
+        assert_eq!(done.reason.as_deref(), Some("mac_replace"));
+        let app = done.dir.join("Rooftop.app");
+        assert_eq!(std::fs::read_to_string(app.join("which")).unwrap(), "old");
+        assert!(!app.join("Rooftop.app.old").exists() && !done.dir.join("Rooftop.app.old").exists());
+        assert_eq!(done.opened, Some(format!("-n {}", app.display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
     }
 
     /// Opened by hand while Rooftop runs: the app may wait 1.5 s for the server before it goes, then puts its
@@ -2653,15 +2741,68 @@ files:
         let nsi = include_str!("../../../tools/installer.nsi");
         let by_hand = &nsi[nsi.find("; Manual installer launch").unwrap()..nsi.find("SetOutPath \"$INSTDIR\"").unwrap()];
         let at = |what: &str| by_hand.find(what).unwrap_or_else(|| panic!("no {what}"));
-        let (asked, waits, forced) = (at("taskkill.exe\" /IM"), at("Goto wait_app_closed"), at("taskkill.exe\" /F /IM"));
+        let (asked, waits, forced) = (at("taskkill.exe\" /IM"), at("Goto look_app_closed"), at("taskkill.exe\" /F /IM"));
         assert!(asked < waits && waits < forced);
+        // The answer to the first is not relied on: nothing is skipped because of it.
+        assert!(by_hand[asked..forced].lines().filter(|l| l.contains("${If}")).all(|l| l.trim() == "${If} $0 != 0"));
+        assert!(by_hand[..forced].trim_end().lines().last().unwrap().starts_with("    nsExec::Exec "), "in every case");
         let number = |after: &str| -> u64 {
             let rest = &by_hand[at(after) + after.len()..];
             rest.split_whitespace().next().unwrap().parse().unwrap()
         };
-        assert!(number("Sleep ") * number("${AndIf} $R5 < ") >= 5_000);
+        assert_eq!(number("IntOp $R5 $R5 + 1\n        Sleep ") * number("${AndIf} $R5 < "), 5_000);
+        assert!(nsi.lines().filter(|l| l.contains("nsExec::")).all(|l| l.contains(" /TIMEOUT=5000 ")));
+
+        // What it looks for in the file is what the app writes there.
         let word = format!("$APPDATA\\rooftop-native\\{}", rooftop_core::crash_guard::SESSION_ALIVE_FILE);
-        assert!(at(&word) > forced);
+        let deleted = at(&format!("Delete \"{word}\""));
+        assert!(deleted > forced);
+        let forgiven = |ui_missed: u32| {
+            let mut left = serde_json::json!({"version": "3910", "system": "rust-windows-x86_64", "started_at_secs": 1});
+            left["ui_missed"] = ui_missed.into();
+            let left: rooftop_core::crash_guard::SessionSentinel = serde_json::from_value(left).unwrap();
+            let left = serde_json::to_string(&left).unwrap();
+            by_hand[forced..deleted]
+                .lines()
+                .filter_map(|l| l.split_once("If} $2 == '")?.1.strip_suffix('\''))
+                .any(|sought| sought.len() == 14 && left.contains(sought))
+        };
+        assert_eq!([0, 1, 2, 12].map(forgiven), [true, true, false, false], "a frozen app is told");
+    }
+
+    #[test]
+    fn net_loopback_a_failed_update_names_its_file_and_not_the_folders_of_the_user() {
+        use std::io::{Read, Write};
+        let dir = tempfile_dir("someone");
+        // A folder where the download is written: it cannot be created.
+        std::fs::create_dir_all(dir.join("rooftop-700.0.0-windows-setup.exe.part")).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let manifest = UpdateManifest {
+            version: "700.0.0".into(),
+            major: 700,
+            url: format!("http://{}/rooftop-700.0.0-windows-setup.exe", listener.local_addr().unwrap()),
+            sha512: "sum".into(),
+            size: 5,
+        };
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let _ = sock.read(&mut [0u8; 2048]);
+            let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nwhole");
+        });
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let gone = dir.join("rooftop-700.0.0-windows-setup.exe");
+        let said = [
+            rt.block_on(download_and_verify_in(&reqwest::Client::new(), &manifest, &dir, |_| {})).unwrap_err(),
+            verify_sha512_base64(&gone, "sum").unwrap_err(),
+            verify_sha512_base64(&gone, "").unwrap_err(),
+            verify_staged_artifact_before_launch(&gone, "3910.0.0").err().unwrap(),
+        ];
+        server.join().unwrap();
+        for e in said {
+            let whole = format!("{e:#}");
+            assert!(whole.contains("rooftop-700.0.0-windows-setup.exe") && !whole.contains("someone"), "{whole}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
