@@ -3991,6 +3991,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         if (keyGoes || forGood) prefs.clearE2eeStorageKey(leaving)
     }
 
+    /** Says that a phone was in this case, and nothing else. */
+    private fun unsealedStateSetAside() = AndroidErrorReporter.report("android_e2ee", "unsealed_state_set_aside")
+
     /** Opens the sealed local Home E2EE engine without requiring a live socket (for offline cache decryption). */
     private fun openHomeE2eeOffline(ownerId: String) {
         if (ownerId.isBlank() || leavingAccount || !NativeE2eeEngine.isLoaded) return
@@ -4011,6 +4014,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 withVault = true,
                 storageKeyB64 = storageKey,
                 account = ownerId,
+                onSetAside = ::unsealedStateSetAside,
             )
         }.onFailure { err ->
             AndroidErrorReporter.report("android_e2ee", "e2ee_home_init_failed", err)
@@ -4074,6 +4078,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         withVault = false,
                         storageKeyB64 = key,
                         account = accountOwner.ifBlank { account },
+                        onSetAside = ::unsealedStateSetAside,
                     )
                 },
             )
@@ -4147,6 +4152,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             withVault = false,
                             storageKeyB64 = key,
                             account = accountOwner,
+                            onSetAside = ::unsealedStateSetAside,
                         )
                     },
                 )

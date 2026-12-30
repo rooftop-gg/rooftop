@@ -469,6 +469,7 @@ class E2eeEngineHandle(
     val withVault: Boolean = true,
     storageKeyB64: String? = null,
     account: String = "",
+    onSetAside: () -> Unit = {},
 ) : Closeable {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private val lock = Any()
@@ -477,7 +478,7 @@ class E2eeEngineHandle(
     init {
         check(NativeE2eeEngine.isLoaded) { "librooftop_crypto.so not loaded" }
         handle = if (!storageKeyB64.isNullOrBlank()) {
-            setUnsealedStateAside(storageDir, origin, ownerId, account)
+            if (setUnsealedStateAside(storageDir, origin, ownerId, account)) onSetAside()
             NativeE2eeEngine.nativeOpenSealed(origin, ownerId, storageDir, devicePrefix, withVault, storageKeyB64)
         } else {
             NativeE2eeEngine.nativeOpen(origin, ownerId, storageDir, devicePrefix, withVault)
