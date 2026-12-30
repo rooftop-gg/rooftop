@@ -445,6 +445,8 @@ pub fn is_transient_network_error(err: &str) -> bool {
         "connection reset",
         "connection aborted",
         "broken pipe",
+        // The body of an answer cut before its end.
+        "end of file before message length reached",
         "os error 11001",
         "os error 10051",
         "os error 10054",
@@ -597,6 +599,9 @@ mod tests {
         ));
         assert!(is_transient_network_error(
             "An existing connection was forcibly closed (os error 10054)"
+        ));
+        assert!(is_transient_network_error(
+            "read download chunk: error decoding response body: end of file before message length reached"
         ));
         // Real server, TLS, and protocol failures must still report.
         assert!(!is_transient_network_error("HTTP error: 502 Bad Gateway"));

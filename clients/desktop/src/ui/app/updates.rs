@@ -272,7 +272,8 @@ impl RooftopApp {
                 Err(e) => {
                     let _ = tx.send(AsyncResult::UpdateFailed {
                         gone: e.is::<updater::UpdateFileGone>(),
-                        err: e.to_string(),
+                        // The whole chain: its top alone (« read download chunk ») hides why it was cut.
+                        err: format!("{e:#}"),
                     });
                 }
             }
@@ -401,10 +402,7 @@ impl RooftopApp {
                     self.store.pending_update_target = None;
                     self.store.save();
                     let w = Words::new(self.store.lang);
-                    self.push_toast(format!(
-                        "{} : {e}",
-                        w.t("Installation impossible", "Install failed")
-                    ));
+                    self.push_toast(w.t("Installation impossible", "Install failed"));
                     cx.notify();
                 }
             }

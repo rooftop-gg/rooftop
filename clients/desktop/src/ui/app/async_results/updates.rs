@@ -77,6 +77,7 @@ impl RooftopApp {
             self.http
                 .report_error_async("updater", format!("download: {err}"));
         }
+        let said = said_of_update_failure(&err, Words::new(self.store.lang));
         let was_gate = self.startup_update_gate != StartupUpdateGate::Done;
         self.clear_startup_gate();
         if !matches!(self.update_status, UpdateStatus::Installing { .. }) {
@@ -94,10 +95,10 @@ impl RooftopApp {
                         ));
                     }
                 } else {
-                    self.update_status = UpdateStatus::Failed(err);
+                    self.update_status = UpdateStatus::Failed(said);
                 }
             } else {
-                self.update_status = UpdateStatus::Failed(err);
+                self.update_status = UpdateStatus::Failed(said);
             }
         }
     }
