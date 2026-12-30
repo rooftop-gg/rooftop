@@ -101,7 +101,7 @@ export const openSpaces = (host: Host) => {
   }
   /** What every place is given, this server's own and those people create. */
   const everyPlace = () => ({
-    roleRooms: options.roleRooms ?? process.env.ROOFTOP_ROLE_ROOMS,
+    legacyRoomKeys: options.legacyRoomKeys,
     blob,
     accountKey,
     ...(options.ephemeralMs !== undefined ? { ephemeralMs: options.ephemeralMs } : {}),

@@ -416,7 +416,7 @@ test('an account forgotten leaves nothing read', () => {
 
 test('private hub rooms: hidden from outsiders, voice presence scrubbed, invite key unlock, rotate, revoke, and mid-call toggle', async () => {
   const data = folder()
-  const server = start({ port: 0, data, quiet: true, places: 'places.test', main: 'hub', accountKey: passKey })
+  const server = start({ legacyRoomKeys: true, port: 0, data, quiet: true, places: 'places.test', main: 'hub', accountKey: passKey })
   const host = 'hub.places.test'
   try {
     const owner = await person(server.port, 'Ayk', { account: await pass('priv-owner', 'Ayk', { aud: host }), host })

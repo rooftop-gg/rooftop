@@ -31,8 +31,8 @@ import type { openSpaces } from './spaces'
 
 /** What a server is started with: what is left out is read from the environment (start.ts). */
 export interface Options {
-  /** Comma-separated places approved for ordinary room history, or * for all. */
-  roleRooms?: string
+  /** Compatibility fixtures only. A converted store never accepts keys again. */
+  legacyRoomKeys?: boolean
   port?: number
   data?: string
   /** Asked at the door; ROOFTOP_PASSWORD when left out. */

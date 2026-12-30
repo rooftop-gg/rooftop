@@ -102,7 +102,7 @@ describe('unified roles & channel overrides', () => {
 
   test('role CRUD, hierarchy guards, private channel role overrides, the « Accès » boxes, and cleanup', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rooftop-roles-ws-'))
-    const srv = start({ data: dir, port: 0, quiet: true, media: false })
+    const srv = start({ legacyRoomKeys: true, data: dir, port: 0, quiet: true, media: false })
     srv.store.setSetting('admin_key', 'secret')
     try {
       const owner = await person(srv.port, 'Ayk', { admin: 'secret' })
@@ -212,7 +212,7 @@ describe('unified roles & channel overrides', () => {
 
   test('system admin role manages channels, private toggles, and server info while staying blocked from delete-server, transfer, and owner moderation', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rooftop-roles-admin-'))
-    const srv = start({ data: dir, port: 0, quiet: true, media: false })
+    const srv = start({ legacyRoomKeys: true, data: dir, port: 0, quiet: true, media: false })
     srv.store.setSetting('admin_key', 'secret')
     try {
       const owner = await person(srv.port, 'Owner', { admin: 'secret' })

@@ -90,7 +90,7 @@ async function connectPlace(port: number, name: string, admin?: string) {
 test('Place opt-in Encrypted Private Channel: X-Wing E2EE messaging, encrypted attachment, outsider blocked, anti-downgrade, and zero plaintext in rooftop.db', async () => {
   await initWasm()
   const dir = folder()
-  const server = start({ port: 0, data: dir, quiet: true, reconcileEvery: 0 })
+  const server = start({ legacyRoomKeys: true, port: 0, data: dir, quiet: true, reconcileEvery: 0 })
   const origin = `http://localhost:${server.port}`
 
   server.store.setSetting('admin_key', 'test-admin-key')

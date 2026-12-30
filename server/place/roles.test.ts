@@ -470,7 +470,7 @@ test('Platform Owner has full owner rights in every hub room (never deleting Lob
 })
 
 test('moderate mod/unmod broadcasts member and channels in real time, works on open hub, and keeps admin mod flag', async () => {
-  const { server, lea, liam } = await hubWithSquad()
+  const { server, lea, liam } = await hubWithSquad({ legacyRoomKeys: true })
   // Lea is the open hub owner (`admin: true`): hub `moderate mod/unmod` works in real time.
   lea.send({ t: 'channel', op: 'create', name: 'StaffOnly', kind: 'voice', closed: true })
   const staffCh = (await lea.next('channels', (m) => m.channels.some((c) => c.name === 'StaffOnly'))).channels.find((c) => c.name === 'StaffOnly')!
@@ -486,7 +486,7 @@ test('moderate mod/unmod broadcasts member and channels in real time, works on o
   await server.stop()
 
   // Private server: `setMod(false)` preserves `mod: true` while `admin` role remains, and `moderate` updates unowned private room visibility.
-  const priv = start({ port: 0, data: folder(), quiet: true })
+  const priv = start({ legacyRoomKeys: true, port: 0, data: folder(), quiet: true })
   priv.store.setSetting('admin_key', 'the-key')
   const owner = await person(priv.port, 'Owner', { admin: 'the-key' })
   await owner.next('welcome')

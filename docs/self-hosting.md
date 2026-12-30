@@ -109,15 +109,11 @@ Pin a specific release tag from GitHub Releases in `.env` (`ROOFTOP_VERSION=<tag
 
 Public or private describes the server. Create a text or voice room, then use **Room settings > Access** to choose the whole server or selected roles. The See column controls visibility. A room invitation no longer substitutes for a role.
 
-| Previous creation form | New creation form |
-| --- | --- |
-| ![Form with a private room switch](room-access/before.png) | ![Form with permissions managed separately](room-access/after.png) |
+Before upgrading, stop the server and back up the data directory, including files and databases. Upgrade the server before updating clients. No migration flag is needed.
 
-The server executable starts new places without room keys. A place with existing key rooms waits for an explicit migration because ordinary access can reveal its full history to more members. Before switching, notify the affected owners, review role restrictions and back up the stopped server's data directory, including files and databases.
+Each place automatically converts its key-protected rooms in a transaction before accepting connections. Text, voice and encrypted rooms switch to selected roles, never to the whole server. Active members who could use a key keep an individual **See** grant. Existing role permissions, explicit denials and bans remain in place. Guests, banned members and members who left receive no new grant. Rooms without key holders stay restricted. Room IDs, messages and files are preserved. Room links no longer grant access. Server invitations are unaffected.
 
-Set `ROOFTOP_ROLE_ROOMS` to a comma-separated list of hosted place slugs, `root` for the standalone server, or `*` for all places. Restart the server. Each selected place converts in a transaction when opened. Existing room IDs, messages, files, bans and explicit permission overrides stay in place. Ordinary rooms use whole-server access subject to those permissions. Encrypted rooms remain restricted to selected roles and existing authorized members. Old room links lose their access grants. Server invitation codes are unaffected.
-
-Verify with both an allowed and a denied account. The migration persists across restarts. Removing the variable does not undo it. To roll back, stop the server and restore the pre-migration backup with its matching binary. This cannot recall any history already seen.
+Check access with both an authorized member and a member who never had access. Review individual grants as well as roles when revoking access. Restarting does not restore keys. To roll back, stop the server and restore the pre-upgrade backup and matching binary.
 
 ## Backup & Restore
 

@@ -7,8 +7,8 @@ import { canBanFromServer, PERM, SYSTEM_ROLE_IDS } from '../../shared/roles'
 setDefaultTimeout(30_000)
 
 /** Lea (the hub's owner) names Tom a mod of the hub. */
-async function withHubMod() {
-  const hub = await hubWithSquad()
+async function withHubMod({ legacyRoomKeys = false } = {}) {
+  const hub = await hubWithSquad({ legacyRoomKeys })
   hub.lea.send({ t: 'moderate', op: 'mod', member: hub.tom.id })
   await hub.tom.next('member', (m) => m.member.id === hub.tom.id && m.member.mod === true)
   return hub
@@ -84,7 +84,7 @@ test('a mod of the hub bans from the hub someone below, logged, and the hub’s 
 
 /** Tom a mod of the hub, and « Secret », Liam's room on a key, that neither Lea nor Tom sees. */
 async function withLockedRoom() {
-  const hub = await withHubMod()
+  const hub = await withHubMod({ legacyRoomKeys: true })
   const secret = await roomFor(hub.lea, hub.liam, 'Secret')
   hub.liam.send({ t: 'roomcfg', channel: secret.id, closed: true })
   await hub.liam.next('channels', (m) => m.channels.find((c) => c.id === secret.id)?.access === 'key')
@@ -113,7 +113,7 @@ test('a locked room someone made: its key and who comes in stay its maker’s, n
 })
 
 test('a mod of the hub reads neither the reports nor the log of a locked room it does not see', async () => {
-  const { server, heri, tom, liam, text } = await withHubMod()
+  const { server, heri, tom, liam, text } = await withHubMod({ legacyRoomKeys: true })
   heri.send({ t: 'roomcfg', channel: text.id, closed: true })
   await heri.next('channels', (m) => m.channels.find((c) => c.id === text.id)?.access === 'key')
   heri.send({ t: 'roomcfg', channel: text.id, grant: liam.id })
@@ -139,7 +139,7 @@ test('a mod of the hub reads neither the reports nor the log of a locked room it
 })
 
 test('the server-wide log keeps a locked room’s lines, its deleted text included, from a hub mod who does not see it', async () => {
-  const { server, heri, tom, liam, text } = await withHubMod()
+  const { server, heri, tom, liam, text } = await withHubMod({ legacyRoomKeys: true })
   heri.send({ t: 'roomcfg', channel: text.id, closed: true })
   await heri.next('channels', (m) => m.channels.find((c) => c.id === text.id)?.access === 'key')
   heri.send({ t: 'roomcfg', channel: text.id, grant: liam.id })

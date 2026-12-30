@@ -522,7 +522,7 @@ test('another account on a key already tied is a new person', async () => {
 
 test('single-session handoff: unauthenticated guest is refused at the door and signing in cleans up any legacy unlinked row', async () => {
   const data = folder()
-  const server = start({ port: 0, data, quiet: true, places: 'places.test', main: 'hub', accountKey: passKey })
+  const server = start({ legacyRoomKeys: true, port: 0, data, quiet: true, places: 'places.test', main: 'hub', accountKey: passKey })
   const host = 'hub.places.test'
   try {
     // 1. Registered account Castella changes display name to an RP alt; unauthenticated guest is refused immediately.

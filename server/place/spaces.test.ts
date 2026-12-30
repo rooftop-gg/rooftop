@@ -294,7 +294,7 @@ test('one\'s spaces, kept on the hub: the last where one talked first, a public 
 })
 
 test('standalone text channel syncs exact unread across reconnect, close, read, and space_read', async () => {
-  const { server, create } = hub()
+  const { server, create } = hub({ legacyRoomKeys: true })
   const leaHome = await homeOf(server.port, 'a-lea')
   await create('Team', 'a-lea', 'private')
   const host = 'team.places.test'

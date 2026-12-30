@@ -267,6 +267,7 @@ test('Auto-Guard never interferes with private servers or restricted channels on
 
   // 2. Role/key-restricted channel on an OPEN hub: must NEVER send channel content to external LLM
   const hub = start({
+    legacyRoomKeys: true,
     port: 0, data: folder(), quiet: true, open: true, accountKey: passKey, places: 'places.test', main: 'hub',
     safety: { apiUrl: 'https://openrouter.ai/api/v1/chat/completions', apiKey: 'test-key', fetchImpl: mockFetch },
   })
@@ -395,7 +396,7 @@ test('reconnecting clients receive bounded 24h unsaid replays for visible channe
   }
 
   // 2. Live server: message deleted while member is offline replays as `unsaid` on reconnect; private room deletion never leaks
-  const hub = start({ port: 0, data: folder(), quiet: true, open: true, accountKey: passKey, places: 'places.test', main: 'hub' })
+  const hub = start({ legacyRoomKeys: true, port: 0, data: folder(), quiet: true, open: true, accountKey: passKey, places: 'places.test', main: 'hub' })
   try {
     const host = 'hub.places.test'
     const owner = await person(hub.port, 'Ayk', { host, account: await pass('a-owner', 'Ayk', host) })

@@ -10,7 +10,6 @@ services:
       HOST: "0.0.0.0"
       PORT: "4300"
       ROOFTOP_DATA: "/data"
-      ROOFTOP_ROLE_ROOMS: "${ROOFTOP_ROLE_ROOMS:-}"
       ROOFTOP_URL: "https://${ROOFTOP_DOMAIN:?Set ROOFTOP_DOMAIN in .env (e.g. chat.example.com)}"
       ROOFTOP_MEDIA_TCP: "7881"
       ROOFTOP_MEDIA_UDP: "7882"

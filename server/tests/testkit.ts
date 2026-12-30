@@ -90,8 +90,8 @@ export async function roomFor(staff: Someone, member: Someone, name: string) {
  * The hub, with its people: Lea runs the hub (the first account), Heri owns the room « Squad » and named Nora its mod,
  * Liam is a member, Tom another member, Lou a guest; everyone sits in Squad's call.
  */
-export async function hubWithSquad() {
-  const server = start({ port: 0, data: folder(), quiet: true, accountKey: passKey, places: 'places.test', main: 'hub', reportCooldownMs: 0 })
+export async function hubWithSquad({ legacyRoomKeys = false } = {}) {
+  const server = start({ legacyRoomKeys, port: 0, data: folder(), quiet: true, accountKey: passKey, places: 'places.test', main: 'hub', reportCooldownMs: 0 })
   server.admin.setRole('system', 'a-heri', 'owner')
   const host = 'hub.places.test'
   const join = async (name: string, account?: string) => {

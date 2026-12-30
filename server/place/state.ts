@@ -127,7 +127,7 @@ function loadPersistedRadioSessions(
 export const openState = (given: Given) => {
   const { store, media, file, password } = given
   if (store.setting('voice_text_separated_v1') !== '1') store.separateVoiceText(!!given.open)
-  const roleRooms = useRoleRooms(store, given.slug, given.roleRooms)
+  const roleRooms = useRoleRooms(store, given.legacyRoomKeys)
   const dataDir = given.data
   const filesDir = join(dataDir, 'files')
   mkdirSync(filesDir, { recursive: true })
