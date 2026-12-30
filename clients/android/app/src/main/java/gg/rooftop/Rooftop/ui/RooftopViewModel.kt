@@ -31,6 +31,7 @@ import gg.rooftop.Rooftop.core.net.UploadRefusal
 import gg.rooftop.Rooftop.core.net.uploadRefusal
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.accountStringsFor
+import gg.rooftop.Rooftop.ui.i18n.goodbyeWordsFor
 import gg.rooftop.Rooftop.BuildConfig
 import gg.rooftop.Rooftop.DirectShareShortcuts
 import gg.rooftop.Rooftop.PushPlugin
@@ -82,6 +83,8 @@ import gg.rooftop.Rooftop.core.model.DmRequest
 import gg.rooftop.Rooftop.core.model.FileRef
 import gg.rooftop.Rooftop.core.model.FrontInfo
 import gg.rooftop.Rooftop.core.model.GifItem
+import gg.rooftop.Rooftop.core.model.Goodbye
+import gg.rooftop.Rooftop.core.model.GoodbyeAnswer
 import gg.rooftop.Rooftop.core.model.Group
 import gg.rooftop.Rooftop.core.model.HostingAuthMethods
 import gg.rooftop.Rooftop.core.model.HostingSmtpSaveRequest
@@ -1888,18 +1891,18 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }.invokeOnCompletion { leavingAccount = false }
     }
 
-    fun deleteAccount(onDone: (Boolean, String?) -> Unit) {
+    /** Whether the service asks why, on deleting. Unknown is no question: it never holds a deletion back. */
+    suspend fun goodbye(): Goodbye? = http.getAccount(prefs.language).goodbye
+
+    fun deleteAccount(answer: GoodbyeAnswer, onDone: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
-            leaveVoice()
-            pendingPushToken?.first?.takeIf { it.isNotBlank() }?.let { tok ->
-                if (homeSocket.connected.value) {
-                    homeSocket.unregisterPushDevice(tok)
-                    delay(150L)
-                }
-            }
-            val res = http.deleteAccount(prefs.language)
+            // First of all: refused, the call goes on and the notifications keep coming.
+            val res = http.deleteAccount(answer, prefs.language)
             res.onSuccess {
                 leavingAccount = true
+                leaveVoice()
+                // The service forgets this phone with the account; said too to a home that would not know yet, without waiting.
+                pendingPushToken?.first?.takeIf { it.isNotBlank() && homeSocket.connected.value }?.let(homeSocket::unregisterPushDevice)
                 PushService.cancelAllNotifications(getApplication())
                 PushService.syncE2eeDmTargets(getApplication(), emptySet())
                 homeSocket.syncVerifiedEncryptedDms(emptySet())
@@ -1926,6 +1929,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 withContext(Dispatchers.IO) { legacyOutboxStore.clear() }
                 forgetE2eeStates(forGood = true)
                 resetToSignedOutState()
+                val words = goodbyeWordsFor(stringsFor(prefs.language))
+                showToast(if (answer.given) "${words.deleted} ${words.thanks}" else words.deleted)
                 onDone(true, null)
             }.onFailure { err ->
                 onDone(false, err.message ?: "error")
@@ -2001,6 +2006,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 allowVoiceInClips = prefs.allowVoiceInClips,
                 fontScale = prefs.fontScale,
                 recentEmails = prefs.recentEmails,
+                // Counted on, or the next message could pass for the last one shown.
+                toastSeq = it.toastSeq,
             )
         }
     }

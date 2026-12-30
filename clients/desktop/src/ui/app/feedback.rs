@@ -386,6 +386,10 @@ impl RooftopApp {
     }
 
     pub fn close_active_modal(&mut self, cx: &mut Context<Self>) {
+        // Being deleted: the window stays until the server has answered.
+        if self.active_modal == Some(ModalKind::DeleteAccount) && self.goodbye.running {
+            return;
+        }
         self.editing_ban_note_member = None;
         if matches!(self.active_modal, Some(ModalKind::AddSpace)) {
             self.first_launch_req_gen = self.first_launch_req_gen.wrapping_add(1);

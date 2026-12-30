@@ -28,7 +28,9 @@ import {
   type SigningKeyMaterial,
 } from './crypto'
 import { canonicalEmail, hasValidEmailMx, isDisposableDomain, isValidEmail, normalizeEmailInput } from './email-guard'
+import { goodbyeAnswer, goodbyeFrom, renderGoodbyeEmail } from './goodbye-mail'
 import { parseMailLocale, renderOtpEmail, type MailLocale } from './otp-mail'
+import { sendWithResend, type SentMail } from './resend'
 import { openAccountDb, PENDING_UNVERIFIED_TTL, PENDING_VERIFIED_TTL, TEAM_AGENT_TTL } from './schema'
 import { verifyAccountPasskeyAssertion, verifyAccountPasskeyRegistration } from './passkey'
 import { countryOf, signupLang } from './signup-alert'
@@ -124,6 +126,8 @@ export interface AccountServiceOptions {
   adminOpen?: (request: Request, accountId: string, recent?: boolean) => boolean
   /** Invoked when a user deletes their own account via POST /account/delete. */
   onAccountDeleted?: (accountId: string) => void
+  /** Why someone deleted their account, in their words and with nothing of who they were; called once the account is gone. */
+  onGoodbye?: (answer: string) => void
   /** Invoked when one or more sessions are revoked/signed out so live sockets and in-flight passes terminate immediately. */
   onSessionRevoked?: (accountId: string, opts: { sid?: string; keepSid?: string; all?: boolean }) => void
   /** Invoked when a fresh session is created so Home/Place revocation windows allow the new session immediately. */
@@ -450,6 +454,10 @@ export function openAccountService(options: AccountServiceOptions): AccountServi
     return !!revEmail && !!revCode && /^\d{6}$/.test(revCode) && candidate === revEmail
   }
 
+  /** Who writes to this person if they delete their account without saying why; nobody for our own accounts, or without a name. */
+  const goodbyeWriter = (who: ActiveUser): string =>
+    domain && who.name && !who.is_pending && !who.isAgent && !isReviewAccount(who.email) && !options.internal?.has(who.id) ? goodbyeFrom() : ''
+
   const postZenhook = (url: string | undefined, payload: Record<string, unknown>): void => {
     const target = url?.trim()
     if (!target) return
@@ -487,7 +495,7 @@ export function openAccountService(options: AccountServiceOptions): AccountServi
     email: string,
     code: string,
     mailLocale: MailLocale,
-  ): Promise<{ ok: true } | { ok: false; code: string; invalidRecipient?: boolean }> => {
+  ): Promise<SentMail> => {
     const { subject, text, html } = renderOtpEmail(code, mailLocale)
     const activeMail = options.getMail ? options.getMail() : (options.mail ?? null)
     const adminSmtp = Boolean(activeMail && options.hasAdminSmtp?.())
@@ -499,33 +507,11 @@ export function openAccountService(options: AccountServiceOptions): AccountServi
         return { ok: false, code: 'smtp_error' }
       }
     }
-    const resendKey = (process.env.RESEND_API_KEY ?? '').trim()
-    if (resendKey) {
+    if ((process.env.RESEND_API_KEY ?? '').trim()) {
       const from = (process.env.MAIL_FROM || process.env.ROOFTOP_MAIL_FROM || '').trim()
       if (!from) return { ok: false, code: 'missing_from' }
       const replyTo = (process.env.MAIL_REPLY_TO || '').trim()
-      try {
-        const res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${resendKey}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ from, ...(replyTo ? { reply_to: replyTo } : {}), to: [email], subject, text, html }),
-          signal: AbortSignal.timeout(10_000),
-        })
-        if (res.ok) return { ok: true }
-        let errName = ''
-        let errMsg = ''
-        try {
-          const payload = (await res.json()) as { name?: unknown; message?: unknown }
-          if (typeof payload?.name === 'string') errName = payload.name.replace(/[^a-z0-9_.-]/gi, '').slice(0, 48)
-          if (typeof payload?.message === 'string') errMsg = payload.message
-        } catch { /* ignore */ }
-        if (res.status === 422 && errName === 'validation_error' && /\bto\b|recipient|invalid\s+`?to`?|email\s+address/i.test(errMsg)) {
-          return { ok: false, code: 'http_422_invalid_to', invalidRecipient: true }
-        }
-        return { ok: false, code: errName ? `http_${res.status}_${errName}` : `http_${res.status}` }
-      } catch {
-        return { ok: false, code: 'network_error' }
-      }
+      return sendWithResend({ from, replyTo, to: email, subject, text, html })
     }
     if (activeMail) {
       try {
@@ -1957,6 +1943,8 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
         sessionId: who.sessionId,
         fresh: Date.now() - who.session_created_at < FRESH_TTL,
         hasPassword: Boolean(who.password_hash),
+        // Why they leave is asked on the hosted service alone.
+        ...(domain ? { goodbye: { mail: Boolean(goodbyeWriter(who)) } } : {}),
       // The browser's cookie starts its 90 days again too: it opens the app with this request.
       }, 200, token ? { 'set-cookie': setCookie(token, secure) } : {})
     }
@@ -2725,6 +2713,9 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
       if (!who) return json({ error: 'signed out' }, 401)
       if (who.isAgent) return json({ error: 'agent_forbidden' }, 403)
       if (Date.now() - who.session_created_at >= FRESH_TTL) return json({ error: 'stale' }, 403)
+      // Read while the account is still there, used once it is gone.
+      const answer = domain ? goodbyeAnswer(body) : ''
+      const writer = answer ? '' : goodbyeWriter(who)
       const now = Date.now()
       db.transaction(() => {
         db.query('DELETE FROM account_sessions WHERE user_id = ?').run(who.id)
@@ -2740,6 +2731,12 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
       })()
       markRevoked(who.id, { all: true })
       flushPendingDeletes()
+      if (answer) {
+        try { options.onGoodbye?.(answer) } catch (err) { console.error('[rooftop] an answer of a deleted account was not kept:', err instanceof Error ? err.message : err) }
+      } else if (writer) {
+        const mailLang = cleanAccountLang(who.lang) ?? cleanAccountLang(request.headers.get('x-lang')) ?? 'en'
+        void sendWithResend({ from: writer, replyTo: writer, to: who.email, ...renderGoodbyeEmail(mailLang as MailLocale) })
+      }
       const activityUrl = process.env.ZENHOOK_ACTIVITY_URL || process.env.ZENHOOK_URL
       if (!who.is_pending && !isReviewAccount(who.email) && activityUrl) {
         const ageDays = Math.max(0, Math.floor((Date.now() - who.created_at) / RATE_24H))
@@ -2748,10 +2745,8 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
           title: 'Rooftop · Account deleted',
           emoji: '🗑️',
           level: 'info',
-          ...(who.name ? { actor: who.name } : {}),
-          message: who.name
-            ? `${who.name} deleted their Rooftop account after ${ageDays}d (${remaining} left).`
-            : `Unnamed Rooftop account deleted after ${ageDays}d (${remaining} left).`,
+          // Never who: its time would say whose the anonymous answer is.
+          message: `A Rooftop account was deleted after ${ageDays}d (${remaining} left).`,
           fields: [
             { label: 'Product', value: 'Rooftop' },
             { label: 'Age', value: `${ageDays}d` },

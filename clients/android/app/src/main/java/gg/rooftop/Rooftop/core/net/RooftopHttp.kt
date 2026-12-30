@@ -13,6 +13,7 @@ import gg.rooftop.Rooftop.core.model.CatchupResponse
 import gg.rooftop.Rooftop.core.model.FileRef
 import gg.rooftop.Rooftop.core.model.FrontInfo
 import gg.rooftop.Rooftop.core.model.GifItem
+import gg.rooftop.Rooftop.core.model.GoodbyeAnswer
 import gg.rooftop.Rooftop.core.model.LinkPreview
 import gg.rooftop.Rooftop.core.model.PublicPlace
 import gg.rooftop.Rooftop.core.model.ReleaseNoteEntry
@@ -50,6 +51,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import okio.BufferedSink
 import java.io.File
 import java.io.IOException
@@ -116,6 +118,10 @@ class RooftopHttp(
     private val passCache = ConcurrentHashMap<String, CachedPass>()
     private val cookieLock = Any()
 
+    /** Which session a request was made in: one more each time it is closed. */
+    private class SessionTag(val number: Int)
+    private var sessionNumber = 0
+
     @Volatile
     private var cookieHeader: String? = prefs.sessionCookie
 
@@ -144,6 +150,7 @@ class RooftopHttp(
 
     fun clearSession() {
         synchronized(cookieLock) {
+            sessionNumber += 1
             cookieHeader = null
             prefs.sessionCookie = null
             passCache.clear()
@@ -164,13 +171,19 @@ class RooftopHttp(
             .header("X-Rooftop-Device", deviceHeaderValue())
             .header("X-Lang", lang)
             .header("User-Agent", "RooftopAndroid/$appVersion")
-        cookieHeader?.let { builder.header("Cookie", it) }
+        synchronized(cookieLock) {
+            builder.tag(SessionTag::class.java, SessionTag(sessionNumber))
+            cookieHeader?.let { builder.header("Cookie", it) }
+        }
         return builder
     }
 
-    private fun absorbCookies(setCookies: List<String>) {
+    private fun absorbCookies(res: Response) {
+        val setCookies = res.headers("Set-Cookie")
         if (setCookies.isEmpty()) return
         synchronized(cookieLock) {
+            // Asked before the session was closed: its answer never opens it again.
+            if (res.request.tag(SessionTag::class.java)?.number != sessionNumber) return
             val jar = LinkedHashMap<String, String>()
             cookieHeader?.split(';')?.forEach { part ->
                 val idx = part.indexOf('=')
@@ -211,7 +224,7 @@ class RooftopHttp(
         runCatching {
             val req = accountRequestBuilder("/account", lang).get().build()
             client.newCall(req).execute().use { res ->
-                absorbCookies(res.headers("Set-Cookie"))
+                absorbCookies(res)
                 if (!res.isSuccessful) return@use AccountInfo(down = true)
                 val body = res.body?.string().orEmpty()
                 val info = json.decodeFromString<AccountInfo>(body)
@@ -233,7 +246,7 @@ class RooftopHttp(
                 .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
             client.newCall(req).execute().use { res ->
-                absorbCookies(res.headers("Set-Cookie"))
+                absorbCookies(res)
                 val body = res.body?.string().orEmpty()
                 val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
                 if (res.isSuccessful) {
@@ -263,7 +276,7 @@ class RooftopHttp(
                 .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
             client.newCall(req).execute().use { res ->
-                absorbCookies(res.headers("Set-Cookie"))
+                absorbCookies(res)
                 if (!res.isSuccessful) {
                     val body = res.body?.string().orEmpty()
                     val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
@@ -306,7 +319,7 @@ class RooftopHttp(
                 .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
             client.newCall(req).execute().use { res ->
-                absorbCookies(res.headers("Set-Cookie"))
+                absorbCookies(res)
                 val body = res.body?.string().orEmpty()
                 if (res.isSuccessful) {
                     if (name != null) passCache.clear()
@@ -330,10 +343,10 @@ class RooftopHttp(
     }
 
     /** Permanently delete the signed-in Rooftop account (`POST /account/delete`). */
-    suspend fun deleteAccount(lang: String = prefs.language): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deleteAccount(answer: GoodbyeAnswer, lang: String = prefs.language): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val req = accountRequestBuilder("/account/delete", lang)
-                .post("{}".toRequestBody(JSON_MEDIA))
+                .post(answer.body().toRequestBody(JSON_MEDIA))
                 .build()
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) {
@@ -359,7 +372,7 @@ class RooftopHttp(
                 .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
             client.newCall(req).execute().use { res ->
-                absorbCookies(res.headers("Set-Cookie"))
+                absorbCookies(res)
                 if (res.code == 401) {
                     clearSession()
                     return@use null

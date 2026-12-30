@@ -11,7 +11,7 @@ import { win } from '../../scene'
 import { $, act, addresses, kept, make, net, rooftop, voice } from '../core'
 import '../shell'
 import {
-  accountState, activeSettingsTab, openTeamPage, agentCards, askFresh, card, devicesCard, devicesError, devicesLoaded, devicesLoading, e2eeVaultCard, feedbackUi, friendsProfileState, frontFeedbackAvailable, home,
+  accountState, activeSettingsTab, openTeamPage, agentCards, askDeletion, card, devicesCard, devicesError, devicesLoaded, devicesLoading, e2eeVaultCard, feedbackUi, friendsProfileState, frontFeedbackAvailable, home,
   isStandaloneServer, isStreamerMode, keysState, kw, maskEmail, me, notesOpen, notificationsCards, online,
   paint, pairCode, pairLoading, pairReviewCard, prefsCards, profileCards, rulesAddress, runMeters,
   setNotes, setRow, setStreamerMode, settingsControlsState, type SettingsTab,
@@ -198,7 +198,7 @@ function accountAndAppCards(again: () => void): HTMLElement[] {
     })
     drawer.append(sum, body)
     out.push(drawer)
-    out.push(kw(card({ icon: 'trash-2', title: t.groupDanger }, kw(setRow(t.deleteLabel, '', warn(act(t.deleteAccount, false, () => void askFresh('delete')))), 'supprimer delete compte account danger effacer')), 'danger supprimer delete compte account'))
+    out.push(kw(card({ icon: 'trash-2', title: t.groupDanger }, kw(setRow(t.deleteLabel, '', warn(act(t.deleteAccount, false, () => void askDeletion()))), 'supprimer delete compte account danger effacer')), 'danger supprimer delete compte account'))
   }
   return out
 }

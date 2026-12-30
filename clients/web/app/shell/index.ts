@@ -62,7 +62,7 @@ export const shell = createShell({
     }
     return total
   },
-  standing: () => JSON.stringify([inboxState.tab, conversation(), voice.channel, voice.call, searchState.readRoom, settingsControlsState.prefs, navigationState.door === 'befriend' || navigationState.door === 'delete' || navigationState.door === 'password' ? navigationState.door : '']),
+  standing: () => JSON.stringify([inboxState.tab, conversation(), voice.channel, voice.call, searchState.readRoom, settingsControlsState.prefs, navigationState.door === 'befriend' || navigationState.door === 'password' ? navigationState.door : '']),
   clearForHome: () => { closeMenu(); discoverPanel.close(); lootPanel.close(); sidebarState.mobileMembersOpen = false; sidebarState.mobileServersOpen = false; if (notesOpen) setNotes(false); if (heroOf) setHero(null); if (settingsControlsState.prefs) setPrefs(false) },
   onOpenHome: () => { void refreshHomeFeed({ minAgeMs: 10_000 }) },
   onResetHome: () => { clearHomeFeedCache() },

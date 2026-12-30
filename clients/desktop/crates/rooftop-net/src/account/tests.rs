@@ -414,3 +414,52 @@ async fn net_loopback_link_preview_and_gifs_route_to_self_hosted_origin_without_
     assert!(raw_gifs.starts_with("GET /api/gifs?q=cat&lang=en"));
     assert!(!raw_gifs.contains("SUPER_SECRET_COOKIE"));
 }
+
+#[test]
+fn goodbye_is_read_only_as_the_server_says_it() {
+    let goodbye = |mut account: serde_json::Value| {
+        account["signedIn"] = true.into();
+        account["name"] = "Nora".into();
+        let info = parse_account_info(account);
+        assert_eq!(info.name.as_deref(), Some("Nora"), "the rest of the account is read whatever it holds");
+        info.goodbye.map(|g| g.mail)
+    };
+    assert_eq!(goodbye(serde_json::json!({ "goodbye": { "mail": true } })), Some(true));
+    assert_eq!(goodbye(serde_json::json!({ "goodbye": { "mail": false, "later": 1 } })), Some(false));
+    // An older or private server, then what is not understood: no question.
+    for none in [serde_json::json!({}), serde_json::json!({ "goodbye": null }), serde_json::json!({ "goodbye": true }), serde_json::json!({ "goodbye": {} }), serde_json::json!({ "goodbye": { "mail": "yes" } })] {
+        assert_eq!(goodbye(none.clone()), None, "{none}");
+    }
+}
+
+#[tokio::test]
+async fn net_loopback_deleting_the_account_sends_the_answers_given_and_nothing_else() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    async fn sent(reasons: &[&str], why: &str) -> serde_json::Value {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let served = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let (mut got, mut tmp) = (Vec::new(), [0u8; 4096]);
+            loop {
+                let n = sock.read(&mut tmp).await.unwrap();
+                got.extend_from_slice(&tmp[..n]);
+                let text = String::from_utf8_lossy(&got).to_string();
+                if let Some((head, body)) = text.split_once("\r\n\r\n")
+                    && let Ok(body) = serde_json::from_str(body)
+                {
+                    assert!(head.starts_with("POST /account/delete "), "{head}");
+                    sock.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}").await.unwrap();
+                    return body;
+                }
+                assert!(n > 0, "a whole request");
+            }
+        });
+        let http = RooftopHttp::new(base.clone(), base.clone(), base, None);
+        http.delete_account(reasons, why, "en").await.unwrap();
+        served.await.unwrap()
+    }
+    assert_eq!(sent(&[], "").await, serde_json::json!({}));
+    assert_eq!(sent(&["friends", "bugs"], "").await, serde_json::json!({ "reasons": ["friends", "bugs"] }));
+    assert_eq!(sent(&["trying"], "Trop de « bruit »").await, serde_json::json!({ "reasons": ["trying"], "why": "Trop de « bruit »" }));
+}

@@ -1260,13 +1260,18 @@ public final class AppModel: ObservableObject {
         resetInMemoryAccountState(leaving: leaving)
     }
 
-    public func deleteAccount() async throws {
+    /// Whether to ask why they leave, as the server says it now. Unheard, nothing is asked.
+    func askGoodbye() async -> Goodbye? {
+        (try? await api.getAccount())?.goodbye
+    }
+
+    func deleteAccount(_ answer: GoodbyeAnswer) async throws {
         backgroundParkTask?.cancel()
         backgroundParkTask = nil
         endBackgroundParkBgTask()
         let leaving = accountInUse
         // Refused or cut off, it throws here: nothing was touched, and the account goes on as before.
-        try await api.deleteAccount()
+        try await api.deleteAccount(answer)
         await voice.leave(notifyServer: true)
         homeE2ee?.wipeOnLogout()
         placeE2ee?.wipeOnLogout()

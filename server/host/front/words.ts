@@ -2,7 +2,7 @@ import { SYSTEM_ROLE_IDS } from '../../../shared/roles'
 import { trustedForwardedProto } from '../../place/request'
 import { handleFeedbackStt } from '../../services/feedback-stt'
 import { feedbackSent } from '../../services/zenhook'
-import { handleFeedbackPost, toOffice } from '../feedback'
+import { announceFeedback, handleFeedbackPost } from '../feedback'
 import type { Host, Hosted } from '../types'
 import { readBoundedJson } from './body'
 import { signedInTo } from './signed-in'
@@ -48,12 +48,7 @@ export const wordAnswers = (host: Host, hosted: Hosted | null) => {
       name: claim.name || claim.account,
       email: claim.email,
       publicBase,
-      onSaved: (saved) => {
-        const { item, url: fbUrl } = saved
-        host.admin?.extension?.onFeedback?.(toOffice(saved))
-        // Kept in an external desk, it is announced from there, with its page.
-        if (!host.admin?.extension?.hasExternalFeedbackDesk?.()) feedbackSent({ name: item.name, text: item.text, url: fbUrl, view: item.view, version: item.version, platform: item.platform })
-      },
+      onSaved: (saved) => announceFeedback(host, saved),
     })
   }
   /** The four calls of the feedback module every app carries. Its author is the account, never a secret of the device. */

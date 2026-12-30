@@ -7,10 +7,11 @@ import { win } from '../scene'
 import { kept, rooftop, THEME, FONT_SIZE, FONT_SIZES, type FontSizePx, themeChosen, fontSizeChosen, applyTheme, applyFontSize } from './core'
 import { isChatStyleView } from '../../../shared/profiles'
 import { normalizeThemeChoice } from '../themes'
+import { showGoodbye } from '../goodbye'
 import './shell'
 import {
-  ambianceChosen, applyAccountAmbiance, clearPendingSpaceAction, goOn, hallState, keysState, navigationState, online, paint, paintDoor, pairCode, readerStyleView, serverSettings,
-  setPrefs, setReaderStyleView, settingsControlsState,
+  ambianceChosen, applyAccountAmbiance, clearPendingSpaceAction, deleteAccount, goOn, hallState, keysState, leaveNothing, navigationState, online, paint, paintDoor, pairCode, readerStyleView, serverSettings,
+  setPrefs, setReaderStyleView, settingsControlsState, showNoticeToast,
 } from './index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -138,26 +139,44 @@ export function otpSendError(code?: string, retryAfter?: number): string {
   return t.accountDown
 }
 
-/** Deleting the account wants a session minutes old: one left open on a computer gets a new code first. */
-export async function askFresh(then: 'delete'): Promise<void> {
-  setPrefs(false)
-  navigationState.note = ''
+/** The window that deletes the account wants a session minutes old: one left open on a computer gives a new code first. */
+export async function askDeletion(): Promise<void> {
   const now = await rooftop.account.me()
-  if (now.fresh) { accountState.account = now; navigationState.door = then; paint(); return }
+  if (!now.down && !stillThem(now, playerOf(accountState.account))) return
+  if (now.fresh) { openDeletion(now); return }
+  const refused = now.down ? otpSendError() : await askFreshCode(now)
+  if (refused) showNoticeToast(refused, 'warn')
+}
+export function openDeletion(now: AccountAnswer): void {
+  const player = playerOf(now)
+  if (!stillThem(now, playerOf(accountState.account))) return
+  accountState.account = now
+  showGoodbye(now.goodbye, (answer) => deleteAccount(player, answer))
+}
+const playerOf = (one: AccountAnswer): string | undefined => (one as { player?: string }).player
+/** Whether the service still knows this page's person. Another tab may have signed out, or in as someone else: the page starts again, and what was typed goes. */
+export function stillThem(now: AccountAnswer, player: string | undefined): boolean {
+  if (now.signedIn && (!player || playerOf(now) === player)) return true
+  if (now.signedIn) location.reload()
+  else leaveNothing()
+  return false
+}
+/** A new code is mailed and its door opens, the deletion's window comes back after it; or why no code was sent. */
+export async function askFreshCode(now: AccountAnswer): Promise<string> {
   accountState.mailing = now.email ?? accountState.account.email ?? ''
   accountState.mailingFromMaskedChip = false
-  const sent: AccountAnswer = now.down
-    ? { error: 'down' }
-    : await rooftop.account.askCode(accountState.mailing, locale).catch((): AccountAnswer => ({ error: 'down' }))
-  if (sent.error) { navigationState.note = otpSendError(sent.error, sent.retryAfter); navigationState.door = then; paint(); return }
-  const cd = sent.cooldownSec ?? 30
+  const sent = await rooftop.account.askCode(accountState.mailing, locale).catch((): AccountAnswer => ({ error: 'down' }))
+  if (sent.error) return otpSendError(sent.error, sent.retryAfter)
   accountState.otpSentAt = Date.now()
-  accountState.otpCooldownUntil = accountState.otpSentAt + cd * 1000
-  hallState.thenDoor = then
+  accountState.otpCooldownUntil = accountState.otpSentAt + (sent.cooldownSec ?? 30) * 1000
+  hallState.provingDeletion = true
+  navigationState.note = ''
   navigationState.door = 'code'
+  setPrefs(false)
   paint()
+  return ''
 }
-/** Out of the deletion's door: where it was opened from, the settings, says it is done. */
+/** Back from the deletion's code to where it was asked, the settings. */
 export function backToSettings(): void {
   navigationState.note = ''
   navigationState.door = online() ? null : 'none'

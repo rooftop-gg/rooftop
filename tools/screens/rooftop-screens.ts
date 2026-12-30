@@ -93,6 +93,7 @@ const GROUPS: Record<string, Omit<Screen, "group">[]> = {
     s("set-notifications", "tab", "Settings: Notifications", { web: "app/account.ts#'notifications'", desktop: "settings/notifications/mod.rs#fn render_tab_notifications", ios: profile + "NotificationSettingsView" }),
     s("set-look", "tab", "Settings: Appearance & language", { web: "app/account.ts#'prefs'", desktop: "settings/appearance/mod.rs#fn render_tab_appearance", ios: "Profile/AppearanceSettingsView.swift#struct AppearanceSettingsView", android: "screens/LookScreen.kt#fun LookScreen" }),
     s("set-account", "tab", "Settings: Account", { web: "app/settings/page.ts#t.secAccount", desktop: "settings/account/mod.rs#fn render_tab_account", ios: "Profile/AccountSettingsView.swift#struct AccountSettingsView", android: "screens/AccountScreen.kt#fun AccountScreen" }),
+    s("account-delete", "window", "Delete one's account", { web: "goodbye.ts#", desktop: modal("DeleteAccount"), ios: "Profile/DeleteAccountSheet.swift#struct DeleteAccountSheet", android: "screens/GoodbyeSheet.kt#fun GoodbyeSheet" }),
     s("set-agent", "tab", "Settings: AI agents", { desktop: "settings/agent.rs#fn render_tab_agent" }),
     s("vault", "window", "Key vault", { ios: profile + "E2eeVaultSheet", android: me + "fun E2eeVaultModalSheet" }),
   ],

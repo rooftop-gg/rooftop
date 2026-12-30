@@ -158,7 +158,7 @@ export async function findShared(): Promise<void> {
   else if (accountState.inside && !online() && navigationState.door === null && !net.base && (!accountState.account.signedIn || home.connected || isDeferredHubBootExpired()) && !home.hubLeft && kept.get('rooftop.hubLeft') !== '1') toHome()
 }
 
-type Door = 'account' | 'code' | 'name' | 'delete' | 'none' | 'password' | 'connecting' | 'befriend' | 'linked' | null
+type Door = 'account' | 'code' | 'name' | 'none' | 'password' | 'connecting' | 'befriend' | 'linked' | null
 /** A server someone was sent to by a link, while they answer. */
 export interface Invited { base: string; invite?: string; admin?: string; name: string; online?: number; voice?: number; members?: number; about?: string; icon?: string }
 navigationState.asked = null

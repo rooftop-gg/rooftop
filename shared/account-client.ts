@@ -31,6 +31,9 @@ export interface AccountPrefs {
   ambiance?: string
   accent?: string
 }
+/** Why someone deletes their account, as they may tick it; `why` is in their own words. */
+export type GoodbyeReason = 'friends' | 'bugs' | 'complicated' | 'missing' | 'trying'
+export interface GoodbyeAnswer { reasons?: GoodbyeReason[]; why?: string }
 export interface AccountAnswer {
   signedIn?: boolean
   name?: string
@@ -41,6 +44,8 @@ export interface AccountAnswer {
   sessionId?: string
   fresh?: boolean
   hasPassword?: boolean
+  /** The hosted service asks why someone deletes their account; `mail`: without an answer, it writes once to ask. */
+  goodbye?: { mail: boolean }
   forgetToken?: string
   down?: boolean
   error?: string
@@ -264,9 +269,9 @@ export function accountClient(ask: Ask, signedIn: () => Promise<void> | void = (
     },
 
     /** The account and all the service keeps of it, gone, minutes after signing in: `stale` means a new code first. */
-    remove: async (lang: string): Promise<AccountAnswer> => {
+    remove: async (lang: string, goodbye: GoodbyeAnswer = {}): Promise<AccountAnswer> => {
       try {
-        const answer = await ask('/account/delete', {}, lang)
+        const answer = await ask('/account/delete', goodbye, lang)
         if (answer.ok) {
           passes.clear()
           const data = await answer.json().catch(() => ({})) as { forgetToken?: unknown }

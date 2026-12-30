@@ -547,6 +547,7 @@ impl RooftopApp {
                     }
                 }))
                 .child(door::render_door(self, window, cx))
+                .children(self.render_gone_toast(t, cx).map(|toast| overlay_layer::defer(toast, overlay_layer::z::TOAST)))
                 .when_some(modals::render_active_modal(self, t, window, cx), |el, m| {
                     el.child(overlay_layer::defer(m, overlay_layer::z::MODAL))
                 })
