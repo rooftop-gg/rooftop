@@ -198,8 +198,9 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     expect(rxBlackWords(black)).toBe('stream_rx_black: 0dec for 10s, never started, data 4k+, frames 0, dropped 0, codec h264, decoder none, e2ee active, key trouble missing, asked again 1')
     expect(key(rxBlackWords({ ...black, secs: 15, bytes: 912_345 }))).toBe(key(rxBlackWords(black)))
     expect(key(rxBlackWords({ ...black, received: 40, keyTrouble: undefined }))).not.toBe(key(rxBlackWords(black)))
-    const freeze = { secs: 10, limit: 'cpu', sentBefore: 312, viewers: 1, layersActive: 2, layers: 3, captured: 0, encoder: 'SimulcastEncoderAdapter (OpenH264, OpenH264)', sharedForMs: 90_000 }
-    expect(txFreezeWords(freeze)).toBe('stream_tx_freeze: 0fps for 10s, limit cpu, 100+ sent before, watched by 1, layers 2/3, captured 0, encoder openh264, shared 1_10m')
+    const freeze = { secs: 10, limit: 'cpu', sentBefore: 312, viewers: 1, layersActive: 2, layers: 3, captured: 0, encoder: 'SimulcastEncoderAdapter (OpenH264, OpenH264)', sharedForMs: 90_000, network: 40_000 }
+    expect(txFreezeWords(freeze)).toBe('stream_tx_freeze: 0fps for 10s, limit cpu, 100+ sent before, watched by 1, layers 2/3, captured 0, encoder openh264, shared 1_10m, network lt100k')
+    expect([undefined, 400_000, 9_000_000].map((network) => txFreezeWords({ ...freeze, network }).split(', ').at(-1))).toEqual(['network unknown', 'network lt1m', 'network 1m+'])
     expect(key(txFreezeWords({ ...freeze, secs: 14, sentBefore: 5021, sharedForMs: 200_000 }))).toBe(key(txFreezeWords(freeze)))
     // A stream taken again counts from zero: what came before still counts.
     expect([grownBy(900, 300), grownBy(40, 900), grownBy(7, 7)]).toEqual([600, 40, 0])

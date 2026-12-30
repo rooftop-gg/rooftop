@@ -92,6 +92,7 @@ export function sendingPaused(sender: Pick<RTCRtpSender, 'getParameters'>): bool
 // words (`appErrorDedupKey`), and an exact number would make each one new.
 const countStep = (n: number): string => n <= 0 ? '0' : n < 100 ? '1_99' : '100+'
 const bytesStep = (n: number): string => n <= 0 ? '0' : n < RX_BLACK_MIN_MEDIA_BYTES ? 'lt4k' : '4k+'
+const networkStep = (bps: number | undefined): string => bps === undefined ? 'unknown' : bps < 100_000 ? 'lt100k' : bps < 1_000_000 ? 'lt1m' : '1m+'
 const viewersStep = (n: number): string => n < 2 ? String(n) : n < 5 ? '2_4' : '5+'
 const ageStep = (ms: number): string => ms < 60_000 ? 'lt1m' : ms < 600_000 ? '1_10m' : '10m+'
 
@@ -104,12 +105,14 @@ export interface TxFreezeFacts {
   /** Pictures the capture gave since the last check; undefined where the browser does not say. */
   captured: number | undefined
   encoder: string | undefined; sharedForMs: number
+  /** What the browser thinks the connection can take, in bits per second: almost nothing, and the freeze is the network's. */
+  network: number | undefined
 }
 
 /** A frozen share, said without a name, an id or an exact count. */
 export const txFreezeWords = (f: TxFreezeFacts): string =>
   `stream_tx_freeze: 0fps for ${f.secs}s, limit ${f.limit ?? 'none'}, ${countStep(f.sentBefore)} sent before, watched by ${viewersStep(f.viewers)}, `
-  + `layers ${f.layersActive}/${f.layers}, captured ${f.captured === undefined ? 'unknown' : countStep(f.captured)}, encoder ${codecImplTag(f.encoder)}, shared ${ageStep(f.sharedForMs)}`
+  + `layers ${f.layersActive}/${f.layers}, captured ${f.captured === undefined ? 'unknown' : countStep(f.captured)}, encoder ${codecImplTag(f.encoder)}, shared ${ageStep(f.sharedForMs)}, network ${networkStep(f.network)}`
 
 export type KeyTrouble = 'missing' | 'invalid' | 'other'
 
@@ -361,7 +364,7 @@ export const openHealth = (call: Call) => {
           type: string; kind?: string; id?: string; codecId?: string; mimeType?: string
           frames?: number; encoderImplementation?: string; decoderImplementation?: string
           framesEncoded?: number; framesDecoded?: number; framesReceived?: number; framesDropped?: number; bytesReceived?: number; packetsSent?: number
-          qualityLimitationReason?: string
+          qualityLimitationReason?: string; availableOutgoingBitrate?: number
         }
         // 1) Screen Share TX Freeze (0 FPS for 2 consecutive intervals / >= 10s on genuine stall)
         if (screenLive && screenPub?.track?.sender) {
@@ -398,6 +401,7 @@ export const openHealth = (call: Call) => {
                     layersActive: encodings.filter((one) => one.active !== false).length, layers: encodings.length,
                     captured: captured === undefined || healthTxPrev.captured === undefined ? undefined : captured - healthTxPrev.captured,
                     encoder: outs.find((r) => r.encoderImplementation)?.encoderImplementation, sharedForMs: now - healthTxSince.at,
+                    network: reps.find((r) => r.type === 'candidate-pair' && r.availableOutgoingBitrate !== undefined)?.availableOutgoingBitrate,
                   })))
                 }
               } else {
