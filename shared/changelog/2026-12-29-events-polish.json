@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "better",
+      "fr": "Événements : menu flottant sur les cartes, badge R Rooftop sur les salons vocaux et emojis intégrés.",
+      "en": "Events: floating card options menu, Rooftop R badge on voice channels, and built-in emoji icons.",
+      "es": "Eventos: menú flotante en las tarjetas, insignia R de Rooftop en canales de voz y emojis integrados.",
+      "es-419": "Eventos: menú flotante en las tarjetas, insignia R de Rooftop en canales de voz y emojis integrados.",
+      "pt": "Eventos: menu flutuante nos cartões, selo R do Rooftop nos canais de voz e emojis integrados.",
+      "pt-PT": "Eventos: menu flutuante nos cartões, emblema R do Rooftop nos canais de voz e emojis integrados.",
+      "de": "Events: schwebendes Aktionsmenü auf Karten, Rooftop-R-Abzeichen für Sprachkanäle und integrierte Emojis.",
+      "ja": "イベントカードにフローティングメニュー、ボイスチャンネルにRooftopのRバッジと絵文字を追加しました。",
+      "zh-CN": "活动卡片新增悬浮操作菜单，语音频道显示 Rooftop R 徽章并接入内置表情图标。",
+      "zh-TW": "活動卡片新增懸浮操作選單，語音頻道顯示 Rooftop R 徽章並套用內建表情圖示。",
+      "ar": "الأحداث: قائمة خيارات عائمة على البطاقات، شارة R من Rooftop للقنوات الصوتية ورموز تعبيرية مدمجة."
+    }
+  ]
+}

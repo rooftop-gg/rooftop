@@ -15,10 +15,11 @@ import {
 import { spaceSlug } from '../../../../shared/spaces'
 import { glyphButton, textButton } from '../../buttons'
 import { icon } from '../../icons'
+import { rooftopEmojiNode, setEmojiText } from '../../runtime/emoji-sprites'
 import { locale } from '../../words'
 import { $, addresses, make, net, rooftop } from '../core'
 import {
-  inVoiceHere, leads, online, paint, placeCaps, requestJoinRoom, showNoticeToast, tr,
+  inVoiceHere, leads, menu, online, paint, placeCaps, requestJoinRoom, showNoticeToast, tr,
 } from '../index'
 
 type EventsView = 'list' | 'step1' | 'step2' | 'step3' | 'share'
@@ -28,7 +29,6 @@ interface EventsModalState {
   view: EventsView
   focusEventId: string | null
   editingEventId: string | null
-  openMenuEventId: string | null
   shareEvent: ServerEvent | null
   pendingMatch: { title: string; startAt: number } | null
   calendarFeedUrl: { base: string; url: string } | null
@@ -49,7 +49,6 @@ const state: EventsModalState = {
   view: 'list',
   focusEventId: null,
   editingEventId: null,
-  openMenuEventId: null,
   shareEvent: null,
   pendingMatch: null,
   calendarFeedUrl: null,
@@ -62,6 +61,25 @@ const state: EventsModalState = {
   time: '',
   freq: 'none',
   error: '',
+}
+
+const rooftopMonogramSrc = (): string =>
+  new URL('assets/rooftop-monogram-r.svg', document.baseURI).href
+
+function rooftopRBadge(cls = 'ev-r-badge'): HTMLImageElement {
+  const img = make('img', cls) as HTMLImageElement
+  img.src = rooftopMonogramSrc()
+  img.alt = ''
+  img.draggable = false
+  return img
+}
+
+function emojiButton(cls: string, glyph: string, label: string, onClick: () => void): HTMLButtonElement {
+  const btn = make('button', cls) as HTMLButtonElement
+  btn.type = 'button'
+  btn.append(rooftopEmojiNode(glyph, 'ev-btn-emoji'), make('span', '', label))
+  btn.addEventListener('click', onClick)
+  return btn
 }
 
 function canManageEvents(): boolean {
@@ -196,7 +214,6 @@ function startCreateWizard(): void {
 
 function startEditWizard(ev: ServerEvent): void {
   state.editingEventId = ev.id
-  state.openMenuEventId = null
   state.locationKind = ev.locationKind
   state.channelId = ev.channelId ?? (net.channels.find((c) => c.kind === 'voice')?.id ?? '')
   state.location = ev.location ?? ''
@@ -212,7 +229,6 @@ function startEditWizard(ev: ServerEvent): void {
 
 function openShareView(ev: ServerEvent): void {
   state.shareEvent = ev
-  state.openMenuEventId = null
   state.view = 'share'
   if (!state.calendarFeedUrl || state.calendarFeedUrl.base !== net.base) {
     net.send({ t: 'event_calendar_token' })
@@ -269,7 +285,7 @@ export function closeEventsModal(): void {
   if (!state.open) return
   state.open = false
   state.focusEventId = null
-  state.openMenuEventId = null
+  menu.close()
   const host = $('#eventsmodal')
   host.hidden = true
   host.replaceChildren()
@@ -279,7 +295,6 @@ export function openEventsModal(opts: { focusEventId?: string } = {}): void {
   if (!online()) return
   state.open = true
   state.focusEventId = opts.focusEventId ?? null
-  state.openMenuEventId = null
   state.view = 'list'
   net.send({ t: 'events' })
   paintEventsModal()
@@ -311,7 +326,7 @@ function renderCardPreview(ev: ServerEvent, interactive: boolean, canManage: boo
   const top = make('div', 'ev-card-top')
   const whenWrap = make('div', 'ev-when')
   const calIco = make('span', `ev-when-ico${ev.status === 'live' ? ' live' : ''}`)
-  calIco.innerHTML = icon('clock')
+  calIco.append(rooftopEmojiNode(ev.status === 'live' ? '🔴' : '📅', 'ev-inline-emoji'))
   const whenText = ev.status === 'live'
     ? tr('En cours maintenant', 'Happening now')
     : formatDiscordWhen(startAt)
@@ -326,37 +341,78 @@ function renderCardPreview(ev: ServerEvent, interactive: boolean, canManage: boo
   top.append(whenWrap, right)
   card.append(top)
 
-  card.append(make('h4', 'ev-title', ev.title))
-  if (ev.description) card.append(make('p', 'ev-desc', ev.description))
+  const titleEl = make('h4', 'ev-title')
+  setEmojiText(titleEl, ev.title)
+  card.append(titleEl)
+  if (ev.description) {
+    const descEl = make('p', 'ev-desc')
+    setEmojiText(descEl, ev.description)
+    card.append(descEl)
+  }
 
   const foot = make('div', 'ev-card-foot')
   const voiceCh = ev.locationKind === 'voice' && ev.channelId ? net.channels.find((c) => c.id === ev.channelId) : undefined
   const locEl = make('div', 'ev-loc')
-  const locIco = make('span', 'ev-loc-ico')
-  locIco.innerHTML = icon(ev.locationKind === 'voice' ? 'volume-2' : 'pin')
+  const locMark = ev.locationKind === 'voice'
+    ? rooftopRBadge('ev-r-badge')
+    : rooftopEmojiNode('📍', 'ev-inline-emoji')
   if (voiceCh && interactive) {
     const btn = make('button', `ev-loc-btn${inVoiceHere(voiceCh.id) ? ' on' : ''}`) as HTMLButtonElement
     btn.type = 'button'
-    btn.append(locIco, make('span', '', voiceCh.name))
+    const nameSpan = make('span', '')
+    setEmojiText(nameSpan, voiceCh.name)
+    btn.append(locMark, nameSpan)
     btn.addEventListener('click', () => {
       closeEventsModal()
       requestJoinRoom(voiceCh.id)
     })
     locEl.append(btn)
   } else {
-    locEl.append(locIco, make('span', 'ev-loc-text', voiceCh?.name || ev.location || tr('Salon vocal', 'Voice channel')))
+    const textSpan = make('span', 'ev-loc-text')
+    setEmojiText(textSpan, voiceCh?.name || ev.location || tr('Salon vocal', 'Voice channel'))
+    locEl.append(locMark, textSpan)
   }
   foot.append(locEl)
 
   if (interactive) {
     const acts = make('div', 'ev-card-acts')
     if (canManage) {
-      acts.append(
-        glyphButton('b b-soft b-icon b-sm', 'more', tr('Options', 'Options'), () => {
-          state.openMenuEventId = state.openMenuEventId === ev.id ? null : ev.id
-          paintEventsModal()
-        }),
-      )
+      const tag = `ev-more-${ev.id}`
+      const moreBtn = glyphButton('b b-soft b-icon b-sm', 'more', tr('Options', 'Options'), (e) => {
+        e.stopPropagation()
+        if (menu.open && menu.tag === tag) {
+          menu.close()
+          return
+        }
+        menu.openFrom(moreBtn, (box) => {
+          box.append(
+            menu.item({
+              icon: 'pencil',
+              label: tr('Modifier', 'Edit'),
+              run: () => startEditWizard(ev),
+            }),
+            menu.item({
+              icon: 'link',
+              label: tr('Copier le lien', 'Copy link'),
+              run: () => {
+                void rooftop.copy(currentShareUrl(ev))
+                showNoticeToast(tr('Lien de l’événement copié.', 'Event link copied.'), 'info')
+              },
+            }),
+            menu.sep(),
+            menu.item({
+              icon: 'trash-2',
+              label: tr('Supprimer', 'Delete'),
+              danger: true,
+              run: () => {
+                net.send({ t: 'event_delete', id: ev.id })
+                showNoticeToast(tr('Événement supprimé.', 'Event deleted.'), 'info')
+              },
+            }),
+          )
+        }, { tag, classes: ['over-viewer'] })
+      })
+      acts.append(moreBtn)
     }
     const shareBtn = make('button', 'b b-soft b-sm ev-act-btn') as HTMLButtonElement
     shareBtn.type = 'button'
@@ -378,19 +434,6 @@ function renderCardPreview(ev: ServerEvent, interactive: boolean, canManage: boo
     foot.append(acts)
   }
   card.append(foot)
-
-  if (interactive && canManage && state.openMenuEventId === ev.id) {
-    const bar = make('div', 'ev-more-bar')
-    bar.append(
-      textButton('b b-quiet b-sm', tr('Modifier', 'Edit'), () => startEditWizard(ev)),
-      textButton('b b-danger b-sm', tr('Supprimer', 'Delete'), () => {
-        net.send({ t: 'event_delete', id: ev.id })
-        state.openMenuEventId = null
-        showNoticeToast(tr('Événement supprimé.', 'Event deleted.'), 'info')
-      }),
-    )
-    card.append(bar)
-  }
   return card
 }
 
@@ -401,7 +444,7 @@ function renderListView(canManage: boolean): HTMLElement {
   const head = make('header', 'ev-head')
   const left = make('div', 'ev-head-left')
   const ico = make('span', 'ev-head-ico')
-  ico.innerHTML = icon('clock')
+  ico.append(rooftopEmojiNode('📅', 'ev-head-emoji'))
   const heading = upcoming.length === 0
     ? tr('Événements', 'Events')
     : upcoming.length === 1
@@ -442,16 +485,14 @@ function renderStep1View(): HTMLElement {
   )
 
   const voiceChans = net.channels.filter((c) => c.kind === 'voice')
-  const makeRadioCard = (kind: EventLocationKind, icoName: string, title: string, sub: string): HTMLElement => {
+  const makeRadioCard = (kind: EventLocationKind, mark: Node, title: string, sub: string): HTMLElement => {
     const selected = state.locationKind === kind
     const card = make('button', `ev-radio-card${selected ? ' on' : ''}`) as HTMLButtonElement
     card.type = 'button'
     const dot = make('span', `ev-radio-dot${selected ? ' on' : ''}`)
     const textCol = make('div', 'ev-radio-text')
     const headRow = make('div', 'ev-radio-head')
-    const ic = make('span', 'ev-radio-ico')
-    ic.innerHTML = icon(icoName)
-    headRow.append(ic, make('b', '', title))
+    headRow.append(mark, make('b', '', title))
     textCol.append(headRow, make('small', '', sub))
     card.append(dot, textCol)
     card.addEventListener('click', () => {
@@ -463,8 +504,8 @@ function renderStep1View(): HTMLElement {
   }
 
   body.append(
-    makeRadioCard('voice', 'volume-2', tr('Salon vocal', 'Voice channel'), tr("Rejoins tes ami(e)s en vocal, vidéo, partage d'écran et Go Live.", 'Hang out with voice, video, screen sharing, and Go Live.')),
-    makeRadioCard('external', 'pin', tr('Ailleurs', 'Somewhere else'), tr('Salon textuel, lien externe ou en personne.', 'Text channel, external link, or in person.')),
+    makeRadioCard('voice', rooftopRBadge('ev-r-badge'), tr('Salon vocal', 'Voice channel'), tr("Rejoins tes ami(e)s en vocal, vidéo, partage d'écran et Go Live.", 'Hang out with voice, video, screen sharing, and Go Live.')),
+    makeRadioCard('external', rooftopEmojiNode('📍', 'ev-inline-emoji'), tr('Ailleurs', 'Somewhere else'), tr('Salon textuel, lien externe ou en personne.', 'Text channel, external link, or in person.')),
   )
 
   if (state.locationKind === 'voice') {
@@ -681,10 +722,14 @@ function renderShareView(): HTMLElement {
   }))
 
   const body = make('div', 'ev-body ev-share-body')
-  const badge = make('div', 'ev-share-badge')
-  badge.innerHTML = icon('clock')
+  const hero = make('div', 'ev-share-hero')
+  hero.append(
+    rooftopEmojiNode('✨', 'ev-share-spark'),
+    rooftopRBadge('ev-share-r'),
+    rooftopEmojiNode('✨', 'ev-share-spark'),
+  )
   body.append(
-    badge,
+    hero,
     make('h3', 'ev-share-title', tr('Tout est ok. Maintenant partage ton événement !', 'You are all set. Now share your event!')),
     make('p', 'ev-share-sub', tr('Copie le lien ci-dessous pour inviter les gens à participer à ton événement.', 'Copy the link below to invite people to your event.')),
   )
@@ -709,14 +754,14 @@ function renderShareView(): HTMLElement {
   calBox.append(make('span', 'ev-label', tr('Ajouter à ton agenda perso', 'Add to your personal calendar')))
   const calBtns = make('div', 'ev-cal-btns')
   calBtns.append(
-    textButton('b b-soft b-sm', 'Google Agenda', () => { void rooftop.open(googleCalendarEventUrl(ev, ctx)) }),
-    textButton('b b-soft b-sm', 'Outlook', () => { void rooftop.open(outlookCalendarEventUrl(ev, ctx)) }),
-    textButton('b b-soft b-sm', tr('Apple / .ics', 'Apple / .ics'), () => downloadEventIcs(ev)),
+    emojiButton('b b-soft b-sm ev-cal-btn', '📅', 'Google Agenda', () => { void rooftop.open(googleCalendarEventUrl(ev, ctx)) }),
+    emojiButton('b b-soft b-sm ev-cal-btn', '📆', 'Outlook', () => { void rooftop.open(outlookCalendarEventUrl(ev, ctx)) }),
+    emojiButton('b b-soft b-sm ev-cal-btn', '🗓️', tr('Apple / .ics', 'Apple / .ics'), () => downloadEventIcs(ev)),
   )
   if (state.calendarFeedUrl && state.calendarFeedUrl.base === net.base) {
     const feedUrl = state.calendarFeedUrl.url
     calBtns.append(
-      textButton('b b-quiet b-sm', tr('Abonner mon agenda', 'Subscribe feed'), () => {
+      emojiButton('b b-soft b-sm ev-cal-btn', '🔗', tr('Abonner mon agenda', 'Subscribe feed'), () => {
         void rooftop.open(webcalUrl(feedUrl))
       }),
     )
@@ -789,7 +834,7 @@ net.on((message) => {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.open) {
+    if (e.key === 'Escape' && state.open && !menu.open) {
       e.stopPropagation()
       closeEventsModal()
     }

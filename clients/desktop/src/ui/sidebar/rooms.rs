@@ -76,7 +76,12 @@ pub(super) fn render_rooms_list(
         .on_click(cx.listener(|this, _, _, cx| {
             this.open_events_modal(cx);
         }))
-        .child(icon("clock", 14., if has_live_event { t.c(t.green) } else { t.c(t.accent_soft) }))
+        .child(
+            div()
+                .font(crate::theme::rooftop_emoji_font())
+                .text_size(crate::theme::fsz(14.))
+                .child(if has_live_event { "🔴" } else { "📅" }),
+        )
         .child(
             div()
                 .flex_1()

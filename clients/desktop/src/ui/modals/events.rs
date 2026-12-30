@@ -7,20 +7,38 @@ use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc
 use gpui::{Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use crate::{
-    assets::icon,
+    assets::{brand_svg, icon},
     i18n::Words,
     protocol::{
         ClientMessage, EventRecurrence, ServerEvent, percent_encode_query, webcal_url,
     },
-    theme::{ThemeTokens, fsz},
+    theme::{ThemeTokens, fsz, rooftop_emoji_font},
     ui::{
         ModalKind, RooftopApp,
         pieces::{
-            button::{Kind, icon_button, text_button},
+            button::{Kind, icon_button, sign_button, text_button},
             modal::{choice_chip, labelled_field, modal_box},
         },
+        sidebar::rail::hub_gradient,
     },
 };
+
+fn ev_emoji(glyph: &'static str, size: f32) -> impl IntoElement {
+    div().font(rooftop_emoji_font()).text_size(fsz(size)).child(glyph)
+}
+
+fn rooftop_r_badge(size: f32, radius: f32) -> impl IntoElement {
+    div()
+        .w(px(size))
+        .h(px(size))
+        .rounded(px(radius)) // design-ok: scaled Rooftop monogram badge
+        .bg(hub_gradient())
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .child(brand_svg("rooftop-r-glyph", size * 0.72, size * 0.72))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EventsModalView {
@@ -36,7 +54,6 @@ pub enum EventsModalView {
 pub struct EventsModalState {
     pub view: EventsModalView,
     pub editing_id: Option<String>,
-    pub open_menu_event_id: Option<String>,
     pub share_event: Option<ServerEvent>,
     pub pending_match: Option<(String, u64)>,
     pub location_kind: Option<String>,
@@ -50,7 +67,6 @@ impl Default for EventsModalState {
         Self {
             view: EventsModalView::List,
             editing_id: None,
-            open_menu_event_id: None,
             share_event: None,
             pending_match: None,
             location_kind: None,
@@ -140,7 +156,6 @@ impl RooftopApp {
 
     pub fn open_events_modal(&mut self, cx: &mut Context<Self>) {
         self.events_ui.view = EventsModalView::List;
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.error = None;
         self.active_modal = Some(ModalKind::Events);
         self.modal_open_seq = self.modal_open_seq.wrapping_add(1);
@@ -154,7 +169,6 @@ impl RooftopApp {
         let time_str = now.format("%H:00").to_string();
         let first_voice = self.channels.iter().find(|c| c.kind == "voice").map(|c| c.id.clone());
         self.events_ui.editing_id = None;
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.location_kind = None;
         self.events_ui.channel_id = first_voice;
         self.events_ui.recurrence_freq = "none".into();
@@ -167,14 +181,13 @@ impl RooftopApp {
         self.events_ui.view = EventsModalView::Step1;
     }
 
-    fn start_edit_event_wizard(&mut self, ev: &ServerEvent, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn start_edit_event_wizard(&mut self, ev: &ServerEvent, cx: &mut Context<Self>) {
         let loc_dt = DateTime::<Utc>::from_timestamp_millis(ev.start_at as i64)
             .map(|d| d.with_timezone(&Local))
             .unwrap_or_else(Local::now);
         let date_str = loc_dt.format("%Y-%m-%d").to_string();
         let time_str = loc_dt.format("%H:%M").to_string();
         self.events_ui.editing_id = Some(ev.id.clone());
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.location_kind = Some(ev.location_kind.clone());
         self.events_ui.channel_id = ev
             .channel_id
@@ -199,7 +212,6 @@ impl RooftopApp {
 
     fn open_event_share_view(&mut self, ev: ServerEvent) {
         self.events_ui.share_event = Some(ev);
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.view = EventsModalView::Share;
         let has_cal = self
             .events_calendar_urls
@@ -541,7 +553,7 @@ fn render_event_card(
         .items_center()
         .gap_2()
         .flex_wrap()
-        .child(icon("clock", 14., if is_live { t.c(t.green) } else { t.c(t.accent_soft) }))
+        .child(ev_emoji(if is_live { "🔴" } else { "📅" }, 14.))
         .child(
             div()
                 .text_size(fsz(13.))
@@ -613,7 +625,6 @@ fn render_event_card(
         );
     }
 
-    let loc_ico = if ev.location_kind == "voice" { "volume-2" } else { "pin" };
     let voice_ch = ev
         .channel_id
         .as_deref()
@@ -626,19 +637,31 @@ fn render_event_card(
         .unwrap_or_else(|| w.t("Salon vocal", "Voice channel").to_string());
 
     let loc_el: gpui::AnyElement = if let (Some((cid, cname)), true) = (voice_ch, interactive) {
-        text_button(SharedString::from(format!("ev-join-{eid}")), Kind::Quiet, format!("♪ {cname}"), t)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.close_active_modal(cx);
-                this.request_join_voice(&cid);
-                cx.notify();
-            }))
-            .into_any_element()
+        sign_button(
+            SharedString::from(format!("ev-join-{eid}")),
+            Kind::Quiet,
+            rooftop_r_badge(18., 5.),
+            cname,
+            t,
+        )
+        .gap(px(6.))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.close_active_modal(cx);
+            this.request_join_voice(&cid);
+            cx.notify();
+        }))
+        .into_any_element()
     } else {
+        let mark: gpui::AnyElement = if ev.location_kind == "voice" {
+            rooftop_r_badge(18., 5.).into_any_element()
+        } else {
+            ev_emoji("📍", 14.).into_any_element()
+        };
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(icon(loc_ico, 14., t.c(t.t2)))
+            .child(mark)
             .child(div().text_size(fsz(13.)).text_color(t.c(t.t2)).child(loc_label))
             .into_any_element()
     };
@@ -660,82 +683,64 @@ fn render_event_card(
             let eid_m = eid.clone();
             acts = acts.child(
                 icon_button(SharedString::from(format!("ev-more-{eid}")), 28., icon("more", 14., t.c(t.t2)), t.c(t.s3))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.events_ui.open_menu_event_id =
-                            if this.events_ui.open_menu_event_id.as_deref() == Some(eid_m.as_str()) {
-                                None
-                            } else {
-                                Some(eid_m.clone())
-                            };
+                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                        this.open_menu_at(
+                            format!("ev-more-{eid_m}"),
+                            crate::ui::menu::MenuKind::Event(eid_m.clone()),
+                            ev.position(),
+                            false,
+                        );
                         cx.notify();
                     })),
             );
         }
         let ev_share = ev.clone();
         acts = acts.child(
-            text_button(SharedString::from(format!("ev-share-{eid}")), Kind::Soft, w.t("Partager", "Share"), t)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.open_event_share_view(ev_share.clone());
-                    cx.notify();
-                })),
-        );
-        let eid_int = eid.clone();
-        let next_status = if is_interested { "none" } else { "interested" };
-        let int_label = if is_interested {
-            format!("✓ {}", w.t("Intéressé(e)", "Interested"))
-        } else {
-            w.t("Intéressé(e)", "Interested").to_string()
-        };
-        acts = acts.child(
-            text_button(
-                SharedString::from(format!("ev-int-{eid}")),
-                if is_interested { Kind::Primary } else { Kind::Soft },
-                int_label,
+            sign_button(
+                SharedString::from(format!("ev-share-{eid}")),
+                Kind::Soft,
+                icon("external-link", 13., t.c(t.t2)),
+                w.t("Partager", "Share"),
                 t,
             )
+            .gap(px(6.))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.send_server_raw(ClientMessage::EventRsvp {
-                    id: eid_int.clone(),
-                    status: next_status.into(),
-                });
+                this.open_event_share_view(ev_share.clone());
                 cx.notify();
             })),
         );
+        let eid_int = eid.clone();
+        let next_status = if is_interested { "none" } else { "interested" };
+        let mut int_btn = sign_button(
+            SharedString::from(format!("ev-int-{eid}")),
+            if is_interested { Kind::Flat } else { Kind::Soft },
+            icon(
+                if is_interested { "check" } else { "bell" },
+                13.,
+                if is_interested { t.c(t.s0) } else { t.c(t.t2) },
+            ),
+            w.t("Intéressé(e)", "Interested"),
+            t,
+        )
+        .gap(px(6.))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.send_server_raw(ClientMessage::EventRsvp {
+                id: eid_int.clone(),
+                status: next_status.into(),
+            });
+            cx.notify();
+        }));
+        if is_interested {
+            int_btn = int_btn
+                .bg(t.c(t.green))
+                .text_color(t.c(t.s0))
+                .hover(move |s| s.opacity(0.92));
+        }
+        acts = acts.child(int_btn);
         foot = foot.child(acts);
     }
 
-    card = card.child(foot);
-
-    if interactive && can_manage && app.events_ui.open_menu_event_id.as_deref() == Some(eid.as_str()) {
-        let ev_edit = ev.clone();
-        let eid_del = eid.clone();
-        card = card.child(
-            div()
-                .pt_2()
-                .border_t_1()
-                .border_color(t.hairline())
-                .flex()
-                .justify_end()
-                .gap_2()
-                .child(
-                    text_button(SharedString::from(format!("ev-edit-{eid}")), Kind::Quiet, w.t("Modifier", "Edit"), t)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_edit_event_wizard(&ev_edit, cx);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    text_button(SharedString::from(format!("ev-del-{eid}")), Kind::Danger, w.t("Supprimer", "Delete"), t)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.send_server_raw(ClientMessage::EventDelete { id: eid_del.clone() });
-                            this.events_ui.open_menu_event_id = None;
-                            cx.notify();
-                        })),
-                ),
-        );
-    }
-
-    card
+    card.child(foot)
 }
 
 fn render_list_modal(
@@ -763,7 +768,7 @@ fn render_list_modal(
         .flex()
         .items_center()
         .gap_3()
-        .child(icon("clock", 18., t.c(t.t2)))
+        .child(ev_emoji("📅", 16.))
         .child(
             div()
                 .text_size(fsz(16.))
@@ -856,7 +861,7 @@ fn render_step1_modal(
         .map(|c| (c.id.clone(), c.name.clone()))
         .collect();
 
-    let radio_card = |id: &'static str, selected: bool, ico: &'static str, title: &'static str, sub: &'static str| {
+    let radio_card = |id: &'static str, selected: bool, mark: gpui::AnyElement, title: &'static str, sub: &'static str| {
         div()
             .id(id)
             .role(gpui::Role::Button)
@@ -895,7 +900,7 @@ fn render_step1_modal(
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icon(ico, 15., t.c(t.t2)))
+                            .child(mark)
                             .child(
                                 div()
                                     .text_size(fsz(14.))
@@ -939,7 +944,7 @@ fn render_step1_modal(
             radio_card(
                 "ev-loc-voice",
                 voice_selected,
-                "volume-2",
+                rooftop_r_badge(18., 5.).into_any_element(),
                 w.t("Salon vocal", "Voice channel"),
                 w.t(
                     "Rejoins tes ami(e)s en vocal, vidéo, partage d'écran et Go Live.",
@@ -958,7 +963,7 @@ fn render_step1_modal(
             radio_card(
                 "ev-loc-ext",
                 ext_selected,
-                "pin",
+                ev_emoji("📍", 15.).into_any_element(),
                 w.t("Ailleurs", "Somewhere else"),
                 w.t("Salon textuel, lien externe ou en personne.", "Text channel, external link, or in person."),
             )
@@ -990,11 +995,18 @@ fn render_step1_modal(
                         .children(voice_chans.into_iter().map(|(cid, cname)| {
                             let on = app.events_ui.channel_id.as_deref() == Some(cid.as_str());
                             let id_c = cid.clone();
-                            choice_chip(SharedString::from(format!("ev-vch-{cid}")), format!("♪ {cname}"), on, t)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.events_ui.channel_id = Some(id_c.clone());
-                                    cx.notify();
-                                }))
+                            sign_button(
+                                SharedString::from(format!("ev-vch-{cid}")),
+                                if on { Kind::Primary } else { Kind::Soft },
+                                rooftop_r_badge(16., 4.),
+                                cname,
+                                t,
+                            )
+                            .gap(px(6.))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.events_ui.channel_id = Some(id_c.clone());
+                                cx.notify();
+                            }))
                         })),
                 ),
         );
@@ -1342,15 +1354,18 @@ fn render_share_modal(
         .gap_2()
         .flex_wrap()
         .child(
-            text_button("ev-sh-gcal", Kind::Soft, "Google Agenda", t)
+            sign_button("ev-sh-gcal", Kind::Soft, ev_emoji("📅", 13.5), "Google Agenda", t)
+                .gap(px(6.))
                 .on_click(move |_, _, _| { let _ = open::that(&gcal_url); }),
         )
         .child(
-            text_button("ev-sh-outlook", Kind::Soft, "Outlook", t)
+            sign_button("ev-sh-outlook", Kind::Soft, ev_emoji("📆", 13.5), "Outlook", t)
+                .gap(px(6.))
                 .on_click(move |_, _, _| { let _ = open::that(&outlook_url); }),
         )
         .child(
-            text_button("ev-sh-ics", Kind::Soft, w.t("Apple / .ics", "Apple / .ics"), t)
+            sign_button("ev-sh-ics", Kind::Soft, ev_emoji("🗓️", 13.5), w.t("Apple / .ics", "Apple / .ics"), t)
+                .gap(px(6.))
                 .on_click(cx.listener(move |this, _, _, _| {
                     this.open_event_ics_locally(&ev_for_ics);
                 })),
@@ -1358,7 +1373,8 @@ fn render_share_modal(
     if let Some(u) = feed_url {
         let wcal = webcal_url(&u);
         cal_btns = cal_btns.child(
-            text_button("ev-sh-sub", Kind::Quiet, w.t("Abonner mon agenda", "Subscribe feed"), t)
+            sign_button("ev-sh-sub", Kind::Soft, ev_emoji("🔗", 13.5), w.t("Abonner mon agenda", "Subscribe feed"), t)
+                .gap(px(6.))
                 .on_click(move |_, _, _| { let _ = open::that(&wcal); }),
         );
     }
@@ -1381,16 +1397,13 @@ fn render_share_modal(
                 .gap_2()
                 .child(
                     div()
-                        .w(px(52.))
-                        .h(px(52.))
-                        .rounded_full()
-                        .bg(t.c(t.s0))
-                        .border_1()
-                        .border_color(t.hairline_strong())
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icon("clock", 22., t.c(t.t1))),
+                        .gap_3()
+                        .child(ev_emoji("✨", 18.))
+                        .child(rooftop_r_badge(52., 14.))
+                        .child(ev_emoji("✨", 18.)),
                 )
                 .child(
                     div()

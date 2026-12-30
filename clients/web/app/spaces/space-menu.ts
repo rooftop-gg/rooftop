@@ -504,7 +504,7 @@ export function openSpaceMenu(target: Element | { x: number; y: number }, slug: 
     }))
     if (isActive) {
       box.append(menu.item({
-        icon: 'clock',
+        icon: 'calendar',
         label: tr('Événements', 'Events'),
         run: () => openEventsModal(),
       }))
