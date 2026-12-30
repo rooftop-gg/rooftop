@@ -6,15 +6,17 @@ import {
   canPlayEntranceSound, resolveSoundKey, type Played, type Starter, isStarter, STARTERS, ROOM_SOUND_EVERY,
   SOUNDS_MAX, SOUND_NAME_MAX,
 } from '../../../../shared/soundbox'
-import { playSound, soundboxVolume, makeSound } from '../../runtime/soundbox'
+import { playSound, setSoundboxVolume, soundboxVolume, makeSound } from '../../runtime/soundbox'
 import { rooftopEmojiNode } from '../../runtime/emoji-sprites'
+import { icon } from '../../icons'
 import { lang, t } from '../../words'
 import { $, kept, make, net, voice } from '../core'
 import '../shell'
 import {
-  accountState, boardAnchor, boardMode, callsState, conversation, home, iconButton, isAfk, navigationState,
-  paintBoard, pausedIn, showNoticeToast, talksHere, tr, voiceRoom,
+  accountState, boardMode, callsState, home, iconButton, isAfk, navigationState,
+  paintBoard, pausedIn, sayOffline, showNoticeToast, talksHere, tr, voiceRoom,
 } from '../index'
+import type { Where } from '../chat/talk-view'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const soundboxState = {} as {
@@ -72,25 +74,26 @@ export function hearSound(played: Played, sender?: string): void {
 }
 export function soundName(played: Played): string { return 'box' in played ? STARTERS.find((one) => one.id === played.box)?.[lang] ?? '' : played.name }
 export function soundEmoji(played: Played): string { return 'box' in played ? STARTERS.find((one) => one.id === played.box)?.emoji ?? '🔊' : home.sounds.find((one) => one.file === played.file)?.emoji ?? '🔊' }
-export function playIn(played: Played): void {
+/** The soundbox where someone hears it: a conversation, or the text of a server while one is in a room. */
+export const maySoundIn = ({ friend }: Where): boolean => (friend ? !home.friends.get(friend)?.official : !!voice.channel && talksHere())
+/** A sound for this conversation; without one, for the call. */
+export function playIn(played: Played, talk: string | null): void {
   const now = Date.now()
-  const talk = conversation()
   const inServerCall = !voice.call && !!voice.channel
   const inThisDmCall = !!talk && voice.call === talk
-  const openedFromVoiceDock = boardAnchor?.id === 'docktools' || boardAnchor?.id === 'docksound' || !!boardAnchor?.classList.contains('udock-sfx')
-  const inCallNow = inThisDmCall || (inServerCall && (!talk || openedFromVoiceDock)) || (!talk && !!voice.call)
+  const inCallNow = inThisDmCall || (!talk && (inServerCall || !!voice.call))
   // Snappy trigger rate in live calls (`ROOM_SOUND_EVERY`), slightly calmer for DM chat messages.
   if (now - callsState.lastSoundAt < (inCallNow ? ROOM_SOUND_EVERY : 1000)) return
   let inRoom = false
   if (inThisDmCall) {
     voice.sendSound(played)
     home.sound(talk, played, true)
-  } else if (inServerCall && (!talk || openedFromVoiceDock)) {
+  } else if (inServerCall && !talk) {
     inRoom = true
     voice.sendSound(played)
     if (talksHere() && navigationState.hushedRoom !== voice.channel) net.send({ t: 'sound', channel: voice.channel!, sound: played })
   } else if (talk) {
-    if (!home.sound(talk, played)) return
+    if (!home.sound(talk, played)) { sayOffline(); return }
   } else if (voice.call) {
     voice.sendSound(played)
     home.sound(voice.call, played, true)
@@ -214,12 +217,61 @@ export function addSound(): void {
   input.click()
 }
 soundboxState.boardNote = ''
-export function soundBoard(body: HTMLElement): void {
-  const shown = JSON.stringify(['sound', home.sounds, lang, soundboxState.boardNote, callsState.soundboxFavs, callsState.entranceSoundKey])
+/** Where a sound goes from here: the voice one is in, or this conversation. */
+function soundStatus(talk: string | null): void {
+  const live = talk ? voice.call === talk : !!voice.channel || !!voice.call
+  const may = !!voice.call || talksHere()
+  const [tone, said] = live && may ? ['live', `${tr('En diffusion', 'Live in')} · ${voice.call ? home.friends.get(voice.call)?.name ?? tr('Appel privé', 'Direct call') : voiceRoom()?.name ?? tr('vocal', 'voice')}`]
+    : live ? ['mute', tr('Écoute seule dans ce salon', 'Listen-only in this room')]
+      : talk ? ['talk', tr('Envoi dans la discussion', 'Send in chat')]
+        : ['', tr('Aperçu local · rejoins un vocal pour diffuser', 'Local preview · join voice to broadcast')]
+  const bar = $('#soundstatus')
+  bar.dataset.tone = tone!
+  bar.replaceChildren(make('i'), make('span', '', said))
+}
+/** How loud they are here: a press on a step, or the keyboard's arrows. */
+let volumeBefore = 0.5
+function volumeRow(): HTMLElement {
+  const row = make('div', 'soundfoot-row soundvol')
+  const mute = make('button', 'b b-quiet b-icon soundvol-mute')
+  mute.type = 'button'
+  const steps = make('div', 'soundvol-steps')
+  const range = make('input') as HTMLInputElement
+  range.type = 'range'
+  range.min = '0'; range.max = '10'; range.step = '1'
+  range.setAttribute('aria-label', tr('Volume de la Soundbox', 'Soundbox volume'))
+  const bars = Array.from({ length: 11 }, () => make('i'))
+  const said = make('span', 'soundvol-said')
+  const paint = (): void => {
+    const now = soundboxVolume()
+    iconButton(mute, now > 0.001 ? 'volume-2' : 'volume-x', now > 0.001 ? tr('Couper', 'Mute') : tr('Réactiver', 'Unmute'))
+    mute.classList.toggle('off', now <= 0.001)
+    range.value = String(Math.round(now * 10))
+    range.setAttribute('aria-valuetext', `${Math.round(now * 100)} %`)
+    bars.forEach((bar, step) => { bar.className = step === 0 ? (now <= 0.01 ? 'none' : '') : now + 0.001 >= step / 10 ? 'on' : '' })
+    said.textContent = `${Math.round(now * 100)}%`
+  }
+  range.addEventListener('input', () => { setSoundboxVolume(Number(range.value) / 10); paint() })
+  mute.addEventListener('click', () => {
+    const now = soundboxVolume()
+    if (now > 0.001) volumeBefore = now
+    setSoundboxVolume(now > 0.001 ? 0 : Math.max(volumeBefore, 0.5))
+    paint()
+  })
+  steps.append(...bars, range)
+  row.append(mute, steps, said, make('small', '', tr('Clic droit : options', 'Right-click: options')))
+  paint()
+  return row
+}
+export function soundBoard(body: HTMLElement, talk: string | null): void {
+  soundStatus(talk)
+  const find = $<HTMLInputElement>('#soundfind').value.trim().toLowerCase()
+  const kept = (...names: string[]): boolean => !find || names.some((one) => one.toLowerCase().includes(find))
+  const shown = JSON.stringify(['sound', find, home.sounds, lang, soundboxState.boardNote, callsState.soundboxFavs, callsState.entranceSoundKey])
   if (body.dataset.shown === shown) return
   body.dataset.shown = shown
   const tile = (emoji: string, name: string, key: 'box' | 'own', id: string): HTMLButtonElement => {
-    const button = make('button', 'soundtile b b-soft b-sm')
+    const button = make('button', 'soundtile b')
     button.type = 'button'
     button.dataset[key] = id
     button.title = name
@@ -257,36 +309,41 @@ export function soundBoard(body: HTMLElement): void {
   for (const favKey of callsState.soundboxFavs) {
     if (favKey.startsWith('box:')) {
       const st = STARTERS.find((s) => s.id === favKey.slice(4))
-      if (!st) continue
+      if (!st || !kept(st.fr, st.en)) continue
       favGrid.append(makeTileWrap(st.emoji, st[lang], 'box', st.id))
       favCount += 1
     } else if (favKey.startsWith('file:')) {
       const file = favKey.slice(5)
       const own = home.sounds.find((s) => s.file.toLowerCase() === file)
-      if (!own) continue
+      if (!own || !kept(own.name)) continue
       favGrid.append(makeTileWrap(own.emoji ?? '🔊', own.name, 'own', own.file))
       favCount += 1
     }
   }
   if (favCount > 0) {
-    sections.push(make('h3', 'soundbox-fav-heading', `★ ${tr('Favoris', 'Favorites')}`), favGrid)
+    const head = make('h3', 'soundbox-fav-heading')
+    head.innerHTML = icon('star')
+    head.append(tr('Favoris', 'Favorites'))
+    sections.push(head, favGrid)
   }
 
   const rooftops = make('div', 'soundgrid')
-  for (const one of STARTERS.filter((s) => s.group === 'rooftop')) rooftops.append(makeTileWrap(one.emoji, one[lang], 'box', one.id))
+  for (const one of STARTERS.filter((s) => s.group === 'rooftop' && kept(s.fr, s.en, s.group))) rooftops.append(makeTileWrap(one.emoji, one[lang], 'box', one.id))
   const mine = make('div', 'soundgrid')
-  for (const one of home.sounds) {
+  for (const one of home.sounds.filter((it) => kept(it.name))) {
     mine.append(makeTileWrap(one.emoji ?? '🔊', one.name, 'own', one.file))
   }
-  const add = make('button', 'soundtile add b b-quiet b-sm')
+  const add = make('button', 'soundtile add b')
   add.type = 'button'
   add.dataset.addsound = ''
-  add.title = home.sounds.length >= SOUNDS_MAX ? t.soundMaxReached(SOUNDS_MAX) : t.soundAbout
-  add.append(make('i', '', '+'), make('span', '', t.soundAdd))
-  mine.append(add)
+  add.title = t.soundAbout
+  const plus = make('i')
+  plus.innerHTML = icon('plus')
+  add.append(plus, make('span', '', tr('Ajouter un son', 'Add sound')))
+  if (!find && home.sounds.length < SOUNDS_MAX) mine.append(add)
 
   // Personal voice entrance sound selector + 1-click preview
-  const entranceRow = make('div', 'soundbox-entrance')
+  const entranceRow = make('div', 'soundfoot-row soundbox-entrance')
   const entranceLabel = make('label', 'soundbox-entrance-label', tr("Son d'entrée vocal", 'Voice entrance sound'))
   const entranceSelect = make('select', 'soundbox-entrance-select')
   entranceSelect.setAttribute('aria-label', tr("Son d'entrée vocal", 'Voice entrance sound'))
@@ -320,10 +377,10 @@ export function soundBoard(body: HTMLElement): void {
     setEntranceSoundKey(entranceSelect.value || null)
   })
 
-  const previewBtn = make('button', 'soundbox-entrance-preview b b-soft b-icon b-sm')
+  const previewBtn = make('button', 'soundbox-entrance-preview b b-icon')
   previewBtn.type = 'button'
   iconButton(previewBtn, 'play', tr('Écouter un aperçu', 'Preview'))
-  previewBtn.disabled = !resolvedEntrance
+  previewBtn.hidden = !resolvedEntrance
   previewBtn.addEventListener('click', (ev) => {
     ev.stopPropagation()
     const current = resolveSoundKey(callsState.entranceSoundKey, home.sounds)
@@ -334,14 +391,11 @@ export function soundBoard(body: HTMLElement): void {
   entranceControls.append(entranceSelect, previewBtn)
   entranceRow.append(entranceLabel, entranceControls)
 
-  sections.push(
-    make('h3', '', 'Rooftop'),
-    rooftops,
-    make('h3', '', `${t.soundsMine} (${home.sounds.length}/${SOUNDS_MAX})`),
-    mine,
-    ...(soundboxState.boardNote ? [make('p', 'boardnote', soundboxState.boardNote)] : []),
-    entranceRow,
-  )
+  if (rooftops.childElementCount) sections.push(make('h3', '', 'Rooftop'), rooftops)
+  if (mine.childElementCount || !find) sections.push(make('h3', '', `${tr('Mes sons', 'My sounds')} (${home.sounds.length}/${SOUNDS_MAX})`), mine)
+  if (!sections.length) sections.push(make('p', 'boardnote', tr('Aucun son correspondant', 'No matching sounds')))
+  if (soundboxState.boardNote) sections.push(make('p', 'boardnote', soundboxState.boardNote))
+  $('#soundfoot').replaceChildren(entranceRow, volumeRow())
   body.replaceChildren(...sections)
   body.scrollTop = 0
 }

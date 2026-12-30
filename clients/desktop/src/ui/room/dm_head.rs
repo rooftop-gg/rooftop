@@ -543,12 +543,14 @@ pub(super) fn dm_call_button(
     row: gpui::Div,
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Div {
+    // A button has one hover, its kind's: the green one fades, as the accent does.
+    let kind = if call_open > 0 { Kind::Accent } else { Kind::Primary };
     row.child(
-        button("dm-call-btn", Kind::Primary, if call_open > 0 { w.t("Rejoindre l'appel", "Join the call") } else { w.t("Appeler", "Call") }, t)
+        button("dm-call-btn", kind, if call_open > 0 { w.t("Rejoindre l'appel", "Join the call") } else { w.t("Appeler", "Call") }, t)
             .transitions(motion::tr_btn)
             .gap(px(6.))
             .text_size(crate::theme::fsz(12.5))
-            .when(call_open > 0, |el| el.bg(t.c(t.green)).hover(|s| s.opacity(0.9)))
+            .when(call_open > 0, |el| el.bg(t.c(t.green)).shadow(t.btn_pri_shadow()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.start_dm_call(&id_for_dmcall);
                 cx.notify();

@@ -75,7 +75,7 @@ impl RooftopApp {
                 tokio::join!(http.get_pass(&front, &lang), http.front_info());
             let hub = match front_info_res {
                 Ok(fi) => {
-                    let _ = async_tx.send(AsyncResult::FrontTranslateAvailable(fi.translate));
+                    let _ = async_tx.send(AsyncResult::FrontServices { translate: fi.translate, gifs: fi.gifs });
                     fi.main.unwrap_or(fallback_server)
                 }
                 Err(err) => {

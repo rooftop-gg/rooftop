@@ -71,12 +71,12 @@ try {
   })
   check('the empty height above the windows leaves the page clickable', above === true, String(above))
   // Written in a window, read by the friend.
-  await ada.page.fill('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'oui je viens')
-  await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'Enter')
+  await ada.page.fill('#dmdock .dmd-win[aria-label="Dee"] .say-input', 'oui je viens')
+  await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .say-input', 'Enter')
   const dee = friends[2]
   check('a line written in the window reaches the friend', !!(await until(() => dee.page.evaluate((id) => window.__rooftop.home.talk(id).notes.some((n) => n.text === 'oui je viens'), ada.id), 8000)))
   check('the window shows the friend\'s line', !!(await until(() => ada.page.evaluate(() => [...document.querySelectorAll('#dmdock .dmd-win[aria-label="Dee"] .lines > p[data-message]')].some((l) => /c'est moi/.test(l.textContent ?? '')) || null), 5000)))
-  // Iso check: 1-on-1 bubble uses the exact same `.lines.dm-bubbles > p.dm-mine / p.dm-theirs` component and `--dm-mine-bg` surface as Messages.
+  // Iso check: 1-on-1 bubble uses the exact same `.dm-bubbles .lines > p.dm-mine / p.dm-theirs > .bub` component and `--dm-mine-bg` surface as Messages.
   const iso = await ada.page.evaluate(() => {
     const lines = document.querySelector('#dmdock .dmd-win[aria-label="Dee"] .lines')
     const mine = lines?.querySelector('p.dm-mine[data-message]')
@@ -87,7 +87,7 @@ try {
     document.body.append(probe)
     const refBg = getComputedStyle(probe).backgroundColor
     probe.remove()
-    const mineBg = getComputedStyle(mine).backgroundColor
+    const mineBg = getComputedStyle(mine.querySelector(':scope > .bub')).backgroundColor
     const theirsPadL = parseFloat(getComputedStyle(theirs).paddingLeft)
     const openTheirs = lines.querySelector('p.dm-theirs.opens[data-message]')
     const openFace = openTheirs?.querySelector(':scope > .face')
@@ -95,7 +95,7 @@ try {
       ? openFace.getBoundingClientRect().right <= openTheirs.getBoundingClientRect().left + 1
       : false
     return {
-      hasDmBubbles: lines.classList.contains('dm-bubbles'),
+      hasDmBubbles: !!lines.closest('.dm-bubbles'),
       mineBgMatches: mineBg === refBg,
       theirsPadL,
       faceOutside,
@@ -106,12 +106,12 @@ try {
   // Hover actions + reply inside the bubble work without leaving the current view.
   await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .lines > p.dm-theirs[data-message]').first().hover()
   await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .linebar [data-reply]').click()
-  check('reply bar opens inside the bubble without leaving the view', await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .dmd-replybar').isVisible())
-  await ada.page.fill('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'reponse dans la bulle')
-  await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .dmd-say', 'Enter')
+  check('reply bar opens inside the bubble without leaving the view', await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] .replybar').isVisible())
+  await ada.page.fill('#dmdock .dmd-win[aria-label="Dee"] .say-input', 'reponse dans la bulle')
+  await ada.page.press('#dmdock .dmd-win[aria-label="Dee"] .say-input', 'Enter')
   check('replied message shows canonical replyref inside the bubble', !!(await until(() => ada.page.evaluate(() => !!document.querySelector('#dmdock .dmd-win[aria-label="Dee"] .lines > p.dm-mine .replyref')), 5000)))
   // Scrolled up in an open window, what comes is not read; scrolled back down, it is.
-  const deeLines = '#dmdock .dmd-win[aria-label="Dee"] .dmd-lines'
+  const deeLines = '#dmdock .dmd-win[aria-label="Dee"] .lines'
   for (let i = 0; i < 25; i++) { await dee.page.evaluate((id) => window.__rooftop.home.say(id, 'une ligne de plus'), ada.id); await wait(40) }
   await until(() => ada.page.evaluate((sel) => (document.querySelector(sel)?.children.length ?? 0) > 20 || null, deeLines), 8000)
   await wait(500)
@@ -134,6 +134,40 @@ try {
   const folded = await dock(ada.page)
   check('folding a window keeps its bubble', folded.bubbles.includes('Dee') && folded.open.length === 0, JSON.stringify(folded))
 
+  // The cross on a bubble's corner takes a press only once it is seen: under the mouse, or by the keyboard.
+  const corner = async (page, name) => { const at = await page.locator(`#dmdock .dmd-bubble[title="${name}"]`).boundingBox(); return { x: at.x + 10, y: at.y + 10 } }
+  const under = (page, at) => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.className ?? '', at)
+  await ada.page.mouse.move(400, 300)
+  const eveCorner = await corner(ada.page, 'Eve')
+  check('the cross that is not seen takes no press', /dmd-bubble/.test(await under(ada.page, eveCorner)), await under(ada.page, eveCorner))
+  await ada.page.mouse.move(eveCorner.x, eveCorner.y)
+  check('under the mouse, the cross is there to press', /dmd-x/.test(await under(ada.page, eveCorner)), await under(ada.page, eveCorner))
+  await ada.page.mouse.move(400, 300)
+
+  // Someone changes state while the keyboard is on their bubble: it stays there, the dot and the words follow.
+  const eve = friends[3]
+  const eveBubble = () => ada.page.evaluate(() => { const one = document.querySelector('#dmdock .dmd-bubble[title="Eve"]'); return { said: one.getAttribute('aria-label'), dot: one.querySelector('.presence i')?.className ?? '', held: document.activeElement === one, live: one.closest('[aria-live]')?.getAttribute('aria-live') } })
+  await ada.page.focus('#dmdock .dmd-bubble[title="Eve"]')
+  const evePresent = await eveBubble()
+  check('a bubble says the state of its friend', evePresent.said === 'Eve, En ligne', JSON.stringify(evePresent))
+  check('the pile is not read again at each change', evePresent.live === 'off', JSON.stringify(evePresent))
+  await eve.page.evaluate(() => window.__rooftop.home.setStatus('busy', false))
+  const eveBusy = await until(async () => { const one = await eveBubble(); return /busy/.test(one.dot) ? one : null }, 5000) ?? await eveBubble()
+  check('a friend becomes busy: the dot follows, and so do the words', /busy/.test(eveBusy.dot) && eveBusy.said === 'Eve, Occupé', JSON.stringify(eveBusy))
+  check('the keyboard stays on the bubble', eveBusy.held, JSON.stringify(eveBusy))
+
+  // A tablet has no mouse: a finger on the corner of a bubble opens it.
+  const joe = await r.person('Joe', { width: 1180, height: 820 }, { hasTouch: true, isMobile: true, stay: true })
+  await r.befriend(joe, friends[0])
+  await friends[0].page.evaluate((id) => window.__rooftop.home.say(id, 'tu viens ?'), joe.id)
+  await joe.page.waitForSelector('#dmdock .dmd-bubble[title="Ben"]', { timeout: 10_000 })
+  const benCorner = await corner(joe.page, 'Ben')
+  await joe.page.touchscreen.tap(benCorner.x, benCorner.y)
+  await wait(500)
+  const tapped = await dock(joe.page)
+  check('a tablet: the corner of a bubble opens it', tapped.bubbles.includes('Ben') && (tapped.open.length === 1 || tapped.sheet), JSON.stringify(tapped))
+  check('a tablet has no hidden cross', await joe.page.evaluate(() => [...document.querySelectorAll('#dmdock .dmd-x')].every((one) => !one.checkVisibility())))
+
   // A phone: the panel from the bottom, the faces on top, swiped down to close.
   await ada.page.setViewportSize({ width: 390, height: 844 })
   await until(() => ada.page.evaluate(() => document.querySelector('#win').classList.contains('compact')), 5000)
@@ -150,7 +184,12 @@ try {
   const top = await ada.page.locator('#dmdock .dmd-top').boundingBox()
   await ada.page.mouse.move(top.x + top.width / 2, top.y + 4)
   await ada.page.mouse.down()
-  await ada.page.mouse.move(top.x + top.width / 2, top.y + 400, { steps: 8 })
+  await ada.page.mouse.move(top.x + top.width / 2, top.y + 200, { steps: 4 })
+  // Someone's state changes under the finger: the panel is still held.
+  await eve.page.evaluate(() => window.__rooftop.home.setStatus('away', false))
+  await until(() => ada.page.evaluate((id) => window.__rooftop.home.friends.get(id)?.status === 'away' || null, eve.id), 5000)
+  await wait(200)
+  await ada.page.mouse.move(top.x + top.width / 2, top.y + 400, { steps: 4 })
   await ada.page.mouse.up()
   await wait(400)
   const swiped = await dock(ada.page)
@@ -175,11 +214,27 @@ try {
   check('someone blocked in a shared group makes no bubble and no first line', afterBlocked.bubbles.length === beforeGroup && !/bloqué/.test(tipBlocked), `${beforeGroup} → ${JSON.stringify(afterBlocked)} | ${tipBlocked}`)
   await ben.page.evaluate((g) => window.__rooftop.home.say(g, 'moi je compte'), gid)
   check('a friend in the same group still makes its bubble', !!(await until(async () => (await dock(ada.page)).bubbles.length === beforeGroup + 1 || null, 5000)))
+  // Two of its people, as in the list on the left: one alone would be that friend's bubble.
+  const twoFaces = (within) => ada.page.evaluate((sel) => [...document.querySelectorAll(`#dmdock ${sel} .grp-av-sub .face, #dmdock ${sel} .grp-av-sub img`)].length >= 2, within)
+  check('a phone: a group\'s bubble has two faces', await twoFaces('.dmd-bubble'))
   // Reported from the group: about who wrote it, not about the group, which the server does not know as someone.
   await ada.page.setViewportSize({ width: 1280, height: 800 })
   await until(() => ada.page.evaluate(() => !document.querySelector('#win').classList.contains('compact') || null), 5000)
+  check('a computer: its bubble too', await twoFaces('.dmd-bubble'))
   await ada.page.click('#dmdock .dmd-bubble >> nth=-1')
+  await ada.page.waitForSelector('#dmdock .dmd-win .dmd-head')
+  check('and the head of its window', await twoFaces('.dmd-head'))
   await ada.page.click('#dmdock .dmd-win .dmd-grow')
+  // A short answer to a long line: its buttons stand beside its bubble, and leave the name and the words answered readable.
+  await ben.page.evaluate(([g, id]) => window.__rooftop.home.say(g, 'oui', undefined, id), [gid, await ada.page.evaluate((g) => window.__rooftop.home.talk(g).notes.at(-1).id, gid)])
+  const short = ada.page.locator('#lines > p[data-message]:has(.replyref)').last()
+  await short.locator('.bub').hover()
+  await ada.page.waitForSelector('#lines .linebar', { state: 'visible' })
+  const aside = await short.evaluate((one) => {
+    const [bar, quote, bubble] = [document.querySelector('#lines .linebar'), one.querySelector('.replyref'), one.querySelector('.bub')].map((it) => it.getBoundingClientRect())
+    return { clear: bar.top >= quote.bottom || bar.left >= quote.right, gap: Math.round(bar.left - bubble.right) }
+  })
+  check('the buttons of a short answer do not cover what it answers', aside.clear && Math.abs(aside.gap - 6) <= 1, JSON.stringify(aside))
   const line = ada.page.locator('#lines > p[data-message]', { hasText: 'moi je compte' }).last()
   await line.click({ button: 'right' })
   await ada.page.click('#menu [data-act="report"]')

@@ -9,9 +9,9 @@ try {
   await page.click('#contactbook .cb-room.text-only .cb-room-go:has-text("Lobby")')
   const say = page.locator('#say')
   const field = page.locator('#sayinput')
-  const layer = page.locator('#saystylelayer')
-  const frameOpen = page.locator('#sayframeopen')
-  const frameClose = page.locator('#sayframeclose')
+  const layer = page.locator('#say .draft-style-layer')
+  const frameOpen = page.locator('#say .composer-frame-open')
+  const frameClose = page.locator('#say .composer-frame-close')
 
   const sayBefore = await say.boundingBox()
   await field.fill('Hello')
@@ -21,7 +21,8 @@ try {
   assert.equal(await field.evaluate(e => getComputedStyle(e).fontStyle), 'italic')
 
   // Enable Gradient + Guillemets frame from the Aa menu.
-  await page.evaluate(() => document.getElementById('stylebutton').click())
+  await page.click('#say .say-plus')
+  await page.click('#menu [data-plus="style"]')
   await page.locator('.stylepop-chips button', { hasText: /Dégradé|Gradient/ }).click()
   await page.locator('.stylepop-chips button', { hasText: '« abc »' }).click()
   await field.click()
@@ -39,7 +40,7 @@ try {
   assert.ok(await layer.evaluate(e => new Set([...e.querySelectorAll('span[style]')].map(n => n.style.color)).size > 1))
   assert.equal(await field.inputValue(), 'Hello world')
 
-  // Inline frames render flush on the same row inside #sayfield without vertical jump.
+  // Inline frames render flush on the same row inside .say-field without vertical jump.
   assert.equal(await frameOpen.isVisible(), true)
   assert.equal(await frameOpen.textContent(), '«')
   assert.equal(await frameClose.isVisible(), true)

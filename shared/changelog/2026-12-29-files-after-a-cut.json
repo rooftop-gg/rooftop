@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Un fichier ou un vocal envoyé à un ami pendant une coupure part dès que le réseau revient.",
+      "en": "A file or voice message sent to a friend during a network cut now leaves once you are back online.",
+      "es": "Un archivo o audio enviado a un amigo durante un corte de red sale en cuanto vuelve la conexión.",
+      "es-419": "Un archivo o audio enviado a un amigo durante un corte de red sale en cuanto vuelve la conexión.",
+      "pt": "Um arquivo ou áudio enviado a um amigo durante uma queda de rede sai assim que a conexão volta.",
+      "pt-PT": "Um ficheiro ou áudio enviado a um amigo durante uma falha de rede segue assim que a ligação volta.",
+      "de": "Dateien und Sprachnachrichten an Freunde gehen nach einem Netzausfall raus, sobald du wieder online bist.",
+      "ja": "ネットワーク切断中にフレンドへ送ったファイルや音声は、復帰するとすぐに送信されます。",
+      "zh-CN": "网络中断时发给好友的文件或语音，会在恢复连接后立即送出。",
+      "zh-TW": "網路中斷時傳給好友的檔案或語音，會在恢復連線後立即送出。",
+      "ar": "الملف أو الرسالة الصوتية المرسلة إلى صديق أثناء انقطاع الشبكة تُرسل فور عودة الاتصال."
+    }
+  ]
+}

@@ -89,7 +89,8 @@ interface Way {
 }
 const homeWay = (): Way => ({
   up: home.connected,
-  me: home.me || undefined,
+  // Kept through a cut: what is written meanwhile is still theirs.
+  me: home.owner || undefined,
   say: (to, text, files, reply, _quiet, persona, extras) => home.say(to, text, files, reply, persona, extras),
   pending: (to) => home.pending(to),
   retry: (nonce) => home.retry(nonce),
@@ -308,7 +309,10 @@ async function go(one: Outgoing): Promise<void> {
     if (over.has(one.nonce)) return
     // A file is refused: the rest waits for people to take it off.
     if (one.files.some((file) => file.refused)) { follow(one); return }
-    hand(one, way)
+    // Signed out, or on another server, while its files went up: it waits for the account that wrote it.
+    const now = wayOf(one)
+    if (now?.me !== one.me) { await stuck(one); return }
+    hand(one, now)
   } catch (error) {
     console.warn('[send] files', error)
     const file = one.files.filter((each) => !each.refused)[(error as { index?: number }).index ?? -1]
@@ -386,7 +390,7 @@ export function sendFiles(message: { friend: string | null; channel: string | nu
   const base = message.friend ? '' : net.base
   const now = Date.now()
   const one: Outgoing = {
-    nonce: newNonce(), base, to: message.friend ?? message.channel!, me: (message.friend ? home.me : net.me) || '', at: now, from: now, tries: 0,
+    nonce: newNonce(), base, to: message.friend ?? message.channel!, me: (message.friend ? home.owner : net.me) || '', at: now, from: now, tries: 0,
     text: message.text, reply: message.reply, quiet: message.quiet, persona: message.persona, told: 'sending', keeping: Promise.resolve(),
     files: message.files.map((file, slot) => ({ ...file, slot, pct: 0, url: file.url || URL.createObjectURL(file.file) })),
   }

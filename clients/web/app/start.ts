@@ -12,9 +12,9 @@ import {
   accountState, activeHomeE2ee, activePlaceE2ee, applyAmbiance, applyUrlRoute, arrive, askJoin, channelScopeFor,
   closeMenu, closeRoomModal, currentRouteBase, dmScopeFor, findShared, forApp, goOn, heroOf, home,
   hydrateCustomAmbiance, iconButton, initE2eeListeners, type Invited, joiningState, loadNotes, menu, myStatus, navigationState, notesOpen,
-  openPushPrePrompt, openSpace, paint, paintStyleButton,
+  openPushPrePrompt, openSpace, paint, paintStyle,
   prepareSpace, recorder, recUi, reportTelemetry, rolesModal, searchLocalE2ee, SEEN_VERSION, serverSettings, setHero, setLogin,
-  setMyMood, setMyStatus, setNotes, setSize, settle, syncSendButton, talk, thumb, tr,
+  setMyMood, setMyStatus, setNotes, setSize, settle, syncFeatureControls, syncSendButton, talk, thumb, tr,
 } from './index'
 
 // ---- start
@@ -41,21 +41,15 @@ iconButton($('#gear'), 'settings', t.settings)
 $<HTMLTextAreaElement>('#sayinput').placeholder = t.write
 // The thread is a log for screen readers: what comes in is read out, politely; the words one types are checked.
 $('#lines').setAttribute('aria-label', t.chatLog)
-iconButton($('#composerplus'), 'plus', tr('Plus d’actions', 'More actions'))
-iconButton($('#voicenotebtn'), 'mic', tr('Message vocal', 'Voice message'))
-iconButton($('#attach'), 'plus', t.addFile)
-iconButton($('#sendbutton'), 'send', tr('Envoyer', 'Send'))
 syncSendButton()
-iconButton($('#wizz'), 'zap', t.wizzSend)
-paintStyleButton()
-iconButton($('#emojibutton'), 'smile', t.emojis)
-iconButton($('#gifbutton'), 'gif', t.gifs)
-iconButton($('#soundbutton'), 'music', t.soundbox)
+paintStyle()
+syncFeatureControls()
 for (const tab of document.querySelectorAll<HTMLElement>('#board [data-board]')) tab.textContent = tab.dataset.board === 'gif' ? t.gifs : tab.dataset.board === 'sound' ? t.soundbox : t.emojis
 $('#talk').dataset.drop = t.dropHere
 // KLIPY asks its name in its search field.
-$<HTMLInputElement>('#gifind').placeholder = 'Search KLIPY'
+$<HTMLInputElement>('#gifind').placeholder = tr('Chercher un GIF (KLIPY)…', 'Search KLIPY…')
 $<HTMLInputElement>('#emojifind').placeholder = t.emojiSearch
+$<HTMLInputElement>('#soundfind').placeholder = tr('Filtrer les sons…', 'Filter sounds…')
 setSize(await rooftop.currentSize())
 const acceptIncomingLink = createLinkDeduper()
 applyAmbiance()

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Choisir une langue ne traduit plus le brouillon d'une autre conversation.",
+      "en": "Choosing a language no longer translates the draft of another conversation.",
+      "es": "Elegir un idioma ya no traduce el borrador de otra conversación.",
+      "es-419": "Elegir un idioma ya no traduce el borrador de otra conversación.",
+      "pt": "Escolher um idioma não traduz mais o rascunho de outra conversa.",
+      "pt-PT": "Escolher um idioma já não traduz o rascunho de outra conversa.",
+      "de": "Eine Sprache zu wählen übersetzt nicht mehr den Entwurf eines anderen Chats.",
+      "ja": "言語を選んでも、別の会話の下書きは翻訳されなくなりました。",
+      "zh-CN": "选择语言不再翻译另一个会话的草稿。",
+      "zh-TW": "選擇語言不再翻譯另一個對話的草稿。",
+      "ar": "اختيار لغة لم يعد يترجم مسودة محادثة أخرى."
+    }
+  ]
+}

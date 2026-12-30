@@ -1,6 +1,6 @@
 //! A message's menu: react, edit, answer, forward, copy, translate, keep, pin, delete, report.
 
-use gpui::{AnyElement, Context, Div, Focusable, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
 
 use crate::{
     assets::icon,
@@ -8,7 +8,7 @@ use crate::{
     protocol::{Channel, ClientMessage, FileRef},
     store::BookmarkItem,
     theme::ThemeTokens,
-    ui::{ActiveView, BoardTab, RooftopApp},
+    ui::{ActiveView, At, BoardTab, RooftopApp},
 };
 use super::{person::{friendship, report}, pieces::{Card, RowSpec, menu_row, menu_sep}};
 
@@ -136,7 +136,7 @@ pub(super) fn message(
     }
     if !l.mine {
         let spec = RowSpec::new("mmsg-rep", w.t("Signaler", "Report")).danger();
-        card = card.child(report(spec, &l.author_id, &l.author, Some(l.id), t, cx));
+        card = card.child(report(spec, &l.author_id, &l.author, Some((l.is_dm, l.id)), t, cx));
     }
     card
 }
@@ -204,7 +204,7 @@ fn reactions(app: &RooftopApp, l: &Line, t: ThemeTokens, cx: &mut Context<Roofto
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.react_target = Some((is_dm, target.clone(), mid));
-                this.open_picker_board_at(BoardTab::Emoji, Some(ev.position()), cx);
+                this.open_picker_board_at(&At::Main, BoardTab::Emoji, Some(ev.position()), cx);
                 this.close_menu();
             }))
             .child(icon("smile-plus", 15., t.c(t.t2))),
@@ -218,14 +218,8 @@ fn edit(l: &Line, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Any
         t,
         move |this, _, cx| {
             this.close_menu();
-            if is_dm
-                && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target)
-                && !this.dm_dock.is_open(&target)
-            {
-                this.dm_dock_grow(&target);
-                this.commit_thread_view_switch(cx);
-            }
-            this.start_msg_edit(is_dm, target.clone(), mid, &text, cx);
+            let at = this.at_reading(is_dm, &target);
+            this.start_msg_edit(&at, is_dm, target.clone(), mid, &text, cx);
         },
         cx,
     )
@@ -237,25 +231,9 @@ fn reply(l: &Line, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> An
     menu_row(
         RowSpec::new("mmsg-reply", w.t("Répondre", "Reply")).ico("reply"),
         t,
-        move |this, window, cx| {
-            let in_dock = is_dm
-                && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target)
-                && this.dm_dock.is_open(&target);
-            if in_dock {
-                this.dm_dock_replies
-                    .insert(target.clone(), (rep_id, rep_name.clone(), rep_snip.clone()));
-                if let Some(input) = this.dm_dock_inputs.get(&target) {
-                    window.focus(&input.focus_handle(cx), cx);
-                }
-            } else {
-                if is_dm && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target) {
-                    this.dm_dock_grow(&target);
-                    this.commit_thread_view_switch(cx);
-                }
-                this.reply_to = Some((rep_id, rep_name.clone(), rep_snip.clone()));
-                this.reply_quiet = (!is_dm && !is_mine).then_some(false);
-                this.auto_focus_chat = true;
-            }
+        move |this, _, _| {
+            let at = this.at_reading(is_dm, &target);
+            this.start_reply(&at, (rep_id, rep_name.clone(), rep_snip.clone()), (!is_dm && !is_mine).then_some(false));
             this.close_menu();
         },
         cx,

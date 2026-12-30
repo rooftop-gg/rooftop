@@ -19,7 +19,7 @@ use crate::{
     protocol::{FileRef, PlayedSound, Reaction, ReplyRef},
     theme::ThemeTokens,
     ui::{
-        ActiveView, BoardTab, ModalKind, RooftopApp, names_list,
+        ActiveView, At, BoardTab, ModalKind, RooftopApp, Writing, names_list,
         a11y::{self, TipButton},
         chrome::{Avatar, AvatarStatus, render_avatar, render_bot_badge, render_official_avatar, render_official_badge, render_official_trust_banner, render_team_badge},
         dm_panel::{
@@ -90,7 +90,8 @@ pub(super) use format::is_gif_url;
 pub(in crate::ui) use format::{line_cards, line_gif, LineCards};
 use cards::extract_preview_url;
 pub(in crate::ui) use chat_line::OutboxAnnouncer;
-pub(in crate::ui) use chat_column::{ChatColumnCache, render_dm_dock_thread};
+pub(in crate::ui) use chat_column::{ChatColumnCache, jump_to_end_pill, jump_to_end_row, render_dm_dock_thread, render_dock_composer};
+pub(in crate::ui) use attachments::render_chat_drop_overlay;
 pub use no_conversation::{FriendsFilter, render_no_conversation};
 #[cfg(test)]
 pub(super) use no_conversation::friends_for;
@@ -138,32 +139,6 @@ struct UnifiedMsg {
 /// Whether a room's text can fold now, from the button at the right of the top bar, and whether it is folded: only
 /// beside a stage one is in, a window wide enough to set the text beside it (narrower, only to bring folded text
 /// back), no stream watched large.
-/// Switch the chat composer to a spacious 2-row layout (100% full-width text input on top,
-/// balanced compact action toolbar below) whenever keeping the buttons inline would leave
-/// less than 220 px of typing space.
-pub fn composer_should_stack(chat_col_w: f32, visible_btns: usize, btn_sz: f32) -> bool {
-    let inner_w = (chat_col_w - 48.0).max(0.0);
-    let toolbar_w = (visible_btns as f32) * btn_sz
-        + (visible_btns.saturating_sub(1) as f32) * 4.0;
-    (inner_w - toolbar_w) < 220.0
-}
-
-#[cfg(test)]
-mod tests_composer {
-    use super::composer_should_stack;
-
-    #[test]
-    fn narrow_room_chat_stacks_composer_to_preserve_typing_width() {
-        // Side-by-side 1/3 room chat column (340-460 px) with 6 buttons must ALWAYS stack so typing gets full width.
-        assert!(composer_should_stack(340.0, 6, 34.0));
-        assert!(composer_should_stack(420.0, 6, 34.0));
-        assert!(composer_should_stack(460.0, 6, 34.0));
-        // Wide full-screen DM or read-only room (600+ px) stays on one sleek inline row.
-        assert!(!composer_should_stack(600.0, 6, 34.0));
-        assert!(!composer_should_stack(520.0, 4, 34.0));
-    }
-}
-
 pub fn render_room_or_dm(
     app: &mut RooftopApp,
     t: ThemeTokens,
@@ -556,6 +531,8 @@ struct ChatCtx {
     selection_scope: crate::ui::MsgSelectionScope,
     /// Prefix for GPUI hover group names so rows in main chat and mini-chat never share a group.
     group_prefix: &'static str,
+    /// Where its lines are answered and changed.
+    at: At,
 }
 
 /// One row of the thread. The list (`gpui::list`) draws only the rows on screen (C18).

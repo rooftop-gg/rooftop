@@ -98,7 +98,7 @@ try {
   await until(() => page.ask(`(() => { const row = [...document.querySelectorAll('button, [role=button]')].filter((one) => one.offsetParent && /^\\s*Anna\\b/.test(one.innerText ?? '')).at(-1); row?.click(); return !!document.querySelector('#sayinput')?.offsetParent })()`), 15_000)
   await page.ask(`(() => { const box = document.querySelector('#sayinput'); box.focus(); document.execCommand('insertText', false, ${JSON.stringify(SECRET)}); return 1 })()`)
   await wait(500)
-  await page.ask(`document.querySelector('#sendbutton').click(); 1`)
+  await page.ask(`document.querySelector('#say .say-send').click(); 1`)
   const sealed = await until(() => page.ask(`window.__rooftop.home.talk('${anna.id}').notes.some((n) => n.e2ee && !n.text)`), 20_000)
   await photo('2-shell-message')
   check('the shell sent an encrypted message', !!sealed)

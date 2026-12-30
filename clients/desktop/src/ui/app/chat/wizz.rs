@@ -57,6 +57,17 @@ impl RooftopApp {
         self.may_talk_in_current_voice() && self.my_pause_left(ch_id).is_none()
     }
 
+    /// Whether a wizz may go to this conversation now, and what its button says.
+    pub(in crate::ui) fn wizz_state(&self, with: &str, w: Words) -> (&'static str, bool) {
+        let blocked = self.dm_wizz_blocked_reason(with);
+        let tip = match blocked {
+            Some("offline") => w.t("Hors ligne, impossible d'envoyer un wizz", "Offline, can't send a nudge"),
+            Some("busy") => w.t("Ne pas déranger, impossible d'envoyer un wizz", "Do not disturb, can't send a nudge"),
+            _ => w.t("Envoyer un wizz", "Send a nudge"),
+        };
+        (tip, blocked.is_none() && self.wizz_cooldown_secs(&format!("dm:{with}")).is_none())
+    }
+
     pub fn dm_wizz_blocked_reason(&self, with: &str) -> Option<&'static str> {
         if let Some(f) = self.friends.iter().find(|x| x.id == with) {
             if !f.online {

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Les bulles de messages privés ne recouvrent plus la barre d'écriture : elles se posent juste au-dessus.",
+      "en": "Private message bubbles no longer cover the bar you write in: they sit just above it.",
+      "es": "Las burbujas de mensajes privados ya no tapan la barra donde escribes: quedan justo encima.",
+      "es-419": "Las burbujas de mensajes privados ya no tapan la barra donde escribes: quedan justo arriba.",
+      "pt": "As bolhas de mensagens privadas não cobrem mais a barra em que você escreve: ficam logo acima.",
+      "pt-PT": "As bolhas de mensagens privadas já não tapam a barra onde escreves: ficam logo acima.",
+      "de": "Die Blasen privater Nachrichten verdecken die Schreibleiste nicht mehr: Sie stehen direkt darüber.",
+      "ja": "プライベートメッセージのバブルが入力バーを隠さなくなり、そのすぐ上に表示されます。",
+      "zh-CN": "私信气泡不再遮挡输入栏，而是显示在它的正上方。",
+      "zh-TW": "私訊泡泡不再遮住輸入列，而是顯示在它的正上方。",
+      "ar": "لم تعد فقاعات الرسائل الخاصة تغطي شريط الكتابة، بل تظهر فوقه مباشرة."
+    }
+  ]
+}

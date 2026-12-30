@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Le bouton des membres reste marqué tant que leur liste est ouverte, comme sur l'ordinateur.",
+      "en": "The members button stays marked while their list is open, as on the desktop app.",
+      "es": "El botón de miembros sigue marcado mientras su lista está abierta, como en la app de escritorio.",
+      "es-419": "El botón de miembros sigue marcado mientras su lista está abierta, como en la app de escritorio.",
+      "pt": "O botão de membros fica marcado enquanto a lista está aberta, como no app para computador.",
+      "pt-PT": "O botão de membros fica marcado enquanto a lista está aberta, como na app para computador.",
+      "de": "Der Mitglieder-Button bleibt markiert, solange die Liste offen ist, wie in der Desktop-App.",
+      "ja": "メンバー一覧を開いている間、デスクトップアプリと同じくメンバーボタンが強調表示されます。",
+      "zh-CN": "成员列表打开时，成员按钮会保持高亮，与桌面应用一致。",
+      "zh-TW": "成員清單開啟時，成員按鈕會保持醒目，與桌面應用程式一致。",
+      "ar": "يبقى زر الأعضاء مميزًا ما دامت قائمتهم مفتوحة، كما في تطبيق الحاسوب."
+    }
+  ]
+}

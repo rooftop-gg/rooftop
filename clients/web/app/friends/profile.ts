@@ -20,10 +20,12 @@ import { $, addresses, kept, make, net, norm, rooftop } from '../core'
 import '../shell'
 import type { PhotoCrop } from '../settings/photo-crop'
 import {
-  accountState, applySettingsSection, avatarPresetSlotOf, avatarTintOf, closeMenu, conversation, createAvatar,
+  accountState, applySettingsSection, avatarPresetSlotOf, avatarTintOf, closeMenu, createAvatar,
   defaultAvatarAsset, home, inboxState, inviteScope, me, menu, online, paint, paintLines, paintSettings, preferredAvatarSrc,
-  renderMessageBody, rooms, setTab, shared, showNoticeToast, sizeSayInput, textOf, tr,
+  renderMessageBody, rooms, setTab, shared, showNoticeToast, talkViews, textOf, tr, paintBars, writingIn,
 } from '../index'
+import type { Composer } from '../chat/composer'
+import type { TalkView } from '../chat/talk-view'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const friendsProfileState = {} as {
@@ -465,8 +467,6 @@ export function frameLabel(f: ChatFrame): string {
 // Keep the native textarea for selection, spellcheck and IME, and render multicolor runs
 // in-place behind transparent ink with identical font metrics and inline frame glyphs (zero layout shift).
 let composerPersona: MessagePersona | undefined
-let previewSignature = ''
-let draftLayerBound = false
 const MAX_INLINE_WEB_COLOR_CHARS = 800
 
 function syncDraftLayerMetrics(input: HTMLTextAreaElement, layer: HTMLElement): void {
@@ -488,31 +488,20 @@ function syncDraftLayerMetrics(input: HTMLTextAreaElement, layer: HTMLElement): 
   layer.scrollLeft = input.scrollLeft
 }
 
-function bindDraftLayerObservers(input: HTMLTextAreaElement): void {
-  if (draftLayerBound) return
-  draftLayerBound = true
-  input.addEventListener('scroll', () => {
-    const layer = document.getElementById('saystylelayer')
-    if (layer && !layer.hidden) {
-      layer.scrollTop = input.scrollTop
-      layer.scrollLeft = input.scrollLeft
-    }
+/** The coloured words stay over the ones typed, however the field moves. */
+export function wireDraftStyle({ field, dress: { layer } }: Composer): void {
+  field.addEventListener('scroll', () => {
+    if (layer.hidden) return
+    layer.scrollTop = field.scrollTop
+    layer.scrollLeft = field.scrollLeft
   }, { passive: true })
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => {
-      const layer = document.getElementById('saystylelayer')
-      if (layer && !layer.hidden) syncDraftLayerMetrics(input, layer)
-    }).observe(input)
-  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (!layer.hidden) syncDraftLayerMetrics(field, layer) }).observe(field)
 }
 
-export function paintDraftStyle(input: HTMLTextAreaElement): void {
-  bindDraftLayerObservers(input)
-  const field = input.closest('#sayfield')
-  const layer = document.getElementById('saystylelayer')
+export function paintDraftStyle({ field: input, dress: { box, layer } }: Composer): void {
   const raw = input.value
   const hasText = raw.length > 0
-  if (field) field.classList.toggle('has-text', hasText)
+  box.classList.toggle('has-text', hasText)
 
   const style = composerPersona?.style
   const light = isLightTheme()
@@ -528,15 +517,13 @@ export function paintDraftStyle(input: HTMLTextAreaElement): void {
   }
 
   const multicolor = !!(resolved?.expressive && (resolved.mode === 'alt_char' || resolved.mode === 'alt_word' || resolved.mode === 'gradient'))
-  if (!layer || !multicolor || !hasText || !resolved) {
+  if (!multicolor || !hasText || !resolved) {
     input.classList.remove('has-style-layer')
     input.style.removeProperty('--cs-caret')
-    if (layer) {
-      layer.hidden = true
-      layer.textContent = ''
-      layer.classList.remove('cs-underline', 'cs-strike')
-      layer.style.removeProperty('--cs-ul')
-    }
+    layer.hidden = true
+    layer.textContent = ''
+    layer.classList.remove('cs-underline', 'cs-strike')
+    layer.style.removeProperty('--cs-ul')
     return
   }
 
@@ -605,18 +592,14 @@ export function paintDraftStyle(input: HTMLTextAreaElement): void {
   syncDraftLayerMetrics(input, layer)
 }
 
-function syncComposerStyle(prof: Profile, style: ChatStyle | undefined, light: boolean): void {
-  const input = document.querySelector<HTMLTextAreaElement>('#sayinput')
-  if (!input) return
+/** The style chosen, on the field of a composer: what leaves from it looks as it does there. */
+function dressField(say: Composer, prof: Profile, style: ChatStyle | undefined, light: boolean): void {
+  const { field: input, dress } = say
   const sig = JSON.stringify([prof.color, style, light, document.documentElement.dataset.palette])
-  if (sig === previewSignature) return
-  previewSignature = sig
-  composerPersona = style ? personaFromProfile(prof, '', style) : undefined
+  if (sig === dress.worn) return
+  dress.worn = sig
   for (const cls of Array.from(input.classList)) if (cls.startsWith('cs-')) input.classList.remove(cls)
   for (const prop of ['color', 'background-color', 'border-radius', '--cs-ul', '--cs-caret']) input.style.removeProperty(prop)
-  const field = document.getElementById('sayfield')
-  const openEl = document.getElementById('sayframeopen')
-  const closeEl = document.getElementById('sayframeclose')
   let frameOpen = ''
   let frameClose = ''
   let frameColor = ''
@@ -636,40 +619,38 @@ function syncComposerStyle(prof: Profile, style: ChatStyle | undefined, light: b
     frameClose = resolved.frameClose.trim()
     frameColor = resolved.frameColor
   }
-  if (openEl) {
-    openEl.textContent = frameOpen
-    openEl.hidden = !frameOpen
-    if (frameOpen) openEl.style.color = frameColor
-    else openEl.style.removeProperty('color')
+  for (const [el, glyph] of [[dress.open, frameOpen], [dress.close, frameClose]] as const) {
+    el.textContent = glyph
+    el.hidden = !glyph
+    if (glyph) el.style.color = frameColor
+    else el.style.removeProperty('color')
   }
-  if (closeEl) {
-    closeEl.textContent = frameClose
-    closeEl.hidden = !frameClose
-    if (frameClose) closeEl.style.color = frameColor
-    else closeEl.style.removeProperty('color')
-  }
-  if (field) {
-    field.classList.toggle('has-frame-open', !!frameOpen)
-    field.classList.toggle('has-frame-close', !!frameClose)
-  }
-  sizeSayInput()
+  dress.box.classList.toggle('has-frame-open', !!frameOpen)
+  dress.box.classList.toggle('has-frame-close', !!frameClose)
+  say.size()
 }
 
-export function paintStyleButton(): void {
-  const btn = document.querySelector<HTMLButtonElement>('#stylebutton')
-  const inFriend = !!conversation()
-  const prof = activeProfileForContext(inFriend)
-  const style = activeMessageStyle(prof)
-  const active = hasExpressiveStyle(style)
+/** The colour of what is written in this style, on the bar; empty for a plain one. */
+export function adaptedStyleColor(style: ChatStyle | undefined): string {
+  if (!hasExpressiveStyle(style)) return ''
   const isLight = isLightTheme()
-  syncComposerStyle(prof, style, isLight)
-  if (!btn) return
-  btn.classList.toggle('on', active)
-  btn.textContent = 'Aa'
-  btn.title = t.profileStyleBtn
-  btn.setAttribute('aria-label', t.profileStyleBtn)
-  if (active) btn.style.color = adaptTextColor(prof.color, isLight, isLight ? '#CAC3DC' : '#26262E', 5.0)
-  else btn.style.removeProperty('color')
+  return adaptTextColor(activeProfileForContext().color, isLight, isLight ? '#CAC3DC' : '#26262E', 5.0)
+}
+/** The writing style taken off, here and for the next time. */
+export function clearStyle(): void {
+  friendsProfileState.composerStyleOverride = null
+  home.saveProfile({ id: activeProfileForContext().id, style: null })
+  sound('tick')
+  paintStyle()
+}
+/** The style chosen, on every field one writes in and in their bars. */
+export function paintStyle(): void {
+  const prof = activeProfileForContext()
+  const style = activeMessageStyle(prof)
+  const isLight = isLightTheme()
+  composerPersona = style ? personaFromProfile(prof, '', style) : undefined
+  for (const { say } of talkViews) dressField(say, prof, style, isLight)
+  paintBars()
 }
 
 function renderPreviewBubble(profile: Profile, style: ChatStyle | undefined, sampleText: string, followText?: string): HTMLElement {
@@ -797,17 +778,15 @@ export function stylePresetChips(style: ChatStyle | undefined, color: string, pi
   return row
 }
 
-export function openStyleMenu(): void {
-  const btn = $('#stylebutton')
-  if (!btn) return
-  const inFriend = !!conversation()
+/** The writing style, tried on the words of the composer it was opened from. */
+export function openStyleMenu(view: TalkView, btn: Element): void {
   menu.openFrom(btn, (box) => {
     const content = make('div', 'stylepop-body')
     content.addEventListener('click', (e) => e.stopPropagation())
     box.append(content)
     const paintPop = () => {
       content.replaceChildren()
-      const prof = activeProfileForContext(inFriend)
+      const prof = activeProfileForContext()
       const curStyle: ChatStyle = { ...(activeMessageStyle(prof) ?? {}) }
       const isLight = isLightTheme()
 
@@ -815,18 +794,15 @@ export function openStyleMenu(): void {
         const next = patch === null ? null : (cleanChatStyle({ ...curStyle, ...patch }) ?? null)
         friendsProfileState.composerStyleOverride = next
         if (accountState.account.signedIn) home.saveProfile({ id: prof.id, style: next })
-        paintStyleButton()
+        paintStyle()
         paintPop()
       }
 
       const head = make('div', 'stylepop-head')
       head.append(make('b', '', t.styleComposerTitle))
-      if (friendsProfileState.composerStyleOverride !== undefined || hasExpressiveStyle(curStyle)) {
+      if (friendsProfileState.composerStyleOverride || hasExpressiveStyle(curStyle)) {
         const reset = textButton('b b-quiet b-sm', t.profileStyleReset, () => {
-          friendsProfileState.composerStyleOverride = undefined
-          home.saveProfile({ id: prof.id, style: null })
-          sound('tick')
-          paintStyleButton()
+          clearStyle()
           paintPop()
         })
         head.append(reset)
@@ -834,7 +810,7 @@ export function openStyleMenu(): void {
       content.append(head)
 
       // 1) Live inline preview (avatar + colored name + tint wash + inline deco)
-      const typed = $<HTMLTextAreaElement>('#sayinput')?.value.trim()
+      const typed = view.say.field.value.trim()
       content.append(renderPreviewBubble(prof, activeMessageStyle(prof), typed || t.profileStylePreviewText))
 
       // 3) 1-click Quick Styles (bridges RP & mIRC/MSN immediately!)
@@ -843,7 +819,7 @@ export function openStyleMenu(): void {
         if (prof.default && pr.color) kept.set(PROFILE_BANNER, bannerColor(pr.color))
         home.saveProfile({ id: prof.id, style: style ?? null, ...(pr.color ? { color: pr.color } : {}) })
         sound('tick')
-        paintStyleButton()
+        paintStyle()
         paintPop()
       })
       content.append(make('small', 'stylepop-lbl', t.profileStylePresets), preRow)
@@ -862,7 +838,7 @@ export function openStyleMenu(): void {
           if (prof.default) kept.set(PROFILE_BANNER, c.hex)
           home.saveProfile({ id: prof.id, color: c.hex })
           sound('tick')
-          paintStyleButton()
+          paintStyle()
           paintPop()
         })
         c1Row.append(sw)
@@ -975,7 +951,7 @@ export function openStyleMenu(): void {
       content.append(foot)
     }
     paintPop()
-  }, { tag: 'style', preferAbove: true, classes: ['stylemenu'], ariaLabel: t.profileStyleBtn })
+  }, { tag: 'style', preferAbove: true, returnTo: () => writingIn(view), classes: ['stylemenu'], ariaLabel: t.profileStyleBtn })
 }
 
 /** Paints a banner or a swatch with the gradient worked out from one colour. */

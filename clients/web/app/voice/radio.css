@@ -261,7 +261,7 @@
     content: ''; grid-column: 2; grid-row: 2 / -1; z-index: 0; pointer-events: none;
     border-radius: 14px; background: var(--s1);
     box-shadow: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--sheet-rim-top) }
-  html.sober #win.extended.inroom:not(.chanread) #talk > :is(.lines, .tray, #typingbar, #replybar, #readonlybar, #say) {
+  html.sober #win.extended.inroom:not(.chanread) :where(#talk) :is(.lines, .tray, #typingbar, #replybar, #readonlybar, #say) {
     position: relative; z-index: 1 }
   html.sober #win.extended.inroom .invitebanner { grid-column: 1; grid-row: 3; margin: 8px 0 10px; z-index: 3 }
   html.sober #win.extended.inroom .roomstage { grid-column: 1; grid-row: 2 / -1 }
@@ -275,17 +275,12 @@
   html.sober #win.extended.inroom:not(.chanread):not(.watching) .talk:has(> .room-banner-bar) > .invitebanner:not([hidden]) { margin-top: 104px }
   html.sober #win.extended.inroom:not(.chanread):not(.watching) .talk:has(> .room-banner-bar) > .invitebanner:not([hidden]) ~ .roomstage { margin-top: 0 }
   html.sober #win.extended.inroom.watching:not(.chanread) .talk > .room-banner-bar { display: none }
-  html.sober #win.extended.inroom #talk > .lines {
+  html.sober #win.extended.inroom :where(#talk) .lines {
     grid-column: 2; grid-row: 2 / 5; min-height: 0; border-radius: 14px 14px 0 0;
-    background: transparent; padding: 12px 10px 6px; box-shadow: none }
-  html.sober #win.extended.inroom #talk > .lines:empty { display: flex; align-items: center; justify-content: center; text-align: center }
-  html.sober #win.extended.inroom #talk > .lines:empty::before { max-width: 240px; font: 400 calc(13.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t3) }
-  html.sober #win.extended.inroom #talk > .lines p { padding: 2px 12px 2px 52px }
-  html.sober #win.extended.inroom #talk > .lines p.opens > .face,
-  html.sober #win.extended.inroom #talk > .lines p.opens > .wh-av { left: 10px }
-  html.sober #win.extended.inroom #talk > .lines p.opens.has-reply::before { left: 27px; width: 19px }
-  html.sober #win.extended.inroom #talk > .lines p.follows time { width: 44px }
-  html.sober #win.extended.inroom .tray { grid-column: 2; grid-row: 5; margin: 4px 10px 0; border-radius: var(--r); background: var(--s2) }
+    background: transparent; padding: 12px 12px 16px; box-shadow: none }
+  html.sober #win.extended.inroom :where(#talk) .lines:empty { display: flex; align-items: center; justify-content: center; text-align: center }
+  html.sober #win.extended.inroom :where(#talk) .lines:empty::before { max-width: 240px; font: 400 calc(13.5px * var(--font-scale, 1))/1.45 var(--body); color: var(--t3) }
+  html.sober #win.extended.inroom :where(#talk) .tray { grid-column: 2; grid-row: 5; margin: 4px 10px 0; border-radius: var(--r); background: var(--s2) }
   html.sober #win.extended.inroom #typingbar {
     grid-column: 2; grid-row: 6; margin: 0; padding: 4px 12px 0; background: transparent; box-shadow: none }
   html.sober #win.extended.inroom #replybar {
@@ -294,5 +289,5 @@
   html.sober #win.extended.inroom #readonlybar {
     grid-column: 2; grid-row: 8; margin: 0 1px 1px; padding: 10px 12px 11px; border-radius: 0 0 13px 13px; background: transparent; box-shadow: none }
   html.sober #win.extended.inroom #say {
-    grid-column: 2; grid-row: 8; z-index: 2; margin: 8px 10px 10px; padding: 4px 4px 4px 0; border-radius: var(--r) }
+    grid-column: 2; grid-row: 8; z-index: 2; margin: 8px 10px 10px }
 }

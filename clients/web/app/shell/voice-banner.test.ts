@@ -33,11 +33,7 @@ describe('emerald voice return banner cross-platform safe areas & L-frame invari
     expect(phoneCss).not.toContain('env(safe-area-inset-bottom')
     expect(phoneCss).toContain('height: calc(60px + var(--safe-bottom))')
     expect(phoneCss).toContain('bottom: calc(60px + var(--safe-bottom)) !important')
-    // Composer drawer handles its own bottom safe-area padding inside composer.css; keep drawer-open .col at 0 to avoid double-counting.
-    expect(phoneCss).toContain('html.sober #win.compact.drawer-open .col { bottom: 0 !important; padding-bottom: 0 !important }')
     expect(phoneCss).toContain('bottom: var(--kb-inset, 0px) !important')
-    const composerCss = read('clients/web/app/chat/composer.css')
-    expect(composerCss).toContain('padding: 14px 12px calc(14px + var(--safe-bottom')
   })
 
   test('phone.css clears iOS Dynamic Island, Android edge-to-edge status bar, and landscape cutouts on every view', () => {

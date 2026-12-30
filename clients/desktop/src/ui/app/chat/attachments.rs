@@ -72,113 +72,119 @@ impl Drop for FilesAdding {
 }
 
 impl RooftopApp {
-    pub fn can_accept_chat_drop(&self) -> bool {
-        if self.active_modal.is_some() || self.chat_focus_blocked() {
-            return false;
-        }
-        match &self.active_view {
-            ActiveView::Dm { .. } => true,
-            ActiveView::Room { channel_id, .. } => self.may_write_room(channel_id),
-            _ => false,
-        }
+    pub fn can_accept_chat_drop(&self, at: &At) -> bool {
+        self.active_modal.is_none() && !self.chat_focus_blocked() && self.thread_key_at(at).is_some()
     }
 
-    pub fn is_file_drag_active(&self, cx: &Context<Self>) -> bool {
-        self.can_accept_chat_drop()
+    /// Files are being dragged over the window, and let go now they would join what is written there.
+    pub fn is_file_drag_active(&self, at: &At, cx: &Context<Self>) -> bool {
+        self.file_drag_at == *at
+            && self.can_accept_chat_drop(at)
             && (self.file_drag_over
                 || cx
                     .active_drag()
                     .is_some_and(|d| d.value.is::<gpui::ExternalPaths>()))
     }
 
-    pub fn has_active_staged_files(&self) -> bool {
-        !self.staged_files.is_empty() && self.staged_for == self.active_thread_draft_key()
+    pub fn has_staged_files(&self, at: &At) -> bool {
+        self.writing_at(at).is_some_and(|wr| !wr.staged_files.is_empty() && wr.staged_for == self.thread_key_at(at))
     }
 
-    pub fn remove_staged_file(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.staged_files.retain(|f| f.id != id);
-        if self.editing_staged_id == Some(id) {
-            self.editing_staged_id = None;
+    pub fn remove_staged_file(&mut self, at: &At, id: u64, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        wr.staged_files.retain(|f| f.id != id);
+        if wr.staged_open == Some(id) {
+            wr.staged_open = None;
         }
-        if self.staged_files.is_empty() {
-            self.staged_for = None;
+        if wr.staged_files.is_empty() {
+            wr.staged_for = None;
         }
-        self.auto_focus_chat = true;
+        self.auto_focus_chat = Some(at.clone());
         cx.notify();
     }
 
-    pub fn clear_staged_files(&mut self, cx: &mut Context<Self>) {
-        self.staged_files.clear();
-        self.staged_for = None;
-        self.editing_staged_id = None;
-        self.auto_focus_chat = true;
+    pub fn clear_staged_files(&mut self, at: &At, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        wr.clear_staged();
+        self.auto_focus_chat = Some(at.clone());
         cx.notify();
     }
 
-    pub fn toggle_staged_spoiler(&mut self, id: u64, cx: &mut Context<Self>) {
-        if let Some(item) = self.staged_files.iter_mut().find(|f| f.id == id) {
+    /// One more file with what is written there; those left from another thread go.
+    pub(in crate::ui) fn stage_file(&mut self, at: &At, file: StagedAttachment) {
+        let key = self.thread_key_at(at);
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        if wr.staged_for != key {
+            wr.staged_files.clear();
+            wr.staged_for = key;
+        }
+        wr.staged_files.push(file);
+    }
+
+    pub fn toggle_staged_spoiler(&mut self, at: &At, id: u64, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        if let Some(item) = wr.staged_files.iter_mut().find(|f| f.id == id) {
             item.spoiler = !item.spoiler;
             cx.notify();
         }
     }
 
-    pub fn toggle_staged_hd(&mut self, id: u64, cx: &mut Context<Self>) {
-        if let Some(item) = self.staged_files.iter_mut().find(|f| f.id == id) {
-            if item.can_toggle_hd() {
-                item.hd = !item.hd;
-                cx.notify();
-            }
+    pub fn toggle_staged_hd(&mut self, at: &At, id: u64, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        if let Some(item) = wr.staged_files.iter_mut().find(|f| f.id == id && f.can_toggle_hd()) {
+            item.hd = !item.hd;
+            cx.notify();
         }
     }
 
-    pub fn toggle_all_staged_hd(&mut self, cx: &mut Context<Self>) {
-        let all_hd = self
-            .staged_files
-            .iter()
-            .filter(|f| f.can_toggle_hd())
-            .all(|f| f.hd);
-        let next = !all_hd;
-        for item in &mut self.staged_files {
-            if item.can_toggle_hd() {
-                item.hd = next;
-            }
+    pub fn toggle_all_staged_hd(&mut self, at: &At, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        let next = !wr.staged_files.iter().filter(|f| f.can_toggle_hd()).all(|f| f.hd);
+        for item in wr.staged_files.iter_mut().filter(|f| f.can_toggle_hd()) {
+            item.hd = next;
         }
         cx.notify();
     }
 
-    pub fn toggle_editing_staged(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.editing_staged_id = if self.editing_staged_id == Some(id) { None } else { Some(id) };
+    /// The panel of one of the files written there, opened or closed.
+    pub fn toggle_editing_staged(&mut self, at: &At, id: u64, cx: &mut Context<Self>) {
+        let Some(wr) = self.writing_at_mut(at) else { return };
+        wr.staged_open = if wr.staged_open == Some(id) { None } else { Some(id) };
         cx.notify();
     }
 
     /// Each file about to be sent has its own field for its description, over the composer; the field of a file that
     /// left goes with it. Before each paint: however the files came or went.
     pub(in crate::ui) fn sync_alt_inputs(&mut self, cx: &mut Context<Self>) {
-        self.alt_inputs.retain(|id, _| self.staged_files.iter().any(|f| f.id == *id));
-        let new: Vec<(u64, String)> = self
-            .staged_files
-            .iter()
-            .filter(|f| !self.alt_inputs.contains_key(&f.id))
-            .map(|f| (f.id, f.alt.clone().unwrap_or_default()))
-            .collect();
-        for (id, alt) in new {
-            let input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
-            input.update(cx, |s, cx| s.emplace(&alt, cx));
-            cx.subscribe(&input, move |this, input, _: &TextChanged, cx| {
-                let alt = crate::protocol::clean_file_alt(input.read(cx).as_str());
-                if let Some(file) = this.staged_files.iter_mut().find(|f| f.id == id) {
-                    file.alt = alt;
+        for wr in self.writings_mut() {
+            wr.alt_inputs.retain(|id, _| wr.staged_files.iter().any(|f| f.id == *id));
+            for file in &wr.staged_files {
+                let id = file.id;
+                if wr.alt_inputs.contains_key(&id) {
+                    continue;
                 }
-                cx.notify();
-            })
-            .detach();
-            self.alt_inputs.insert(id, input);
+                let input = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
+                let alt = file.alt.clone().unwrap_or_default();
+                input.update(cx, |s, cx| s.emplace(&alt, cx));
+                // By the file's own number, wherever it is by then: its bubble may have grown into Messages.
+                cx.subscribe(&input, move |this, input, _: &TextChanged, cx| {
+                    let alt = crate::protocol::clean_file_alt(input.read(cx).as_str());
+                    let mut files = this.writings_mut().flat_map(|wr| wr.staged_files.iter_mut());
+                    if let Some(file) = files.find(|f| f.id == id) {
+                        file.alt = alt;
+                    }
+                    cx.notify();
+                })
+                .detach();
+                wr.alt_inputs.insert(id, input);
+            }
         }
     }
 
-    /// Whether one is writing a file's description.
-    pub(in crate::ui) fn describing_a_file(&self, window: &Window, cx: &App) -> bool {
-        self.alt_inputs.values().any(|input| input.focus_handle(cx).is_focused(window))
+    /// Whether one is writing a file's description there.
+    pub(in crate::ui) fn describing_a_file(&self, at: &At, window: &Window, cx: &App) -> bool {
+        self.writing_at(at)
+            .is_some_and(|wr| wr.alt_inputs.values().any(|input| input.focus_handle(cx).is_focused(window)))
     }
 
     fn files_adding(&mut self, target_key: String, ticket: u64) -> FilesAdding {
@@ -192,13 +198,9 @@ impl RooftopApp {
         start
     }
 
-    /// How many more files the message being written in `target_key` can take; says so when it is full.
-    fn staged_slots(&mut self, target_key: &str, cx: &mut Context<Self>) -> Option<usize> {
-        let existing = if self.staged_for.as_deref() == Some(target_key) {
-            self.staged_files.len()
-        } else {
-            0
-        };
+    /// How many more files the message being written there can take; says so when it is full.
+    fn staged_slots(&mut self, at: &At, cx: &mut Context<Self>) -> Option<usize> {
+        let existing = if self.has_staged_files(at) { self.writing_at(at)?.staged_files.len() } else { 0 };
         let slots = MAX_STAGED_FILES.saturating_sub(existing);
         if slots == 0 {
             let w = Words::new(self.store.lang);
@@ -212,12 +214,13 @@ impl RooftopApp {
         Some(slots)
     }
 
-    pub fn stage_paths_for_chat(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
-        self.stage_paths_for_chat_with_spoiler(paths, false, cx);
+    pub fn stage_paths_for_chat(&mut self, at: &At, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        self.stage_paths_for_chat_with_spoiler(at, paths, false, cx);
     }
 
     pub fn stage_paths_for_chat_with_spoiler(
         &mut self,
+        at: &At,
         paths: Vec<std::path::PathBuf>,
         force_spoiler: bool,
         cx: &mut Context<Self>,
@@ -226,8 +229,8 @@ impl RooftopApp {
             return;
         }
         let w = Words::new(self.store.lang);
-        if !self.can_accept_chat_drop() {
-            if matches!(self.active_view, ActiveView::Room { .. }) {
+        if !self.can_accept_chat_drop(at) {
+            if matches!(self.view_at(at), ActiveView::Room { .. }) {
                 self.push_toast(w.t(
                     "Ce salon est en lecture seule.",
                     "This room is read-only.",
@@ -236,10 +239,10 @@ impl RooftopApp {
             }
             return;
         }
-        let Some(target_key) = self.active_thread_draft_key() else {
+        let Some(target_key) = self.thread_key_at(at) else {
             return;
         };
-        let Some(slots) = self.staged_slots(&target_key, cx) else {
+        let Some(slots) = self.staged_slots(at, cx) else {
             return;
         };
         let start_id = self.alloc_staged_ids(paths.len());
@@ -257,13 +260,14 @@ impl RooftopApp {
 
     pub fn stage_pasted_image(
         &mut self,
+        at: &At,
         bytes: Vec<u8>,
         name: String,
         mime: &'static str,
         cx: &mut Context<Self>,
     ) {
         let w = Words::new(self.store.lang);
-        if !self.can_accept_chat_drop() {
+        if !self.can_accept_chat_drop(at) {
             return;
         }
         if bytes.is_empty() {
@@ -280,10 +284,10 @@ impl RooftopApp {
             cx.notify();
             return;
         }
-        let Some(target_key) = self.active_thread_draft_key() else {
+        let Some(target_key) = self.thread_key_at(at) else {
             return;
         };
-        if self.staged_slots(&target_key, cx).is_none() {
+        if self.staged_slots(at, cx).is_none() {
             return;
         }
         let id = self.alloc_staged_ids(1);
@@ -349,7 +353,7 @@ impl RooftopApp {
         });
     }
 
-    pub fn handle_chat_paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn handle_chat_paste(&mut self, at: &At, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(item) = cx.read_from_clipboard() {
             for entry in item.entries() {
                 match entry {
@@ -364,14 +368,14 @@ impl RooftopApp {
                             _ => ("png", "image/png"),
                         };
                         let fname = format!("clipboard.{ext}");
-                        self.stage_pasted_image(img.bytes.clone(), fname, mime, cx);
+                        self.stage_pasted_image(at, img.bytes.clone(), fname, mime, cx);
                         cx.notify();
                         return;
                     }
                     ClipboardEntry::ExternalPaths(ext_paths) => {
                         let paths = ext_paths.paths().to_vec();
                         if !paths.is_empty() {
-                            self.stage_paths_for_chat(paths, cx);
+                            self.stage_paths_for_chat(at, paths, cx);
                             cx.notify();
                             return;
                         }
@@ -379,7 +383,7 @@ impl RooftopApp {
                     ClipboardEntry::String(s) => {
                         let paths = parse_clipboard_file_paths(s.text());
                         if !paths.is_empty() {
-                            self.stage_paths_for_chat(paths, cx);
+                            self.stage_paths_for_chat(at, paths, cx);
                             cx.notify();
                             return;
                         }
@@ -387,51 +391,56 @@ impl RooftopApp {
                 }
             }
         }
-        if let Some(md) = crate::os_shell::read_clipboard_html()
+        // The tests have a clipboard of their own: never the one of whoever runs them.
+        let html = if cfg!(test) { None } else { crate::os_shell::read_clipboard_html() };
+        if let Some(md) = html
             .and_then(|html| crate::format::html_to_markdown(&html))
             .filter(|md| !md.is_empty())
         {
-            self.chat_input.update(cx, |s, cx| {
-                gpui::EntityInputHandler::replace_text_in_range(s, None, &md, window, cx);
-            });
-            if !self.chat_input.focus_handle(cx).is_focused(window) {
-                window.focus(&self.chat_input.focus_handle(cx), cx);
-            }
-            cx.notify();
+            self.paste_words(at, &md, window, cx);
             return;
         }
         if let Some(raw) = cx.read_from_clipboard().and_then(|item| item.text()) {
             let clean = sanitize_pasted_chat_text(&raw);
-            self.chat_input.update(cx, |s, cx| {
-                gpui::EntityInputHandler::replace_text_in_range(s, None, &clean, window, cx);
-            });
-            if !self.chat_input.focus_handle(cx).is_focused(window) {
-                window.focus(&self.chat_input.focus_handle(cx), cx);
-            }
-            cx.notify();
+            self.paste_words(at, &clean, window, cx);
             return;
         }
         window.dispatch_action(Box::new(edit_actions::Paste), cx);
     }
 
-    pub fn handle_chat_file_drop_with_spoiler(
-        &mut self,
-        paths: &[std::path::PathBuf],
-        force_spoiler: bool,
-        cx: &mut Context<Self>,
-    ) {
-        self.file_drag_over = false;
-        self.file_drag_count = 0;
-        self.stage_paths_for_chat_with_spoiler(paths.to_vec(), force_spoiler, cx);
+    fn paste_words(&mut self, at: &At, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.writing_at(at).map(|wr| wr.input.clone()) else { return };
+        input.update(cx, |s, cx| {
+            gpui::EntityInputHandler::replace_text_in_range(s, None, words, window, cx);
+        });
+        if !input.focus_handle(cx).is_focused(window) {
+            window.focus(&input.focus_handle(cx), cx);
+        }
         cx.notify();
     }
 
-    pub fn attach_file_to_chat(&mut self, cx: &mut Context<Self>) {
+    /// Where files let go at this point of the window go: the bubble under it, else the room or the conversation shown.
+    pub(in crate::ui) fn at_under(&self, point: gpui::Point<gpui::Pixels>) -> At {
+        self.dm_dock
+            .open
+            .iter()
+            .find(|id| self.dock_writing.get(*id).and_then(|wr| wr.window_rect.get()).is_some_and(|b| b.contains(&point)))
+            .map_or(At::Main, |id| At::Dock(id.clone()))
+    }
+
+    pub fn handle_chat_file_drop(&mut self, at: &At, paths: &[std::path::PathBuf], force_spoiler: bool, cx: &mut Context<Self>) {
+        self.file_drag_over = false;
+        self.file_drag_count = 0;
+        self.stage_paths_for_chat_with_spoiler(at, paths.to_vec(), force_spoiler, cx);
+        cx.notify();
+    }
+
+    pub fn attach_file_to_chat(&mut self, at: &At, cx: &mut Context<Self>) {
         let w = Words::new(self.store.lang);
-        if !self.can_accept_chat_drop() {
+        if !self.can_accept_chat_drop(at) {
             return;
         }
-        let token_ok = match &self.active_view {
+        let token_ok = match self.view_at(at) {
             ActiveView::Room { .. } => self.server_upload_token.is_some(),
             ActiveView::Dm { .. } => self.home_upload_token.is_some(),
             _ => false,
@@ -444,10 +453,10 @@ impl RooftopApp {
             cx.notify();
             return;
         }
-        let Some(target_key) = self.active_thread_draft_key() else {
+        let Some(target_key) = self.thread_key_at(at) else {
             return;
         };
-        let Some(slots) = self.staged_slots(&target_key, cx) else {
+        let Some(slots) = self.staged_slots(at, cx) else {
             return;
         };
         let start_id = self.alloc_staged_ids(MAX_STAGED_FILES);

@@ -13,13 +13,12 @@ impl RooftopApp {
         let is_call_heard = note.heard.is_some();
         let is_system = note.system == Some(true);
         let viewing_dm = matches!(&self.active_view, ActiveView::Dm { with: w_id } if w_id == &with);
-        // Its small window open counts as reading it, as Messages does.
         let in_dock = self.dm_dock.is_open(&with);
         let actively_reading_dm = is_actively_viewing_dm(
             viewing_dm,
             self.last_window_focused,
             self.is_chat_at_bottom(),
-        ) || (in_dock && self.last_window_focused && self.dm_dock_loaded.contains(&with));
+        ) || self.dm_dock_is_seen(&with);
         if is_mine && in_dock {
             self.dm_dock_pinned.insert(with.clone());
         }
@@ -197,6 +196,7 @@ impl RooftopApp {
         before: Option<u64>,
         after: Option<u64>,
     ) {
+        let before = before.filter(|id| *id != OLDER_THAN_ALL);
         for n in &mut notes {
             if n.e2ee.is_some() {
                 self.decrypt_dm_note(&with, n);

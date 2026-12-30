@@ -140,7 +140,7 @@ pub(in super::super) fn message_reactions(
                 .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
                     cx.stop_propagation();
                     this.react_target = Some((is_dm, t_add.clone(), mid));
-                    this.open_picker_board_at(BoardTab::Emoji, Some(ev.position()), cx);
+                    this.open_picker_board_at(&At::Main, BoardTab::Emoji, Some(ev.position()), cx);
                 }))
                 .child(icon("smile-plus", 13., t.c(t.t3))),
         );
@@ -414,11 +414,16 @@ pub(in super::super) fn message_hover_actions(
     hover_scope: String,
     react_target_id: String,
     quick_reacts: &[String],
+    at: &At,
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
     // Mounted strictly on the single hovered message row (`app.hovered_msg`), deferred above sibling
     // rows within the chat scroll clip mask so adjacent compact lines never steal hit-testing.
     // `.block_mouse_except_scroll()` blocks clicks/hover behind the bar while keeping wheel scroll smooth.
+    // In a bubble the whole bar would cover the line, and the picture one means to open: answer, react and edit stay,
+    // the rest is in « … ».
+    let narrow = matches!(at, At::Dock(_));
+    let quick_reacts = if narrow { &[] } else { quick_reacts };
     let dm_beside_bubble = is_dm && dm_bubble_max_w >= 540.0;
     let dm_inline_hover = is_dm && !dm_beside_bubble;
     let bar_scope = hover_scope.clone();
@@ -503,35 +508,22 @@ pub(in super::super) fn message_hover_actions(
         );
     }
 
-    bar = bar.child(div().w(px(1.)).h(px(18.)).mx(px(1.)).bg(t.hairline()));
+    if !narrow {
+        bar = bar.child(div().w(px(1.)).h(px(18.)).mx(px(1.)).bg(t.hairline()));
+    }
 
-    let reply_target = text_channel_id.clone();
     let bar = bar
-        .child(
+        .child({
+            let at = at.clone();
             icon_button(SharedString::from(format!("mact-rep-{mid}")), 28., icon("reply", 15., t.c(t.t2)), t.c(t.s3))
                 .transitions(motion::tr_btn)
                 .tip_button(w.t("Répondre", "Reply"), t)
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    let in_dock = is_dm
-                        && !matches!(&this.active_view, ActiveView::Dm { with } if with == &reply_target)
-                        && this.dm_dock.is_open(&reply_target);
-                    if in_dock {
-                        this.dm_dock_replies.insert(
-                            reply_target.clone(),
-                            (mid, rep_name.clone(), rep_snip.clone()),
-                        );
-                        if let Some(input) = this.dm_dock_inputs.get(&reply_target) {
-                            window.focus(&input.focus_handle(cx), cx);
-                        }
-                    } else {
-                        this.reply_to = Some((mid, rep_name.clone(), rep_snip.clone()));
-                        this.reply_quiet = rep_ping;
-                        this.auto_focus_chat = true;
-                    }
+                    this.start_reply(&at, (mid, rep_name.clone(), rep_snip.clone()), rep_ping);
                     cx.notify();
-                })),
-        )
+                }))
+        })
         .child(
             icon_button(SharedString::from(format!("mact-react-{mid}")), 28., icon("smile-plus", 15., t.c(t.t2)), t.c(t.s3))
                 .transitions(motion::tr_btn)
@@ -540,11 +532,12 @@ pub(in super::super) fn message_hover_actions(
                     cx.stop_propagation();
                     this.clear_hovered_msg();
                     this.react_target = Some((is_dm, react_target_id.clone(), mid));
-                    this.open_picker_board_at(BoardTab::Emoji, Some(ev.position()), cx);
+                    this.open_picker_board_at(&At::Main, BoardTab::Emoji, Some(ev.position()), cx);
                 })),
         )
         .when(
-            !m.text.trim().is_empty()
+            !narrow
+                && !m.text.trim().is_empty()
                 && !m.wizz
                 && m.sound.is_none()
                 && !m.call_event
@@ -585,7 +578,8 @@ pub(in super::super) fn message_hover_actions(
             },
         )
         .when(
-            app.translate_available()
+            !narrow
+                && app.translate_available()
                 && !m.text.trim().is_empty()
                 && !m.wizz
                 && m.sound.is_none()
@@ -679,6 +673,7 @@ pub(in super::super) fn message_hover_actions(
         .when(m.is_mine && may_edit_mine && !m.wizz && m.sound.is_none() && !m.call_event && editing_id != Some(mid), |bar| {
             let edit_target = text_channel_id.clone();
             let edit_text = m.text.clone();
+            let edit_at = at.clone();
             bar.child(
                 icon_button(SharedString::from(format!("mact-edit-{mid}")), 22., icon("pencil", 15., t.c(t.t2)), t.c(t.s3))
                     .rounded(px(6.))
@@ -686,12 +681,12 @@ pub(in super::super) fn message_hover_actions(
                     .tip_button(w.t("Modifier", "Edit"), t)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.start_msg_edit(is_dm, edit_target.clone(), mid, &edit_text, cx);
+                        this.start_msg_edit(&edit_at, is_dm, edit_target.clone(), mid, &edit_text, cx);
                         cx.notify();
                     })),
             )
         })
-        .when(m.is_mine || may_delete_others, |bar| {
+        .when(!narrow && (m.is_mine || may_delete_others), |bar| {
             let del_target = text_channel_id.clone();
             bar.child(
                 icon_button(SharedString::from(format!("mact-del-{mid}")), 22., icon("trash-2", 15., t.c(t.t2)), t.ca(t.red, 0x26))

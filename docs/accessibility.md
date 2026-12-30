@@ -101,6 +101,8 @@ announced once, without cutting speech, even when two messages have the same wor
   soundbox, wizz, fichier, envoyer, ajouter un ami, the fold arrows.
 - The composer is named by its placeholder.
 - New message read aloud: `ChatAnnouncer` + `a11y::announcer`, above.
+- Private message bubbles: « Bulle de Léa », with her state as its description, read when one comes to
+  the bubble and never announced when it changes; in a conversation, whose face and what time.
 - Left as they were, because their action is a menu a screen reader cannot read yet: « Gérer le
   salon », « Plus d'actions » on a message, the audio tools.
 - Tests: `cargo test a11y` checks the sentences, the announcer's choices and, through

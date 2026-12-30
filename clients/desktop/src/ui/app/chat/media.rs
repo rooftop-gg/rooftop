@@ -1,6 +1,14 @@
 //! Sound and video in messages: voice notes, audio clips, inline videos.
 use crate::ui::*;
 
+/// A voice message being recorded: it leaves for the conversation it was started in, or for nobody.
+pub struct VoiceNoteUnderWay {
+    pub at: At,
+    /// That conversation (`voice_note_thread`): another one may be shown at the same place since.
+    thread: String,
+    pub rec: crate::voice_note::VoiceNoteRecorder,
+}
+
 impl RooftopApp {
     pub fn toggle_audio_clip(&mut self, url: String, ext: String, cx: &mut Context<Self>) {
         if let Some(load_gen) = self.sounds.clip_toggle_or_begin_load(&url) {
@@ -23,14 +31,15 @@ impl RooftopApp {
         cx.notify();
     }
 
-    pub fn start_voice_note(&mut self, cx: &mut Context<Self>) {
+    pub fn start_voice_note(&mut self, at: &At, cx: &mut Context<Self>) {
         if self.voice_note_rec.is_some() {
             return;
         }
+        let Some(thread) = self.voice_note_thread(at) else { return };
         let shared = self.active_voice_channel.is_some().then(|| self.audio_shared.clone());
         match crate::voice_note::VoiceNoteRecorder::start(shared, &self.store.input_device) {
             Ok(rec) => {
-                self.voice_note_rec = Some(rec);
+                self.voice_note_rec = Some(VoiceNoteUnderWay { at: at.clone(), thread, rec });
                 cx.notify();
             }
             Err(err) => {
@@ -43,26 +52,48 @@ impl RooftopApp {
     }
 
     pub fn cancel_voice_note(&mut self, cx: &mut Context<Self>) {
-        if let Some(rec) = self.voice_note_rec.take() {
-            rec.cancel();
+        if let Some(note) = self.voice_note_rec.take() {
+            note.rec.cancel();
             cx.notify();
         }
     }
 
-    pub fn send_voice_note(&mut self, target: &str, is_dm: bool, cx: &mut Context<Self>) {
-        let Some(rec) = self.voice_note_rec.take() else { return };
+    /// The conversation written to there, its server included, when one may write.
+    fn voice_note_thread(&self, at: &At) -> Option<String> {
+        self.thread_key_at(at)?;
+        let (is_dm, target) = self.target_at(at)?;
+        Some(self.chat_conv_key(is_dm, &target))
+    }
+
+    /// Its conversation is left: the voice message is canceled, and says so.
+    pub(in crate::ui) fn leave_voice_note(&mut self, cx: &mut Context<Self>) {
+        if self.voice_note_rec.is_some() {
+            self.cancel_voice_note(cx);
+            let w = Words::new(self.store.lang);
+            self.push_toast(w.t("Message vocal annulé", "Voice message canceled"));
+        }
+    }
+
+    /// Another conversation is where the voice message was started: it is canceled.
+    pub(in crate::ui) fn leave_voice_note_if_moved(&mut self, cx: &mut Context<Self>) {
+        let moved = self.voice_note_rec.as_ref().is_some_and(|note| self.voice_note_thread(&note.at).as_ref() != Some(&note.thread));
+        if moved {
+            self.leave_voice_note(cx);
+        }
+    }
+
+    /// The voice message recorded leaves for the conversation it was started in.
+    pub fn send_voice_note(&mut self, cx: &mut Context<Self>) {
+        self.leave_voice_note_if_moved(cx);
+        let Some(VoiceNoteUnderWay { at, rec, .. }) = self.voice_note_rec.take() else { return };
         let Some(wav) = rec.finish_wav() else {
             let w = Words::new(self.store.lang);
             self.push_toast(w.t("Message vocal trop court", "Voice message too short"));
             cx.notify();
             return;
         };
-        let Some(key) = self.active_thread_draft_key() else { return };
-        if self.staged_for.as_deref() != Some(key.as_str()) {
-            self.staged_files.clear();
-        }
         let id = self.alloc_staged_ids(1);
-        self.staged_files.push(StagedAttachment {
+        self.stage_file(&at, StagedAttachment {
             id,
             name: crate::voice_note::voice_note_filename(),
             mime: "audio/wav",
@@ -83,8 +114,7 @@ impl RooftopApp {
             orig_mime: None,
             orig_size: 0,
         });
-        self.staged_for = Some(key);
-        self.send_active_chat(target, is_dm, cx);
+        self.send_chat(&at, cx);
     }
 
     pub fn uses_webview_inline_video(&self) -> bool {

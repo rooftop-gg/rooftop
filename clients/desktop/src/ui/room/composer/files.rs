@@ -11,14 +11,17 @@ fn format_duration_clock(sec: u32) -> String {
 /// Compact SOTA horizontal tray of staged attachments above the composer.
 pub(in super::super) fn staged_files_tray(
     app: &RooftopApp,
+    at: &At,
+    wr: &Writing,
     t: ThemeTokens,
     w: Words,
     col: gpui::Div,
     window: &Window,
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Div {
-    let count = app.staged_files.len();
-    let hd_candidates: Vec<&crate::ui::StagedAttachment> = app
+    let count = wr.staged_files.len();
+    let (at_more, at_hd, at_clear) = (at.clone(), at.clone(), at.clone());
+    let hd_candidates: Vec<&crate::ui::StagedAttachment> = wr
         .staged_files
         .iter()
         .filter(|f| f.can_toggle_hd())
@@ -35,8 +38,8 @@ pub(in super::super) fn staged_files_tray(
         .gap(px(10.))
         .pb(px(2.));
 
-    for item in &app.staged_files {
-        cards = cards.child(staged_file_card(app, t, w, item, cx));
+    for item in &wr.staged_files {
+        cards = cards.child(staged_file_card(app, at, wr, t, w, item, cx));
     }
 
     if count < MAX_STAGED_FILES {
@@ -61,15 +64,17 @@ pub(in super::super) fn staged_files_tray(
                 .text_color(t.c(t.t3))
                 .child(icon("plus", 16., t.c(t.t2)))
                 .child(w.t("Ajouter", "Add"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.attach_file_to_chat(cx);
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.attach_file_to_chat(&at_more, cx);
                 })),
         );
     }
 
-    let editing_item = app
-        .editing_staged_id
-        .and_then(|eid| app.staged_files.iter().find(|f| f.id == eid));
+    let editing_item = wr.staged_open.and_then(|open| wr.staged_files.iter().find(|f| f.id == open));
+
+    // In a bubble the card opened takes the place of the others, or they would push the bar out of its window.
+    let in_bubble = matches!(at, At::Dock(_));
+    let alone = in_bubble && editing_item.is_some();
 
     let count_hint = if count == 1 {
         w.t("1 fichier prêt · Clic pour modifier", "1 file ready · Click to edit").to_string()
@@ -88,16 +93,18 @@ pub(in super::super) fn staged_files_tray(
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(cards)
+            .when(in_bubble, |el| el.max_h(px(240.)).overflow_y_scroll())
+            .when(!alone, |el| el.child(cards))
             .when_some(editing_item, |el, item| {
-                el.child(staged_inline_editor(app, t, w, item, window, cx))
+                el.child(staged_inline_editor(at, wr, t, w, item, window, cx))
             })
-            .child(
+            .when(!alone, |el| el.child(
                 div()
                     .pt(px(6.))
                     .border_t_1()
                     .border_color(t.hairline())
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .justify_between()
                     .gap(px(8.))
@@ -131,8 +138,8 @@ pub(in super::super) fn staged_files_tray(
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(if all_hd { t.c(t.accent_soft) } else { t.c(t.t2) })
                                         .cursor_pointer()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_all_staged_hd(cx);
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.toggle_all_staged_hd(&at_hd, cx);
                                         }))
                                         .child(hd_lbl),
                                 )
@@ -149,26 +156,29 @@ pub(in super::super) fn staged_files_tray(
                                         .text_color(t.c(t.t3))
                                         .hover(|s| s.bg(t.ca(t.red, 0x1E)).text_color(t.c(t.red_hi)))
                                         .cursor_pointer()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.clear_staged_files(cx);
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.clear_staged_files(&at_clear, cx);
                                         }))
                                         .child(w.t("Tout retirer", "Clear all")),
                                 )
                             }),
                     ),
-            ),
+            )),
     )
 }
 
 fn staged_file_card(
     app: &RooftopApp,
+    at: &At,
+    wr: &Writing,
     t: ThemeTokens,
     w: Words,
     item: &crate::ui::StagedAttachment,
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Stateful<gpui::Div> {
     let (item_id, is_sp, is_hd) = (item.id, item.spoiler, item.hd);
-    let is_editing = app.editing_staged_id == Some(item_id);
+    let is_editing = wr.staged_open == Some(item_id);
+    let (at_card, at_edit, at_spoiler, at_remove) = (at.clone(), at.clone(), at.clone(), at.clone());
     let has_alt = item.alt.as_deref().is_some_and(|s| !s.trim().is_empty());
 
     let is_audio = !item.is_image && !item.is_video && is_playable_audio_attachment(&item.mime, Some(&item.name));
@@ -259,7 +269,7 @@ fn staged_file_card(
             if let Some((ref bytes, ref ext)) = on_play {
                 this.toggle_staged_audio_clip(item_id, bytes.clone(), ext.clone(), cx);
             } else {
-                this.toggle_editing_staged(item_id, cx);
+                this.toggle_editing_staged(&at_card, item_id, cx);
             }
         }))
         .child(
@@ -353,7 +363,7 @@ fn staged_file_card(
                                 .tip_button(w.t("Modifier", "Edit"), t)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.toggle_editing_staged(item_id, cx);
+                                    this.toggle_editing_staged(&at_edit, item_id, cx);
                                 })),
                         )
                         .child(
@@ -366,7 +376,7 @@ fn staged_file_card(
                                 )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.toggle_staged_spoiler(item_id, cx);
+                                    this.toggle_staged_spoiler(&at_spoiler, item_id, cx);
                                 })),
                         )
                         .child(
@@ -374,7 +384,7 @@ fn staged_file_card(
                                 .tip_button(w.t("Retirer", "Remove"), t)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    this.remove_staged_file(item_id, cx);
+                                    this.remove_staged_file(&at_remove, item_id, cx);
                                 })),
                         ),
                 ),
@@ -406,7 +416,8 @@ fn staged_file_card(
 
 /// On-demand detail panel opened only when clicking a staged card (keeps default tray compact!).
 fn staged_inline_editor(
-    app: &RooftopApp,
+    at: &At,
+    wr: &Writing,
     t: ThemeTokens,
     w: Words,
     item: &crate::ui::StagedAttachment,
@@ -417,6 +428,7 @@ fn staged_inline_editor(
     let is_sp = item.spoiler;
     let is_hd = item.hd;
     let can_hd = item.can_toggle_hd();
+    let (at_close, at_hd, at_spoiler) = (at.clone(), at.clone(), at.clone());
     let label = if item.is_image {
         w.t("Description (alt-text, optionnel)", "Description (alt-text, optional)")
     } else {
@@ -470,17 +482,17 @@ fn staged_inline_editor(
                             icon_button("staged-edit-close", 24., icon("x", 13., t.c(t.t2)), t.c(t.s3))
                                 .tip_button(w.t("Fermer", "Close"), t)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.editing_staged_id = None;
-                                    cx.notify();
+                                    this.toggle_editing_staged(&at_close, item_id, cx);
                                 })),
                         ),
                 )
-                .when_some(app.alt_inputs.get(&item_id), |el, input| {
+                .when_some(wr.alt_inputs.get(&item_id), |el, input| {
                     el.child(crate::ui::pieces::modal::labelled_field("staged-alt", label, "", input, t, window, cx))
                 })
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap(px(8.))
                         .when(can_hd, |row| {
@@ -498,7 +510,7 @@ fn staged_inline_editor(
                                     .text_color(if is_hd { t.c(t.accent_soft) } else { t.c(t.t2) })
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_staged_hd(item_id, cx);
+                                        this.toggle_staged_hd(&at_hd, item_id, cx);
                                     }))
                                     .child(format!("HD · {} ({})", w.t("Original", "Original"), format_bytes(item.orig_size))),
                             )
@@ -517,7 +529,7 @@ fn staged_inline_editor(
                                 .text_color(if is_sp { t.c(t.accent_soft) } else { t.c(t.t2) })
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_staged_spoiler(item_id, cx);
+                                    this.toggle_staged_spoiler(&at_spoiler, item_id, cx);
                                 }))
                                 .child(if is_sp { w.t("Spoiler activé", "Spoiler on") } else { w.t("Marquer comme spoiler", "Mark as spoiler") }),
                         ),

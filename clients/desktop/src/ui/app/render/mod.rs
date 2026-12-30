@@ -65,14 +65,12 @@ impl Render for RooftopApp {
         }
 
         self.prev_chat_list_rect = self.chat_list_rect.get();
-        self.prev_msg_edit_rect = if self.editing_msg.is_some() {
-            self.msg_edit_rect.get()
-        } else {
-            None
-        };
+        for wr in self.writings_mut() {
+            let edited = wr.edit_rect.take();
+            wr.prev_edit_rect = edited.filter(|_| wr.editing.is_some());
+        }
         self.inline_video_embed_rect.set(None);
         self.chat_list_rect.set(None);
-        self.msg_edit_rect.set(None);
         self.dm_dock_right = 0.;
         let in_video_viewer = self.viewing_kind() == Some(ViewKind::Video);
         if !in_video_viewer && self.video_viewer_os_fullscreen {
@@ -143,7 +141,7 @@ impl Render for RooftopApp {
         let workspace = self.render_active_view(t, show_rooms_sidebar, window, cx);
         let workspace = self.wrap_view_fade(workspace, show_rooms_sidebar);
 
-        let dm_dock = dm_dock::render_dm_dock(self, window.is_a11y_active(), t, cx);
+        let dm_dock = dm_dock::render_dm_dock(self, t, window, cx);
         let toasts_box = self.render_toasts_box(t, cx);
 
         self.sync_file_drag_state(cx);

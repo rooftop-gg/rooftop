@@ -206,14 +206,14 @@
   html.sober .prof-hue.on i { display: block }
 
   /* ---- RP Profiles, Alts Studio & 2026 mIRC / MSN Expressive Writing ---- */
-  html.sober #say #sayinput.cs-font-chronicle, html.sober .cs-font-chronicle { font-family: 'Noto Serif Display', Georgia, 'Times New Roman', serif }
-  html.sober #say #sayinput.cs-font-terminal, html.sober .cs-font-terminal { font-family: var(--mono), 'JetBrains Mono', ui-monospace, monospace; font-size: 0.94em }
-  html.sober #say #sayinput.cs-font-msn, html.sober .cs-font-msn { font-family: 'FantasqueSansM Nerd Font', 'Trebuchet MS', 'Segoe UI', rounded, sans-serif; letter-spacing: 0.01em }
-  html.sober #say #sayinput.cs-font-impact, html.sober .cs-font-impact { font-family: var(--display), 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em }
+  html.sober .say .say-input.cs-font-chronicle, html.sober .cs-font-chronicle { font-family: 'Noto Serif Display', Georgia, 'Times New Roman', serif }
+  html.sober .say .say-input.cs-font-terminal, html.sober .cs-font-terminal { font-family: var(--mono), 'JetBrains Mono', ui-monospace, monospace; font-size: 0.94em }
+  html.sober .say .say-input.cs-font-msn, html.sober .cs-font-msn { font-family: 'FantasqueSansM Nerd Font', 'Trebuchet MS', 'Segoe UI', rounded, sans-serif; letter-spacing: 0.01em }
+  html.sober .say .say-input.cs-font-impact, html.sober .cs-font-impact { font-family: var(--display), 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em }
   /* the whole message wears its font: coloured runs and mentions inside it would otherwise take the reading font, while OOC and code keep their own faces */
   html.sober :is(.msgtext, .rooftop-rich)[class*="cs-font-"] :not(.cs-ooc, .mdcode, .mdpre, .mdpre *) { font-family: inherit }
-  html.sober #say #sayinput.cs-bold, html.sober .cs-bold { font-weight: 700 }
-  html.sober #say #sayinput.cs-italic, html.sober .cs-italic { font-style: italic }
+  html.sober .say .say-input.cs-bold, html.sober .cs-bold { font-weight: 700 }
+  html.sober .say .say-input.cs-italic, html.sober .cs-italic { font-style: italic }
   html.sober .cs-underline { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: var(--cs-ul, currentColor) }
   html.sober .cs-strike { text-decoration: line-through }
   html.sober .cs-underline.cs-strike { text-decoration: underline line-through; text-decoration-color: var(--cs-ul, currentColor) }
@@ -229,19 +229,7 @@
     display: inline-block; margin-left: 5px; font: 500 calc(11px * var(--font-scale, 1))/1 var(--mono);
     color: var(--t2); vertical-align: baseline }
 
-  /* Composer Aa style button & popover */
-  html.sober #stylebutton { font: 700 calc(13px * var(--font-scale, 1))/1 var(--body); letter-spacing: -0.02em; width: 30px; min-width: 30px }
-  html.sober #stylebutton.on { background: color-mix(in oklab, var(--accent) 16%, transparent) }
-  html.sober #say > #translatebutton[hidden] { display: none }
-  html.sober #say > #translatebutton.has-lang,
-  html.sober #win.extended.inroom:not(.chanread) #say > #translatebutton.has-lang,
-  html.sober #win.compact #say > #translatebutton.has-lang {
-    width: auto; min-width: 30px; padding: 0 6px; gap: 4px;
-    color: var(--accent-soft, var(--accent));
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  html.sober #say > #translatebutton .tr-code { font: 700 calc(10.5px * var(--font-scale, 1))/1 var(--body); letter-spacing: 0.02em }
-  html.sober #say > #translatebutton.busy { opacity: 0.55; pointer-events: none }
+  /* The popover of the style */
   html.sober .stylemenu { width: min(412px, calc(100vw - 24px)); max-height: min(86vh, 720px); overflow-y: auto; padding: 11px 12px !important; display: flex; flex-direction: column; gap: 6px }
   html.sober .stylepop-body { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0 }
   html.sober .stylepop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
@@ -417,16 +405,8 @@
   /* SOTA Font Size setting (Appearance) + global chat/UI scaling */
   html.sober body { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
   html.sober .lines p,
-  html.sober #win.compact.inroom #talk > .lines p,
-  html.sober #win.compact.dm #talk > .lines p { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
-  html.sober #say #sayinput,
-  html.sober #win.compact.inroom #say #sayinput,
-  html.sober #win.compact.dm #say #sayinput { font-size: var(--chat-font-size, 14px); line-height: var(--chat-line-height, 20px) }
-  /* Prevent iOS Safari / WKWebView auto-zoom on focus (requires >= 16px on touch text inputs) */
-  html.sober.phone #say #sayinput,
-  html.sober.phone #win.compact.inroom #say #sayinput,
-  html.sober.phone #win.compact.dm #say #sayinput {
-    font-size: max(16px, var(--chat-font-size, 16px)); line-height: 22px; min-height: 40px }
+  html.sober #win.compact.inroom :where(#talk) .lines p,
+  html.sober #win.compact.dm :where(#talk) .lines p { font-size: calc(14.5px * var(--font-scale, 1)); line-height: calc(21px * var(--font-scale, 1)) } /* design-ok: the desktop app's size (chat_line/words.rs) */
   /* Keep Profile Studio inputs and color swatches comfortable on narrow phone screens */
   html.sober #win.compact .stylepop-swatches { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px }
   html.sober .fs-wrap { display: flex; flex-direction: column; gap: 10px; width: 100% }

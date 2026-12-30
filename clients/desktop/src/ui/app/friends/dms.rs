@@ -141,15 +141,13 @@ impl RooftopApp {
         self.active_view = ActiveView::Dm { with: with.to_string() };
         self.left_tab = LeftTab::Friends;
         self.last_dm = Some(with.to_string());
-        // Read in Messages now: its bubble and its window have no use any more.
-        self.dm_dock_close(with);
         if self.pins_panel_open() {
             self.close_menu();
         }
         self.dm_fresh_id.remove(with);
         self.reset_msg_search_for_navigation(true);
         self.mark_startup_cache_dirty();
-        self.auto_focus_chat = true;
+        self.auto_focus_chat = Some(At::Main);
         let conv = self.chat_conv_key(true, with);
         self.restore_or_pin_chat_scroll(&conv);
         if self.home_live {

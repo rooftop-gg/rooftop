@@ -46,7 +46,7 @@ impl RooftopApp {
                 channel_id: channel_id.to_string(),
                 read_only: false,
             };
-            self.auto_focus_chat = true;
+            self.auto_focus_chat = Some(At::Main);
             let restored_up = self.restore_or_pin_room_chat_scroll(channel_id);
             if restored_up {
                 self.clear_room_unread_in_place(channel_id);
@@ -191,7 +191,7 @@ impl RooftopApp {
             read_only: false,
         };
         self.record_recent_room(channel_id);
-        self.auto_focus_chat = true;
+        self.auto_focus_chat = Some(At::Main);
         self.pin_chat_to_bottom();
         self.clear_room_unread(channel_id);
         if let Some(text_ch) = self.text_channel_for_room(channel_id) {

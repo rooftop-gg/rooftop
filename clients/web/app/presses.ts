@@ -1,29 +1,28 @@
 /** Window sizes and every press on the page. */
 import { spaceSlug } from '../../../shared/spaces'
 import { type Channel } from '../../../shared/protocol'
-import { formatFilterValue } from '../../../shared/search'
 import { exitTileFullscreen, isTileFullscreen } from './voice/screens'
-import { t, lang } from '../words'
+import { t } from '../words'
 import { win } from '../scene'
 import { $, addresses, kept, make, net, rooftop, saveAttachment, viewer, voice } from './core'
 import { shell } from './shell'
 import { resolveRoomBack } from './shell/mobile-nav'
 import {
   accountState, atHome, boardMode, callIn, callSeatMenu, cameraState,
-  canPreviewFile, closeBoard, closeComposerDrawer, closeDm, closeInbox, closeMenu, closeRoomModal, closeSearch,
+  canPreviewFile, closeBoard, closeDm, closeInbox, closeMenu, closeRoomModal, closeSearch,
   closeSotaModal, closeSwitch, COLUMN_HIDDEN_PREF, conversation, copyInvite, disconnect, DM_INFO_PREF,
   dmInfoOpenNow, dmInviteRoomMenu, dockHeadMenu, dockMicMenu, dockToolsMenu, feedbackUi, followLink, friendMenu,
   goToFriend, goToRoom, hangUp, hasRealFriends, hasSpaceRail, heroOf, home, inboxOpen, inboxState, inviteMenu, discoverPanel, lootPanel,
   isAfk, isRoomPinned, isStreamerLive, joiningState, leavePrefs, leaveRoomVoice, MEMBERS_PANEL_PREF, menu, menuFor, myRoom,
-  navigationState, notesOpen, online, openConnectionInfoMenu, openDm, openLarge, openProfileCard, openRoomModal, openRoomNotifyMenu, openRoomWindow, openSearch,
+  navigationState, notesOpen, online, openConnectionInfoMenu, openDm, openLarge, openProfileCard, openRoomModal, openRoomNotifyMenu, openRoomWindow,
   openSpaceMenu, openStatusMenu, openSwitch, paint, paintLines, paintSettings, paintUpdate,
   personMenu, popoutStream, qualityMenu, recUi, requestJoinRoom, resolveAvatarUrl, roomLink, roomMembers,
-  roomPeopleState, rooms, roomStageState, screensState, searchField, searchPop, searchState,
+  roomPeopleState, rooms, roomStageState, screensState, searchPop, searchState,
   sendInviteTo, serverSettings, setBigStream, setHero, setNotes, setTab, settingsControlsState,
-  setWatching, shared, shownRoomId, sidebarState, sizeSayInput, sotaModalMode, startShare, streamPopouts,
+  setWatching, shared, sidebarState, sizeBars, sotaModalMode, startShare, streamPopouts,
   switchPop, textOf, toggleCamera, toggleHeadControl, toggleMicControl, togglePinCam, toggleRoomPin,
-  togglePins, toggleRoomTranslate, toggleTileFullscreen, toHome, toPlace, tr, translateScopeKey, triggerStreamClip, triggerSwitchShare,
-  voiceAway, watchUi, withOwnText,
+  togglePins, toggleRoomTranslate, toggleSearch, toggleTileFullscreen, toHome, toPlace, tr, translateScopeKey, triggerStreamClip, triggerSwitchShare,
+  mainView, viewAt, voiceAway, watchUi, withOwnText,
 } from './index'
 
 // ---- the two sizes, one window
@@ -35,10 +34,10 @@ export function setSize(size: 'compact' | 'extended'): void {
   paint()
   if (settingsControlsState.prefs) paintSettings()
   paintUpdate()
-  sizeSayInput()
+  sizeBars()
 }
 addEventListener('resize', () => {
-  sizeSayInput()
+  sizeBars()
   if (conversation()) paintLines()
   void rooftop.currentSize().then((size) => { if (!win.classList.contains(size)) setSize(size) })
 })
@@ -100,9 +99,10 @@ document.addEventListener('click', (event) => {
   const quality = target.closest<HTMLElement>('[data-quality]')
   if (quality) { if (wasQuality !== quality.dataset.quality) qualityMenu(quality); return }
   // A photo inside a menu head, profile settings, or DM message opens the lightbox (never hijack #talklabel menu trigger!).
-  const photo = target.closest<HTMLImageElement>(':is(#menu .head, #settings .head) img.face') ?? (conversation() ? target.closest<HTMLImageElement>('.lines p[data-message] > img.face') : null)
+  const inDm = !!(viewAt(target) ?? mainView).where().friend
+  const photo = target.closest<HTMLImageElement>(':is(#menu .head, #settings .head) img.face') ?? (inDm ? target.closest<HTMLImageElement>('.lines p[data-message] > img.face') : null)
   if (photo) { closeMenu(); viewer.open(photo.src); return }
-  const author = !conversation() && searchState.shownChannel ? (target.closest<HTMLElement>('.lines p[data-message] > .who b') ?? target.closest<HTMLElement>('.lines p[data-message] > .face')) : null
+  const author = !inDm && searchState.shownChannel ? (target.closest<HTMLElement>('.lines p[data-message] > .who b') ?? target.closest<HTMLElement>('.lines p[data-message] > .face')) : null
   if (author) {
     const said = net.log(searchState.shownChannel!).messages.find((m) => m.id === Number(author.closest<HTMLElement>('p[data-message]')!.dataset.message))
     if (said && net.members.has(said.author)) {
@@ -200,15 +200,9 @@ document.addEventListener('click', (event) => {
     }
     return
   }
-  if (target.closest('#roomsearch')) {
+  if (target.closest('#roomsearch, #dmsearchbtn')) {
     event.stopPropagation()
-    const btn = target.closest<HTMLElement>('#roomsearch')!
-    if (!searchPop.hidden) { closeSearch(); return }
-    const activeId = shownRoomId()
-    const activeCh = activeId ? rooms().find((r) => r.id === activeId) : undefined
-    const prefix = activeCh ? `${lang === 'fr' ? 'dans' : 'in'}:${formatFilterValue(activeCh.name)} ` : '' // lang-ok: a filter as it is typed
-    openSearch(btn, prefix)
-    if (prefix) searchField.setSelectionRange(prefix.length, prefix.length)
+    toggleSearch()
     return
   }
   if (target.closest('#membersbtn')) {
@@ -230,11 +224,6 @@ document.addEventListener('click', (event) => {
   if (target.closest('#membersclose') || target.closest('#membersbackdrop')) {
     sidebarState.mobileMembersOpen = false
     paint()
-    return
-  }
-  if (target.closest('#dmsearchbtn')) {
-    event.stopPropagation()
-    openSearch(target.closest<HTMLElement>('#dmsearchbtn'))
     return
   }
   if (target.closest('#dmpinsbtn')) {
@@ -548,7 +537,6 @@ export function goBack(): boolean {
   if (recUi.open) { recUi.close(); return true }
   if (menu.open) { if (!menu.popSub()) closeMenu(); return true }
   if (boardMode) { closeBoard(); return true }
-  if (closeComposerDrawer()) return true
   const pickEl = document.getElementById('pick')
   if (pickEl && !pickEl.hidden) { pickEl.hidden = true; return true }
   if (!searchPop.hidden) { closeSearch(); return true }

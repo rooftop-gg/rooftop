@@ -1,12 +1,13 @@
-//! The writing bar: copy and paste, and the languages of the translation.
+//! The writing bar: copy and paste, its « + », and the languages of the translation.
 
 use gpui::{Context, prelude::*};
 
 use crate::{
     i18n::Words,
     theme::ThemeTokens,
-    ui::RooftopApp,
+    ui::{At, RooftopApp},
 };
+use super::MenuKind;
 use super::pieces::{Card, RowSpec, menu_head_icon, menu_row, menu_sep};
 use crate::ui::pieces::button::icon_button;
 
@@ -14,12 +15,14 @@ use crate::ui::pieces::button::icon_button;
 pub(super) fn writing(
     app: &RooftopApp,
     card: Card,
+    at: &At,
     w: Words,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
 ) -> Card {
     use gpui_ce_elements::editable_text::actions as edit_actions;
-    let has_text = !app.chat_input.read(cx).as_str().is_empty();
+    let has_text = app.writing_at(at).is_some_and(|wr| !wr.input.read(cx).as_str().is_empty());
+    let (at_cut, at_copy, at_paste, at_all) = (at.clone(), at.clone(), at.clone(), at.clone());
     let (k_cut, k_copy, k_paste, k_all) = if cfg!(target_os = "macos") {
         ("⌘X", "⌘C", "⌘V", "⌘A")
     } else {
@@ -28,9 +31,9 @@ pub(super) fn writing(
     card.child(menu_row(
         RowSpec::new("mci-cut", w.t("Couper", "Cut")).ico("scissors").shortcut(k_cut).disabled(!has_text),
         t,
-        |this, window, cx| {
+        move |this, window, cx| {
             this.close_menu();
-            this.focus_chat_input(window, cx);
+            this.focus_chat_input(&at_cut, window, cx);
             window.dispatch_action(Box::new(edit_actions::Cut), cx);
         },
         cx,
@@ -38,9 +41,9 @@ pub(super) fn writing(
     .child(menu_row(
         RowSpec::new("mci-copy", w.t("Copier", "Copy")).ico("copy").shortcut(k_copy).disabled(!has_text),
         t,
-        |this, window, cx| {
+        move |this, window, cx| {
             this.close_menu();
-            this.focus_chat_input(window, cx);
+            this.focus_chat_input(&at_copy, window, cx);
             window.dispatch_action(Box::new(edit_actions::Copy), cx);
         },
         cx,
@@ -48,10 +51,10 @@ pub(super) fn writing(
     .child(menu_row(
         RowSpec::new("mci-paste", w.t("Coller", "Paste")).ico("file-text").shortcut(k_paste),
         t,
-        |this, window, cx| {
+        move |this, window, cx| {
             this.close_menu();
-            this.focus_chat_input(window, cx);
-            this.handle_chat_paste(window, cx);
+            this.focus_chat_input(&at_paste, window, cx);
+            this.handle_chat_paste(&at_paste, window, cx);
         },
         cx,
     ))
@@ -62,13 +65,59 @@ pub(super) fn writing(
             .shortcut(k_all)
             .disabled(!has_text),
         t,
-        |this, window, cx| {
+        move |this, window, cx| {
             this.close_menu();
-            this.focus_chat_input(window, cx);
-            this.chat_input.update(cx, |s, cx| s.select_document(cx));
+            this.focus_chat_input(&at_all, window, cx);
+            if let Some(wr) = this.writing_at(&at_all) {
+                wr.input.update(cx, |s, cx| s.select_document(cx));
+            }
         },
         cx,
     ))
+}
+
+/// « + » of the bar: a file, the writing style, one's answer translated. The last two open from « + » as it did.
+pub(super) fn more(
+    app: &RooftopApp,
+    mut card: Card,
+    at: &At,
+    w: Words,
+    t: ThemeTokens,
+    cx: &mut Context<RooftopApp>,
+) -> Card {
+    let from = app.writing_at(at).and_then(|wr| wr.more_rect.get());
+    let (at_file, at_style, at_tr) = (at.clone(), at.clone(), at.clone());
+    card = card
+        .child(menu_row(
+            RowSpec::new("mwm-file", w.t("Joindre un fichier", "Attach a file")).ico("paperclip"),
+            t,
+            move |this, _, cx| {
+                this.close_menu();
+                this.attach_file_to_chat(&at_file, cx);
+            },
+            cx,
+        ))
+        .child(menu_row(
+            RowSpec::new("mwm-style", w.t("Style d'écriture", "Writing style")).ico("palette"),
+            t,
+            move |this, window, _| {
+                this.close_menu();
+                this.open_menu_from("chat-style", MenuKind::ChatStyle(at_style.clone()), from, window.mouse_position(), true);
+            },
+            cx,
+        ));
+    if app.translate_available() {
+        card = card.child(menu_row(
+            RowSpec::new("mwm-translate", w.t("Traduire ma réponse…", "Translate my reply…")).ico("globe"),
+            t,
+            move |this, window, cx| {
+                this.close_menu();
+                this.translate_reply(&at_tr, from, window.mouse_position(), cx);
+            },
+            cx,
+        ));
+    }
+    card
 }
 
 /// The language the messages are translated into, chosen in the settings.
@@ -111,11 +160,13 @@ pub(super) fn chat_language(
 pub(super) fn reply_language(
     app: &RooftopApp,
     mut card: Card,
+    at: &At,
     w: Words,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
 ) -> Card {
-    let scope = app.active_translate_scope();
+    let scope = app.thread_key_at(at);
+    let at = at.clone();
     let current = scope.as_deref().and_then(|s| app.draft_translate_lang_for(s));
     let title = w.t("Traduire la réponse en", "Translate reply to").to_string();
     let query = app.translate_lang_search_input.read(cx).as_str().to_string();
@@ -141,7 +192,7 @@ pub(super) fn reply_language(
             this.set_draft_translate_lang(s, Some(code));
         }
         this.close_menu();
-        this.request_translate_draft(Some(code), cx);
+        this.request_translate_draft(&at, Some(code), cx);
     };
     languages(app, card, "draft-tr", current, &query, pick, w, t, cx)
 }

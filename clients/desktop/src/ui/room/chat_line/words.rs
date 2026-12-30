@@ -305,6 +305,8 @@ pub(in super::super) fn message_inner(
                 .unwrap_or_else(|| rgba(0xFFFFFF1E));
             div()
                 .id(SharedString::from(format!("msg-av-{mid}")))
+                .role(gpui::Role::Image)
+                .aria_label(m.author_name.clone())
                 .flex_shrink_0()
                 .mt(px(2.))
                 .cursor_pointer()

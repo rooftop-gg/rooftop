@@ -156,6 +156,13 @@ impl RooftopApp {
         }
     }
 
+    /// Back to a plain style, for the profile one writes with.
+    pub(in crate::ui) fn clear_writing_style(&mut self) {
+        let profile = self.active_profile_for_context().id.clone();
+        self.composer_style_override = None;
+        self.save_profile_patch(&profile, serde_json::json!({ "style": null }));
+    }
+
     pub fn update_composer_style(&mut self, f: impl FnOnce(&mut crate::profiles::ChatStyle)) {
         let mut st = self.effective_composer_style().unwrap_or_default();
         f(&mut st);

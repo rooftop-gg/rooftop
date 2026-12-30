@@ -122,7 +122,7 @@ pub(in super::super) fn pin_event_line(
                         .when_some(pinned, |el, id| {
                             el.tip_button(w.t("Aller au message", "Jump to message"), t).on_click(cx.listener(move |this, _, _, cx| {
                                 if is_dm {
-                                    this.jump_to_dm_message(&jump_target, id);
+                                    this.jump_to_dm_line(&jump_target, id);
                                 } else {
                                     this.open_message(&jump_target, id);
                                 }
@@ -134,6 +134,8 @@ pub(in super::super) fn pin_event_line(
                 .child(
                     div()
                         .id(SharedString::from(format!("pinline-all-{}", m.id)))
+                        .role(gpui::Role::Button)
+                        .aria_label(w.t("Voir tous les messages épinglés.", "See all pinned messages."))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(t.c(t.t1))
                         .cursor_pointer()
@@ -297,11 +299,7 @@ pub(in super::super) fn call_event_line(
         };
         format!("{} · {fmt}", w.t("Appel terminé", "Call ended"))
     } else if m.text.trim().is_empty() || m.text.trim() == "📞" {
-        format!(
-            "{} {}",
-            m.author_name,
-            w.t("a lancé un appel", "started a call")
-        )
+        call_started(m, w)
     } else {
         m.text.clone()
     };

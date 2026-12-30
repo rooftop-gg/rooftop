@@ -66,52 +66,38 @@ describe('composer-helpers (mobile + desktop writing UX)', () => {
     expect(memorizedDrawerHeight(0, 640)).toBe(218)
   })
 
-  test('isMobileKeyboardOpen detects virtual keyboard via visualViewport, layout shrink, or touch focus', () => {
+  test('isMobileKeyboardOpen detects virtual keyboard via visualViewport or touch focus', () => {
     expect(isMobileKeyboardOpen({
       compact: true,
       viewportKbHeight: 280,
       isTouch: true,
       focused: true,
-      drawerOpen: false,
     })).toBe(true)
     expect(isMobileKeyboardOpen({
       compact: true,
       viewportKbHeight: 0,
       isTouch: true,
       focused: true,
-      drawerOpen: false,
     })).toBe(true)
-    expect(isMobileKeyboardOpen({
-      compact: true,
-      viewportKbHeight: 0,
-      isTouch: true,
-      focused: true,
-      drawerOpen: true,
-    })).toBe(false)
     // Desktop wide viewport: never enters mobile kb-open mode
     expect(isMobileKeyboardOpen({
       compact: false,
       viewportKbHeight: 300,
       isTouch: true,
       focused: true,
-      drawerOpen: false,
     })).toBe(false)
-    // layoutShrink > 100 on touch devices activates kb-open, never on narrow desktop browser resizes
+    // The field focused on a touch device activates kb-open, never on narrow desktop browser resizes
     expect(isMobileKeyboardOpen({
       compact: true,
       viewportKbHeight: 0,
-      layoutShrink: 415,
       isTouch: true,
       focused: true,
-      drawerOpen: false,
     })).toBe(true)
     expect(isMobileKeyboardOpen({
       compact: true,
       viewportKbHeight: 0,
-      layoutShrink: 200,
       isTouch: false,
       focused: true,
-      drawerOpen: false,
     })).toBe(false)
   })
 

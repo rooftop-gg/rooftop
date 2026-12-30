@@ -348,8 +348,9 @@ impl RooftopApp {
     }
 
     /// What an account wrote and had not sent, files being uploaded included: none of it goes under the next one.
-    pub(in crate::ui) fn forget_unsent(&mut self) {
+    pub(in crate::ui) fn forget_unsent(&mut self, cx: &mut Context<Self>) {
         self.account_gen.fetch_add(1, Ordering::Relaxed);
+        self.cancel_voice_note(cx);
         self.outbox.forget_all();
         self.outbox_look = 0;
         self.outbox_owner = None;
@@ -360,10 +361,19 @@ impl RooftopApp {
         if !self.store.ephemeral {
             crate::outbox::Outbox::remove_legacy_disk_file();
         }
-        self.staged_files.clear();
-        self.staged_for = None;
-        self.reply_to = None;
-        self.reply_quiet = None;
+        self.writing.clear_staged();
+        self.writing.reply_to = None;
+        self.writing.reply_quiet = None;
+        self.writing.translating = None;
+        // Its conversations keep no word of it either, on screen, in a bubble or waiting as a draft.
+        self.dm_dock_forget_all(cx);
+        self.reply_drafts.clear();
+        self.chat_drafts.retain(|key, _| !key.starts_with("dm:"));
+        self.persist_chat_drafts();
+        if self.active_draft_key.as_ref().is_some_and(|key| key.starts_with("dm:")) {
+            self.writing.forget_edit();
+            self.writing.empty_field(cx);
+        }
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
@@ -415,12 +425,10 @@ impl RooftopApp {
         self.last_clip_playing = false;
         // Signed out: nothing queued goes under the next account, and private avatars leave disk.
         self.images.clear_avatar_cache();
-        self.forget_unsent();
+        self.forget_unsent(cx);
         self.avatar_crop = None;
         self.pending_sound_add = None;
         self.profile_panel = false;
-        // Nor its private messages' bubbles, windows and lines being written.
-        self.dm_dock_forget_all();
         self.hovered_live_preview = None;
         self.hovered_live_preview_card = false;
         self.hovered_live_preview_seq = self.hovered_live_preview_seq.wrapping_add(1);

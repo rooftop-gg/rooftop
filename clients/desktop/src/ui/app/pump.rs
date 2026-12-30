@@ -132,6 +132,9 @@ impl RooftopApp {
         // A topic typed for a new room the server never listed is let go.
         self.pending_room_topics.retain(|p| !room_topic_expired(p, now));
 
+        // What comes from outside may change the screen, never whom one is writing to.
+        let typing = self.bubble_typed_in(window, cx);
+
         // Async HTTP results
         dirty |= self.drain_async_results(window, cx);
 
@@ -150,6 +153,7 @@ impl RooftopApp {
 
         // Home WS events
         dirty |= self.drain_home_events(window, cx);
+        self.keep_typing(typing, cx);
         self.send_space_layout_if_due(now);
 
         // LiveKit Media events
@@ -556,7 +560,7 @@ impl RooftopApp {
     }
 
     /// Follows a playing audio clip and a voice note being recorded, sending the note at its length limit; true when the window must redraw.
-    fn tick_clip_and_voice_note(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(in crate::ui) fn tick_clip_and_voice_note(&mut self, cx: &mut Context<Self>) -> bool {
         let mut dirty = false;
         let clip_playing = self.sounds.is_clip_playing();
         if clip_playing {
@@ -566,19 +570,12 @@ impl RooftopApp {
             self.last_clip_playing = false;
             dirty = true;
         }
-        if let Some(ref rec) = self.voice_note_rec {
+        // Even with nothing drawn (a hidden window), it stops as its conversation is left.
+        self.leave_voice_note_if_moved(cx);
+        if let Some(note) = &self.voice_note_rec {
             dirty = true;
-            if rec.elapsed_secs() >= crate::voice_note::VOICE_NOTE_MAX_SECS {
-                let target_and_dm = match &self.active_view {
-                    ActiveView::Dm { with } => Some((with.clone(), true)),
-                    ActiveView::Room { channel_id, .. } => Some((channel_id.clone(), false)),
-                    _ => None,
-                };
-                if let Some((target, is_dm)) = target_and_dm {
-                    self.send_voice_note(&target, is_dm, cx);
-                } else {
-                    self.cancel_voice_note(cx);
-                }
+            if note.rec.elapsed_secs() >= crate::voice_note::VOICE_NOTE_MAX_SECS {
+                self.send_voice_note(cx);
             }
         }
         dirty

@@ -123,7 +123,7 @@ pub(super) fn assemble_room_or_dm(
 
 
     let show_workspace_drop_overlay =
-        chat_el.is_none() && app.is_file_drag_active(cx);
+        chat_el.is_none() && app.is_file_drag_active(&At::Main, cx);
     let workspace_drag_count = app.file_drag_count;
 
     let rtl = crate::i18n::is_rtl(app.store.lang);
@@ -230,6 +230,7 @@ pub(super) fn assemble_room_or_dm(
 
     div()
         .id("room-or-dm-drop-root")
+        .capture_any_mouse_down(cx.listener(|this, _, window, cx| this.touch(&At::Main, window, cx)))
         .relative()
         .flex_1()
         .min_w_0()

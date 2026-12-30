@@ -28,7 +28,7 @@ pub(in super::super) fn dm_bubble_row(
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
     let dm_beside_bubble = is_dm && dm_bubble_max_w >= 540.0;
-    let narrow = dm_bubble_max_w < 340.0;
+    let narrow = matches!(c.at, At::Dock(_));
     let (mine_bg, mine_border) = dm_mine_bubble_colors(t);
     let pad_x = if narrow { 11. } else { 13. };
     let pad_y = if narrow { 7. } else { 8. };
@@ -121,6 +121,9 @@ pub(in super::super) fn dm_bubble_row(
                 .when(m.at > 0, |r| {
                     r.child(
                         div()
+                            .id(SharedString::from(format!("dm-time-{mid}")))
+                            .role(gpui::Role::Label)
+                            .aria_label(hhmm.clone())
                             .text_size(crate::theme::fsz(11.))
                             .text_color(t.c(t.t3))
                             .child(hhmm.clone()),
@@ -169,9 +172,11 @@ pub(in super::super) fn dm_bubble_row(
             .when(!gone, |el| {
                 el.hover(|s| s.bg(t.c(t.s3)))
                     .cursor_pointer()
+                    .role(gpui::Role::Button)
+                    .aria_label(w.t("Aller au message", "Jump to message"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.jump_to_dm_message(&jump_target_id, ref_target_id);
+                        this.jump_to_dm_line(&jump_target_id, ref_target_id);
                         cx.notify();
                     }))
             })
@@ -217,9 +222,12 @@ pub(in super::super) fn dm_bubble_row(
         .unwrap_or_else(|| t.hairline_strong());
     let inner_dm = if m.is_mine {
         let av_gutter = if follows {
-            div().flex_shrink_0().w(px(av_sz))
+            div().flex_shrink_0().w(px(av_sz)).into_any_element()
         } else {
             div()
+                .id(SharedString::from(format!("dm-face-{mid}")))
+                .role(gpui::Role::Image)
+                .aria_label(m.author_name.clone())
                 .flex_shrink_0()
                 .mt(px(av_mt))
                 .child(
@@ -227,6 +235,7 @@ pub(in super::super) fn dm_bubble_row(
                         .border(1., border_col)
                         .render(t),
                 )
+                .into_any_element()
         };
         div()
             .w_full()
@@ -238,14 +247,18 @@ pub(in super::super) fn dm_bubble_row(
             .child(av_gutter)
     } else {
         let av_gutter = if follows {
-            div().flex_shrink_0().w(px(av_sz))
+            div().flex_shrink_0().w(px(av_sz)).into_any_element()
         } else if m.is_official {
             div()
                 .flex_shrink_0()
                 .mt(px(av_mt))
                 .child(Avatar::official(av_sz).render(t))
+                .into_any_element()
         } else {
             div()
+                .id(SharedString::from(format!("dm-face-{mid}")))
+                .role(gpui::Role::Image)
+                .aria_label(m.author_name.clone())
                 .flex_shrink_0()
                 .mt(px(av_mt))
                 .child(
@@ -253,6 +266,7 @@ pub(in super::super) fn dm_bubble_row(
                         .border(1., border_col)
                         .render(t),
                 )
+                .into_any_element()
         };
         div()
             .w_full()

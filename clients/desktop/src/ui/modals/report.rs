@@ -16,7 +16,7 @@ pub(super) fn render_report_modal(
     app: &RooftopApp,
     account_id: &str,
     target_name: &str,
-    message_id: Option<u64>,
+    message: Option<(bool, u64)>,
     selected_reason: &str,
     max_w: f32,
     t: ThemeTokens,
@@ -56,7 +56,7 @@ pub(super) fn render_report_modal(
                     this.active_modal = Some(ModalKind::Report {
                         account_id: aid.clone(),
                         target_name: tname.clone(),
-                        message_id,
+                        message,
                         reason: code_owned.clone(),
                     });
                     cx.notify();
@@ -85,7 +85,7 @@ pub(super) fn render_report_modal(
         );
     }
 
-    let needs_detail = message_id.is_none();
+    let needs_detail = message.is_none();
     let raw_detail = app.report_detail_input.read(cx).as_str().to_string();
     let clean_detail: String = raw_detail
         .split_whitespace()
@@ -106,7 +106,7 @@ pub(super) fn render_report_modal(
     let aid_submit = account_id.to_string();
     let reason_submit = selected_reason.to_string();
     let detail_submit = if needs_detail { Some(clean_detail) } else { None };
-    let subtitle = if message_id.is_some() {
+    let subtitle = if message.is_some() {
         w.t(
             "Choisis la raison du signalement de ce message avant envoi à la modération.",
             "Choose a reason for reporting this message before sending it to moderation.",
@@ -276,7 +276,7 @@ pub(super) fn render_report_modal(
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.submit_report(
                                         &aid_submit,
-                                        message_id,
+                                        message,
                                         &reason_submit,
                                         detail_submit.clone(),
                                         cx,

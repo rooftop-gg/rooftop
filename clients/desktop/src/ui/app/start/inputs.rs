@@ -2,12 +2,13 @@
 use super::*;
 
 impl RooftopApp {
-    /// Creates the text inputs, filled from the saved settings; also returns the chat focus handle and the starting name.
+    /// Creates the text inputs, filled from the saved settings; also returns the starting name.
     pub(super) fn create_text_inputs(
         cfg: &UiLaunchConfig,
         store: &AppStateStore,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (StartInputs, FocusHandle, String) {
+    ) -> (StartInputs, String) {
         let make_input = |init: &str, cx: &mut Context<Self>| {
             let text = init.to_string();
             cx.new(|cx| {
@@ -27,23 +28,11 @@ impl RooftopApp {
         } else {
             Words::new(store.lang).t("Invité", "Guest").to_string()
         };
-        let chat_input = make_input("", cx);
-        let chat_input_view = {
-            let ci = chat_input.clone();
-            cx.new(|cx| ChatInputView::new(ci, cx))
-        };
-        let chat_fh = chat_input.focus_handle(cx);
-        let msg_edit_input = make_input("", cx);
-        let msg_edit_view = {
-            let mi = msg_edit_input.clone();
-            cx.new(|cx| ChatInputView::new_for_edit(mi, cx))
-        };
+        let mut writing = Writing::new(At::Main, "", cx);
+        writing.listen_focus(&At::Main, window, cx);
         (
             StartInputs {
-                chat_input,
-                chat_input_view,
-                msg_edit_input,
-                msg_edit_view,
+                writing,
                 email_input: make_input(init_email, cx),
                 otp_input: make_input("", cx),
                 name_input: make_input(&init_name, cx),
@@ -104,19 +93,15 @@ impl RooftopApp {
                 custom_radio_name_input: make_input("", cx),
                 custom_radio_url_input: make_input("", cx),
             },
-            chat_fh,
             init_name,
         )
     }
 
-    /// Listens to the text inputs (and the chat input's focus) so the window redraws and reacts as they change.
+    /// Listens to the text inputs so the window redraws and reacts as they change.
     pub(super) fn subscribe_text_inputs(
         inputs: &StartInputs,
-        chat_fh: &FocusHandle,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Subscription> {
-        let msg_edit_fh = inputs.msg_edit_input.focus_handle(cx);
         vec![
             cx.subscribe(&inputs.email_input, |this, _, _: &TextChanged, cx| {
                 this.door_remember_email = false;
@@ -150,70 +135,6 @@ impl RooftopApp {
                 cx.notify();
             }),
             cx.subscribe(&inputs.mood_input, |_, _, _: &TextChanged, cx| cx.notify()),
-            cx.on_focus(chat_fh, window, |this, _, cx| {
-                this.chat_input_view.update(cx, |_, cx| cx.notify());
-                cx.notify();
-            }),
-            cx.on_blur(chat_fh, window, |this, _, cx| {
-                this.mention_index = 0;
-                this.mention_dismissed_at = None;
-                this.channel_dismissed_at = None;
-                this.emoji_dismissed_at = None;
-                this.chat_input_view.update(cx, |_, cx| cx.notify());
-                cx.notify();
-            }),
-            cx.on_focus(&msg_edit_fh, window, |this, _, cx| {
-                this.msg_edit_view.update(cx, |_, cx| cx.notify());
-                cx.notify();
-            }),
-            cx.on_blur(&msg_edit_fh, window, |this, _, cx| {
-                this.mention_index = 0;
-                this.mention_dismissed_at = None;
-                this.channel_dismissed_at = None;
-                this.emoji_dismissed_at = None;
-                this.msg_edit_view.update(cx, |_, cx| cx.notify());
-                cx.notify();
-            }),
-            cx.subscribe(&inputs.chat_input, |this, _, _: &TextChanged, cx| {
-                let (txt, caret) = {
-                    let s = this.chat_input.read(cx);
-                    (s.as_str(), s.caret_byte_offset())
-                };
-                if !txt.trim().is_empty() {
-                    this.notify_typing();
-                }
-                let may_mention = matches!(this.active_view, ActiveView::Room { .. })
-                    || matches!(&this.active_view, ActiveView::Dm { with } if rooftop_net::home::is_group_id(with));
-                let may_channel = matches!(this.active_view, ActiveView::Room { .. });
-                let (has_at, has_hash, has_colon) =
-                    has_active_composer_trigger(txt, caret, may_mention, may_channel);
-                let over_limit = txt.len() > crate::protocol::MESSAGE_MAX
-                    && txt.encode_utf16().count() > crate::protocol::MESSAGE_MAX;
-                let limit_dirty = over_limit || this.chat_input_was_over_limit;
-                this.chat_input_was_over_limit = over_limit;
-                if this.mention_dismissed_at.as_ref().is_some_and(|(s, w)| {
-                    !has_at || !should_keep_dismissed(txt, '@', *s, w)
-                }) {
-                    this.mention_dismissed_at = None;
-                }
-                if this.channel_dismissed_at.as_ref().is_some_and(|(s, w)| {
-                    !has_hash || !should_keep_dismissed(txt, '#', *s, w)
-                }) {
-                    this.channel_dismissed_at = None;
-                }
-                if this.emoji_dismissed_at.as_ref().is_some_and(|(s, w)| {
-                    !has_colon || !should_keep_dismissed(txt, ':', *s, w)
-                }) {
-                    this.emoji_dismissed_at = None;
-                }
-                let suggest_dirty = has_at || has_hash || has_colon || this.mention_was_open;
-                if suggest_dirty {
-                    this.mention_index = 0;
-                }
-                if suggest_dirty || limit_dirty {
-                    cx.notify();
-                }
-            }),
             cx.subscribe(&inputs.friend_add_input, |_, _, _: &TextChanged, cx| cx.notify()),
             cx.subscribe(&inputs.room_name_input, |_, _, _: &TextChanged, cx| cx.notify()),
             cx.subscribe(&inputs.server_name_input, |_, _, _: &TextChanged, cx| cx.notify()),
@@ -230,44 +151,6 @@ impl RooftopApp {
             cx.subscribe(&inputs.room_topic_input, |_, _, _: &TextChanged, cx| cx.notify()),
             cx.subscribe(&inputs.topic_edit_input, |_, _, _: &TextChanged, cx| cx.notify()),
             cx.subscribe(&inputs.watch_url_input, |_, _, _: &TextChanged, cx| cx.notify()),
-            cx.subscribe(&inputs.msg_edit_input, |this, _, _: &TextChanged, cx| {
-                let (txt, caret) = {
-                    let s = this.msg_edit_input.read(cx);
-                    (s.as_str(), s.caret_byte_offset())
-                };
-                let next_bucket = msg_edit_height_bucket(txt);
-                let bucket_changed = next_bucket != this.msg_edit_lines_bucket;
-                if bucket_changed {
-                    this.msg_edit_lines_bucket = next_bucket;
-                }
-                let may_mention = matches!(this.active_view, ActiveView::Room { .. })
-                    || matches!(&this.active_view, ActiveView::Dm { with } if rooftop_net::home::is_group_id(with));
-                let may_channel = matches!(this.active_view, ActiveView::Room { .. });
-                let (has_at, has_hash, has_colon) =
-                    has_active_composer_trigger(txt, caret, may_mention, may_channel);
-                if this.mention_dismissed_at.as_ref().is_some_and(|(s, w)| {
-                    !has_at || !should_keep_dismissed(txt, '@', *s, w)
-                }) {
-                    this.mention_dismissed_at = None;
-                }
-                if this.channel_dismissed_at.as_ref().is_some_and(|(s, w)| {
-                    !has_hash || !should_keep_dismissed(txt, '#', *s, w)
-                }) {
-                    this.channel_dismissed_at = None;
-                }
-                if this.emoji_dismissed_at.as_ref().is_some_and(|(s, w)| {
-                    !has_colon || !should_keep_dismissed(txt, ':', *s, w)
-                }) {
-                    this.emoji_dismissed_at = None;
-                }
-                let suggest_dirty = has_at || has_hash || has_colon || this.mention_was_open;
-                if suggest_dirty {
-                    this.mention_index = 0;
-                }
-                if bucket_changed || suggest_dirty {
-                    cx.notify();
-                }
-            }),
             cx.subscribe(&inputs.gif_input, |this, _, _: &TextChanged, cx| {
                 this.gif_search_seq = this.gif_search_seq.wrapping_add(1);
                 let seq = this.gif_search_seq;
@@ -357,16 +240,13 @@ pub(super) struct StartInputs {
     pub(super) name_input: Entity<EditableTextState>,
     pub(super) mood_input: Entity<EditableTextState>,
     pub(super) mood_emoji_input: Entity<EditableTextState>,
-    pub(super) chat_input: Entity<EditableTextState>,
-    pub(super) chat_input_view: Entity<ChatInputView>,
+    pub(super) writing: Writing,
     pub(super) stream_say_input: Entity<EditableTextState>,
     pub(super) friend_add_input: Entity<EditableTextState>,
     pub(super) room_name_input: Entity<EditableTextState>,
     pub(super) room_topic_input: Entity<EditableTextState>,
     pub(super) topic_edit_input: Entity<EditableTextState>,
     pub(super) watch_url_input: Entity<EditableTextState>,
-    pub(super) msg_edit_input: Entity<EditableTextState>,
-    pub(super) msg_edit_view: Entity<ChatInputView>,
     pub(super) gif_input: Entity<EditableTextState>,
     pub(super) emoji_search_input: Entity<EditableTextState>,
     pub(super) feedback_input: Entity<EditableTextState>,

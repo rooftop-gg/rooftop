@@ -194,6 +194,9 @@ pub struct FrontInfo {
     pub main: Option<String>,
     #[serde(default)]
     pub translate: bool,
+    /// Whether the front has GIFs to offer (true when an older one does not say).
+    #[serde(default = "default_true_flag")]
+    pub gifs: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

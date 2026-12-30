@@ -28,7 +28,7 @@
     "build:web": "node tools/build-web.mjs web",
     "test:web": "node tools/build-web.mjs web && node tests/web.mjs",
     "test:desktop": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tests/desktop-e2e.mjs",
-    "test:iso": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tests/iso.mjs",
+    "test:iso": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tests/iso.mjs && node tests/iso.mjs --gifs",
     "test:phones": "node tests/phones.mjs",
     "design": "node tools/design-tokens.mjs",
     "test:stream": "node tools/build-web.mjs web && bun tools/build-server.ts && node tests/stream.mjs",

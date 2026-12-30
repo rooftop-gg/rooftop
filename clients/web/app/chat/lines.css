@@ -2,32 +2,35 @@
 
 @layer look {
   /* the conversation in blocks, grouped by author: a face, a name and the time once, then that
- person's lines under them; a label per day, « new » in red where reading resumes; lines no wider than one can read */
-  html.sober .lines { font: 400 calc(15px * var(--font-scale, 1))/calc(22px * var(--font-scale, 1)) var(--body); color: var(--t1); padding-bottom: 14px; overflow-x: hidden }
-  html.sober .lines p { position: relative; min-width: 0; padding-block: 2px; padding-inline: 64px max(16px, calc(100% - 64px - 76ch)); border-radius: var(--r-sm) }
+ person's lines under them; a label per day, « new » in red where reading resumes. The desktop app's (chat_line/): a face
+ of 36 px, 8 px in and 10 px from the words; a small window says its own three numbers. */
+  html.sober .lines { font: 400 calc(14.5px * var(--font-scale, 1))/calc(21px * var(--font-scale, 1)) var(--body); color: var(--t1); padding-bottom: 16px; overflow-x: hidden; /* design-ok: the desktop app's size (chat_line/words.rs) */
+    text-rendering: geometricPrecision; /* A browser on Linux rounds each letter to a pixel: a line came out 2 % wider than the desktop app's. */
+    --line-in: 8px; --line-face: 36px; --line-gap: 10px }
+  html.sober .lines p { position: relative; min-width: 0; padding-block: 3px; padding-inline: calc(var(--line-in) + var(--line-face) + var(--line-gap)) 8px; border-radius: var(--r-sm) }
+  html.sober .lines p:hover { background: color-mix(in srgb, var(--s2) 69%, transparent) }
+  html.sober .lines p.opens { margin-top: 8px; padding-block: 5px; min-height: calc(var(--line-face) + 12px) }
   html.sober .lines p:has(.reacts) { padding-bottom: 6px }
-  html.sober .lines p:hover { background: var(--s2) }
-  html.sober .lines p.opens { margin-top: 12px; padding-top: 3px; min-height: 46px }
   html.sober #lines > :first-child { margin-top: auto }
   /* a line never gives way when the conversation runs past its height: its picture would cover the next one */
   html.sober .lines > * { flex: none }
   /* Few lines sit just above where one writes, whatever the first one is. */
   html.sober #win .lines > :first-child { margin-top: auto }
-  html.sober .lines p.opens > .face { position: absolute; inset-inline-start: 14px; top: 5px; width: 36px; height: 36px; font: 600 calc(15px * var(--font-scale, 1))/1 var(--body) }
-  html.sober .lines p.opens > .wh-av { position: absolute; inset-inline-start: 14px; top: 5px; width: 36px; height: 36px }
-  html.sober .lines p.opens.has-reply > .face,
-  html.sober .lines p.opens.has-reply > .wh-av { top: 29px }
+  html.sober .lines p.opens > :is(.face, .wh-av) {
+    position: absolute; inset-inline-start: var(--line-in); top: 7px; width: var(--line-face); height: var(--line-face); box-sizing: border-box }
+  html.sober .lines p.opens > .face { border: 2px solid var(--face-ring, color-mix(in srgb, white 12%, var(--s3))); font: 600 calc(15px * var(--font-scale, 1))/1 var(--body) } /* design-ok: the desktop app's ring (chat_line/mod.rs) */
+  html.sober .lines p.opens.has-reply > :is(.face, .wh-av) { top: 31px }
   html.sober .lines p.opens.has-reply::before {
-    content: ''; position: absolute; inset-inline-start: 31px; top: 12px; width: 27px; height: 14px;
-    border-inline-start: 2px solid var(--hairline-strong); border-top: 2px solid var(--hairline-strong);
-    border-start-start-radius: 7px; pointer-events: none }
+    content: ''; position: absolute; inset-inline-start: calc(var(--line-in) + 16px); top: 14px; width: 16px; height: 10px; box-sizing: border-box;
+    border-inline-start: 2px solid var(--s4); border-top: 2px solid var(--s4);
+    border-start-start-radius: 6px; pointer-events: none }
   html.sober .lines .replyref {
-    display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 22px; min-height: 22px;
-    margin-block: 0 2px; margin-inline: -6px 0; padding: 0 6px; border-radius: 6px; background: transparent; box-shadow: none;
-    font: 400 calc(12.5px * var(--font-scale, 1))/1 var(--body); color: var(--t3); text-align: start }
-  html.sober .lines .replyref:hover { background: var(--s3); color: var(--t1) }
+    display: flex; justify-content: flex-start; align-items: center; gap: 6px; height: 22px; min-height: 22px;
+    width: calc(100% + var(--line-face) + var(--line-gap)); margin-block: 0 2px; margin-inline: calc(-1 * (var(--line-face) + var(--line-gap))) 0; padding: 0 6px 0 38px; border-radius: 6px; background: transparent; box-shadow: none;
+    font: 400 calc(12px * var(--font-scale, 1))/1 var(--body); color: var(--t3); text-align: start }
+  html.sober .lines .replyref:hover { background: color-mix(in srgb, var(--s3) 60%, transparent); color: var(--t1) }
   html.sober .lines .replyref .replyref-ico { flex: none; display: inline-flex; align-items: center; color: var(--accent-soft) }
-  html.sober .lines .replyref .replyref-ico .ico { width: 12px; height: 12px }
+  html.sober .lines .replyref .replyref-ico .ico { width: 11px; height: 11px }
   html.sober .lines .replyref b { flex: none; font-weight: 600; color: var(--t2) }
   html.sober .lines .replyref:hover b { color: var(--t1) }
   html.sober .lines .replyref .replyref-thumb {
@@ -44,11 +47,11 @@
     100% { background: transparent; box-shadow: inset 3px 0 0 transparent } }
   @media (prefers-reduced-motion: reduce) {
     html.sober .lines p.reply-flash { animation: none; background: color-mix(in oklab, var(--accent) 18%, transparent) } }
-  html.sober .lines .who { display: flex; align-items: baseline; gap: 8px; margin-bottom: 1px }
-  html.sober .lines .who b { font-weight: 600; color: var(--t1) }
-  html.sober .lines time { margin: 0; font: 400 calc(12px * var(--font-scale, 1))/calc(22px * var(--font-scale, 1)) var(--body); color: var(--t3) }
-  html.sober .lines p.follows time { position: absolute; inset-inline-start: 0; top: 1px; width: 52px; text-align: end; font-size: calc(12px * var(--font-scale, 1)); line-height: var(--chat-line-height, 22px); opacity: 0 }
-  html.sober .lines p.follows:hover time { opacity: 1 }
+  html.sober .lines .who { display: flex; align-items: center; gap: 7px; margin-bottom: 2px; line-height: calc(22px * var(--font-scale, 1)) }
+  html.sober .lines .who b { font-size: calc(13.5px * var(--font-scale, 1)); font-weight: 600; color: var(--t1) } /* design-ok: the desktop app's size (chat_line/header.rs) */
+  html.sober .lines time { margin: 0; font: 400 calc(11.5px * var(--font-scale, 1)) var(--body); line-height: inherit; color: var(--t3) } /* design-ok: the desktop app's size (chat_line/header.rs) */
+  /* Under a block's head, the time of a line stands faintly in the place of the face. */
+  html.sober .lines p.follows time { position: absolute; inset-inline-start: var(--line-in); top: 5px; width: var(--line-face); text-align: end; font-size: calc(10.5px * var(--font-scale, 1)); line-height: calc(17px * var(--font-scale, 1)); opacity: .28 } /* design-ok: the desktop app's size (chat_line/mod.rs) */
   html.sober .lines .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
   html.sober .lines a { color: var(--accent-soft); text-decoration-color: color-mix(in oklab, var(--accent-soft) 38%, transparent); text-underline-offset: 3px; text-decoration-thickness: 1px; transition: color .12s, text-decoration-color .12s, background-color .12s }
   html.sober .lines a.msglink { overflow-wrap: break-word; word-break: normal; border-radius: 4px; padding: 0 2px; margin: 0 -2px }
@@ -147,20 +150,16 @@
     flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 10px;
     border-radius: 999px; background: var(--s3); color: var(--t3);
     font: 600 calc(12px * var(--font-scale, 1))/1 var(--body); white-space: nowrap }
-  html.sober .lines.dm-bubbles > p.dm-invite-only,
-  html.sober .lines.dm-bubbles > p.dm-invite-only:hover {
-    padding: 0; border: 0; background: transparent; box-shadow: none; width: min(100%, 360px) }
-  html.sober .lines.dm-bubbles > p.dm-invite-only.opens { padding-top: 0 }
-  html.sober .lines.dm-bubbles > p.dm-invite-only .invitecard { margin: 2px 0 0; width: 100% }
-  @container chat-thread (max-width: 480px) {
-    html.sober .lines .invitecard { padding: 10px 11px; gap: 8px }
-    html.sober .lines .invitecard-row { flex-wrap: wrap; gap: 9px }
-    html.sober .lines .invitecard-ico { width: 36px; height: 36px }
-    html.sober .lines .invitecard[data-kind=friend] .invitecard-ico,
-    html.sober .lines .invitecard[data-kind=friend] .invitecard-ico .face { width: 36px; height: 36px }
-    html.sober .lines a.invitecard-go { width: 100%; justify-content: center }
-    html.sober .lines .invitecard-status { width: 100%; justify-content: center }
-  }
+  html.sober :is(#talk, .dmd-win).dm-bubbles :is(#lines, .lines) > p.dm-invite-only { width: min(100%, 360px) }
+  html.sober :is(#talk, .dmd-win).dm-bubbles :is(#lines, .lines) > p.dm-invite-only > .bub { width: 100%; padding: 0; border: 0; background: transparent }
+  html.sober :is(#talk, .dmd-win).dm-bubbles :is(#lines, .lines) > p.dm-invite-only .invitecard { margin: 2px 0 0; width: 100% }
+  html.sober :is(#win.compact, .dmd-win) .lines .invitecard { padding: 10px 11px; gap: 8px }
+  html.sober :is(#win.compact, .dmd-win) .invitecard-row { flex-wrap: wrap; gap: 9px }
+  html.sober :is(#win.compact, .dmd-win) .invitecard-ico { width: 36px; height: 36px }
+  html.sober :is(#win.compact, .dmd-win) .invitecard[data-kind=friend] .invitecard-ico,
+  html.sober :is(#win.compact, .dmd-win) .invitecard[data-kind=friend] .invitecard-ico .face { width: 36px; height: 36px }
+  html.sober :is(#win.compact, .dmd-win) .lines a.invitecard-go { width: 100%; justify-content: center }
+  html.sober :is(#win.compact, .dmd-win) .invitecard-status { width: 100%; justify-content: center }
   /* SOTA external link preview cards (.linkcard): real continuous border (zero child bleed), framed rounded media, click-to-play embeds */
   html.sober .lines .linkcard {
     position: relative; display: flex; flex-direction: column; width: 100%; max-width: min(100%, 400px);
@@ -385,30 +384,28 @@
     box-shadow: 0 2px 8px rgb(24 24 27 / .08) }
   html.sober[data-theme=light] .linkcard-prof.has-banner .linkcard-ava { box-shadow: 0 0 0 3px var(--s1), 0 2px 8px rgb(24 24 27 / .14) }
   html.sober[data-theme=light] .linkcard:hover .linkcard-prof.has-banner .linkcard-ava { box-shadow: 0 0 0 3px var(--s2), 0 2px 8px rgb(24 24 27 / .14) }
-  /* Narrow chat panes (container <= 480px: mobile, in-room sidebar, AND 340px floating DM bubbles) */
-  @container chat-thread (max-width: 480px) {
-    html.sober .lines .linkcard { max-width: 100% }
-    html.sober .lines .linkcard-head { padding: 6px 6px 5px 9px }
-    html.sober .lines .linkcard-media,
-    html.sober .lines .linkcard-hero,
-    html.sober .lines .linkcard-banner { width: calc(100% - 16px); margin: 0 8px; border-radius: 8px }
-    html.sober .lines .linkcard-banner { height: 54px }
-    html.sober .lines .linkcard-prof { gap: 9px; padding: 2px 9px 9px }
-    html.sober .lines .linkcard-prof.has-banner .linkcard-ava { margin-top: -18px; margin-left: 6px }
-    html.sober .lines .linkcard-ava { width: 36px; height: 36px }
-    html.sober .lines .linkcard-ava.sm { width: 26px; height: 26px }
-    html.sober .lines .linkcard-body { padding: 7px 9px 9px }
-    html.sober .lines .linkcard-post { padding: 2px 9px 9px }
-    html.sober .lines .linkcard-compact-row,
-    html.sober .lines .linkcard-audio-row { padding: 2px 9px 9px }
-    html.sober .lines .linkcard-media,
-    html.sober .lines .linkcard-hero,
-    html.sober .lines .linkcard-hero-img { max-height: 168px }
-    html.sober .lines .linkcard-title { font-size: calc(13.5px * var(--font-scale, 1)); line-height: calc(18px * var(--font-scale, 1)) }
-    html.sober .lines .linkcard-sq,
-    html.sober .lines .linkcard-art { width: 48px; height: 48px }
-  }
-  html.sober .lines .day { align-self: center; margin: 18px 0 2px; padding: 3px 12px; border-radius: 999px; background: var(--s2); font: 600 calc(12px * var(--font-scale, 1))/calc(18px * var(--font-scale, 1)) var(--body); color: var(--t2) }
+  /* Narrow chat panes (compact column, extended in-room sidebar, a bubble's window) */
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .lines .linkcard { max-width: 100% }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-head { padding: 6px 6px 5px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-media,
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-hero,
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-banner { width: calc(100% - 16px); margin: 0 8px; border-radius: 8px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-banner { height: 54px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-prof { gap: 9px; padding: 2px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-prof.has-banner .linkcard-ava { margin-top: -18px; margin-left: 6px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-ava { width: 36px; height: 36px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-ava.sm { width: 26px; height: 26px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-body { padding: 7px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-post { padding: 2px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-compact-row,
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-audio-row { padding: 2px 9px 9px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-media,
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-hero,
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-hero-img { max-height: 168px }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-title { font-size: calc(13.5px * var(--font-scale, 1)); line-height: calc(18px * var(--font-scale, 1)) }
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-sq,
+  html.sober :is(#win.compact, #win.extended.inroom, .dmd-win) .linkcard-art { width: 48px; height: 48px }
+  html.sober .lines .day { align-self: center; margin: 12px 0; padding: 3px 12px; border: 1px solid var(--s2); border-radius: 999px; background: var(--s2); font: 600 calc(11.5px * var(--font-scale, 1))/calc(19px * var(--font-scale, 1)) var(--body); color: var(--t2) }
   /* @mention pills + warm amber self-mention highlight row */
   html.sober .lines .at {
     display: inline;
@@ -626,10 +623,10 @@
   font-size: calc(12.5px * var(--font-scale, 1));
   line-height: 1.4;
 }
-#tray .tile-tools { display: inline-flex; gap: 2px; flex: none }
-#tray .tile-tool.is-on { background: var(--accent); color: var(--accent-ink, #fff) }
-#tray .tile.is-spoiler .tile-thumb > img { filter: blur(10px) brightness(0.75) }
-#tray .tile-sp-tag {
+.tray .tile-tools { display: inline-flex; gap: 2px; flex: none }
+.tray .tile-tool.is-on { background: var(--accent); color: var(--accent-ink, #fff) }
+.tray .tile.is-spoiler .tile-thumb > img { filter: blur(10px) brightness(0.75) }
+.tray .tile-sp-tag {
   position: absolute;
   left: 6px;
   bottom: 6px;

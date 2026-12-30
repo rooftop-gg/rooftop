@@ -3,52 +3,40 @@
  * conversation written in or opened, in place of the message card. On a computer a bubble opens a small window (two
  * at most); on a phone, a panel that comes up from the bottom, with the faces on top to go from one to the other.
  * Closing a window takes its bubble away. The pile of bubbles never grows past the window: it scrolls.
- *
- * Message rendering & interactions reuse the exact canonical `ThreadView` + `bindThreadInteractions` components of the
- * main Messages view so bubbles are 100% iso with Messages (styles, replies, reactions, E2EE, translation, cards, edits).
+ * Inside, the conversation is the one of Messages, small: a view (talk-view.ts) with its lines and its field.
  */
-import { replySnippet } from '../../../../shared/protocol'
-import { isGroupId } from '../../../../shared/home'
+import { isGroupId, personStatus, type PresenceStatus } from '../../../../shared/home'
 import { icon } from '../../icons'
-import { glyphButton, plainGlyphButton } from '../../buttons'
+import { glyphButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
 import { officialBadgeEl, teamBadgeEl } from '../../roles-ui'
 import { t } from '../../words'
 import { win } from '../../scene'
-import { $, kept, make, voice } from '../core'
+import { $, make, voice } from '../core'
 import { shell } from '../shell'
 import { type DmDock, DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockReduce, emptyDock } from './dm-dock-state'
+import type { TalkView } from './talk-view'
 import {
-  bindThreadInteractions, closeBoardIfTargeting, conversationsState, createThreadView, defaultAvatar, dmWizzBlockedReason,
-  dmWizzResting, filesWaiting, groupDisplayName, home, iconButton, myName, myRoom, noteAsMessage, openBoard, openDm,
-  personOf, reportTelemetry, resolveAvatarUrl, sendDmTextWithE2ee, setTab, showNoticeToast, togglePins, tr,
-  triggerDmWizzFor, type ThreadView,
+  awayFromPresent, closeBoardOf, closeTagsOf, conversationsState, defaultAvatar, desk, distFromBottom, dmWhere, dropVoiceNote, fillSay, forgetVoiceNote, groupAvatarEl, groupDisplayName, putEditAside, takeEditBack,
+  home, myRoom, openDm, paintStyle, paintThread, replyIn, reportTelemetry, resolveAvatarUrl, setReply, setTab, statusDotClass, statusLabel, stopEdit, syncSearch, talkView, talkViews, tr,
+  touchView, typingDots, typingSentence, whereKey, wireLines, wireReading, wireSay, wireScroll, wireSwipe, composerOf, paintBar,
 } from '../index'
 
 const PREVIEW_MS = 4000
 let dock: DmDock = emptyDock
 /** The first line of what just arrived, beside its bubble for a few seconds. */
 const previews = new Map<string, { text: string; timer: ReturnType<typeof setTimeout> }>()
-
-interface DockReply {
-  id: number
-  name: string
-  text: string
+/** Each open conversation, kept so its scroll and what is being typed survive a repaint. */
+interface Bubble { view: TalkView; typing: HTMLElement; leave: () => void }
+const views = new Map<string, Bubble>()
+/** Off the screen: what waits to be sent, or the line being rewritten, stays on the desk, for when it opens again, here or in Messages. */
+function leaveView(id: string): void {
+  const bubble = views.get(id)
+  if (!bubble) return
+  putEditAside(bubble.view)
+  bubble.leave()
+  views.delete(id)
 }
-
-interface DockView {
-  box: HTMLElement
-  lines: HTMLElement
-  thread: ThreadView
-  replyBar: HTMLElement
-  replyTo: DockReply | null
-  input: HTMLTextAreaElement
-  wizzBtn: HTMLButtonElement
-  abort: AbortController
-}
-
-/** Each open conversation's view, kept so its draft, reply bar, DOM cache and scroll survive a repaint. */
-const views = new Map<string, DockView>()
 
 const phone = (): boolean => win.classList.contains('compact')
 const WINDOW_W = 340
@@ -63,7 +51,7 @@ function windowsMax(): number {
     if (one.checkVisibility?.() !== false && one.offsetWidth) left = Math.max(left, one.getBoundingClientRect().right)
   }
   const room = root.getBoundingClientRect().right - left - 10 - PILE_W
-  return Math.max(1, Math.min(DM_WINDOWS_MAX, Math.floor((room + 12) / (WINDOW_W + 12))))
+  return Math.max(1, Math.min(DM_WINDOWS_MAX, Math.floor((room + 14) / (WINDOW_W + 14))))
 }
 
 function rootEl(): HTMLElement {
@@ -93,23 +81,27 @@ const photoOf = (id: string): string => {
   return resolveAvatarUrl(friend?.avatar, 'home', nameOf(id)) ?? defaultAvatar(nameOf(id))
 }
 const unreadOf = (id: string): number => (home.friends.get(id) ?? home.groups.get(id))?.unread ?? 0
+/** A group without a photo has the face it has in the list: two of its people, never one alone, who would be that friend. */
 const face = (id: string, cls: string): HTMLElement => {
   const one = make('span', cls)
+  const group = isGroupId(id) ? home.groups.get(id) : undefined
+  const drawn = group && groupAvatarEl(group)
+  if (drawn && !drawn.querySelector('.grp-av-img')) {
+    one.classList.add('dmd-group')
+    one.append(drawn)
+    return one
+  }
   one.style.backgroundImage = `url("${photoOf(id)}")`
   return one
+}
+/** What a bubble says of its friend; nothing of the official account, of a group, or of who is away from the app. */
+const stateOf = (id: string): PresenceStatus | 'offline' => {
+  const friend = isGroupId(id) ? undefined : home.friends.get(id)
+  return friend && !friend.official ? personStatus(friend) : 'offline'
 }
 const badge = (id: string): HTMLElement | null => {
   const n = unreadOf(id)
   return n ? make('i', 'dmd-badge', n > 99 ? '99+' : String(n)) : null
-}
-
-function disposeView(id: string): void {
-  const view = views.get(id)
-  if (!view) return
-  view.abort.abort()
-  view.thread.clear()
-  views.delete(id)
-  closeBoardIfTargeting(id)
 }
 
 // ---- what changes the dock
@@ -117,22 +109,24 @@ function disposeView(id: string): void {
 function set(next: DmDock): void {
   const opened = next.open.filter((id) => !dock.open.includes(id))
   dock = next
-  for (const id of [...views.keys()]) {
-    if (!dock.open.includes(id)) disposeView(id)
-  }
+  for (const id of [...views.keys()]) if (!dock.open.includes(id)) leaveView(id)
   for (const id of opened) home.peek(id)
   if (opened.length) reportTelemetry('feat_dm_bubble', 'bubble_open')
   paintDmDock()
+  // The search asked in a window goes with it: at once, not at the next picture of the whole page.
+  syncSearch()
   // On a computer the window is written in at once; a phone's keyboard comes only when the line is touched.
-  const newest = opened.at(-1)
-  if (newest && !phone()) requestAnimationFrame(() => views.get(newest)?.input.focus({ preventScroll: true }))
+  // Now, not at the next picture: a key pressed right after the click must not reach the conversation behind.
+  const view = views.get(opened.at(-1) ?? '')?.view
+  if (view) touchView(view)
+  if (view && !phone()) (view.state.editing?.field ?? view.say.field).focus({ preventScroll: true })
 }
 
 /** Its window on screen, its history loaded on this connection, its last line in view, the app in front: only then is what came read. */
 function seenIn(id: string): boolean {
-  const view = views.get(id)
+  const view = views.get(id)?.view
   if (!view || !home.talkSynced(id) || document.visibilityState !== 'visible' || !document.hasFocus() || !view.box.isConnected || !view.box.checkVisibility()) return false
-  return view.lines.scrollHeight - view.lines.scrollTop - view.lines.clientHeight < 40
+  return !awayFromPresent(view) && distFromBottom(view) < 40
 }
 const readIfSeen = (id: string): void => { if (unreadOf(id) && seenIn(id)) home.read(id) }
 
@@ -149,7 +143,24 @@ export function dmDockArrive(id: string, words: string, quiet = false): void {
 export function dmDockForget(id: string): void { if (dock.bubbles.includes(id)) set(dockClose(dock, id)) }
 export const dmDockOpen = (id: string): void => set(dockOpen(dock, id, windowsMax()))
 export const dmDockReduce = (id: string): void => set(dockReduce(dock, id))
-export const dmDockClose = (id: string): void => set(dockClose(dock, id))
+/** Closed for good: the files put in it are taken back and its line is no longer rewritten, as when one leaves a conversation of Messages. */
+export function dmDockClose(id: string): void {
+  const key = whereKey(dmWhere(id))
+  set(dockClose(dock, id))
+  desk.drop(key)
+  desk.rewrite(key, null)
+}
+/** Escape in a small window: the line being rewritten is let be, then the reply, then, with nothing written, it folds. True when it was for one. */
+export function escapeDock(view: TalkView): boolean {
+  const { friend } = view.where()
+  if (view.main || !friend) return false
+  if (view.state.editing) stopEdit(view)
+  else if (replyIn(view.say)) setReply(view, null)
+  else if (!view.say.field.value) dmDockReduce(friend)
+  return true
+}
+/** This conversation has its bubble, open or folded: what is written in it is still being written. */
+export const dmDockHolds = (id: string | null): boolean => !!id && dock.bubbles.includes(id)
 /** A conversation's window or panel on screen now. */
 export const dmDockShows = (id: string): boolean => dock.open.includes(id) && !win.classList.contains('login')
 
@@ -165,175 +176,89 @@ function toMessages(): void {
   setTab('friends')
 }
 
-// ---- reply draft scoped to one open bubble
+// ---- one conversation, small
 
-function paintDockReplyBar(view: DockView): void {
-  const bar = view.replyBar
-  bar.hidden = !view.replyTo
-  if (!view.replyTo) { bar.replaceChildren(); return }
-  const ico = make('i', 'replybar-ico')
-  ico.innerHTML = icon('reply')
-  const who = make('b', 'replybar-who', t.replyingTo(view.replyTo.name))
-  const snip = make('span', 'replybar-snip', view.replyTo.text)
-  const cancel = make('button', 'b b-quiet b-icon b-sm replybar-x') as HTMLButtonElement
-  cancel.type = 'button'
-  iconButton(cancel, 'x', t.replyCancel)
-  cancel.addEventListener('click', () => {
-    view.replyTo = null
-    paintDockReplyBar(view)
-    view.input.focus({ preventScroll: true })
-  })
-  bar.replaceChildren(ico, who, snip, cancel)
+/** Where one writes: the bar of Messages (chat/bar.ts), in the width of a small window. */
+function sayOf(view: TalkView, id: string): HTMLElement[] {
+  const tray = make('div', 'tray')
+  tray.hidden = true
+  const replyBar = make('div', 'replybar')
+  replyBar.hidden = true
+  const form = make('form')
+  view.say = composerOf(view, form, tray, replyBar)
+  view.say.field.placeholder = tr(`Écrire à ${nameOf(id)}`, `Message ${nameOf(id)}`)
+  wireSay(view.say)
+  return [tray, replyBar, form]
 }
 
-export function dmDockReply(id: string, messageId: number): void {
-  const view = views.get(id)
-  if (!view) return
-  const raw = home.talk(id).notes.find((one) => one.id === messageId)
-  if (!raw || raw.wizz || raw.sound || raw.call || raw.system) return
-  const msg = noteAsMessage(id)(raw)
-  const peer = home.friends.get(id)
-  const name = raw.persona?.name || (raw.from === home.me
-    ? (home.displayName || kept.get('rooftop.name') || myName() || t.you)
-    : (peer?.displayName || peer?.name || personOf(raw.from).name))
-  view.replyTo = { id: raw.id, name, text: replySnippet(msg.text, msg.files) }
-  paintDockReplyBar(view)
-  view.input.focus({ preventScroll: true })
-}
-
-// ---- one conversation, rendered by the canonical ThreadView component
-
-/** On its last line, unless people went up to read. */
-const toEnd = (lines: HTMLElement): void => { if (!lines.dataset.up) lines.scrollTop = lines.scrollHeight }
-
-function syncDockWizzButton(id: string, btn: HTMLButtonElement): void {
-  const official = !isGroupId(id) && Boolean(home.friends.get(id)?.official)
-  if (official) {
-    btn.hidden = true
-    btn.disabled = true
-    return
-  }
-  const resting = dmWizzResting(id)
-  const blocked = isGroupId(id) ? null : dmWizzBlockedReason(id)
-  const tip = blocked === 'offline' ? t.wizzOffline : blocked === 'busy' ? t.wizzBusy : t.wizzSend
-  btn.hidden = false
-  btn.disabled = resting || !!blocked
-  btn.title = tip
-  btn.setAttribute('aria-label', tip)
-}
-
-function viewOf(id: string): DockView {
+function bubbleViewOf(id: string): Bubble {
   const known = views.get(id)
   if (known) return known
-  const abort = new AbortController()
   const box = make('section', 'dmd-win')
   box.dataset.id = id
+  box.dataset.drop = t.dropHere
+  // Their words on one side, mine on the other, as in Messages.
+  box.classList.add('dm-bubbles')
+  box.classList.toggle('dm-group', isGroupId(id))
   box.setAttribute('role', 'dialog')
   box.setAttribute('aria-label', nameOf(id))
-  const lines = make('div', 'lines dmd-lines')
-  const thread = createThreadView(lines)
+  const lines = make('div', 'lines')
+  lines.setAttribute('role', 'log')
+  lines.setAttribute('aria-label', t.chatLog)
+  const where = dmWhere(id)
+  const view = talkView(box, lines, () => where)
+  const typing = make('div', 'typingbar')
+  typing.hidden = true
+  const [tray, replyBar, form] = sayOf(view, id)
+  box.append(lines, tray!, typing, replyBar!, form!)
+  talkViews.add(view)
+  const leaveScroll = wireScroll(view)
+  const leaveLines = wireLines(view)
+  wireSwipe(view)
   // Scrolled back down to the last line: what came meanwhile is seen now.
-  let was = 0
-  lines.addEventListener('scroll', () => {
-    // Only people go up: a picture that arrives makes the end further without a move.
-    if (lines.scrollHeight - lines.scrollTop - lines.clientHeight < 40) delete lines.dataset.up
-    else if (lines.scrollTop < was) lines.dataset.up = '1'
-    was = lines.scrollTop
-    readIfSeen(id)
-  }, { passive: true, signal: abort.signal })
-  for (const grown of ['load', 'loadedmetadata']) {
-    lines.addEventListener(grown, () => toEnd(lines), { capture: true, signal: abort.signal })
+  wireReading(view, () => readIfSeen(id))
+  const bubble: Bubble = {
+    view, typing,
+    leave: () => {
+      dropVoiceNote(view.say)
+      closeBoardOf(view)
+      closeTagsOf(view)
+      leaveScroll()
+      leaveLines()
+      talkViews.delete(view)
+    },
   }
-  bindThreadInteractions(lines, {
-    dmId: () => id,
-    onReply: (mid) => dmDockReply(id, mid),
-    signal: abort.signal,
-  })
-  const replyBar = make('div', 'replybar dmd-replybar')
-  replyBar.hidden = true
-  const input = make('textarea', 'dmd-say') as HTMLTextAreaElement
-  input.rows = 1
-  input.maxLength = 4000
-  input.placeholder = tr(`Écrire à ${nameOf(id)}`, `Message ${nameOf(id)}`)
-  const autosize = (): void => {
-    input.style.height = 'auto'
-    input.style.height = `${Math.min(96, Math.max(36, input.scrollHeight))}px`
-  }
-  input.addEventListener('input', () => { autosize(); if (input.value.trim()) home.writing(id) })
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      if (view.replyTo) {
-        view.replyTo = null
-        paintDockReplyBar(view)
-        return
-      }
-      dmDockReduce(id)
-      return
-    }
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
-    event.preventDefault()
-    const text = input.value.trim()
-    if (!text) return
-    const replySnapshot = view.replyTo
-    input.value = ''
-    view.replyTo = null
-    paintDockReplyBar(view)
-    autosize()
-    const ac = new AbortController()
-    let sendTimer: ReturnType<typeof setTimeout> | null = null
-    const guardedBubble = Promise.race<boolean>([
-      sendDmTextWithE2ee(id, text, replySnapshot?.id, undefined, ac.signal).finally(() => {
-        if (sendTimer) { clearTimeout(sendTimer); sendTimer = null }
-      }),
-      new Promise<boolean>((resolve) => {
-        sendTimer = setTimeout(() => { sendTimer = null; ac.abort(); resolve(false) }, 15_000)
-      }),
-    ])
-    void guardedBubble
-      .then((ok) => {
-        if (ok) {
-          reportTelemetry('feat_dm_bubble', 'bubble_send')
-        } else {
-          if (!input.value) { input.value = text; autosize() }
-          if (replySnapshot && !view.replyTo) { view.replyTo = replySnapshot; paintDockReplyBar(view) }
-          showNoticeToast(
-            tr('Message non envoyé (session chiffrée indisponible).', 'Message not sent (encrypted session unavailable).'),
-            'warn',
-          )
-        }
-      })
-      .catch(() => {
-        if (!input.value) { input.value = text; autosize() }
-        if (replySnapshot && !view.replyTo) { view.replyTo = replySnapshot; paintDockReplyBar(view) }
-        showNoticeToast(tr('Envoi bloqué pour éviter une rétrogradation non chiffrée.', 'Send blocked to prevent an unencrypted downgrade.'), 'warn')
-      })
-  })
-  const emojiBtn = glyphButton('b b-quiet b-icon b-sm dmd-emoji', 'smile', tr('Émojis', 'Emojis'), (event) => {
-    event.stopPropagation()
-    openBoard('emoji', 0, emojiBtn, { input, dmId: id })
-  })
-  const wizzBtn = make('button', 'b b-quiet b-icon b-sm dmd-wizz') as HTMLButtonElement
-  wizzBtn.type = 'button'
-  wizzBtn.innerHTML = icon('zap')
-  wizzBtn.addEventListener('click', (event) => {
-    event.stopPropagation()
-    if (triggerDmWizzFor(id, () => syncDockWizzButton(id, wizzBtn))) {
-      syncDockWizzButton(id, wizzBtn)
-    }
-  })
-  syncDockWizzButton(id, wizzBtn)
-  const send = plainGlyphButton('b b-quiet b-icon b-sm dmd-send', 'send', tr('Envoyer', 'Send'), () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); input.focus() })
-  const foot = make('div', 'dmd-foot')
-  foot.append(input, emojiBtn, wizzBtn, send)
-  box.append(lines, replyBar, foot)
-  const view: DockView = { box, lines, thread, replyBar, replyTo: null, input, wizzBtn, abort }
-  views.set(id, view)
-  return view
+  views.set(id, bubble)
+  paintStyle()
+  takeEditBack(view)
+  return bubble
 }
+function paintBubble(id: string): void {
+  const bubble = views.get(id)
+  if (!bubble) return
+  const { view, typing } = bubble
+  // Once on screen: a draft of several lines is as tall as its words.
+  if (!view.say.draftFor) fillSay(view.say)
+  paintBar(view.say)
+  view.lines.dataset.empty = t.dmEmpty(nameOf(id))
+  const writing = home.typing(id).map((one) => (isGroupId(id) ? home.groups.get(id)?.people.find((p) => p.id === one)?.name : nameOf(id)) ?? '').filter(Boolean)
+  const said = writing.length ? typingSentence(writing) : ''
+  if (typing.dataset.shown !== said) {
+    typing.dataset.shown = said
+    typing.replaceChildren(...said ? [typingDots(), make('span', '', said)] : [])
+    typing.hidden = !said
+  }
+  // Back from a cut, until its lines asked for again come: those on screen stay, and one stays where one was. During it
+  // they are all still known, and what one writes is drawn under them.
+  if (home.talkSynced(id) || !view.lines.querySelector(':scope > p[data-message]')) paintThread(view)
+  readIfSeen(id)
+}
+export const paintBubbles = (): void => { for (const id of dock.open) paintBubble(id) }
 
-const headButton = (ico: string, label: string, cls: string, press: () => void): HTMLButtonElement =>
-  glyphButton(`b b-quiet b-icon b-sm ${cls}`, ico, label, (event) => { event.stopPropagation(); press() })
+const headButton = (ico: string, label: string, cls: string, press: () => void): HTMLButtonElement => {
+  const one = glyphButton(`b b-quiet b-icon b-sm ${cls}`, ico, label, (event) => { event.stopPropagation(); press() })
+  return one
+}
 
 /** A small window on a computer: the friend, three buttons (to Messages, fold, close), the lines, a line to write. */
 function headOf(id: string): HTMLElement {
@@ -429,20 +354,35 @@ function swipeToClose(handle: HTMLElement, sheet: HTMLElement, id: string): void
 
 // ---- the dock, painted
 
+/** The friend's state on their bubble, as a dot and in words: alone, for the keyboard to stay on a bubble while it changes. */
+function paintState(one: HTMLElement, id: string): void {
+  const state = stateOf(id)
+  const said = state === 'offline' ? nameOf(id) : `${nameOf(id)}, ${statusLabel(state)}`
+  if (one.getAttribute('aria-label') === said) return
+  one.setAttribute('aria-label', said)
+  one.querySelector(':scope > .presence')?.remove()
+  if (state === 'offline') return
+  const presence = make('span', 'presence')
+  presence.append(make('i', statusDotClass(state)))
+  one.querySelector(':scope > .dmd-face')!.after(presence)
+}
 function bubbleOf(id: string): HTMLElement {
   const one = make('button', `dmd-bubble${dock.open.includes(id) ? ' on' : ''}`) as HTMLButtonElement
   one.type = 'button'
   one.dataset.id = id
-  one.setAttribute('aria-label', nameOf(id))
   one.title = nameOf(id)
   one.append(face(id, 'dmd-face'))
+  paintState(one, id)
   const n = badge(id)
   if (n) one.append(n)
   one.addEventListener('click', () => {
     if (dock.open.includes(id) && !phone()) dmDockReduce(id)
     else dmDockOpen(id)
   })
-  return one
+  // Its cross stands on it, not in it: a button holds no other.
+  const spot = make('span', 'dmd-spot')
+  spot.append(one, glyphButton('b b-quiet dmd-x', 'x', `${tr('Fermer la bulle de', 'Close bubble of')} ${nameOf(id)}`, (event) => { event.stopPropagation(); dmDockClose(id) }))
+  return spot
 }
 
 /** The newest first line, beside the corner, where the newest bubble is. */
@@ -459,57 +399,81 @@ function tipOf(id: string, text: string): HTMLElement {
 /** On a phone, the pile stands above what is at the bottom of the screen: the room's line to write, its buttons, the tabs. */
 function phoneFloor(): number {
   let top = innerHeight
-  for (const one of document.querySelectorAll<HTMLElement>('#win .oneself, #mobiletabs, #sayinput')) {
+  for (const one of document.querySelectorAll<HTMLElement>('#win .oneself, #mobiletabs, #say')) {
     if (one.checkVisibility?.() === false || !one.offsetHeight) continue
     top = Math.min(top, one.getBoundingClientRect().top)
   }
   return Math.max(12, Math.round(innerHeight - top + 12))
 }
 
+/** On a computer, its windows and its pile stand above the bar one writes in and the buttons of a call, whatever their
+ * height; beside them, or without them, at the bottom. */
+const ABOVE_BAR = 2
+const ABOVE_CONTROLS = 8
+const WINDOW_GAP = 12
+function barFloor(root: HTMLElement): number {
+  const { right } = root.getBoundingClientRect()
+  // One window's place is kept when none is open: opening it does not move the pile.
+  const windows = Math.max(1, dock.open.length)
+  const from = right - PILE_W - WINDOW_GAP - windows * WINDOW_W - (windows - 1) * WINDOW_GAP
+  const under = [win.classList.contains('chat-closed') ? null : $('#say'), document.querySelector<HTMLElement>('#win .controls')].map((one, i) => {
+    if (!one || one.hidden || !one.checkVisibility()) return 0
+    const at = one.getBoundingClientRect()
+    return at.width && at.right > from && at.left < right ? Math.round(innerHeight - at.top + (i ? ABOVE_CONTROLS : ABOVE_BAR)) : 0
+  })
+  return Math.max(...under)
+}
+const floorOf = (root: HTMLElement): void => { root.style.setProperty('--dmd-floor', `${phone() ? phoneFloor() : barFloor(root)}px`) }
+
+/** What a face is drawn from. A friend's state is not in it: it changes on its own (paintState). */
 const looks = (id: string): string => {
   const f = isGroupId(id) ? undefined : home.friends.get(id)
-  return `${id}:${nameOf(id)}:${photoOf(id)}:${unreadOf(id)}:${f?.official ? 'o' : f?.rooftopTeam ? 't' : ''}`
+  const group = isGroupId(id) ? home.groups.get(id) : undefined
+  const people = group ? `${group.icon ?? ''}${group.people.map((one) => `${one.id}${one.avatar ?? ''}`).join()}` : ''
+  return `${id}:${nameOf(id)}:${photoOf(id)}${people}:${unreadOf(id)}:${f?.official ? 'o' : f?.rooftopTeam ? 't' : ''}`
 }
 
 export function paintDmDock(): void {
   const root = rootEl()
   if (dock.open.length > windowsMax()) {
     dock = dockFit(dock, windowsMax())
-    for (const id of [...views.keys()]) if (!dock.open.includes(id)) disposeView(id)
+    for (const id of [...views.keys()]) if (!dock.open.includes(id)) leaveView(id)
   }
-  const off = win.classList.contains('login') || !home.me
+  const off = win.classList.contains('login') || !home.signedIn
   root.hidden = off || !dock.bubbles.length
   root.classList.toggle('phone', phone())
   if (off && dock.bubbles.length) {
     // Signed out: nothing of this account stays for the next one.
+    const left = dock.bubbles
+    forgetVoiceNote()
     dock = emptyDock
     for (const p of previews.values()) clearTimeout(p.timer)
     previews.clear()
-    for (const id of [...views.keys()]) disposeView(id)
-    closeBoardIfTargeting()
+    for (const id of [...views.keys()]) leaveView(id)
+    for (const id of left) desk.clear(whereKey(dmWhere(id)))
   }
   if (root.hidden) { root.replaceChildren(); return }
   const shownId = dock.open.at(-1)
   const sheetOpen = phone() && !!shownId
   root.classList.toggle('sheet-open', sheetOpen)
-  if (phone() && !sheetOpen) root.style.setProperty('--dmd-floor', `${phoneFloor()}px`)
+  if (!sheetOpen) floorOf(root)
   const pileKey = [...dock.bubbles.map(looks), dock.open.join(',')].join('|')
   const parts: HTMLElement[] = []
   if (sheetOpen) {
     const sheet = root.querySelector<HTMLElement>(':scope > .dmd-sheet') ?? make('section', 'dmd-sheet')
     const strip = voice.channel && myRoom() ? swap(sheet, 'dmd-voice', `${shownId}|${myRoom()?.name}`, () => voiceStripOf(shownId)) : null
     const top = swap(sheet, 'dmd-top', `${shownId}|${pileKey}`, () => topOf(shownId, sheet))
-    const view = viewOf(shownId)
-    view.box.querySelector(':scope > .dmd-head')?.remove()
-    place(sheet, strip ? [strip, top, view.box] : [top, view.box])
+    const { box } = bubbleViewOf(shownId).view
+    box.querySelector(':scope > .dmd-head')?.remove()
+    place(sheet, strip ? [strip, top, box] : [top, box])
     parts.push(sheet)
   } else {
     const wins = root.querySelector<HTMLElement>(':scope > .dmd-wins') ?? make('div', 'dmd-wins')
     const boxes = dock.open.map((id) => {
-      const view = viewOf(id)
-      const head = swap(view.box, 'dmd-head', looks(id), () => headOf(id))
-      if (view.box.firstElementChild !== head) view.box.prepend(head)
-      return view.box
+      const { box } = bubbleViewOf(id).view
+      const head = swap(box, 'dmd-head', looks(id), () => headOf(id))
+      if (box.firstElementChild !== head) box.prepend(head)
+      return box
     })
     place(wins, boxes)
     if (boxes.length) parts.push(wins)
@@ -518,6 +482,8 @@ export function paintDmDock(): void {
     // The pile: the newest nearest the corner, scrolled there when it is longer than the window.
     const was = root.querySelector<HTMLElement>(':scope > .dmd-pile')
     const pile = was ?? make('div', 'dmd-pile')
+    // A line that comes is said by its tip; the pile, drawn again for a face or a count, is not read out each time.
+    pile.setAttribute('aria-live', 'off')
     if (pile.dataset.key !== pileKey) {
       const fromEnd = was ? was.scrollHeight - was.scrollTop - was.clientHeight : 0
       const grew = !was || was.childElementCount < dock.bubbles.length
@@ -525,40 +491,38 @@ export function paintDmDock(): void {
       pile.replaceChildren(...dock.bubbles.map(bubbleOf))
       requestAnimationFrame(() => { pile.scrollTop = pile.scrollHeight - pile.clientHeight - (grew ? 0 : fromEnd) })
     }
+    for (const one of pile.querySelectorAll<HTMLElement>('.dmd-bubble')) paintState(one, one.dataset.id!)
     parts.push(pile)
   }
   place(root, parts)
-  for (const id of dock.open) {
-    const view = views.get(id)
-    if (!view) continue
-    syncDockWizzButton(id, view.wizzBtn)
-    const talk = home.talk(id)
-    const notes = talk.notes
-    const messages = notes.map(noteAsMessage(id))
-    const waiting = filesWaiting(id, '', home.pending(id))
-    const { painted } = view.thread.render({
-      target: { kind: 'dm', id },
-      messages,
-      notes,
-      waiting,
-      limit: 60,
-      onSeeAllPins: () => togglePins(view.box.querySelector('.dmd-head') ?? view.box, { kind: 'dm', with: id }, true),
-    })
-    if (painted) {
-      toEnd(view.lines)
-      readIfSeen(id)
-    }
-  }
+  paintBubbles()
 }
 
 // What the home says changes the lines, the names, the counts; a friend gone takes their bubble.
-home.onWelcome(() => { for (const id of dock.open) home.peek(id) })
+home.onWelcome(() => {
+  for (const id of dock.open) {
+    const view = views.get(id)?.view
+    // Asking for the last lines reads them. Gone up, or looking elsewhere, one asks for those around the line in sight.
+    const top = view?.lines.getBoundingClientRect().top ?? 0
+    const all = view ? [...view.lines.querySelectorAll<HTMLElement>(':scope > p[data-message]')] : []
+    const line = !view || (view.state.atTheEnd && document.visibilityState === 'visible' && document.hasFocus()) ? undefined
+      : view.state.atTheEnd ? all.at(-1) : all.find((one) => one.getBoundingClientRect().bottom > top)
+    const known = Number(line?.dataset.message)
+    if (known) home.around(id, known, false)
+    else home.peek(id)
+  }
+})
 home.onChange(() => { if (dock.bubbles.length) paintDmDock() })
-home.onGone((id) => { if (dock.bubbles.includes(id)) set(dockClose(dock, id)) })
+home.onGone((id) => {
+  if (dock.bubbles.includes(id)) set(dockClose(dock, id))
+  desk.clear(whereKey(dmWhere(id)))
+})
 home.onNote((other, said) => { if (dock.open.includes(other) && said.from !== home.me && !said.heard && seenIn(other)) home.read(other) })
 // Back to the app: what came into its open windows meanwhile is seen now, if their last line shows.
 addEventListener('focus', () => { for (const id of dock.open) readIfSeen(id) })
 document.addEventListener('visibilitychange', () => { for (const id of dock.open) readIfSeen(id) })
 addEventListener('resize', () => { if (dock.bubbles.length) paintDmDock() })
+// The bar of Messages shown, hidden, taller by a line: what stands above it follows.
+new ResizeObserver(() => { const root = rootEl(); if (dock.bubbles.length && !root.hidden && !root.classList.contains('sheet-open')) floorOf(root) }).observe($('#say'))
 // Into a room, out of it, signed out: the window's classes say it, and the dock follows.
 new MutationObserver(() => { if (dock.bubbles.length) paintDmDock() }).observe(win, { attributes: true, attributeFilter: ['class'] })

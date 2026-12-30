@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Un fichier ajouté ne te prend plus le clavier pendant que tu écris ailleurs.",
+      "en": "A file you add no longer takes the keyboard while you are typing somewhere else.",
+      "es": "Un archivo añadido ya no te quita el teclado mientras escribes en otro sitio.",
+      "es-419": "Un archivo agregado ya no te quita el teclado mientras escribes en otro lugar.",
+      "pt": "Um arquivo adicionado não tira mais o teclado enquanto você escreve em outro lugar.",
+      "pt-PT": "Um ficheiro adicionado já não te tira o teclado enquanto escreves noutro sítio.",
+      "de": "Eine hinzugefügte Datei nimmt dir nicht mehr die Tastatur weg, während du woanders schreibst.",
+      "ja": "ファイルを追加しても、別の場所で入力中のキーボードが奪われなくなりました。",
+      "zh-CN": "添加文件时，不会再打断你在别处的输入。",
+      "zh-TW": "加入檔案時，不會再打斷你在別處的輸入。",
+      "ar": "لم يعد الملف المُضاف يأخذ منك لوحة المفاتيح وأنت تكتب في مكان آخر."
+    }
+  ]
+}

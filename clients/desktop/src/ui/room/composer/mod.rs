@@ -14,23 +14,51 @@ pub(super) use self::{
 };
 use crate::ui::pieces::button::icon_button;
 
+/// Under this width of the bar, its field takes the whole first line and the buttons go below; from it on, one line.
+/// The site has the same (`chat/composer.css`).
+const ONE_LINE_W: f32 = 560.;
+
+/// What the bottom of a text needs to draw itself: the same bar in Messages, a room, a call and a bubble.
+pub(super) struct ComposerCtx {
+    pub at: At,
+    pub is_dm: bool,
+    pub target_id: String,
+    pub text_channel_id: String,
+    pub id_for_wizz: String,
+    pub w: Words,
+    pub t: ThemeTokens,
+    pub is_universal_lobby: bool,
+    pub show_sound: bool,
+    pub show_wizz: bool,
+    /// The bar itself, its border included: it alone says how the bar stands.
+    pub bar_w: f32,
+    pub pad_x: Pixels,
+    pub pad_b: Pixels,
+    /// Kept to a reading column in the middle of a wide window.
+    pub centred: bool,
+    /// Whom one writes to, said in the empty field of a bubble: several can be open.
+    pub to: Option<String>,
+}
+
+impl ComposerCtx {
+    fn stacked(&self) -> bool {
+        self.bar_w < ONE_LINE_W
+    }
+}
+
 /// The bottom of the text: the box one writes in with its buttons (or why one cannot write),
 /// plus an optional floating autocomplete overlay (`@mention`, `#channel`, `:emoji:`) mounted
 /// over the message scroll area so opening suggestions never resizes or shifts the chat list.
 pub(super) fn render_composer(
     app: &mut RooftopApp,
-    rc: &RoomCtx,
-    id_for_wizz: String,
-    text_channel_id: String,
+    cc: &ComposerCtx,
     may_write: bool,
     window: &mut Window,
     cx: &mut Context<RooftopApp>,
 ) -> (AnyElement, Option<AnyElement>) {
-    let RoomCtx {
-        is_dm, target_id, w, in_this_call, t, is_official_dm, show_stage, show_left, stacked_room,
-        ..
-    } = *rc;
-    let typing_key = if is_dm { target_id } else { &text_channel_id };
+    let ComposerCtx { is_dm, w, t, show_wizz, show_sound, pad_x: composer_pad_x, pad_b: composer_pad_b, .. } = *cc;
+    let (at, target_id, text_channel_id) = (&cc.at, &cc.target_id, &cc.text_channel_id);
+    let typing_key = if is_dm { target_id } else { text_channel_id };
     let typers = app.typing_names_for(typing_key);
     let typing_line = match typers.len() {
         0 => None,
@@ -46,90 +74,66 @@ pub(super) fn render_composer(
     };
 
     // `@mention`, `#channel`, and `:shortcode:` live autocomplete popup (supports both composer and inline message edit)
-    let suggestions_for_edit = app.active_suggestion_input(window, cx).1;
+    let suggestions_for_edit = app.suggestion_field(at, window, cx).is_some_and(|(_, for_edit)| for_edit);
     let (mention_at, mention_candidates) = if may_write {
-        app.active_mention_candidates(window, cx)
+        app.active_mention_candidates(at, window, cx)
     } else {
         (None, Vec::new())
     };
     let mention_open = mention_at.is_some() && !mention_candidates.is_empty();
     let (channel_at, channel_candidates) = if may_write && !mention_open {
-        app.active_channel_candidates(window, cx)
+        app.active_channel_candidates(at, window, cx)
     } else {
         (None, Vec::new())
     };
     let channel_open = channel_at.is_some() && !channel_candidates.is_empty();
     let (emoji_at, emoji_suggestions) = if may_write && !mention_open && !channel_open {
-        app.active_emoji_suggestions(window, cx)
+        app.active_emoji_suggestions(at, window, cx)
     } else {
         (None, Vec::new())
     };
     let emoji_open = emoji_at.is_some() && !emoji_suggestions.is_empty();
-    app.mention_was_open = mention_open || channel_open || emoji_open;
-    if app.editing_msg.is_some() {
-        let edit_mention_open = suggestions_for_edit && app.mention_was_open;
-        let edit_focused = app.msg_edit_input.focus_handle(cx).is_focused(window);
-        let win_active = window.is_window_active();
-        let font_scale = app.store.font_scale();
-        let edit_placeholder = w.t("Modifier le message", "Edit message");
-        app.msg_edit_view.update(cx, |view, cx| {
-            view.sync(
-                edit_placeholder,
-                font_scale,
-                edit_mention_open,
-                edit_focused,
-                win_active,
-                t.c(t.t1),
-                t.c(t.t3),
-                t.ca(t.accent, 0x55),
-                cx,
-            );
-        });
+    let list_open = mention_open || channel_open || emoji_open;
+    let font_scale = app.store.font_scale();
+    let mut mention_index = 0;
+    if let Some(wr) = app.writing_at_mut(at) {
+        wr.mention_was_open = list_open;
+        mention_index = wr.mention_index;
+        if wr.editing.is_some() {
+            let edit_focused = wr.edit_input.focus_handle(cx).is_focused(window);
+            let win_active = window.is_window_active();
+            wr.edit_view.update(cx, |view, cx| {
+                view.sync(
+                    w.t("Modifier le message", "Edit message"),
+                    font_scale,
+                    suggestions_for_edit && list_open,
+                    edit_focused,
+                    win_active,
+                    t.c(t.t1),
+                    t.c(t.t3),
+                    t.ca(t.accent, 0x55),
+                    cx,
+                );
+            });
+        }
     }
     let mention_pick = if mention_open {
-        app.mention_index.min(mention_candidates.len() - 1)
+        mention_index.min(mention_candidates.len() - 1)
     } else if channel_open {
-        app.mention_index.min(channel_candidates.len() - 1)
+        mention_index.min(channel_candidates.len() - 1)
     } else if emoji_open {
-        app.mention_index.min(emoji_suggestions.len() - 1)
+        mention_index.min(emoji_suggestions.len() - 1)
     } else {
         0
     };
 
-    let wizz_key = if is_dm {
-        format!("dm:{target_id}")
-    } else {
-        format!("room:{target_id}")
-    };
+    let wizz_key = RooftopApp::translate_scope_key(is_dm, target_id);
     let wizz_cd = app.wizz_cooldown_secs(&wizz_key);
-    let dm_wizz_block = if is_dm {
-        app.dm_wizz_blocked_reason(&target_id)
-    } else {
-        None
-    };
-    let show_sound = (is_dm && !is_official_dm) || in_this_call;
-    // In servers, voice Wizz lives directly in the voice dock next to Soundbox (never in text channel composers).
-    let show_wizz = !app.is_self_guest() && is_dm && !is_official_dm;
-    let wizz_disabled = wizz_cd.is_some() || dm_wizz_block.is_some();
-    let wizz_tip: &'static str = match dm_wizz_block {
-        Some("offline") => w.t("Hors ligne, impossible d'envoyer un wizz", "Offline, can't send a nudge"),
-        Some("busy") => w.t("Ne pas déranger, impossible d'envoyer un wizz", "Do not disturb, can't send a nudge"),
-        _ => w.t("Envoyer un wizz", "Send a nudge"),
-    };
-
-    let composer_pad_x = if show_stage && !stacked_room {
-        px(10.)
-    } else {
-        px(14.)
-    };
-    let composer_pad_b = if show_stage && !stacked_room {
-        px(10.)
-    } else {
-        px(12.)
-    };
+    let (wizz_tip, wizz_ready) = if is_dm { app.wizz_state(target_id, w) } else { (w.t("Envoyer un wizz", "Send a nudge"), wizz_cd.is_none()) };
+    let wizz_disabled = !wizz_ready;
 
     // Paused here: one reads, neither writes nor talks, until it lifts itself.
-    let paused_left = if is_dm { None } else { app.my_pause_left(&target_id) };
+    let paused_left = if is_dm { None } else { app.my_pause_left(target_id) };
     let pending_dm_req = if is_dm {
         app.dm_requests.iter().find(|r| r.from == *target_id && r.mode.as_deref() != Some("compose")).cloned()
     } else {
@@ -137,7 +141,7 @@ pub(super) fn render_composer(
     };
     let mut suggestion_overlay: Option<AnyElement> = None;
     let composer: AnyElement = if let Some(req) = pending_dm_req {
-        dm_request_bar(t, w, composer_pad_x, composer_pad_b, req, cx)
+        dm_request_bar(t, w, composer_pad_x, composer_pad_b, cc.stacked(), req, cx)
     } else if let Some(left) = paused_left {
         div()
             .px(composer_pad_x)
@@ -180,6 +184,7 @@ pub(super) fn render_composer(
         let popup_box: Option<AnyElement> = if let Some(at_tok) = mention_at {
             Some(
                 mention_suggestions_box(
+                    at,
                     app,
                     t,
                     w,
@@ -194,6 +199,7 @@ pub(super) fn render_composer(
         } else if let (true, Some(ch_at_tok)) = (channel_open, channel_at) {
             Some(
                 channel_suggestions_box(
+                    at,
                     t,
                     w,
                     channel_candidates,
@@ -208,6 +214,7 @@ pub(super) fn render_composer(
             let sc_match = emoji_at.unwrap();
             Some(
                 emoji_suggestions_box(
+                    at,
                     app,
                     t,
                     w,
@@ -224,7 +231,7 @@ pub(super) fn render_composer(
         };
         if let Some(pop) = popup_box {
             let overlay = if suggestions_for_edit {
-                if let (Some(eb), Some(cb)) = (app.prev_msg_edit_rect, app.prev_chat_list_rect) {
+                if let (Some(eb), Some(cb)) = (app.writing_at(at).and_then(|wr| wr.prev_edit_rect), app.lines_rect_at(at)) {
                     let cb_w = f32::from(cb.size.width).max(200.0);
                     let cb_h = f32::from(cb.size.height).max(160.0);
                     let space_above = (f32::from(eb.origin.y - cb.origin.y) - 10.0).max(0.0);
@@ -277,7 +284,7 @@ pub(super) fn render_composer(
                         .child(pop)
                         .into_any_element()
                 }
-            } else if is_dm && !show_left {
+            } else if cc.centred {
                 div()
                     .id("chat-suggest-overlay")
                     .absolute()
@@ -322,12 +329,15 @@ pub(super) fn render_composer(
             .flex_col()
             .gap(px(5.));
 
+        let has_staged = app.has_staged_files(at);
+        let Some(wr) = app.writing_at(at) else { return (div().into_any_element(), None) };
         let composer_built = composer_col
             // Animated multi-typer `.typingbar` in `--accent-soft` (1:1 `@keyframes typingBounce`)
             .when_some(typing_line, |col, line| composer_typing_bar(app, t, col, line))
             // Electron-ISO `.replybar` with accent left bar & reply icon
-            .when_some(app.reply_to.clone(), |col, (_, rname, rtext)| composer_reply_bar(
-                app,
+            .when_some(wr.reply_to.clone(), |col, (_, rname, rtext)| composer_reply_bar(
+                at,
+                wr.reply_quiet,
                 t,
                 w,
                 rname,
@@ -336,15 +346,13 @@ pub(super) fn render_composer(
                 cx,
             ))
             // Staged attachments preview strip right above `#say`.
-            .when(app.has_active_staged_files(), |col| staged_files_tray(app, t, w, col, window, cx))
-            // Composer `#say` box: full-width 2-row SOTA card whenever inline icons would leave < 220px to type.
+            .when(has_staged, |col| staged_files_tray(app, at, wr, t, w, col, window, cx))
             .child(composer_say_box(
                 app,
-                rc,
-                id_for_wizz,
-                mention_open && !suggestions_for_edit,
-                channel_open && !suggestions_for_edit,
-                emoji_open && !suggestions_for_edit,
+                cc,
+                wr,
+                list_open && !suggestions_for_edit,
+                has_staged,
                 wizz_cd,
                 show_sound,
                 show_wizz,
@@ -353,7 +361,7 @@ pub(super) fn render_composer(
                 window,
                 cx,
             ));
-        if is_dm && !show_left {
+        if cc.centred {
             div()
                 .w_full()
                 .flex()
@@ -367,14 +375,14 @@ pub(super) fn render_composer(
     (composer, suggestion_overlay)
 }
 
-/// The box one writes in, with its buttons around: files, emoji, GIF, wizz, sound, send.
-pub(super) fn composer_say_box(
+/// The box one writes in: « + », the words, the style and the language on, then the GIFs, the emoji, the sounds, the wizz
+/// and the voice message. No Send button: Enter sends.
+fn composer_say_box(
     app: &RooftopApp,
-    rc: &RoomCtx,
-    id_for_wizz: String,
-    mention_open: bool,
-    channel_open: bool,
-    emoji_open: bool,
+    cc: &ComposerCtx,
+    wr: &Writing,
+    list_open: bool,
+    has_staged_files: bool,
     wizz_cd: Option<u64>,
     show_sound: bool,
     show_wizz: bool,
@@ -383,94 +391,22 @@ pub(super) fn composer_say_box(
     window: &mut Window,
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
-    let RoomCtx { is_dm, t, w, is_universal_lobby, target_id, live_chat_w, .. } = *rc;
-    let composer_focused = app.chat_input.focus_handle(cx).is_focused(window);
-    let show_translate = app.translate_available();
-    let draft_lang = show_translate
-        .then(|| app.active_translate_scope())
-        .flatten()
-        .and_then(|scope| app.draft_translate_lang_for(&scope));
-    let tr_menu_on = app
-        .open_menu
-        .as_ref()
-        .is_some_and(|m| matches!(m.kind, MenuKind::DraftTranslateLang));
-    let visible_btns = 4
-        + usize::from(show_sound)
-        + usize::from(show_wizz)
-        + usize::from(show_translate);
-    let stacked_composer = composer_should_stack(live_chat_w, visible_btns, 34.0);
-    let btn_sz = if stacked_composer { 30.0 } else { 34.0 };
-    let ico_sz = if stacked_composer { 16.0 } else { 17.5 };
-    let gif_on = matches!(app.active_modal, Some(ModalKind::PickerBoard(BoardTab::Gifs)))
-        && app.react_target.is_none();
-    let emoji_on = matches!(app.active_modal, Some(ModalKind::PickerBoard(BoardTab::Emoji)))
-        && app.react_target.is_none();
-    let sound_on = matches!(app.active_modal, Some(ModalKind::PickerBoard(BoardTab::Soundbox)));
-    let style_menu_on = app
-        .open_menu
-        .as_ref()
-        .is_some_and(|m| matches!(m.kind, MenuKind::ChatStyle));
+    let ComposerCtx { t, w, is_universal_lobby, .. } = *cc;
+    let at = &cc.at;
+    let composer_focused = wr.input.focus_handle(cx).is_focused(window);
+    let stacked = cc.stacked();
+    let look = if stacked { BarButtons { size: 30., sign: 16., mic_sign: 16. } } else { BarButtons { size: 34., sign: 17.5, mic_sign: 15.5 } };
     let active_style_now = app.effective_composer_style();
     let active_prof_now = app.active_profile_for_context();
-    let style_active = style_menu_on
-        || active_style_now.as_ref().is_some_and(|s| s.is_expressive());
-    let style_dot_hex = crate::profiles::parse_hex(&active_prof_now.color).unwrap_or(t.accent);
-    let style_rect = new_anchor_slot();
-    let style_rect_c = style_rect.clone();
 
-    let style_btn = composer_style_button(
-        t,
-        w,
-        btn_sz,
-        style_menu_on,
-        active_prof_now.clone(),
-        style_active,
-        style_dot_hex,
-        style_rect,
-        style_rect_c,
-        cx,
-    );
-
-    let attach_btn = icon_button("chat-attach-btn", btn_sz, icon("plus", ico_sz, t.c(t.t1)), t.c(t.s3))
-        .group("chat-attach-btn")
-        .flex_shrink_0()
-        .bg(t.c(t.s2))
-        .border_1()
-        .border_color(t.hairline_strong())
-        .rounded(px(8.))
-        .active(|s| s.bg(t.c(t.s4)))
-        .transitions(motion::tr_btn)
-        .tip_button(
-            w.t("Joindre un fichier", "Attach a file"),
-            t,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.attach_file_to_chat(cx);
-        }));
-
-    let media_row = composer_media_row(
-        app,
-        rc,
-        id_for_wizz,
-        wizz_cd,
-        show_sound,
-        show_wizz,
-        wizz_disabled,
-        wizz_tip,
-        show_translate,
-        draft_lang,
-        tr_menu_on,
-        btn_sz,
-        ico_sz,
-        gif_on,
-        emoji_on,
-        sound_on,
-        cx,
-    );
-    let has_staged_files = app.has_active_staged_files();
-    // No Send button: Enter sends, as on the web.
-
-    let placeholder = if has_staged_files {
+    let said_to;
+    let placeholder = if let Some(name) = &cc.to {
+        said_to = match w.lang {
+            crate::i18n::Lang::Fr => format!("Écrire à {name}"),
+            crate::i18n::Lang::En => format!("Message {name}"),
+        };
+        &said_to
+    } else if has_staged_files {
         w.t(
             "Ajouter un message… (Entrée pour envoyer)",
             "Add a caption… (Enter to send)",
@@ -483,7 +419,6 @@ pub(super) fn composer_say_box(
     } else {
         w.write()
     };
-    let chat_focused = app.chat_input.focus_handle(cx).is_focused(window);
     let active_mode = active_style_now.as_ref().and_then(|s| s.mode);
     let composer_fg = match active_mode {
         Some(crate::profiles::ChatColorMode::Solid)
@@ -509,12 +444,12 @@ pub(super) fn composer_say_box(
             t3: t.t3,
             font: style.font.and_then(|f| f.gpui_font(FontWeight::NORMAL, w.lang)),
         });
-    app.chat_input_view.update(cx, |view, cx| {
+    wr.view.update(cx, |view, cx| {
         view.sync(
             placeholder,
             app.store.font_scale(),
-            mention_open || channel_open || emoji_open,
-            chat_focused,
+            list_open,
+            composer_focused,
             window.is_window_active(),
             composer_fg,
             t.c(t.t3),
@@ -522,6 +457,8 @@ pub(super) fn composer_say_box(
             cx,
         );
         view.sync_style(composer_style_cfg, cx);
+        // Beside « + », its words are closer to it than to the edge of the box.
+        view.sync_pad(if stacked { 14. } else { 8. }, cx);
     });
 
     let focus_halo = vec![BoxShadow {
@@ -539,10 +476,10 @@ pub(super) fn composer_say_box(
         .w_full()
         .min_w_0()
         .min_h(px(44.))
-        .pt(px(4.))
-        .pr(if stacked_composer { px(6.) } else { px(4.) })
+        .pt(px(if stacked { 5. } else { 4. }))
+        .pr(px(if stacked { 6. } else { 4. }))
         .pb(px(4.))
-        .pl(if stacked_composer { px(2.) } else { px(0.) })
+        .pl(px(if stacked { 2. } else { 4. }))
         .rounded(px(14.))
         .bg(t.c(t.input_well))
         .border_1()
@@ -558,219 +495,273 @@ pub(super) fn composer_say_box(
         .transitions(motion::tr_card)
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(|this, _, window, cx| {
-                this.focus_chat_input(window, cx);
-                if this.mention_was_open {
-                    cx.notify();
+            cx.listener({
+                let at = at.clone();
+                move |this, _, window, cx| {
+                    this.focus_chat_input(&at, window, cx);
+                    if this.writing_at(&at).is_some_and(|wr| wr.mention_was_open) {
+                        cx.notify();
+                    }
                 }
             }),
         )
         .on_mouse_up(
             MouseButton::Left,
-            cx.listener(|this, _, window, cx| {
-                let txt = this.chat_input.read(cx).as_str();
-                if this.mention_was_open || txt.contains('@') || txt.contains('#') || txt.contains(':') {
-                    cx.defer_in(window, |this, _, cx| {
-                        let may_mention = matches!(this.active_view, ActiveView::Room { .. })
-                            || matches!(&this.active_view, ActiveView::Dm { with } if rooftop_net::home::is_group_id(with));
-                        let may_channel = matches!(this.active_view, ActiveView::Room { .. });
-                        let (has_at, has_hash, has_colon) = {
-                            let s = this.chat_input.read(cx);
-                            crate::ui::has_active_composer_trigger(
-                                s.as_str(),
-                                s.caret_byte_offset(),
-                                may_mention,
-                                may_channel,
-                            )
-                        };
-                        if this.mention_was_open || has_at || has_hash || has_colon {
-                            cx.notify();
-                        }
+            cx.listener({
+                let at = at.clone();
+                move |this, _, window, cx| {
+                    let near = this.writing_at(&at).is_some_and(|wr| {
+                        let txt = wr.input.read(cx).as_str();
+                        wr.mention_was_open || txt.contains('@') || txt.contains('#') || txt.contains(':')
                     });
+                    if near {
+                        let at = at.clone();
+                        cx.defer_in(window, move |this, _, cx| {
+                            if this.suggestions_stir(&at, false, cx) {
+                                cx.notify();
+                            }
+                        });
+                    }
                 }
             }),
         )
         .on_mouse_down(
             MouseButton::Right,
-            cx.listener(|this, ev: &gpui::MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                this.focus_chat_input(window, cx);
-                this.open_menu_at(
-                    "chat-input-ctx",
-                    MenuKind::ChatInput,
-                    ev.position,
-                    true,
-                );
-                cx.notify();
+            cx.listener({
+                let at = at.clone();
+                move |this, ev: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.focus_chat_input(&at, window, cx);
+                    this.open_menu_at("chat-input-ctx", MenuKind::ChatInput(at.clone()), ev.position, true);
+                    cx.notify();
+                }
             }),
         );
-    let vn_btn = icon_button("chat-voice-note", 30., icon("mic", 15.5, t.c(t.t2)), t.c(t.s3))
-        .rounded(px(8.))
-        .tip_button(w.t("Message vocal", "Voice message"), t)
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.start_voice_note(cx);
-        }));
 
-    let has_text = !app.chat_input.read(cx).as_str().trim().is_empty();
-    let can_send_now = has_staged_files || has_text;
-    let send_target = target_id.clone();
-    let send_btn = crate::ui::pieces::button::sign_button(
-        "chat-send-btn",
-        crate::ui::pieces::button::Kind::Accent,
-        icon("arrow-right", 13.5, crate::ui::pieces::button::on_fill()),
-        w.t("Envoyer", "Send"),
-        t,
-    )
-    .flex_shrink_0()
-    .h(px(btn_sz))
-    .px(px(11.))
-    .gap(px(5.))
-    .text_size(crate::theme::fsz(12.5))
-    .font_weight(FontWeight::BOLD)
-    .on_click(cx.listener(move |this, _, _, cx| {
-        this.send_active_chat(&send_target, is_dm, cx);
-    }));
-
-    if let Some(ref rec) = app.voice_note_rec {
-        box_div = voice_note_recording_box(target_id, t, w, is_dm, box_div, rec, cx);
-    } else if stacked_composer {
-        box_div = box_div
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .child(div().w_full().min_w_0().child(app.chat_input_view.clone()))
-            .child(
-                div()
-                    .w_full()
-                    .pt(px(3.))
-                    .pl(px(6.))
-                    .pr(px(2.))
-                    .border_t_1()
-                    .border_color(t.ca(t.border_subtle, 0x99))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(attach_btn)
-                            .child(vn_btn)
-                            .child(style_btn),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(media_row)
-                            .when(can_send_now, |el| el.child(send_btn)),
-                    ),
-            );
+    if let Some(note) = app.voice_note_rec.as_ref().filter(|note| note.at == *at) {
+        box_div = voice_note_recording_box(t, w, box_div, &note.rec, cx);
     } else {
-        let icon_row = div()
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .child(style_btn)
-            .child(media_row)
-            .child(vn_btn)
-            .when(can_send_now, |el| el.child(send_btn));
-        box_div = box_div
-            .pl(px(6.))
-            .flex()
-            .items_end()
-            .gap(px(6.))
-            .child(attach_btn)
-            .child(div().flex_1().min_w_0().child(app.chat_input_view.clone()))
-            .child(icon_row);
+        let more = more_button(app, at, wr, &look, w, t, cx);
+        let words = div().min_w_0().child(wr.view.clone());
+        let pills = composer_pills(app, at, w, t, cx);
+        let media = composer_media_row(app, cc, wr, &look, wizz_cd, show_sound, show_wizz, wizz_disabled, wizz_tip, cx);
+        box_div = if stacked {
+            box_div
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .children(pills.map(|pills| pills.h(px(26.)).pl(px(6.)).mb(px(4.))))
+                .child(words.w_full())
+                .child(
+                    div()
+                        .w_full()
+                        .pt(px(3.))
+                        .pl(px(6.))
+                        .pr(px(2.))
+                        .border_t_1()
+                        .border_color(t.ca(t.border_subtle, 0x99))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(more)
+                        .child(media),
+                )
+        } else {
+            box_div
+                .flex()
+                .items_end()
+                .gap(px(4.))
+                .child(more)
+                .child(words.flex_1())
+                .children(pills.map(|pills| pills.h(px(34.))))
+                .child(media)
+        };
     }
+    // Its board stands over it (`modals`).
+    let tracked = div().relative().w_full().min_w_0().child(track_anchor_bounds(wr.bar_rect.clone())).child(box_div);
     // Words over the limit: « 5 546 / 4 000 » and a way to send them whole, never cut without a word.
-    let typed_len = app.chat_input.read(cx).as_str().encode_utf16().count();
+    let typed_len = wr.input.read(cx).as_str().encode_utf16().count();
     if typed_len > crate::protocol::MESSAGE_MAX {
-        let long_bar = long_message_bar(t, w, is_dm, typed_len, target_id.clone(), cx);
+        let long_bar = long_message_bar(at, t, w, typed_len, cx);
         div()
             .w_full()
             .flex()
             .flex_col()
             .child(long_bar)
-            .child(box_div)
+            .child(tracked)
             .into_any_element()
     } else {
-        box_div.into_any_element()
+        tracked.into_any_element()
     }
 }
 
-/// The writing style button of the box, with the dot of the style in use.
-pub(super) fn composer_style_button(
+/// The sizes of the buttons of the bar.
+pub(super) struct BarButtons {
+    pub size: f32,
+    pub sign: f32,
+    pub mic_sign: f32,
+}
+
+/// A button of the bar with its sign, marked while what it opens is open.
+pub(super) fn bar_button(
+    id: &'static str,
+    sign: &'static str,
+    size: f32,
+    sign_size: f32,
+    on: bool,
+    label: &'static str,
     t: ThemeTokens,
-    w: Words,
-    btn_sz: f32,
-    style_menu_on: bool,
-    active_prof_now: crate::profiles::Profile,
-    style_active: bool,
-    style_dot_hex: u32,
-    style_rect: crate::ui::menu::AnchorBoundsSlot,
-    style_rect_c: crate::ui::menu::AnchorBoundsSlot,
-    cx: &mut Context<RooftopApp>,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id("chat-style-btn")
-        .group("chat-style-btn")
-        .relative()
+    let sign = icon(sign, sign_size, t.c(if on { t.t1 } else { t.t2 }))
+        .group_hover(id, |s| s.text_color(t.c(t.t1)))
+        // « + » open is a cross, which closes.
+        .when(on && sign == "plus", |s| s.with_transformation(gpui::Transformation::rotate(gpui::radians(std::f32::consts::FRAC_PI_4))));
+    icon_button(id, size, sign, t.c(t.s3))
+        .group(id)
         .flex_shrink_0()
-        .w(px(btn_sz))
-        .h(px(btn_sz))
         .rounded(px(8.))
-        .when(style_menu_on, |b| b.bg(t.c(t.s4)))
-        .when(!style_menu_on && style_active, |b| b.bg(t.ca(style_dot_hex, 0x24)))
-        .hover(|s| s.bg(t.c(t.s3)))
+        .when(on, |b| b.bg(t.c(t.s4)))
         .active(|s| s.bg(t.c(t.s4)))
         .transitions(motion::tr_btn)
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .tip_button(w.t("Style d'écriture", "Writing style"), t)
-        .child(track_anchor_bounds(style_rect))
+        .tip_button(label, t)
+}
+
+/// « + »: a file, the writing style, one's answer translated. The style and the languages open from it too.
+fn more_button(
+    app: &RooftopApp,
+    at: &At,
+    wr: &Writing,
+    look: &BarButtons,
+    w: Words,
+    t: ThemeTokens,
+    cx: &mut Context<RooftopApp>,
+) -> gpui::Stateful<gpui::Div> {
+    let kind = MenuKind::WritingMore(at.clone());
+    let on = app.open_menu.as_ref().is_some_and(|m| m.kind == kind);
+    let rect = wr.more_rect.clone();
+    bar_button("chat-more-btn", "plus", look.size, look.sign, on, w.t("Plus d'actions", "More actions"), t)
+        .relative()
+        .child(track_anchor_bounds(rect.clone()))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                this.open_menu_from(
-                    "chat-style",
-                    MenuKind::ChatStyle,
-                    style_rect_c.get(),
-                    ev.position,
-                    true,
-                );
+                this.open_menu_from("writing-more", kind.clone(), rect.get(), ev.position, true);
                 cx.notify();
             }),
         )
-        .child(
-            div()
-                .text_size(crate::theme::fsz(13.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(if style_active {
-                    t.c(crate::profiles::adapt_text_color(Some(&active_prof_now.color), t.is_light, Some(t.input_well)))
-                } else {
-                    t.c(t.t2)
-                })
-                .child("Aa"),
-        )
-        .when(style_active, |b| {
-            b.child(
-                div()
-                    .absolute()
-                    .top(px(4.))
-                    .right(px(4.))
-                    .w(px(6.))
-                    .h(px(6.))
-                    .rounded_full()
-                    .bg(t.c(style_dot_hex)),
-            )
-        })
 }
 
+/// The style one writes in and the language of one's answers, while they are on: a click sets or uses them, the cross
+/// takes them off.
+fn composer_pills(app: &RooftopApp, at: &At, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Option<gpui::Div> {
+    let style = app.effective_composer_style().is_some_and(|s| s.is_expressive()).then(|| {
+        let color = crate::profiles::adapt_text_color(Some(&app.active_profile_for_context().color), t.is_light, Some(t.input_well));
+        let rect = new_anchor_slot();
+        let (at_set, at_off) = (at.clone(), at.clone());
+        let tip = w.t("Style d'écriture", "Writing style").to_string();
+        pill("chat-style", "Aa".into(), tip, w.t("Réinitialiser", "Reset"), color, rect.clone(), t,
+            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                this.open_menu_from("chat-style", MenuKind::ChatStyle(at_set.clone()), rect.get(), ev.position, true);
+                cx.notify();
+            }),
+            cx.listener(move |this, _: &gpui::ClickEvent, window, cx| {
+                this.clear_writing_style();
+                this.focus_chat_input(&at_off, window, cx);
+                cx.notify();
+            }),
+        )
+    });
+    let scope = app.translate_available().then(|| app.thread_key_at(at)).flatten();
+    let lang = scope.and_then(|scope| Some((app.draft_translate_lang_for(&scope).and_then(crate::translate::translate_lang_info)?, scope)));
+    let lang = lang.map(|(info, scope)| {
+        let tip = if app.store.lang == crate::i18n::Lang::En {
+            format!("Translate to {} (right-click: change)", info.native)
+        } else {
+            format!("Traduire en {} (clic droit : changer)", info.native)
+        };
+        let busy = app.writing_at(at).is_some_and(|wr| wr.translating.is_some());
+        let rect = new_anchor_slot();
+        let (rect_use, rect_change) = (rect.clone(), rect.clone());
+        let (at_use, at_change, at_off) = (at.clone(), at.clone(), at.clone());
+        pill("chat-lang", info.code.to_ascii_uppercase().into(), tip, w.t("Effacer", "Clear"), t.accent_soft, rect, t,
+            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                this.translate_reply(&at_use, rect_use.get(), ev.position, cx);
+                cx.notify();
+            }),
+            cx.listener(move |this, _: &gpui::ClickEvent, window, cx| {
+                this.set_draft_translate_lang(&scope, None);
+                this.focus_chat_input(&at_off, window, cx);
+                cx.notify();
+            }),
+        )
+            .when(busy, |el| el.opacity(0.55))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.open_draft_translate_menu(&at_change, rect_change.get(), ev.position, cx);
+                    cx.notify();
+                }),
+            )
+    });
+    if style.is_none() && lang.is_none() {
+        return None;
+    }
+    Some(div().flex_shrink_0().flex().items_center().gap(px(4.)).children(style).children(lang))
+}
+
+/// A pill of the bar: what is on, then the cross that takes it off.
+fn pill(
+    id: &'static str,
+    words: SharedString,
+    tip: String,
+    off_tip: &'static str,
+    color: u32,
+    rect: crate::ui::menu::AnchorBoundsSlot,
+    t: ThemeTokens,
+    set: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static,
+    off: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let lit = move |s: gpui::StyleRefinement| s.bg(t.ca(color, 0x38));
+    div()
+        .id(SharedString::from(format!("{id}-pill")))
+        .relative()
+        .flex_shrink_0()
+        .h(px(26.))
+        .rounded(px(8.))
+        .bg(t.ca(color, 0x24))
+        .flex()
+        .items_center()
+        .child(track_anchor_bounds(rect))
+        .child(
+            div()
+                .id(SharedString::from(format!("{id}-pill-go")))
+                .h(px(26.))
+                .pl(px(8.))
+                .pr(px(6.))
+                .rounded(px(8.))
+                .hover(lit)
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .text_size(crate::theme::fsz(12.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(t.c(color))
+                .role(gpui::Role::Button)
+                .aria_label(tip.clone())
+                .tooltip(tooltip_pill(tip, t))
+                .on_mouse_down(MouseButton::Left, set)
+                .child(words),
+        )
+        .child(
+            icon_button(SharedString::from(format!("{id}-pill-off")), 22., icon("x", 12., t.c(color)), t.ca(color, 0x38))
+                .h(px(26.))
+                .rounded(px(8.))
+                .tip_button(off_tip, t)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(off),
+        )
+}

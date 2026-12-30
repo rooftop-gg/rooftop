@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Un message vocal ne part que dans la conversation où tu l'as commencé ; la quitter l'annule.",
+      "en": "A voice message only goes to the conversation you started it in; leaving it cancels the recording.",
+      "es": "Un mensaje de voz solo va a la conversación donde lo empezaste; si sales, se cancela.",
+      "es-419": "Un mensaje de voz solo va a la conversación donde lo empezaste; si sales, se cancela.",
+      "pt": "Uma mensagem de voz só vai para a conversa em que você começou; sair dela cancela a gravação.",
+      "pt-PT": "Uma mensagem de voz só vai para a conversa onde a começaste; sair dela cancela a gravação.",
+      "de": "Eine Sprachnachricht geht nur an den Chat, in dem du sie begonnen hast; verlässt du ihn, wird sie abgebrochen.",
+      "ja": "ボイスメッセージは録音を始めた会話にだけ送られ、その会話を離れるとキャンセルされます。",
+      "zh-CN": "语音消息只会发送到你开始录制的对话，离开该对话会取消录制。",
+      "zh-TW": "語音訊息只會傳到你開始錄製的對話，離開該對話會取消錄製。",
+      "ar": "تُرسل الرسالة الصوتية فقط إلى المحادثة التي بدأتها فيها، ومغادرتها تلغي التسجيل."
+    }
+  ]
+}

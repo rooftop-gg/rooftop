@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "fixed",
+      "fr": "Quand Rooftop ne répond pas, le bouton GIF suit le serveur où tu es, au lieu d'ouvrir un panneau vide.",
+      "en": "When Rooftop does not answer, the GIF button follows the server you are on instead of opening an empty panel.",
+      "es": "Si Rooftop no responde, el botón GIF sigue al servidor donde estás, en vez de abrir un panel vacío.",
+      "es-419": "Si Rooftop no responde, el botón GIF sigue al servidor donde estás, en lugar de abrir un panel vacío.",
+      "pt": "Se o Rooftop não responde, o botão GIF segue o servidor em que você está, em vez de abrir um painel vazio.",
+      "pt-PT": "Se o Rooftop não responder, o botão GIF segue o servidor onde estás, em vez de abrir um painel vazio.",
+      "de": "Antwortet Rooftop nicht, richtet sich der GIF-Button nach deinem Server, statt ein leeres Fenster zu öffnen.",
+      "ja": "Rooftopが応答しないとき、GIFボタンは空のパネルを開かず、今いるサーバーに合わせて表示されます。",
+      "zh-CN": "Rooftop 无响应时，GIF 按钮会以你所在的服务器为准，不再打开空面板。",
+      "zh-TW": "Rooftop 沒有回應時，GIF 按鈕會以你所在的伺服器為準，不再開啟空面板。",
+      "ar": "عندما لا يستجيب Rooftop، يتبع زر GIF الخادم الذي أنت فيه بدل فتح لوحة فارغة."
+    }
+  ]
+}

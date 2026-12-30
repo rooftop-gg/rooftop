@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Ta réponse en cours ne disparaît plus quand un message est supprimé dans une autre conversation.",
+      "en": "The reply you are writing no longer disappears when a message is deleted in another conversation.",
+      "es": "Tu respuesta en curso ya no desaparece cuando se borra un mensaje en otra conversación.",
+      "es-419": "Tu respuesta en curso ya no desaparece cuando se borra un mensaje en otra conversación.",
+      "pt": "Sua resposta em andamento não some mais quando uma mensagem é apagada em outra conversa.",
+      "pt-PT": "A tua resposta em curso já não desaparece quando uma mensagem é apagada noutra conversa.",
+      "de": "Deine angefangene Antwort verschwindet nicht mehr, wenn in einem anderen Chat eine Nachricht gelöscht wird.",
+      "ja": "別の会話でメッセージが削除されても、書きかけの返信が消えなくなりました。",
+      "zh-CN": "其他对话中有消息被删除时，你正在写的回复不会再消失。",
+      "zh-TW": "其他對話中有訊息被刪除時，你正在寫的回覆不會再消失。",
+      "ar": "لم يعد ردّك قيد الكتابة يختفي عند حذف رسالة في محادثة أخرى."
+    }
+  ]
+}

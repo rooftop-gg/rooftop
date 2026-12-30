@@ -36,9 +36,9 @@ impl RooftopApp {
         // Sync stored audio settings to shared atomic state
         Self::sync_audio_shared_with_store(&audio_shared, &store);
 
-        let (inputs, chat_fh, init_name) = Self::create_text_inputs(&cfg, &store, cx);
+        let (inputs, init_name) = Self::create_text_inputs(&cfg, &store, window, cx);
 
-        let subs = Self::subscribe_text_inputs(&inputs, &chat_fh, window, cx);
+        let subs = Self::subscribe_text_inputs(&inputs, cx);
 
         let initial_view = match cfg.start_view.as_deref() {
             Some("door") => ActiveView::Door,

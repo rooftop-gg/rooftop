@@ -8,6 +8,7 @@ import { $, make, net, voice } from '../core'
 import '../shell'
 import {
   defaultAvatar, friendEventsState, home, isAlertsSilenced, personOf, resolveAvatarUrl, screensState, setWatching,
+  tr,
 } from '../index'
 
 export function isStreamerLive(id: string): boolean {
@@ -86,6 +87,8 @@ export function showNoticeToast(message: string, tone: 'info' | 'warn' = 'info',
   stack.append(card)
   return card
 }
+/** Pressed during a cut, for what does not wait for the connection. */
+export const sayOffline = (): void => { showNoticeToast(tr('Hors-ligne : action non envoyée, reconnexion en cours…', 'Offline: action not sent, reconnecting…'), 'warn') }
 export function showPermissionBlockedToast(kind: 'mic' | 'camera' | 'notify'): void {
   const msg = kind === 'camera' ? t.camDenied : kind === 'notify' ? t.notifyBlocked : t.micDenied
   showNoticeToast(msg, 'warn')

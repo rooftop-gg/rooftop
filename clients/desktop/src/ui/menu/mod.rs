@@ -32,7 +32,7 @@ use gpui::{AnimationExt, AnyElement, Context, MouseButton, Pixels, Point, Window
 use crate::{
     i18n::Words,
     theme::ThemeTokens,
-    ui::{RooftopApp, motion},
+    ui::{At, RooftopApp, motion},
 };
 
 use pieces::{Card, menu_sec, menu_surface};
@@ -89,16 +89,19 @@ pub enum MenuKind {
     StreamViewers {
         streamer_id: String,
     },
-    ChatInput,
+    /// Cut, copy, paste, in the field of what is written there.
+    ChatInput(At),
+    /// « + » of the bar: a file, the writing style, one's answer translated.
+    WritingMore(At),
     /// Room switcher dropdown anchored under `#room-title`.
     RoomSwitch,
-    ChatStyle,
+    ChatStyle(At),
     /// Floating volume & mute popover for inline chat audio playback.
     ClipVolume,
     /// Target language picker for chat translation in Settings › Apparence.
     TranslateLang,
     /// Target language picker for translating the outgoing composer draft in the current conversation.
-    DraftTranslateLang,
+    DraftTranslateLang(At),
     /// The language the app speaks, at the door or in Settings › Apparence.
     AppLang,
     /// Quick notification mode menu for a room (`all` / `mentions` / `muted` + snooze durations).
@@ -186,14 +189,14 @@ pub fn render_open_menu(
     cx: &mut Context<RooftopApp>,
 ) -> Option<AnyElement> {
     let menu = app.open_menu.clone()?;
-    // The pins panel belongs to the room or conversation shown: gone with it when another one is opened.
+    // The pins panel belongs to the room or conversation shown, or to an open bubble: gone with it.
     if let MenuKind::Pins { is_dm, target } = &menu.kind {
         let shown = match &app.active_view {
             crate::ui::ActiveView::Dm { with } => *is_dm && with == target,
             crate::ui::ActiveView::Room { channel_id, .. } => !*is_dm && channel_id == target,
             _ => false,
         };
-        if !shown {
+        if !shown && !(*is_dm && app.dm_dock.is_open(target)) {
             app.close_menu();
             return None;
         }
@@ -208,13 +211,13 @@ pub fn render_open_menu(
         MenuKind::DockTools | MenuKind::Invite(_) | MenuKind::DmInviteRoom(_) => 276.0,
         MenuKind::DockMic | MenuKind::DockHead => 296.0,
         MenuKind::StreamViewers { .. } => 264.0,
-        MenuKind::ChatInput => 214.0,
+        MenuKind::ChatInput(_) => 214.0,
         MenuKind::RoomSwitch => 304.0,
         MenuKind::SpaceMenu(_) | MenuKind::SpaceFolder(_) => 244.0,
-        MenuKind::ChatStyle => 388.0,
+        MenuKind::ChatStyle(_) => 388.0,
         MenuKind::ClipVolume => 236.0,
         MenuKind::TranslateLang => 336.0,
-        MenuKind::DraftTranslateLang => 336.0,
+        MenuKind::DraftTranslateLang(_) => 336.0,
         MenuKind::AppLang => 240.0,
         MenuKind::RoomNotify(_) => 252.0,
         MenuKind::Pins { .. } => 420.0,
@@ -401,10 +404,11 @@ fn fill_root(
         MenuKind::StreamTile(peer) => stream::stream(app, card, peer, w, t, cx),
         MenuKind::ShareSound => stream::share_sound(app, card.child(menu_sec(share_sound, t)), w, t, cx),
         MenuKind::StreamViewers { streamer_id } => viewers::viewers(app, card, streamer_id, w, t, cx),
-        MenuKind::ChatInput => composer::writing(app, card, w, t, cx),
+        MenuKind::ChatInput(at) => composer::writing(app, card, at, w, t, cx),
         MenuKind::TranslateLang => composer::chat_language(app, card, w, t, cx),
-        MenuKind::DraftTranslateLang => composer::reply_language(app, card, w, t, cx),
-        MenuKind::ChatStyle => chat_style::chat_style(app, card, w, t, cx),
+        MenuKind::WritingMore(at) => composer::more(app, card, at, w, t, cx),
+        MenuKind::DraftTranslateLang(at) => composer::reply_language(app, card, at, w, t, cx),
+        MenuKind::ChatStyle(at) => chat_style::chat_style(app, card, at, w, t, cx),
         MenuKind::AppLang => language::app_language(app, card, w, t, cx),
         MenuKind::RoomNotify(id) => room::room_notify(app, card, id, w, t, cx),
         MenuKind::Pins { is_dm, target } => pins::pins(app, card, *is_dm, target, w, t, cx),

@@ -1189,8 +1189,8 @@ mod tests {
         assert_eq!(shown_perms(&rs[4], &drafts), 0x310 ^ (1 << 9) ^ (1 << 11));
         let sent: Vec<_> = save_messages(&rs, &drafts).into_iter().map(|m| serde_json::to_value(m).unwrap()).collect();
         assert_eq!(sent, vec![
-            json!({"t": "role", "op": "update", "id": "mod", "perms": rs[2].perms & !(1 << 11)}),
-            json!({"t": "role", "op": "update", "id": "vip", "perms": 0xB10 & !(1 << 9)}),
+            json!({"t": "role", "op": "update", "id": "mod", "perms": rs[2].perms & !(1 << 11), "permsV2": true}),
+            json!({"t": "role", "op": "update", "id": "vip", "perms": 0xB10 & !(1 << 9), "permsV2": true}),
         ]);
     }
 

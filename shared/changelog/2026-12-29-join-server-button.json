@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "« Rejoindre ou créer un serveur » a la même taille que les boutons à côté de lui.",
+      "en": "“Join or create a server” is the same size as the buttons beside it.",
+      "es": "«Unirse o crear un servidor» tiene el mismo tamaño que los botones de al lado.",
+      "es-419": "“Unirse o crear un servidor” tiene el mismo tamaño que los botones de al lado.",
+      "pt": "“Entrar ou criar um servidor” tem o mesmo tamanho dos botões ao lado.",
+      "pt-PT": "“Entrar ou criar um servidor” tem o mesmo tamanho dos botões ao lado.",
+      "de": "„Server beitreten oder erstellen“ ist so groß wie die Buttons daneben.",
+      "ja": "「サーバーに参加または作成」が隣のボタンと同じ大きさになりました。",
+      "zh-CN": "“加入或创建服务器”按钮现与旁边的按钮大小一致。",
+      "zh-TW": "「加入或建立伺服器」按鈕現在與旁邊的按鈕大小一致。",
+      "ar": "أصبح زر «الانضمام إلى خادم أو إنشاء خادم» بنفس حجم الأزرار المجاورة."
+    }
+  ]
+}

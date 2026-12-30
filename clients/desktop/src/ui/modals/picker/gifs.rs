@@ -1,6 +1,6 @@
 //! The picker's GIFs: the search and its results in an aspect-preserving two-column waterfall.
 
-use gpui::{AnyElement, Context, FontWeight, ObjectFit, SharedString, div, img, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, ObjectFit, SharedString, div, img, prelude::*, px};
 
 use crate::{
     i18n::Words,
@@ -33,6 +33,7 @@ pub(crate) fn format_gif_payload(url: &str, width: u32, height: u32) -> String {
 pub(super) fn gifs_tab(
     app: &RooftopApp,
     card_w: f32,
+    searching: bool,
     w: Words,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
@@ -40,8 +41,11 @@ pub(super) fn gifs_tab(
     let gif_q_nonempty = !app.gif_input.read(cx).as_str().trim().is_empty();
     let grid: AnyElement = if app.gif_results.is_empty() {
         div()
-            .p_3()
-            .text_xs()
+            .px(px(8.))
+            .py(px(32.))
+            .text_center()
+            .text_size(crate::theme::fsz(13.))
+            .line_height(crate::theme::fsz(18.))
             .text_color(t.c(t.t3))
             .child(if app.gif_loading {
                 w.t("Chargement des GIFs…", "Loading GIFs…")
@@ -53,10 +57,10 @@ pub(super) fn gifs_tab(
             .into_any_element()
     } else {
         // Two-column masonry waterfall (matches Web's `gifGrid`): each GIF keeps its native aspect ratio.
-        // Column width derives from the picker card width (`p_3` = 24 px horizontal padding + 8 px gap),
+        // Column width derives from the picker card width (8 px of padding and a border on each side),
         // and dimensions prefer server-declared `g.width x g.height` so tiles never jump columns mid-load.
-        const GAP: f32 = 8.0;
-        let col_w = ((card_w - 24.0 - GAP) * 0.5).max(120.0);
+        const GAP: f32 = 6.0;
+        let col_w = ((card_w - 18.0 - GAP) * 0.5).max(120.0);
         let mut cols: [Vec<AnyElement>; 2] = [Vec::new(), Vec::new()];
         let mut heights = [0.0_f32; 2];
 
@@ -97,15 +101,7 @@ pub(super) fn gifs_tab(
                 .border_color(t.c(t.border))
                 .hover(|s| s.border_color(t.c(t.accent)))
                 .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.send_gif_to_active_chat(&gif_text);
-                    this.active_modal = None;
-                    this.gif_input.update(cx, |s, cx| s.emplace("", cx));
-                    this.gif_results.clear();
-                    this.gif_loading = false;
-                    this.gif_in_flight_seq = this.gif_in_flight_seq.wrapping_add(1);
-                    cx.notify();
-                }))
+                .on_click(cx.listener(move |this, _, _, cx| this.pick_gif(&gif_text, cx)))
                 .when_some(preview_img, |el, im| {
                     el.child(
                         img(im)
@@ -134,7 +130,6 @@ pub(super) fn gifs_tab(
         let [col_left, col_right] = cols;
         div()
             .w_full()
-            .p_3()
             .flex()
             .items_start()
             .gap(px(GAP))
@@ -164,48 +159,25 @@ pub(super) fn gifs_tab(
         .min_h_0()
         .flex()
         .flex_col()
+        .gap(px(8.))
+        // Typing searches, and so does Enter. KLIPY asks its name in its field.
         .child(
-            div()
-                .px_3()
-                .pt_2()
-                .flex()
-                .gap_2()
-                .child(
-                    styled_text_input(
-                        "gif-search-input",
-                        app.gif_input.downgrade(),
-                        w.t("Chercher un GIF (KLIPY)…", "Search KLIPY…"),
-                        t.c(t.input_well),
-                        t.c(t.border),
-                        t.c(t.t1),
-                        t.c(t.t3),
-                    )
-                    .flex_1()
-                    .h(px(32.))
-                    .py(px(7.))
-                    .px_3()
-                    .rounded(px(8.)),
-                )
-                .child(
-                    div()
-                        .id("gif-search-go")
-                        .role(gpui::Role::Button)
-                        .aria_label(w.t("Chercher", "Search"))
-                        .px_3()
-                        .h(px(32.))
-                        .rounded(px(8.))
-                        .bg(t.c(t.accent))
-                        .flex()
-                        .items_center()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(0xFFFFFF))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.search_gifs(cx);
-                        }))
-                        .child(w.t("Chercher", "Search")),
-                ),
+            super::field_edge(styled_text_input(
+                "gif-search-input",
+                app.gif_input.downgrade(),
+                w.t("Chercher un GIF (KLIPY)…", "Search KLIPY…"),
+                t.c(t.input_well),
+                gpui::rgba(0),
+                t.c(t.t1),
+                t.c(t.t3),
+            ), searching, t)
+            .flex_none()
+            .w_full()
+            .h(px(36.))
+            .py(px(9.))
+            .px(px(10.))
+            .rounded(px(8.))
+            .text_size(crate::theme::fsz(13.)),
         )
         .child(div().id("gif-scroll").flex_1().min_h_0().overflow_y_scroll().child(grid))
         .into_any_element()

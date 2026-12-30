@@ -8,6 +8,7 @@ pub(in super::super) fn dm_request_bar(
     w: Words,
     composer_pad_x: Pixels,
     composer_pad_b: Pixels,
+    narrow: bool,
     req: crate::home::DmRequest,
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
@@ -28,6 +29,7 @@ pub(in super::super) fn dm_request_bar(
         .flex()
         .items_center()
         .justify_between()
+        .when(narrow, |el| el.flex_wrap())
         .gap_3()
         .child(
             div()
@@ -179,7 +181,8 @@ pub(in super::super) fn composer_typing_bar(
 
 /// The line one answers, over the box, with the cross that lets it go.
 pub(in super::super) fn composer_reply_bar(
-    app: &RooftopApp,
+    at: &At,
+    quiet: Option<bool>,
     t: ThemeTokens,
     w: Words,
     rname: String,
@@ -188,6 +191,7 @@ pub(in super::super) fn composer_reply_bar(
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Div {
     let ping_name = rname.clone();
+    let (at_ping, at_cancel) = (at.clone(), at.clone());
     col.child(
         div()
             .px(px(10.))
@@ -228,7 +232,7 @@ pub(in super::super) fn composer_reply_bar(
                     ),
             )
             // like a reply ping: on, the one answered is told as by an @mention; off, struck.
-            .when_some(app.reply_quiet, |row, quiet| {
+            .when_some(quiet, |row, quiet| {
                 row.child(
                     div()
                         .id("reply-ping")
@@ -252,9 +256,11 @@ pub(in super::super) fn composer_reply_bar(
                             },
                             t,
                         ))
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.reply_quiet = this.reply_quiet.map(|q| !q);
+                            if let Some(wr) = this.writing_at_mut(&at_ping) {
+                                wr.reply_quiet = wr.reply_quiet.map(|q| !q);
+                            }
                             cx.notify();
                         }))
                         .child(format!("@ {} {ping_name}", w.t("prévenir", "notify"))),
@@ -265,9 +271,11 @@ pub(in super::super) fn composer_reply_bar(
                     .role(gpui::Role::Button)
                     .aria_label(w.t("Annuler", "Cancel"))
                     .rounded(px(6.))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.reply_to = None;
-                        this.auto_focus_chat = true;
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(wr) = this.writing_at_mut(&at_cancel) {
+                            wr.reply_to = None;
+                        }
+                        this.auto_focus_chat = Some(at_cancel.clone());
                         cx.notify();
                     })),
             ),
@@ -276,13 +284,13 @@ pub(in super::super) fn composer_reply_bar(
 
 /// « 5 546 / 4 000 » over the box, and the way to send it whole.
 pub(in super::super) fn long_message_bar(
+    at: &At,
     t: ThemeTokens,
     w: Words,
-    is_dm: bool,
     typed_len: usize,
-    long_target: String,
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Div {
+    let at = at.clone();
     div()
         .w_full()
         .flex()
@@ -308,7 +316,7 @@ pub(in super::super) fn long_message_bar(
                 .cursor_pointer()
                 .hover(|s| s.bg(t.c(t.s4)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.send_long_as_text_file(&long_target, is_dm, cx);
+                    this.send_long_as_text_file(&at, cx);
                 }))
                 .child(w.t("Envoyer en fichier texte", "Send as a text file")),
         )

@@ -1035,7 +1035,11 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     saveProfile(profile: ProfileInput): boolean { return send({ t: 'profile_save', profile }) },
     get front() { return front },
     get me() { return me },
+    /** Whose words and lines are ours: `me`, kept through a cut, and empty once signed out. */
+    get owner() { return owner },
     get connected() { return !!me },
+    /** Signed in here, be its line up or cut for a moment: `me` is empty while it is cut. */
+    get signedIn() { return wanted },
     /** True only when the current front-desk WebSocket is open and has completed `welcome` authentication. */
     get live() { return welcomed && socket?.readyState === WebSocket.OPEN },
     /** True when this account currently belongs to Rooftop Team (`users.view`). */
@@ -1194,8 +1198,9 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     },
     unsay(other: string, note: number): boolean { return send({ t: 'unsay', with: other, note }) },
     open(id: string): void { opened = id; talk(id).askingAround = undefined; sendOpen(id) },
-    around(id: string, noteId: number): void {
-      opened = id
+    /** The page around a note; `shown` false from a small window, which is not the conversation open in Messages. */
+    around(id: string, noteId: number, shown = true): void {
+      if (shown) opened = id
       const found = talk(id)
       if (found.notes.some((n) => n.id === noteId)) {
         found.around = { id: noteId, found: true }

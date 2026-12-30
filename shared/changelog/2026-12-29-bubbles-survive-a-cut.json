@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Une coupure du réseau ne ferme plus tes bulles et n'efface plus tes brouillons.",
+      "en": "A network cut no longer closes your bubbles or erases your drafts.",
+      "es": "Un corte de red ya no cierra tus burbujas ni borra tus borradores.",
+      "es-419": "Un corte de red ya no cierra tus burbujas ni borra tus borradores.",
+      "pt": "Uma queda de rede não fecha mais suas bolhas nem apaga seus rascunhos.",
+      "pt-PT": "Uma falha de rede já não fecha as tuas bolhas nem apaga os teus rascunhos.",
+      "de": "Ein Netzausfall schließt deine Blasen nicht mehr und löscht keine Entwürfe mehr.",
+      "ja": "ネットワークが切れてもバブルは閉じず、下書きも消えません。",
+      "zh-CN": "网络中断不再关闭你的气泡，也不会清除草稿。",
+      "zh-TW": "網路中斷不再關閉你的泡泡，也不會清除草稿。",
+      "ar": "لم يعد انقطاع الشبكة يغلق فقاعاتك أو يمحو مسوداتك."
+    }
+  ]
+}

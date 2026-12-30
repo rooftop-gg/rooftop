@@ -7,7 +7,7 @@ import {
 import { hasTimestamp, parseTimestamps, formatTimestamp, formatTimestampTooltip } from '../../../../shared/timestamps'
 import { embedColorHex, cleanWebhookIcon, WEBHOOK_COLORS } from '../../../../shared/webhooks'
 import { memberDisplayRole } from '../../../../shared/roles'
-import { botBadgeEl, officialBadgeEl, roleBadgeEl, teamBadgeEl } from '../../roles-ui'
+import { botBadgeEl, officialBadgeEl, teamBadgeEl } from '../../roles-ui'
 import { onlyEmoji } from '../../runtime/emoji'
 import { replaceEmojisInText, setEmojiText } from '../../runtime/emoji-sprites'
 import { isGroupId, SUPPORT_BOT_ID } from '../../../../shared/home'
@@ -25,12 +25,13 @@ import { t, lang, locale } from '../../words'
 import { createJumpSettle } from './jump-guard'
 import { make, net, norm } from '../core'
 import '../shell'
+import type { TalkView, Where } from './talk-view'
 import {
   conversation, createAvatar, e2eeUnreadableReasonFor, editBox, editedMark, expandedLongMsgs, face, fileCard, fold, getMsgTranslationState, gifImage,
   guestTag, home, inviteCard, inviteScope, isLightTheme, isTrustedRooftopServer, JUMP_BOTTOM_PX, linesBox, linkCard, longMsgKey,
   dropFiles, filesState, filesWaiting, mediaCard, messagePingsMe, myMentionAliases, openDm, openRoomChat, paint, paintLines, type PendingLine, ranked, rankIn, retryFiles, sendingFile, wordsWaiting,
   reactionRow, readerStyleView, readTags, roomIsNew, rooms, searchState, showNoticeToast, shownRoomId, stamp,
-  tagCount, textOf, textTarget, tr, webhookEmbedCard,
+  lineIn, mainView, whereKey, tagCount, talkViews, textOf, tr, webhookEmbedCard,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -44,18 +45,14 @@ export function applyJapaneseLangIfKana(el: HTMLElement, text: string): void {
   if (uiLang !== 'zh-CN' && uiLang !== 'zh-TW' && hasJapaneseKana(text)) el.lang = 'ja'
 }
 
-const jumpSettle = createJumpSettle(linesBox)
-const activeJumpScope = (): string => {
-  const friend = conversation()
-  return friend ? `dm:${friend}` : `ch:${searchState.shownChannel ?? ''}`
-}
-export const isJumpSettling = (): boolean => jumpSettle.isActive(activeJumpScope())
-/** True only when a jump or settle is active for the currently displayed channel or DM. */
-export const hasActiveJumpForView = (): boolean => {
-  if (isJumpSettling()) return true
-  const friend = conversation()
-  if (friend) return Boolean(searchState.dmJump && searchState.dmJump.with === friend)
-  return Boolean(searchState.jumpTo && searchState.jumpTo.channel === searchState.shownChannel)
+const activeJumpScope = (view: TalkView): string => whereKey(view.where())
+export const isJumpSettling = (view: TalkView = mainView): boolean => view.scroll.settle.isActive(activeJumpScope(view))
+/** True only when a jump or settle is active for the channel or DM this view shows. */
+export const hasActiveJumpForView = (view: TalkView = mainView): boolean => {
+  if (isJumpSettling(view)) return true
+  const { friend, channel } = view.where()
+  if (friend) return view.state.dmJump?.with === friend
+  return Boolean(searchState.jumpTo && searchState.jumpTo.channel === channel)
 }
 
 /** Open a room's text on one of its lines: centered immediately if held, else the page around it is asked. */
@@ -104,33 +101,50 @@ export function jumpToDm(target: string, id: number): void {
   home.around(target, id)
   paint()
 }
+/** A note of the conversation a small window shows: brought there, without leaving for Messages. */
+export function jumpInView(view: TalkView, id: number): void {
+  const { friend } = view.where()
+  const line = lineIn(view, id)
+  if (line) { litLine(line, view); return }
+  if (!friend) return
+  view.state.dmJump = { with: friend, id }
+  view.state.atTheEnd = false
+  home.around(friend, id, false)
+}
+/** A note of a conversation, from its search or its pins: in the small window that shows it, else in Messages. */
+export function jumpToNote(friend: string, id: number): void {
+  const small = [...talkViews].find((view) => !view.main && view.where().friend === friend)
+  if (small) jumpInView(small, id)
+  else jumpToDm(friend, id)
+}
 /** A conversation's note asked for: on screen once painted, else `around` / older pages asked; gone, it says so. */
-function followDmJump(): boolean {
-  const asked = searchState.dmJump
+function followDmJump(view: TalkView): boolean {
+  const asked = view.state.dmJump
   if (!asked) return false
-  const line = linesBox.querySelector<HTMLElement>(`:scope > p[data-message="${asked.id}"]`)
+  const line = lineIn(view, asked.id)
   if (!line) {
     const held = home.talk(asked.with)
     if (held.around?.id === asked.id && !held.around.found && !held.asking) {
-      searchState.dmJump = null
+      view.state.dmJump = null
       showNoticeToast(t.messageGone)
       return false
     }
     if (held.asking || !held.notes.length) return false
     if (held.more && (held.notes[0]?.id ?? 0) > asked.id) home.older(asked.with)
-    else { searchState.dmJump = null; showNoticeToast(t.messageGone) }
+    else { view.state.dmJump = null; showNoticeToast(t.messageGone) }
     return false
   }
-  searchState.dmJump = null
-  litLine(line)
+  view.state.dmJump = null
+  litLine(line, view)
   return true
 }
 /** The line asked for, once painted: centred and lit; a line that is no longer there says so. */
-export function followJump(): boolean {
+export function followJump(view: TalkView = mainView): boolean {
+  const { friend, channel } = view.where()
   // A conversation's note asked for is followed in that conversation only: elsewhere, a room's jump still works.
-  if (searchState.dmJump && conversation() === searchState.dmJump.with) return followDmJump()
-  if (!searchState.jumpTo || searchState.shownChannel !== searchState.jumpTo.channel) return false
-  const line = linesBox.querySelector<HTMLElement>(`:scope > p[data-message="${searchState.jumpTo.id}"]`)
+  if (view.state.dmJump && friend === view.state.dmJump.with) return followDmJump(view)
+  if (!searchState.jumpTo || channel !== searchState.jumpTo.channel) return false
+  const line = lineIn(view, searchState.jumpTo.id)
   const held = net.log(searchState.jumpTo.channel)
   if (!line) {
     if (held.around?.id === searchState.jumpTo.id && !held.around.found && !held.asking) {
@@ -140,22 +154,22 @@ export function followJump(): boolean {
     return false
   }
   searchState.jumpTo = null
-  litLine(line)
+  litLine(line, view)
   return true
 }
 /** A line brought to the middle of the text, settled against async media shifts, and lit a moment. */
-export function litLine(line: HTMLElement): void {
+export function litLine(line: HTMLElement, view: TalkView = mainView): void {
   const id = Number(line.dataset.message)
-  searchState.atTheEnd = false
-  searchState.holdingEnd = false
-  messageTextState.openedAtNew = true
-  if (Number.isInteger(id) && id > 0) jumpSettle.arm(id, activeJumpScope())
+  view.state.atTheEnd = false
+  view.state.holdingEnd = false
+  if (view.main) messageTextState.openedAtNew = true
+  if (Number.isInteger(id) && id > 0) view.scroll.settle.arm(id, activeJumpScope(view))
   else line.scrollIntoView({ block: 'center' })
   line.classList.remove('reply-flash')
   void line.offsetWidth
   line.classList.add('reply-flash')
   setTimeout(() => line.classList.remove('reply-flash'), 1500)
-  syncJumpBottom()
+  syncJumpBottom(view)
 }
 /** The text opened where it was left, once: after that, the reader scrolls. */
 messageTextState.openedAtNew = false
@@ -177,94 +191,105 @@ export function dismissNew(): void {
   }
   paintLines()
 }
-export let smoothJumping = false
-let smoothJumpTimer: ReturnType<typeof setTimeout> | null = null
-const jumpWrap = make('div', 'jump-bottom-wrap')
-jumpWrap.hidden = true
-const jumpBtn = make('button', 'jump-bottom')
-jumpBtn.type = 'button'
-jumpWrap.append(jumpBtn)
-linesBox.after(jumpWrap)
-export const distFromBottom = (): number => Math.max(0, linesBox.scrollHeight - linesBox.scrollTop - linesBox.clientHeight)
+export const distFromBottom = ({ lines }: TalkView = mainView): number => Math.max(0, lines.scrollHeight - lines.scrollTop - lines.clientHeight)
 /** Away from the present: a page around a message, newer lines on the server. */
-export const awayFromPresent = (): boolean => {
-  const friend = conversation()
+export const awayFromPresent = (view: TalkView = mainView): boolean => {
+  const { friend, channel } = view.where()
   if (friend) return !!home.talk(friend).newer
-  return !!searchState.shownChannel && !!net.log(searchState.shownChannel).newer
+  return !!channel && !!net.log(channel).newer
 }
-const jumpBottomLabel = (): string => {
-  if (awayFromPresent()) return `↓ ${t.jumpPresent}`
-  if (searchState.unreadBelow > 0) {
-    return searchState.unreadBelow === 1
+const jumpBottomLabel = (view: TalkView): string => {
+  const { unreadBelow } = view.state
+  if (awayFromPresent(view)) return `↓ ${t.jumpPresent}`
+  if (unreadBelow > 0) {
+    return unreadBelow === 1
       ? tr('↓ 1 nouveau message', '↓ 1 new message')
-      : tr(`↓ ${searchState.unreadBelow} nouveaux messages`, `↓ ${searchState.unreadBelow} new messages`)
+      : tr(`↓ ${unreadBelow} nouveaux messages`, `↓ ${unreadBelow} new messages`)
   }
   return tr('↓ Revenir en bas', '↓ Jump to bottom')
 }
-export const syncJumpBottom = (): void => {
-  const show = awayFromPresent() || (!searchState.atTheEnd && !smoothJumping && distFromBottom() > JUMP_BOTTOM_PX && linesBox.childElementCount > 0)
-  jumpWrap.hidden = !show
+export const syncJumpBottom = (view: TalkView = mainView): void => {
+  const { state, scroll } = view
+  const show = awayFromPresent(view) || (!state.atTheEnd && !scroll.smooth && distFromBottom(view) > JUMP_BOTTOM_PX && view.lines.childElementCount > 0)
+  scroll.wrap.hidden = !show
   if (show) {
-    jumpBtn.classList.toggle('has-unread', searchState.unreadBelow > 0)
-    const label = jumpBottomLabel()
-    if (jumpBtn.textContent !== label) jumpBtn.textContent = label
+    scroll.button.classList.toggle('has-unread', state.unreadBelow > 0)
+    const label = jumpBottomLabel(view)
+    if (scroll.button.textContent !== label) scroll.button.textContent = label
   }
 }
-jumpBtn.addEventListener('click', () => {
-  // Back to the present: the latest page comes, and the thread sits at its end.
-  if (awayFromPresent()) {
-    const friend = conversation()
-    if (friend) home.present(friend)
-    else if (searchState.shownChannel) net.present(searchState.shownChannel)
-    scrollToEnd()
-    return
-  }
-  searchState.unreadBelow = 0
-  searchState.atTheEnd = true
-  smoothJumping = true
-  jumpWrap.hidden = true
-  if (smoothJumpTimer) clearTimeout(smoothJumpTimer)
-  smoothJumpTimer = setTimeout(() => {
-    smoothJumping = false
-    smoothJumpTimer = null
-    syncJumpBottom()
-  }, 700)
-  linesBox.scrollTo({ top: linesBox.scrollHeight, behavior: 'smooth' })
-})
-export const cancelSmoothJump = (): void => {
-  if (!smoothJumping) return
-  smoothJumping = false
-  if (smoothJumpTimer) { clearTimeout(smoothJumpTimer); smoothJumpTimer = null }
+export const cancelSmoothJump = ({ scroll }: TalkView = mainView): void => {
+  if (!scroll.smooth) return
+  scroll.smooth = false
+  if (scroll.timer) { clearTimeout(scroll.timer); scroll.timer = null }
 }
-const releaseHoldEnd = (): void => {
-  cancelSmoothJump()
-  jumpSettle.cancel()
-  if (searchState.holdingEnd) {
-    cancelAnimationFrame(searchState.holdFrame)
-    searchState.holdingEnd = false
-  }
-}
-linesBox.addEventListener('wheel', releaseHoldEnd, { passive: true })
-linesBox.addEventListener('touchstart', releaseHoldEnd, { passive: true })
-export const holdTheEnd = (): void => {
-  if (!searchState.atTheEnd || isJumpSettling()) return
-  searchState.holdingEnd = true
-  linesBox.scrollTop = linesBox.scrollHeight
-  cancelAnimationFrame(searchState.holdFrame)
-  searchState.holdFrame = requestAnimationFrame(() => {
-    if (searchState.atTheEnd) linesBox.scrollTop = linesBox.scrollHeight
-    searchState.holdingEnd = false
+/** Views on their last line stay on it when a picture arrives or a card grows. */
+export const holdTheEnd = (): void => { for (const view of talkViews) holdEndOf(view) }
+function holdEndOf(view: TalkView): void {
+  const { state, lines } = view
+  if (!state.atTheEnd || isJumpSettling(view)) return
+  state.holdingEnd = true
+  lines.scrollTop = lines.scrollHeight
+  cancelAnimationFrame(state.holdFrame)
+  state.holdFrame = requestAnimationFrame(() => {
+    if (state.atTheEnd) lines.scrollTop = lines.scrollHeight
+    state.holdingEnd = false
   })
 }
-export const scrollToEnd = (): void => {
-  jumpSettle.cancel()
-  searchState.atTheEnd = true
-  searchState.unreadBelow = 0
-  cancelSmoothJump()
-  holdTheEnd()
-  syncJumpBottom()
+export const scrollToEnd = (view: TalkView = mainView): void => {
+  view.scroll.settle.cancel()
+  view.state.atTheEnd = true
+  view.state.unreadBelow = 0
+  cancelSmoothJump(view)
+  holdEndOf(view)
+  syncJumpBottom(view)
 }
-new ResizeObserver(() => { holdTheEnd(); syncJumpBottom() }).observe(linesBox)
+/** The scroll of a view's lines, and its way back to the last one, over them; the view leaves with what this returns. */
+export function wireScroll(view: TalkView): () => void {
+  const { lines, state } = view
+  const wrap = make('div', 'jump-bottom-wrap')
+  wrap.hidden = true
+  const button = make('button', 'jump-bottom')
+  button.type = 'button'
+  wrap.append(button)
+  lines.after(wrap)
+  const scroll = view.scroll = { smooth: false, timer: null, settle: createJumpSettle(lines), wrap, button }
+  button.addEventListener('click', () => {
+    // Back to the present: the latest page comes, and the thread sits at its end.
+    if (awayFromPresent(view)) {
+      const { friend, channel } = view.where()
+      if (friend) home.present(friend)
+      else if (channel) net.present(channel)
+      scrollToEnd(view)
+      return
+    }
+    state.unreadBelow = 0
+    state.atTheEnd = true
+    wrap.hidden = true
+    cancelSmoothJump(view)
+    view.scroll.smooth = true
+    view.scroll.timer = setTimeout(() => {
+      view.scroll.smooth = false
+      view.scroll.timer = null
+      syncJumpBottom(view)
+    }, 700)
+    lines.scrollTo({ top: lines.scrollHeight, behavior: 'smooth' })
+  })
+  const release = (): void => {
+    cancelSmoothJump(view)
+    scroll.settle.cancel()
+    if (state.holdingEnd) {
+      cancelAnimationFrame(state.holdFrame)
+      state.holdingEnd = false
+    }
+  }
+  lines.addEventListener('wheel', release, { passive: true })
+  lines.addEventListener('touchstart', release, { passive: true })
+  const sized = new ResizeObserver(() => { holdEndOf(view); syncJumpBottom(view) })
+  sized.observe(lines)
+  return () => { release(); sized.disconnect() }
+}
+wireScroll(mainView)
 
 export const revealedSpoilers = new Set<string>()
 
@@ -316,7 +341,6 @@ export function buildChannelMentionIndex(): { maxLen: number; resolve: (rawName:
   return {
     maxLen,
     resolve(rawName: string): Channel | undefined {
-      if (conversation()) return undefined
       const rawLower = norm(rawName)
       if (!rawLower) return undefined
       const exact = byExact.get(rawLower) ?? bySlug.get(rawLower)
@@ -344,10 +368,11 @@ export function customEmojiImg(ce: CustomEmoji, extraCls = ''): HTMLImageElement
   return img
 }
 
-function withTimestampsAndChannels(chunk: string, isDm = Boolean(conversation())): (string | HTMLElement)[] {
+/** A server's channels and emojis are drawn in its rooms only, never in a private conversation. */
+const withTimestampsAndChannels = (inDm: boolean) => (chunk: string): (string | HTMLElement)[] => {
   const hasTs = hasTimestamp(chunk)
-  const hasCh = !isDm && chunk.includes('#')
-  const hasCustomEmoji = !isDm && net.emojis.length > 0 && chunk.includes(':')
+  const hasCh = !inDm && chunk.includes('#')
+  const hasCustomEmoji = !inDm && net.emojis.length > 0 && chunk.includes(':')
   if (!hasTs && !hasCh && !hasCustomEmoji) return [chunk]
   type Token = { start: number; end: number; node: HTMLElement }
   const tokens: Token[] = []
@@ -422,8 +447,7 @@ function withTimestampsAndChannels(chunk: string, isDm = Boolean(conversation())
 }
 
 /** Text as it is written, each « @Name », « @here », « @everyone », « <t:...> » and « #channel » set apart as interactive pills. */
-function withTags(text: string, names: readonly string[], between?: (chunk: string) => (string | HTMLElement)[], isDm = Boolean(conversation())): (string | HTMLElement)[] {
-  const splitBetween = between ?? ((chunk: string) => withTimestampsAndChannels(chunk, isDm))
+function withTags(text: string, names: readonly string[], between: (chunk: string) => (string | HTMLElement)[]): (string | HTMLElement)[] {
   const out: (string | HTMLElement)[] = []
   const mine = new Set(myMentionAliases().map((a) => fold(a)))
   let at = 0
@@ -435,11 +459,11 @@ function withTags(text: string, names: readonly string[], between?: (chunk: stri
       pill.dataset.mentionName = tag.name
       pill.title = `@${tag.name}`
     }
-    if (tag.start > at) out.push(...splitBetween(text.slice(at, tag.start)))
+    if (tag.start > at) out.push(...between(text.slice(at, tag.start)))
     out.push(pill)
     at = tag.end
   }
-  if (at < text.length) out.push(...splitBetween(text.slice(at)))
+  if (at < text.length) out.push(...between(text.slice(at)))
   return out
 }
 
@@ -457,23 +481,24 @@ export function formatted(
   scope: InviteHostScope,
   names: readonly string[],
   styleCtx?: MessageStyleContext,
-  isDm = Boolean(conversation()),
+  inDm = !!conversation(),
 ): (string | Node)[] {
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
     : undefined
+  const between = withTimestampsAndChannels(inDm)
   const words = (plain: string): (string | Node)[] => {
     const segs = parseMessageLinks(plain, scope).segments
     if (!resolved?.expressive || !styleCtx) {
       return segs.flatMap((seg) =>
-        seg.type === 'link' && seg.href ? [makeSmartLink(seg.href, seg.display || seg.text)] : withTags(seg.text, names, undefined, isDm))
+        seg.type === 'link' && seg.href ? [makeSmartLink(seg.href, seg.display || seg.text)] : withTags(seg.text, names, between))
     }
     const frag = document.createElement('span')
     for (const seg of segs) {
       if (seg.type === 'link' && seg.href) {
         frag.append(makeSmartLink(seg.href, seg.display || seg.text))
       } else {
-        appendStyledText(frag, seg.text, styleCtx.persona, styleCtx.view, styleCtx.isLight, (chunk) => withTags(chunk, names, undefined, isDm), styleCtx.surfaces, resolved)
+        appendStyledText(frag, seg.text, styleCtx.persona, styleCtx.view, styleCtx.isLight, (chunk) => withTags(chunk, names, between), styleCtx.surfaces, resolved)
       }
     }
     return Array.from(frag.childNodes)
@@ -583,23 +608,23 @@ export function renderMessageBody(
     parsedSegments?: ReturnType<typeof parseMessageLinks>['segments']
     /** Skip link parsing (e.g. compact preview where only text/markdown/style matter). */
     skipMentions?: boolean
-    /** Explicit DM context so DM threads never resolve server #channel pills or custom emojis. */
-    isDm?: boolean
+    /** In a private conversation, whatever Messages shows meanwhile. */
+    inDm?: boolean
   },
 ): void {
   host.classList.add('rooftop-rich')
   applyJapaneseLangIfKana(host, text)
   const styleCtx = opts.style
-  const isDm = opts.isDm ?? Boolean(conversation())
+  const inDm = opts.inDm ?? !!conversation()
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
     : undefined
   if (hasFormat(text)) {
-    host.append(...formatted(text, opts.scope, opts.names, styleCtx, isDm))
+    host.append(...formatted(text, opts.scope, opts.names, styleCtx, inDm))
     if (styleCtx) decorateMsgBody(host, styleCtx.persona, styleCtx.view, styleCtx.isLight, styleCtx.surfaces, false, resolved)
   } else {
     const segments = opts.parsedSegments ?? parseMessageLinks(text, opts.scope).segments
-    const mentionFn = opts.skipMentions ? (chunk: string) => [chunk] : (chunk: string) => withTags(chunk, opts.names, undefined, isDm)
+    const mentionFn = opts.skipMentions ? (chunk: string) => [chunk] : (chunk: string) => withTags(chunk, opts.names, withTimestampsAndChannels(inDm))
     for (const seg of segments) {
       if (seg.type === 'link' && seg.href) {
         host.append(makeSmartLink(seg.href, seg.display || seg.text))
@@ -629,10 +654,9 @@ export function pressPending(target: Element): boolean {
   else return false
   return true
 }
-/** Our messages of what is on screen that the server has not written yet. */
-export function pendingHere(): PendingLine[] {
-  const friend = conversation()
-  return friend ? filesWaiting(friend, '', home.pending(friend)) : searchState.shownChannel ? filesWaiting(searchState.shownChannel, net.base, net.pending(searchState.shownChannel)) : []
+/** Our messages of this conversation, or this room's text, that the server has not written yet. */
+export function pendingHere({ friend, channel }: Where): PendingLine[] {
+  return friend ? filesWaiting(friend, '', home.pending(friend)) : channel ? filesWaiting(channel, net.base, net.pending(channel)) : []
 }
 /** A line of ours not written yet: greyed « Sending… », or « Not sent » with Retry and Delete. */
 export function pendingLine(line: HTMLElement, one: PendingLine): HTMLElement {
@@ -642,8 +666,9 @@ export function pendingLine(line: HTMLElement, one: PendingLine): HTMLElement {
   line.dataset.pending = one.nonce
   // Our own words, and a state said aloud once elsewhere: the log does not read them again at each change.
   line.setAttribute('aria-live', 'off')
+  const said = line.querySelector('.bub') ?? line
   const files = one.out ? filesState(one.nonce) : null
-  if (files) { line.classList.add('has-files'); line.append(files); return line }
+  if (files) { line.classList.add('has-files'); said.append(files); return line }
   const state = make('span', 'sendstate')
   if (one.state === 'sending') state.append(make('em', '', wordsWaiting(one)))
   else {
@@ -655,7 +680,7 @@ export function pendingLine(line: HTMLElement, one: PendingLine): HTMLElement {
     drop.dataset.dropSend = one.nonce
     state.append(make('em', '', t.sendFailed), ' · ', retry, ' ', drop)
   }
-  line.append(state)
+  said.append(state)
   return line
 }
 const LOADED_PIC_URLS = new Set<string>()
@@ -669,8 +694,8 @@ function rememberLoadedPic(src: string): void {
   LOADED_PIC_URLS.add(src)
 }
 
-/** The files of a message, or of one on its way: the same in a conversation and in its small window. */
-export function appendFiles(line: HTMLElement, message: Pick<Message, 'id' | 'files'>, fileAt: (id: string) => string, liveMedia?: Map<string, HTMLElement>): void {
+/** The files of a message, or of one on its way. */
+function appendFiles(line: HTMLElement, message: Pick<Message, 'id' | 'files'>, fileAt: (id: string) => string, liveMedia?: Map<string, HTMLElement>): void {
   const wrapAttachment = (el: HTMLElement, file: FileRef): HTMLElement => {
     const spKey = `${message.id}:${file.id}`
     const isSpoiler = Boolean(file.spoiler) && !revealedSpoilers.has(spKey)
@@ -756,9 +781,35 @@ export function appendFiles(line: HTMLElement, message: Pick<Message, 'id' | 'fi
     }
   }
 }
-export function lineOf(message: Message, fileAt: (id: string) => string, names: readonly string[] = [], head = true, picture?: string, reacting?: Reacting, liveMedia?: Map<string, HTMLElement>, liveLinks?: Map<string, HTMLElement>, styleView: ChatStyleView = readerStyleView(), dmSide?: 'mine' | 'theirs', trScope = '', surfaces: readonly string[] = [], replyImageFallback?: string, willEncrypt = false, replyTextFallback?: string, threadTarget?: { dmId?: string; targetKey?: string }): HTMLElement {
-  const dmConv = threadTarget ? threadTarget.dmId : conversation() ?? undefined
-  const activeTargetKey = threadTarget?.targetKey ?? textTarget()
+/** What a line is drawn from, beside its message: the conversation, the reader's look, what is already on screen. */
+export interface LineLook {
+  /** The conversation it is in; null in a room's text. */
+  friend: string | null
+  fileAt: (id: string) => string
+  names?: readonly string[]
+  /** The first of a block: the face, the name and the time. */
+  head?: boolean
+  picture?: string
+  reacting?: Reacting
+  liveMedia?: Map<string, HTMLElement>
+  liveLinks?: Map<string, HTMLElement>
+  styleView?: ChatStyleView
+  dmSide?: 'mine' | 'theirs'
+  trScope?: string
+  surfaces?: readonly string[]
+  replyImageFallback?: string
+  replyTextFallback?: string
+  willEncrypt?: boolean
+  /** Ours, not written yet: its time is the server's to say. */
+  waiting?: boolean
+  /** The field its words are being rewritten in. */
+  rewriting?: HTMLTextAreaElement
+}
+export function lineOf(message: Message, look: LineLook): HTMLElement {
+  const {
+    friend: dmConv, fileAt, names = [], head = true, picture, reacting, liveMedia, liveLinks, styleView = readerStyleView(), dmSide,
+    trScope = '', surfaces = [], replyImageFallback, replyTextFallback, willEncrypt = false, waiting = false, rewriting,
+  } = look
   const e2eeUnreadable = e2eeUnreadableReasonFor(message)
   const isMentionedRow = !e2eeUnreadable && !message.wizz && !message.sound && !message.event && messagePingsMe(message, message.channel, names)
   const dmCls = dmSide ? (dmSide === 'mine' ? ' dm-mine' : ' dm-theirs') : ''
@@ -787,7 +838,7 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
       const replyShownText = replyTextFallback || message.reply.text
       const snipEl = make('span', 'replyref-text')
       applyJapaneseLangIfKana(snipEl, replyShownText)
-      snipEl.append(...withTags(replyShownText, names, replaceEmojisInText, Boolean(dmConv)))
+      snipEl.append(...withTags(replyShownText, names, replaceEmojisInText))
       if (thumbId) {
         const thumb = make('img', 'replyref-thumb') as HTMLImageElement
         thumb.src = fileAt(thumbId)
@@ -801,30 +852,29 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
       line.append(ref)
     }
   }
-  const rewriting = searchState.editing?.id === message.id && searchState.editing.target === activeTargetKey ? searchState.editing : null
   if (rewriting) line.classList.add('is-editing')
   const edited = message.edited && !rewriting ? editedMark(message.edited) : null
   if (head) {
     const who = make('span', 'who')
-    const authorMember = dmConv ? undefined : net.members.get(message.author)
+    const authorMember = net.members.get(message.author)
     const rank = rankIn(authorMember, message.channel)
-    const nameEl = ranked(make('b', '', shownName), rank)
-    const dispRole = !dmConv && !message.webhook && !isGroupId(message.channel) && authorMember ? memberDisplayRole(authorMember, net.roles) : null
+    const dispRole = !message.webhook && !isGroupId(message.channel) && authorMember ? memberDisplayRole(authorMember, net.roles) : null
     const explicitCol = !message.webhook && styleView !== 'sober' ? (persona?.color ?? authorMember?.color) : undefined
     const nameCol = explicitCol ?? (dispRole?.isCustomOrStaff ? dispRole.color : undefined)
+    // A rank's colour is stronger than any other: given only when nobody chose one.
+    const nameEl = explicitCol ? make('b', '', shownName) : ranked(make('b', '', shownName), rank)
     if (nameCol) nameEl.style.color = readableOn(nameCol, isLight, surfaces)
     const dmFriend = dmConv ? home.friends.get(message.author) : undefined
     const dmGroupMember = dmConv && isGroupId(dmConv) ? home.groups.get(dmConv)?.people.find((p) => p.id === message.author) : undefined
     const isAltPersona = Boolean(persona?.handle && norm(persona.handle) !== norm(shownName))
     const isOfficialAuthor = Boolean(dmConv && !isAltPersona && (message.author === SUPPORT_BOT_ID || dmFriend?.official))
     const isRooftopTeamAuthor = !isOfficialAuthor && !isAltPersona && (dmConv
-      ? Boolean((dmSide !== 'mine' && (dmFriend?.rooftopTeam || dmGroupMember?.rooftopTeam)) || (!dmSide && message.author === home.me && home.staff))
+      ? Boolean((dmSide !== 'mine' && (dmFriend?.rooftopTeam || dmGroupMember?.rooftopTeam)) || (!dmSide && message.author === home.owner && home.staff))
       : Boolean(authorMember?.rooftopTeam && isTrustedRooftopServer(net.base)))
     const isBotAuthor = Boolean(!dmConv && !isOfficialAuthor && !isAltPersona && !message.webhook && authorMember?.bot)
     const verifiedNode = isOfficialAuthor ? officialBadgeEl() : isRooftopTeamAuthor ? teamBadgeEl() : null
     const botNode = isBotAuthor ? botBadgeEl() : null
-    const badgeNode = dispRole && dispRole.id !== 'guest' ? roleBadgeEl(dispRole) : null
-    who.append(nameEl, ...(botNode ? [botNode] : []), ...(verifiedNode ? [verifiedNode] : []), ...(badgeNode ? [badgeNode] : []), ...guestTag(rank))
+    who.append(nameEl, ...(botNode ? [botNode] : []), ...(verifiedNode ? [verifiedNode] : []), ...guestTag(rank))
     if (message.webhook) {
       const badge = make('span', 'wh-badge', 'WEBHOOK')
       const col = /^#[0-9a-fA-F]{6}$/.test(message.webhook.color ?? '') ? message.webhook.color! : WEBHOOK_COLORS[0]
@@ -838,7 +888,7 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
         who.append(hEl)
       }
     }
-    who.append(make('time', '', stamp(message.at)))
+    if (!waiting) who.append(make('time', '', stamp(message.at)))
     if (edited) who.append(edited)
     if (message.webhook) {
       const col = /^#[0-9a-fA-F]{6}$/.test(message.webhook.color ?? '') ? message.webhook.color! : WEBHOOK_COLORS[0]
@@ -859,13 +909,17 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
       line.append(createAvatar({ kind: 'official', name: shownName }), who, ' ')
     } else {
       const av = face(shownName, picture, 'round')
-      if (nameCol) av.style.boxShadow = `0 0 0 1.5px ${readableOn(nameCol, isLight, surfaces)}`
+      // Its ring says a writing style's colour, never a rank's: that one is on the name.
+      if (persona?.color && styleView !== 'sober') av.style.setProperty('--face-ring', `color-mix(in srgb, ${persona.color} 72%, transparent)`)
       line.append(av, who, ' ')
     }
-  } else line.append(make('time', '', stamp(message.at)), make('b', 'sr', shownName), ' ')
+  } else line.append(...(waiting ? [] : [make('time', '', stamp(message.at))]), make('b', 'sr', shownName), ' ')
+  // Between two, the words are in a bubble of their own: its time and what it answers stand over it, its reactions under.
+  const said = dmSide ? make('span', 'bub') : line
+  if (dmSide) line.append(said)
   const gif = e2eeUnreadable ? null : gifIn(message.text)
   // Its words being rewritten: the field stands where they were, the rest of the line as it is.
-  if (rewriting) line.append(editBox(rewriting.field))
+  if (rewriting) said.append(editBox(rewriting))
   else if (e2eeUnreadable) {
     const notice = make('span', `msg-e2ee-notice is-${e2eeUnreadable.replace(/_/g, '-')}`)
     const icoName = e2eeUnreadable === 'syncing'
@@ -891,14 +945,14 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
       btn.lastElementChild!.textContent = tr('Déverrouiller le coffre', 'Unlock key vault')
       notice.append(btn)
     }
-    line.append(notice)
+    said.append(notice)
   }
   // A GIF plays where its link would be; one to three emoji alone are shown large, as people mean them.
-  else if (gif) line.append(gifImage(gif))
+  else if (gif) said.append(gifImage(gif))
   else if (onlyEmoji(message.text)) {
     const jumbo = make('span', 'jumbo')
     setEmojiText(jumbo, message.text.trim(), 'jumbo-emoji')
-    line.append(jumbo)
+    said.append(jumbo)
   }
   else {
     const scope = inviteScope()
@@ -914,11 +968,11 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
           names,
           parsedSegments: parsed.segments,
           style: { persona, view: styleView, isLight, surfaces },
-          isDm: Boolean(dmConv),
+          inDm: !!dmConv,
         })
         const foldInfo = message.id > 0 ? longMessageStats(displayText) : { collapsible: false, lines: 0 }
         if (foldInfo.collapsible) {
-          const expKey = longMsgKey(dmSide !== undefined, message.id)
+          const expKey = longMsgKey(dmConv, message.id)
           const isExp = expandedLongMsgs.has(expKey)
           const foldWrap = make('div', 'msg-fold')
           foldWrap.dataset.expanded = isExp ? '1' : '0'
@@ -930,18 +984,18 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
           btn.setAttribute('aria-expanded', isExp ? 'true' : 'false')
           btn.innerHTML = `${icon(isExp ? 'chevron-up' : 'chevron-down')}<span></span>`
           btn.lastElementChild!.textContent = isExp ? t.showLess : t.showMoreLines(foldInfo.lines)
-          line.append(foldWrap, btn)
+          said.append(foldWrap, btn)
         } else {
-          line.append(body)
+          said.append(body)
         }
         if (trState?.loading) {
-          line.append(make('span', 'msg-tr-note', tr('Traduction…', 'Translating…')))
+          said.append(make('span', 'msg-tr-note', tr('Traduction…', 'Translating…')))
         } else if (trState?.entry && !trState.entry.sameLanguage) {
           if (showingTranslated) {
             const trBox = make('div', 'msg-tr-box')
             applyJapaneseLangIfKana(trBox, trState.entry.text)
             trBox.textContent = trState.entry.text
-            line.append(trBox)
+            said.append(trBox)
           }
           const note = make('span', 'msg-tr-note')
           const toggleBtn = make('button', 'msg-tr-toggle')
@@ -955,15 +1009,15 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
             toggleBtn.textContent = tr('Afficher la traduction', 'Show translation')
           }
           note.append(toggleBtn)
-          line.append(note)
+          said.append(note)
         }
       }
       for (const hint of parsed.links) {
         const linkKey = `${message.id}:${hint.href}`
-        line.append(liveLinks?.get(linkKey) ?? linkCard(hint, linkKey))
+        said.append(liveLinks?.get(linkKey) ?? linkCard(hint, linkKey))
       }
     }
-    for (const invite of invites) line.append(inviteCard(invite))
+    for (const invite of invites) said.append(inviteCard(invite))
     if (dmSide && !rawDisplayText.trim() && invites.length > 0 && !message.files?.length && !message.embeds?.length) {
       line.classList.add('dm-invite-only')
     }
@@ -973,11 +1027,11 @@ export function lineOf(message: Message, fileAt: (id: string) => string, names: 
   const updatedAt = Math.max(message.at ?? 0, message.edited ?? 0)
   for (const [eidx, emb] of (message.embeds ?? []).entries()) {
     const hideCardIcon = Boolean(message.webhook) && eidx === 0 && (hasCustomWebhookAvatar || head)
-    line.append(webhookEmbedCard(emb, message.webhook?.color, updatedAt, hideCardIcon))
+    said.append(webhookEmbedCard(emb, message.webhook?.color, updatedAt, hideCardIcon))
   }
   // A line under a block's head says it was edited after its words, where its time shows only on hover.
-  if (edited && !head) (line.querySelector('.msgtext') ?? line).append(' ', edited)
-  appendFiles(line, message, fileAt, liveMedia)
+  if (edited && !head) (said.querySelector('.msgtext') ?? said).append(' ', edited)
+  appendFiles(said, message, fileAt, liveMedia)
   if (message.reactions?.length && reacting) line.append(reactionRow(message.reactions, reacting))
   return line
 }

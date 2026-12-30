@@ -3,6 +3,8 @@ use crate::ui::*;
 
 impl RooftopApp {
     pub fn open_soundbox_from_voice(&mut self, cx: &mut Context<Self>) {
+        // For the call, over what is on screen: never for the bubble the last board was opened from.
+        self.close_picker_board();
         self.soundbox_opened_from_voice = true;
         self.soundbox_search_input.update(cx, |s, cx| s.emplace("", cx));
         self.active_modal = Some(ModalKind::PickerBoard(BoardTab::Soundbox));
@@ -186,7 +188,7 @@ impl RooftopApp {
         if self.soundbox_opened_from_voice {
             return true;
         }
-        match &self.active_view {
+        match &self.view_at(&self.picker_for) {
             ActiveView::Dm { with } => self.active_voice_is_home && vc == with.as_str(),
             _ => true,
         }
@@ -413,6 +415,10 @@ impl RooftopApp {
     }
 
     pub fn trigger_soundbox(&mut self, sound: PlayedSound) {
+        if !self.soundbox_opened_from_voice && self.board_left_behind() {
+            self.close_picker_board();
+            return;
+        }
         let sound = sound.canonical();
         let now = Instant::now();
         let cast_to_voice = self.soundbox_will_cast_to_voice();
@@ -603,13 +609,16 @@ impl RooftopApp {
             return;
         }
 
-        // Not casting to voice: if viewing a DM thread, send as a DM sound note + play locally.
+        // Not casting to voice: picked for a conversation, send as a DM sound note + play locally. Picked for a call that
+        // ended meanwhile, it goes to nobody.
         self.last_soundbox_trigger = Some(now);
         self.active_soundbox_key = tile_key.map(|k| (k, now + Duration::from_secs(12)));
         self.play_soundbox_local(&sound, None);
-        if let ActiveView::Dm { with } = &self.active_view {
+        if !self.soundbox_opened_from_voice
+            && let ActiveView::Dm { with } = self.view_at(&self.picker_for)
+        {
             let _ = self.home_cmd_tx.send(HomeCommand::Say {
-                to: with.clone(),
+                to: with,
                 text: String::new(),
                 files: None,
                 file_meta: None,

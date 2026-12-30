@@ -78,10 +78,8 @@ export function shouldPinScrollOnKeyboardOpen(distFromBottomPx: number): boolean
 export interface MobileKeyboardOpenState {
   compact: boolean
   viewportKbHeight: number
-  layoutShrink?: number
   isTouch: boolean
   focused: boolean
-  drawerOpen: boolean
 }
 
 /**
@@ -130,13 +128,12 @@ export function computeMobileKeyboardInset(state: MobileKeyboardInsetState): num
 
 /**
  * Decides whether the mobile keyboard layout mode (`kb-open`) is active.
- * Layout-shrink fallback is gated to touch devices (`isTouch`) so resizing a narrow desktop
+ * A field with the focus says so on touch devices only (`isTouch`), so writing in a narrow desktop
  * browser window never hides mobile tabs.
  */
 export function isMobileKeyboardOpen(state: MobileKeyboardOpenState): boolean {
   if (!state.compact) return false
-  const shrink = Math.max(0, Math.round(state.layoutShrink ?? 0))
-  return state.viewportKbHeight > 80 || (state.isTouch && state.focused && shrink > 100) || (state.isTouch && state.focused && !state.drawerOpen)
+  return state.viewportKbHeight > 80 || (state.isTouch && state.focused)
 }
 
 export interface OuterScrollResetOptions {
@@ -174,7 +171,7 @@ export interface LinesDragDismissOptions {
 }
 
 /**
- * Decides whether a vertical touch drag on `#lines` should dismiss the open mobile keyboard / `+` drawer.
+ * Decides whether a vertical touch drag on `#lines` should dismiss the open mobile keyboard.
  * Scrolling UP to read older messages moves the thumb downward (`dy > 0`), so dismissing on any
  * mid-list downward drag interrupts iOS momentum scrolling. Dismiss ONLY when:
  * - the drag pulls downward into the composer/keyboard edge (interactive drag dismiss), OR
@@ -189,7 +186,7 @@ export function shouldDismissKeyboardOnLinesDrag(opts: LinesDragDismissOptions):
 }
 
 /**
- * Computes the zero-jump drawer/sheet height matching the memorized native keyboard height.
+ * Computes the zero-jump sheet height matching the memorized native keyboard height.
  */
 export function memorizedDrawerHeight(lastKbHeightPx: number, viewportHeightPx: number): number {
   const safeVp = Math.max(320, viewportHeightPx)

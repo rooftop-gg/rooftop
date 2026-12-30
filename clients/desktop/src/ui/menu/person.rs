@@ -82,7 +82,7 @@ pub(super) fn report(
     spec: RowSpec<'_>,
     account: &str,
     name: &str,
-    message_id: Option<u64>,
+    message: Option<(bool, u64)>,
     t: ThemeTokens,
     cx: &mut Context<RooftopApp>,
 ) -> AnyElement {
@@ -92,7 +92,7 @@ pub(super) fn report(
         t,
         move |this, _, cx| {
             this.close_menu();
-            this.open_report(&account, &name, message_id, cx);
+            this.open_report(&account, &name, message, cx);
         },
         cx,
     )

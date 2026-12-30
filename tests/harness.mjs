@@ -11,6 +11,8 @@ import { signIn, startAccounts } from './account-service.mjs'
 const root = new URL('..', import.meta.url).pathname
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 export const until = async (fn, ms = 20_000) => { const end = Date.now() + ms; for (;;) { const value = await fn().catch(() => undefined); if (value) return value; if (Date.now() > end) return value; await wait(150) } }
+/** The cards of what just came, and the first line over a bubble, are gone from the screen. */
+export const cardsGone = (page) => until(() => page.evaluate(() => ![...document.querySelectorAll('#toaststack > *, #dmdock .dmd-tip')].some((one) => one.checkVisibility())), 20_000)
 /** Never one the system lends to outgoing lines (32768 and up): a server that restarts would find it taken by one of them. */
 const freePort = async () => {
   for (;;) {
