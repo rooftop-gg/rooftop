@@ -75,7 +75,7 @@ async function android(desk, site) {
   await shell(`pm grant ${app} android.permission.POST_NOTIFICATIONS`)
   if (!real) await shell(`cmd locale set-app-locales ${app} --locales fr-FR`)
   // A slow machine makes the emulator's own system complain, over the app: its boxes stay away.
-  if (!real) await shell('settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put secure show_ime_with_hard_keyboard 0')
+  if (!real) await shell('settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put secure show_ime_with_hard_keyboard 0; svc power stayon true; wm dismiss-keyguard')
   for (const port of [desk, site]) await adb(['reverse', `tcp:${port}`, `tcp:${port}`])
   const start = (args) => shell(`am start -W -n ${app}/gg.rooftop.Rooftop.MainActivity ${args}`)
   const place = async (label, only) => {
@@ -133,9 +133,14 @@ async function android(desk, site) {
     heard: async () => Number([...(await shell('logcat -d -s RooftopTest')).matchAll(/heard peak=(\d+)/g)].at(-1)?.[1] ?? 0),
     shot: async () => adb(['exec-out', 'screencap', '-p']),
     close: async () => {
-      await shell(`am force-stop ${app}`)
-      if (real) { await adb(['uninstall', app]); for (const port of [desk, site]) await adb(['reverse', '--remove', `tcp:${port}`]) }
-      emulator?.kill()
+      await shell(`am force-stop ${app}`).catch(() => undefined)
+      if (real) { await adb(['uninstall', app]).catch(() => undefined); for (const port of [desk, site]) await adb(['reverse', '--remove', `tcp:${port}`]).catch(() => undefined) }
+      if (emulator) {
+        const gone = new Promise((resolve) => emulator.once('exit', resolve))
+        await adb(['emu', 'kill']).catch(() => emulator.kill())
+        await Promise.race([gone, wait(15_000)])
+        emulator.kill('SIGKILL')
+      }
     },
   }
 }

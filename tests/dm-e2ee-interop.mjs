@@ -238,8 +238,18 @@ try {
     10_000,
   )
   check('Nina created opt-in encrypted private channel', !!ninaEncChan, ninaEncChan?.id)
+  // Role-based room access (PERM.VIEW_CHANNEL | PERM.SEND_MESSAGES = (1 << 12) | (1 << 4))
   await nina.page.evaluate(
-    ({ chId, memberId }) => window.__rooftop.net.send({ t: 'roomcfg', channel: chId, grant: memberId }),
+    ({ chId, memberId }) =>
+      window.__rooftop.net.send({
+        t: 'role',
+        op: 'override',
+        channel: chId,
+        targetKind: 'member',
+        targetId: memberId,
+        allow: (1 << 12) | (1 << 4),
+        deny: 0,
+      }),
     { chId: ninaEncChan.id, memberId: inCoffre.me },
   )
   const encChan = await desk.until(
