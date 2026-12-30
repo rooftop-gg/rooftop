@@ -2585,6 +2585,24 @@ files:
         assert!(install[replaced - 260..replaced].contains("/F /IM Rooftop.exe"));
     }
 
+    /// Opened by hand while Rooftop runs: the app may wait 1.5 s for the server before it goes, then puts its
+    /// call away. What the installer ends itself is not left behind as a crash.
+    #[test]
+    fn the_windows_installer_opened_by_hand_lets_the_app_close() {
+        let nsi = include_str!("../../../tools/installer.nsi");
+        let by_hand = &nsi[nsi.find("; Manual installer launch").unwrap()..nsi.find("SetOutPath \"$INSTDIR\"").unwrap()];
+        let at = |what: &str| by_hand.find(what).unwrap_or_else(|| panic!("no {what}"));
+        let (asked, waits, forced) = (at("taskkill.exe\" /IM"), at("Goto wait_app_closed"), at("taskkill.exe\" /F /IM"));
+        assert!(asked < waits && waits < forced);
+        let number = |after: &str| -> u64 {
+            let rest = &by_hand[at(after) + after.len()..];
+            rest.split_whitespace().next().unwrap().parse().unwrap()
+        };
+        assert!(number("Sleep ") * number("${AndIf} $R5 < ") >= 5_000);
+        let word = format!("$APPDATA\\rooftop-native\\{}", rooftop_core::crash_guard::SESSION_ALIVE_FILE);
+        assert!(at(&word) > forced);
+    }
+
     #[test]
     fn retryable_status_classification() {
         assert!(is_retryable_http_status(408));
