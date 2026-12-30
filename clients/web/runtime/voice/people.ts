@@ -9,7 +9,7 @@ export const openPeople = (call: Call) => {
 
   const peerOf = (id: string): Peer => {
     let peer = peers.get(id)
-    if (!peer) { peer = { id, audio: null, audioBoost: null, screenAudio: null, screenBoost: null, screenAudioTrack: null, cam: null, screen: null, voice: null, level: null, lastVoice: 0, speaking: false }; peers.set(id, peer) }
+    if (!peer) { peer = { id, audio: null, audioBoost: null, screenAudio: null, screenBoost: null, screenAudioTrack: null, cam: null, screen: null, screenTrack: null, voice: null, level: null, lastVoice: 0, speaking: false }; peers.set(id, peer) }
     return peer
   }
 
@@ -78,7 +78,7 @@ export const openPeople = (call: Call) => {
       call.watching.tileObserver?.observe(element)
       // Its first picture: « connecting » goes away.
       if (isScreen) element.addEventListener('loadeddata', changed, { once: true })
-      if (isScreen) { if (!held) drop(peer.screen); peer.screen = element; call.watching.askView(publication, call.watching.views.get(who.identity) ?? 'auto', element, call.watching.ranks.get(who.identity), who.identity) } else { drop(peer.cam); peer.cam = element; call.watching.askCam(publication, element) }
+      if (isScreen) { if (!held) drop(peer.screen); peer.screen = element; peer.screenTrack = track; call.watching.askView(publication, call.watching.views.get(who.identity) ?? 'auto', element, call.watching.ranks.get(who.identity), who.identity) } else { drop(peer.cam); peer.cam = element; call.watching.askCam(publication, element) }
       void element.play().catch(() => undefined)
     }
     changed()
@@ -89,14 +89,16 @@ export const openPeople = (call: Call) => {
     const { Track } = call.kit
     const peer = peers.get(who.identity)
     if (!peer) return
-    // Held, the video stays on the page until the screen comes back into it, or its time is up.
-    for (const element of track.detach()) if (!peer.screenHeld || element !== peer.screen) drop(element)
+    // Held, the video stays on the page until the screen comes back into it, or its time is up; come back before the old
+    // one leaves, it is the new one's.
+    const replaced = publication.source === Track.Source.ScreenShare && peer.screenTrack !== track
+    for (const element of track.detach()) if (element !== peer.screen || !(peer.screenHeld || replaced)) drop(element)
     if (publication.source === Track.Source.ScreenShareAudio) { call.hearing.dropBoost(peer.screenBoost); peer.screenBoost = null; peer.screenAudio = null; peer.screenAudioTrack = null }
     else if (publication.source === Track.Source.ScreenShare) {
       const held = peer.screenHeld
-      if (!held) peer.screen = null
+      if (!replaced && !held) { peer.screen = null; peer.screenTrack = null }
       // It may never come back: the share ended meanwhile.
-      else held.until ??= setTimeout(() => { releaseScreen(peer); drop(peer.screen); peer.screen = null; changed() }, SCREEN_HELD_MS)
+      else if (!replaced && held) held.until ??= setTimeout(() => { releaseScreen(peer); drop(peer.screen); peer.screen = null; peer.screenTrack = null; changed() }, SCREEN_HELD_MS)
     }
     else if (publication.source === Track.Source.Camera) peer.cam = null
     // A mic swapped (a setting changed mid-call) can arrive before the old one leaves: only the track still theirs goes.
