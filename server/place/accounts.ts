@@ -173,7 +173,8 @@ export const accountsOf = (place: Place) => {
     },
     syncMood(account, _mood) {
       const found = store.memberOfAccount(account)
-      if (!found || found.mood !== null) return
+      if (!found) return
+      if (found.mood !== null) store.setMood(found.id, null)
       place.members.announce(found.id)
     },
     syncHandle(account, handle, prevHandle, passExp) {

@@ -65,7 +65,8 @@ impl RooftopApp {
         let _ = self.net_cmd_tx.send(NetCommand::SetProfile {
             name: Some(active.name),
             avatar: Some(None),
-            mood: Some(active.mood.unwrap_or_default()),
+            // Mood is owned canonically by Home for signed-in accounts; never stamp a local per-server shadow row.
+            mood: None,
             color: Some(Some(active.color)),
         });
     }

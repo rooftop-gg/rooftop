@@ -378,4 +378,93 @@ describe('RP profiles, server sync, and immutable message persona snapshots', ()
       running.stop()
     }
   })
+
+  test('home mood and emoji updates propagate live to every server even after a prior room profile sync', async () => {
+    const dir = makeTempDir('rooftop-mood-sync-')
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+    const accountKey = await crypto.subtle.exportKey('jwk', pair.publicKey) as PublicKeyJwk
+    const HUB = 'hub.places.test'
+    const running = start({
+      port: 0,
+      data: dir,
+      places: 'places.test',
+      main: 'hub',
+      accountKey,
+      accountNamed: async (n: string) => n,
+      quiet: true,
+    })
+    try {
+      const wsBase = `ws://localhost:${running.port}`
+      const passAykHome = await makePass('accAyk', 'Ayk', FRONT, pair.privateKey, '0000000000000021')
+      const created = await fetch(`http://localhost:${running.port}/api/places`, {
+        method: 'POST',
+        headers: { host: FRONT, 'content-type': 'application/json', authorization: `Bearer ${passAykHome}` },
+        body: JSON.stringify({ name: 'Club', access: 'public' }),
+      })
+      expect(created.status).toBe(200)
+      const { address } = await created.json() as { address: string }
+      const CLUB = new URL(address).hostname
+      expect(CLUB).toBe('club.places.test')
+      const aykHome = await connectWs(`${wsBase}/api/home`, FRONT)
+      aykHome.send({ t: 'hello', pass: passAykHome })
+      await aykHome.next<Extract<HomeServer, { t: 'welcome' }>>((m) => m.t === 'welcome')
+
+      // Join two places (Hub + Club) as Ayk, plus an observer (Heri) in both.
+      const joinPlace = async (host: string, sub: string, name: string, sid: string) => {
+        const ws = await connectWs(`${wsBase}/ws`, host)
+        const ch = await ws.next<Extract<ServerMessage, { t: 'challenge' }>>((m) => m.t === 'challenge')
+        const proof = await signRoomHello(ch.nonce)
+        const pass = await makePass(sub, name, host, pair.privateKey, sid)
+        ws.send({ t: 'hello', protocol: 2, ...proof, name, account: pass })
+        const w = await ws.next<Extract<ServerMessage, { t: 'welcome' }>>((m) => m.t === 'welcome')
+        return { ws, welcome: w }
+      }
+
+      const aykHub = await joinPlace(HUB, 'accAyk', 'Ayk', '0000000000000022')
+      const heriHub = await joinPlace(HUB, 'accHeri', 'Heri', '0000000000000023')
+      const aykClub = await joinPlace(CLUB, 'accAyk', 'Ayk', '0000000000000024')
+      const heriClub = await joinPlace(CLUB, 'accHeri', 'Heri', '0000000000000025')
+
+      // Desktop previously synced a profile message with mood directly to Hub (creating a local mood in older versions).
+      aykHub.ws.send({ t: 'profile', name: 'Ayk', mood: 'Ancienne bio' })
+      const firstHub = await heriHub.ws.next<Extract<ServerMessage, { t: 'member' }>>(
+        (m) => m.t === 'member' && m.member.id === aykHub.welcome.me && m.member.mood === 'Ancienne bio',
+      )
+      expect(firstHub.member.mood).toBe('Ancienne bio')
+
+      // Now Ayk updates his mood/bio on Home -> BOTH Hub and Club must receive the new mood live!
+      aykHome.send({ t: 'presence', mood: 'Nouvelle bio', moodEmoji: '🔥' })
+      const [hubUpd, clubUpd] = await Promise.all([
+        heriHub.ws.next<Extract<ServerMessage, { t: 'member' }>>(
+          (m) => m.t === 'member' && m.member.id === aykHub.welcome.me && m.member.mood === 'Nouvelle bio',
+        ),
+        heriClub.ws.next<Extract<ServerMessage, { t: 'member' }>>(
+          (m) => m.t === 'member' && m.member.id === aykClub.welcome.me && m.member.mood === 'Nouvelle bio',
+        ),
+      ])
+      expect(hubUpd.member.mood).toBe('Nouvelle bio')
+      expect(clubUpd.member.mood).toBe('Nouvelle bio')
+
+      // Clearing mood on Home must also clear it live across BOTH servers!
+      aykHome.send({ t: 'presence', mood: '' })
+      const [hubCleared, clubCleared] = await Promise.all([
+        heriHub.ws.next<Extract<ServerMessage, { t: 'member' }>>(
+          (m) => m.t === 'member' && m.member.id === aykHub.welcome.me && !m.member.mood,
+        ),
+        heriClub.ws.next<Extract<ServerMessage, { t: 'member' }>>(
+          (m) => m.t === 'member' && m.member.id === aykClub.welcome.me && !m.member.mood,
+        ),
+      ])
+      expect(hubCleared.member.mood).toBeUndefined()
+      expect(clubCleared.member.mood).toBeUndefined()
+
+      aykHome.ws.close()
+      aykHub.ws.ws.close()
+      heriHub.ws.ws.close()
+      aykClub.ws.ws.close()
+      heriClub.ws.ws.close()
+    } finally {
+      running.stop()
+    }
+  })
 })

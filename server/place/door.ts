@@ -350,6 +350,7 @@ export const openDoor = (place: Place) => {
       }
       const canonical = given.accountAvatar?.of(signedIn.account)
       if (canonical !== undefined && store.member(id)?.avatar !== canonical) store.setAvatar(id, canonical)
+      if (given.accountMood?.set && store.member(id)?.mood !== null) store.setMood(id, null)
     } else if (linkSid) {
       ws.data.sid = linkSid
     }

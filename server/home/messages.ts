@@ -339,7 +339,7 @@ export const messagesOf = (home: Home) => {
             if ((prevStatus === 'invisible') !== (nextStatus === 'invisible')) {
               onPresence?.(me, nextStatus !== 'invisible')
             }
-            if (nextMood !== prevMood) onMood?.(me, nextMood)
+            if (nextMood !== prevMood || nextMoodEmoji !== prevMoodEmoji) onMood?.(me, nextMood)
           }
           return
         }

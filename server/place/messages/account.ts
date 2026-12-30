@@ -141,7 +141,11 @@ export const accountMessages = (place: Place) => {
         }
       }
       if (nextMood !== undefined) {
-        store.setMood(id, nextMood)
+        if (me.account && given.accountMood && (nextMood ?? '') === (given.accountMood.of(me.account) ?? '')) {
+          if (me.mood !== null) store.setMood(id, null)
+        } else {
+          store.setMood(id, nextMood)
+        }
       }
       const patch: { color?: string | null } = {}
       if (message.color !== undefined) patch.color = message.color ? bannerColor(message.color) : null

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les mises à jour du statut et de la bio se propagent désormais aussitôt sur tous tes serveurs.",
+      "en": "Profile status and bio updates now propagate immediately across every server you belong to.",
+      "es": "Las actualizaciones de estado y biografía ahora se propagan al instante en todos tus servidores.",
+      "es-419": "Las actualizaciones de estado y biografía ahora se propagan al instante en todos tus servidores.",
+      "pt": "Atualizações de status e bio agora se propagam imediatamente em todos os seus servidores.",
+      "pt-PT": "As atualizações de estado e bio propagam-se agora imediatamente em todos os teus servidores.",
+      "de": "Aktualisierungen von Status und Bio werden jetzt sofort auf allen deinen Servern synchronisiert.",
+      "ja": "プロフィールのステータスや自己紹介の更新が、参加中のすべてのサーバーへ即座に反映されるようになりました。",
+      "zh-CN": "个人状态和简介的更新现在会立即同步到你加入的所有服务器。",
+      "zh-TW": "個人狀態和簡介的更新現在會立即同步到你加入的所有伺服器。",
+      "ar": "أصبحت تحديثات الحالة والنبذة الشخصية تنتشر فورًا عبر جميع الخوادم التي تنتمي إليها."
+    }
+  ]
+}
