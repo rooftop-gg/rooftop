@@ -2653,15 +2653,33 @@ files:
         let nsi = include_str!("../../../tools/installer.nsi");
         let by_hand = &nsi[nsi.find("; Manual installer launch").unwrap()..nsi.find("SetOutPath \"$INSTDIR\"").unwrap()];
         let at = |what: &str| by_hand.find(what).unwrap_or_else(|| panic!("no {what}"));
-        let (asked, waits, forced) = (at("taskkill.exe\" /IM"), at("Goto wait_app_closed"), at("taskkill.exe\" /F /IM"));
+        let (asked, waits, forced) = (at("taskkill.exe\" /IM"), at("Goto look_app_closed"), at("taskkill.exe\" /F /IM"));
         assert!(asked < waits && waits < forced);
+        // The answer to the first is not relied on: nothing is skipped because of it.
+        assert!(by_hand[asked..forced].lines().filter(|l| l.contains("${If}")).all(|l| l.trim() == "${If} $0 != 0"));
+        assert!(by_hand[..forced].trim_end().lines().last().unwrap().starts_with("    nsExec::Exec "), "in every case");
         let number = |after: &str| -> u64 {
             let rest = &by_hand[at(after) + after.len()..];
             rest.split_whitespace().next().unwrap().parse().unwrap()
         };
-        assert!(number("Sleep ") * number("${AndIf} $R5 < ") >= 5_000);
+        assert_eq!(number("IntOp $R5 $R5 + 1\n        Sleep ") * number("${AndIf} $R5 < "), 5_000);
+        assert!(nsi.lines().filter(|l| l.contains("nsExec::")).all(|l| l.contains(" /TIMEOUT=5000 ")));
+
+        // What it looks for in the file is what the app writes there.
         let word = format!("$APPDATA\\rooftop-native\\{}", rooftop_core::crash_guard::SESSION_ALIVE_FILE);
-        assert!(at(&word) > forced);
+        let deleted = at(&format!("Delete \"{word}\""));
+        assert!(deleted > forced);
+        let forgiven = |ui_missed: u32| {
+            let mut left = serde_json::json!({"version": "3910", "system": "rust-windows-x86_64", "started_at_secs": 1});
+            left["ui_missed"] = ui_missed.into();
+            let left: rooftop_core::crash_guard::SessionSentinel = serde_json::from_value(left).unwrap();
+            let left = serde_json::to_string(&left).unwrap();
+            by_hand[forced..deleted]
+                .lines()
+                .filter_map(|l| l.split_once("If} $2 == '")?.1.strip_suffix('\''))
+                .any(|sought| sought.len() == 14 && left.contains(sought))
+        };
+        assert_eq!([0, 1, 2, 12].map(forgiven), [true, true, false, false], "a frozen app is told");
     }
 
     #[test]
