@@ -979,6 +979,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
         var wantRejoin = rejoin
         var oneShotAdmin = admin
         var oneShotInvite = invite
+        var newPasses = PlaceRefusal.NewPasses()
         while !Task.isCancelled {
             // Never request or send a rooftop.gg account pass to a third-party self-hosted server,
             // and never open an unauthenticated guest WebSocket to a first-party hosted server.
@@ -990,7 +991,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
                     stateLock.lock()
                     warmConns.removeAll { $0 === handle }
                     stateLock.unlock()
-                    continuation.yield(.refused(serverURL: handle.serverURL, reason: "identity"))
+                    continuation.yield(.refused(serverURL: handle.serverURL, reason: PlaceRefusal.session))
                     return
                 }
                 do {
@@ -1000,7 +1001,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
                     stateLock.lock()
                     warmConns.removeAll { $0 === handle }
                     stateLock.unlock()
-                    continuation.yield(.refused(serverURL: handle.serverURL, reason: "identity"))
+                    continuation.yield(.refused(serverURL: handle.serverURL, reason: PlaceRefusal.session))
                     return
                 } catch {
                     if absence.failed(at: ProcessInfo.processInfo.systemUptime) {
@@ -1041,6 +1042,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
 
             var welcomed = false
             var refused = false
+            var newPassIn: Int?
             while !Task.isCancelled {
                 do {
                     let frame = try await task.receive()
@@ -1052,6 +1054,11 @@ public final class PlaceSocketManager: @unchecked Sendable {
                     @unknown default: data = nil
                     }
                     guard let data else { continue }
+                    if safeUseAccountPass, !welcomed, PlaceRefusal.isIdentity(data), let pace = newPasses.next() {
+                        api.store.invalidatePass(for: RooftopConfig.audience(of: handle.serverURL))
+                        newPassIn = pace
+                        break
+                    }
                     let outcome = handleFrame(
                         data,
                         handle: handle,
@@ -1069,6 +1076,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
                         oneShotAdmin = nil
                         oneShotInvite = nil
                         tries = 0
+                        newPasses.over()
                         stateLock.lock()
                         if var t = lastViewTarget, Self.normURL(t.serverURL) == handle.normalizedKey {
                             t.admin = nil
@@ -1108,7 +1116,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
                 tries = 0
                 absence.over()
             }
-            let woken = await handle.reconnectWaiter.pause(tries: tries)
+            let woken = await handle.reconnectWaiter.pause(tries: newPassIn ?? tries)
             tries = woken ? 0 : tries + 1
         }
     }

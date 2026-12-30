@@ -58,7 +58,8 @@ public final class DeviceIdentity: @unchecked Sendable {
     }
 
     /// `locked`: there may be something, but iOS gives nothing before the phone is unlocked once after it started.
-    static func lookUpKeychain(service: String, account: String) -> (data: Data?, locked: Bool) {
+    /// `status` tells nothing there (`errSecItemNotFound`) from a Keychain that did not answer.
+    static func lookUpKeychain(service: String, account: String) -> (data: Data?, locked: Bool, status: OSStatus) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -68,8 +69,8 @@ public final class DeviceIdentity: @unchecked Sendable {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess else { return (nil, status == errSecInteractionNotAllowed) }
-        return (item as? Data, false)
+        guard status == errSecSuccess else { return (nil, status == errSecInteractionNotAllowed, status) }
+        return (item as? Data, false, status)
     }
 
     @discardableResult

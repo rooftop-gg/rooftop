@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "ios web",
+      "kind": "fixed",
+      "fr": "Si ta session met du temps à être confirmée, Rooftop réessaie tout seul au lieu de te refuser l'entrée du serveur.",
+      "en": "When your session is slow to confirm, Rooftop tries again by itself instead of keeping you out of the server.",
+      "es": "Si tu sesión tarda en confirmarse, Rooftop lo intenta de nuevo solo en vez de dejarte fuera del servidor.",
+      "es-419": "Si tu sesión tarda en confirmarse, Rooftop vuelve a intentarlo solo en lugar de dejarte fuera del servidor.",
+      "pt": "Se sua sessão demorar a ser confirmada, o Rooftop tenta de novo sozinho em vez de barrar você no servidor.",
+      "pt-PT": "Se a tua sessão demorar a ser confirmada, o Rooftop tenta de novo sozinho em vez de te barrar no servidor.",
+      "de": "Wird deine Sitzung nicht sofort bestätigt, versucht Rooftop es selbst erneut, statt dich vom Server auszusperren.",
+      "ja": "セッションの確認に時間がかかっても、Rooftopが自動で再試行し、サーバーに入れなくなることがなくなりました。",
+      "zh-CN": "会话确认较慢时，Rooftop 会自动重试，不再将你挡在服务器外。",
+      "zh-TW": "工作階段確認較慢時，Rooftop 會自動重試，不再將你擋在伺服器外。",
+      "ar": "إذا تأخر تأكيد جلستك، يعيد Rooftop المحاولة تلقائيًا بدلًا من منعك من دخول الخادم."
+    }
+  ]
+}

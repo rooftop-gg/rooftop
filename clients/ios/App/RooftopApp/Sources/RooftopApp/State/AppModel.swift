@@ -3634,6 +3634,13 @@ public final class AppModel: ObservableObject {
         if gone.key { DeviceIdentity.deleteKeychainData(service: Self.e2eeKeychainService, account: Self.e2eeKeyPrefix + account) }
     }
 
+    /// What the encryption states on this phone are made of, for a report: how many of each form, nothing of what they hold.
+    private static func e2eeStatesOnPhone() -> String {
+        let dir = e2eeStorageFolder()
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".json") && !E2eeStorage.isAside($0) }
+        return E2eeStorage.forms(of: names.map { try? Data(contentsOf: dir.appendingPathComponent($0)) })
+    }
+
     private static func e2eeStorageFolder() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -3668,6 +3675,19 @@ public final class AppModel: ObservableObject {
         return .unavailable(status)
     }
 
+    /// What the Keychain answered about the key that opens the encryption state, nil when there is none yet: only then is
+    /// one made. A new key written over one that could not be read would close the state it opens for good.
+    nonisolated static func classifyE2eeKeychainRead(_ data: Data?, status: OSStatus) -> E2eeStorageKeyLookup? {
+        switch status {
+        case errSecSuccess:
+            guard let data, data.count == 32 else { return .unavailable(errSecDecode) }
+            return .ready(data.base64EncodedString())
+        case errSecItemNotFound: return nil
+        case errSecInteractionNotAllowed: return .locked
+        default: return .unavailable(status)
+        }
+    }
+
     private func readExistingE2eeStorageKeyB64(ownerID: String) -> String? {
         guard store.useKeychain, !ownerID.isEmpty else { return nil }
         let account = Self.e2eeKeyPrefix + ownerID
@@ -3686,10 +3706,7 @@ public final class AppModel: ObservableObject {
         guard store.useKeychain, !ownerID.isEmpty else { return .disabled }
         let account = Self.e2eeKeyPrefix + ownerID
         let found = DeviceIdentity.lookUpKeychain(service: Self.e2eeKeychainService, account: account)
-        if found.locked { return .locked }
-        if let existing = found.data, existing.count == 32 {
-            return .ready(existing.base64EncodedString())
-        }
+        if let known = Self.classifyE2eeKeychainRead(found.data, status: found.status) { return known }
         var bytes = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         guard status == errSecSuccess else { return .unavailable(status) }
@@ -3717,6 +3734,7 @@ public final class AppModel: ObservableObject {
                 homeE2ee = nil
                 return
             }
+            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: api.frontURL, ownerID: ownerID)
             do {
                 homeE2ee = try E2eeEngine(
                     origin: api.frontURL,
@@ -3728,7 +3746,7 @@ public final class AppModel: ObservableObject {
                 )
             } catch {
                 if sendConnectedOps {
-                    api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine")
+                    api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine \(Self.e2eeStatesOnPhone())")
                 }
                 homeE2ee = nil
             }
@@ -3785,6 +3803,7 @@ public final class AppModel: ObservableObject {
                 placeE2ee = nil
                 return
             }
+            E2eeStorage.setUnsealedStateAside(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: serverURL, ownerID: memberID)
             do {
                 placeE2ee = try E2eeEngine(
                     origin: serverURL,
@@ -3828,7 +3847,7 @@ public final class AppModel: ObservableObject {
                     placeE2ee = recovered
                 } else {
                     if sendConnectedOps {
-                        api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine")
+                        api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine \(Self.e2eeStatesOnPhone())")
                     }
                     placeE2ee = nil
                 }
@@ -6495,10 +6514,11 @@ public final class AppModel: ObservableObject {
                 showToast(msg)
                 return
             }
-            if !Self.nonFaultServerErrorCodes.contains(lower) {
-                api.reportErrorAsync(whereTag: "place_ws", message: "refused:\(reason)")
+            if !PlaceRefusal.isOrdinary(lower) {
+                let hosted = RooftopConfig.isTrustedRooftopHost(url, frontURL: api.frontURL)
+                api.reportErrorAsync(whereTag: "place_ws", message: "refused:\(reason) hosted=\(hosted)")
             }
-            let detail = VoiceRefusal.text(code: reason, isHome: false, l10n: l10n) ?? reason
+            let detail = PlaceRefusal.text(lower, l10n: l10n) ?? reason
             if isActive {
                 showToast(detail)
             } else {

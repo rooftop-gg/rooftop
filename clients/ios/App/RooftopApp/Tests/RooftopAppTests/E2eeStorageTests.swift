@@ -41,4 +41,67 @@ final class E2eeStorageTests: XCTestCase {
         XCTAssertNil(account("{corrupt"))
         XCTAssertNil(E2eeStorage.stateFile(name: "f", data: nil, frontURL: "https://new.rooftop.gg").account)
     }
+
+    func testTheFormsOfTheStatesAreCountedWithoutWhatTheyHold() {
+        let sealed = Data(#"{"v":2,"origin":"https://a","owner_id":"zoe","sealed":{"v":1}}"#.utf8)
+        let open = Data(#"{"v":1,"origin":"https://a","owner_id":"zoe","device_id":"d"}"#.utf8)
+        XCTAssertEqual(E2eeStorage.forms(of: [sealed, open, open, Data("{cut".utf8), Data(), nil]), "sealed=1 open=2 damaged=2 unread=1")
+        XCTAssertEqual(E2eeStorage.forms(of: []), "sealed=0 open=0 damaged=0 unread=0")
+    }
+
+    private let origin = "https://hub.rooftop.gg"
+
+    private func firstForm(_ key: String, v: String = "1", origin: String = "https://hub.rooftop.gg", owner: String = "zoe", more: String = "") -> Data {
+        Data("{\"v\":\(v),\"origin\":\"\(origin)\",\"owner_id\":\"\(owner)\",\"device_id\":\"ios-1\",\"amk_b64\":null,\"recovery_key\":\"\(key)\",\"vault_version\":1,\"sealed_client\":null\(more)}".utf8)
+    }
+
+    private func folder() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    func testAStateHasTheNameTheEngineGivesIt() {
+        XCTAssertEqual(E2eeStorage.stateFileName(origin: "https://HUB.rooftop.gg:443/room", ownerID: "acc-42"), "e2ee-528e8add11bc35830afc6107353d382c.json")
+    }
+
+    func testAStateFromBeforeTheSealsIsSetAsideWhole() throws {
+        let dir = try folder()
+        let file = dir.appendingPathComponent(E2eeStorage.stateFileName(origin: origin, ownerID: "zoe"))
+        let stem = file.deletingPathExtension().lastPathComponent
+        // One already set aside is never written over.
+        for (turn, key) in ["KEY-1", "KEY-2"].enumerated() {
+            try firstForm(key).write(to: file)
+            XCTAssertTrue(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin + "/", ownerID: "zoe"))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            XCTAssertFalse(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: "zoe"))
+            let aside = dir.appendingPathComponent("\(stem).unsealed-\(turn + 1).json")
+            XCTAssertEqual(try Data(contentsOf: aside), firstForm(key))
+            XCTAssertEqual(try aside.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        }
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("\(stem).unsealed-1.json")), firstForm("KEY-1"))
+    }
+
+    func testAnyOtherStateStaysWhereItIs() throws {
+        let dir = try folder()
+        let file = dir.appendingPathComponent(E2eeStorage.stateFileName(origin: origin, ownerID: "zoe"))
+        let others = [
+            firstForm("K", v: "2"), firstForm("K", v: "true"), firstForm("K", origin: "https://other.test"), firstForm("K", owner: "max"),
+            firstForm("K", more: ",\"sealed\":{}"), firstForm("K", more: ",\"sealed\":null"), Data(firstForm("K").dropLast(9)), Data(),
+            Data(#"{"v":1,"origin":"https://hub.rooftop.gg","owner_id":"zoe"}"#.utf8),
+        ]
+        for data in others {
+            try data.write(to: file)
+            XCTAssertFalse(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: "zoe"))
+            XCTAssertEqual(try Data(contentsOf: file), data)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).count, 1)
+        }
+    }
+
+    func testAStateSetAsideLeavesWithTheAccountItNames() {
+        let hers = E2eeStorage.stateFile(name: "e2ee-a.unsealed-1.json", data: firstForm("K"), frontURL: origin)
+        XCTAssertEqual(hers.account, "zoe")
+        XCTAssertEqual(E2eeStorage.leaving("zoe", keyAccounts: ["zoe", "max"], files: [hers]).files, [hers.name])
+    }
 }
