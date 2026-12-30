@@ -101,6 +101,20 @@ pub(super) fn waiting_picture() -> I420Buffer {
     picture
 }
 
+/// The last picture of the game with the pause sign, on a copy: the encoder may still be reading the picture
+/// it was given, and drawing on that one would show half a sign.
+pub(super) fn paused_picture(last: &I420Buffer) -> I420Buffer {
+    let (stride_y, stride_u, stride_v) = last.strides();
+    let mut picture = I420Buffer::with_strides(last.width(), last.height(), stride_y, stride_u, stride_v);
+    let (from_y, from_u, from_v) = last.data();
+    let (y, u, v) = picture.data_mut();
+    y.copy_from_slice(from_y);
+    u.copy_from_slice(from_u);
+    v.copy_from_slice(from_v);
+    mark_paused(&mut picture);
+    picture
+}
+
 /// The word under the sign, five letters of 5 x 7 dots with a dot between them.
 const PAUSE_WORD: [&[u8; 29]; 7] = [
     b"####..###..#...#..####.#####.",
@@ -114,7 +128,7 @@ const PAUSE_WORD: [&[u8; 29]; 7] = [
 
 /// Two light bars and the word PAUSE on a dark plate in the middle: the last picture of the game
 /// stays in view, and nobody takes it for a crash. A sign alone was read as « it is loading ».
-pub(super) fn mark_paused(picture: &mut I420Buffer) {
+fn mark_paused(picture: &mut I420Buffer) {
     let (w, h) = (picture.width(), picture.height());
     if w < 64 || h < 64 {
         return;
@@ -231,6 +245,23 @@ mod tests {
         }
         // Too small for a sign: left as it is.
         mark_paused(&mut I420Buffer::new(16, 16));
+    }
+
+    #[test]
+    fn the_pause_sign_is_drawn_on_a_copy() {
+        // Rows longer than the picture, as a capture may give them.
+        let mut sent = I420Buffer::with_strides(322, 241, 384, 192, 192);
+        let (y, u, v) = sent.data_mut();
+        y.iter_mut().enumerate().for_each(|(i, l)| *l = (i % 200) as u8);
+        u.fill(90);
+        v.fill(160);
+        let before = sent.data().0.to_vec();
+        let paused = paused_picture(&sent);
+        assert!(sent.data().0 == before && sent.data().1.iter().all(|&c| c == 90) && sent.data().2.iter().all(|&c| c == 160), "the picture sent is as it was");
+        assert_eq!((paused.width(), paused.height(), paused.strides()), (322, 241, sent.strides()));
+        assert_ne!(paused.data().0, before, "the copy has the sign");
+        assert_eq!(paused.data().0[..384 * 40], before[..384 * 40], "and the game around it");
+        assert!(paused.data().1[..192 * 20].iter().all(|&c| c == 90) && paused.data().2[..192 * 20].iter().all(|&c| c == 160), "with its colours");
     }
 
     #[test]

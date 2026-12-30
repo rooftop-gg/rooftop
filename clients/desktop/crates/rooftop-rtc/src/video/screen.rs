@@ -18,7 +18,7 @@ use super::pace::WinTimerResolutionGuard;
 #[cfg(target_os = "linux")]
 use super::wayland::{WaylandPortalSession, run_linux_wayland_portal_capture};
 use super::{
-    away::{Away, WindowAway, mark_paused, waiting_picture},
+    away::{Away, WindowAway, paused_picture, waiting_picture},
     desktop_capture,
     pace::{CaptureBeat, FrameTimer},
     picture::{DecodedVideoFrame, bgra_to_render_image},
@@ -328,10 +328,7 @@ pub fn start_screen_capture(
                             continuous = None;
                             continuous_waiting_since = None;
                             consec_errs = 0;
-                            match last_picture.as_mut() {
-                                Some(picture) => mark_paused(picture),
-                                None => last_picture = Some(waiting_picture()),
-                            }
+                            last_picture = Some(last_picture.as_ref().map_or_else(waiting_picture, paused_picture));
                         }
                         Away::Back => {
                             rooftop_core::diag::log(format!(
