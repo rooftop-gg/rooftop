@@ -365,9 +365,17 @@ private const val UNSEALED = ".unsealed-"
 private fun asideOf(account: String): String =
     MessageDigest.getInstance("SHA-256").digest(account.toByteArray()).take(8).joinToString("", ".", ".json") { "%02x".format(it) }
 
-/** Whether anything on this phone still needs its key. What was set aside never had one. */
+/** Whether anything on this phone still needs its key. What was never sealed has none, set aside already or not; any doubt counts. */
 fun hasStatesToOpen(filesDir: File): Boolean =
-    File(filesDir, E2EE_FILES).listFiles()?.any { it.isFile && it.name.endsWith(".json") && UNSEALED !in it.name } == true
+    File(filesDir, E2EE_FILES).listFiles()?.any { it.isFile && it.name.endsWith(".json") && UNSEALED !in it.name && !isUnsealedState(it) } == true
+
+/** A whole state of the first form, under the name its own server and person give it. */
+private fun isUnsealedState(file: File): Boolean = runCatching {
+    val state = Json.parseToJsonElement(file.readText()).jsonObject
+    val origin = state.getValue("origin").jsonPrimitive.content
+    val ownerId = state.getValue("owner_id").jsonPrimitive.content
+    file.name == e2eeStateFileName(origin, ownerId) && unsealedState(file, origin, ownerId) != null
+}.getOrDefault(false)
 
 private fun unsealedState(file: File, origin: String, ownerId: String): JsonObject? = runCatching {
     Json.parseToJsonElement(file.readText()).jsonObject.takeIf {
@@ -378,9 +386,9 @@ private fun unsealedState(file: File, origin: String, ownerId: String): JsonObje
 
 /**
  * Versions 2842 to 2998 wrote their state unsealed. The engine no longer takes one, since anybody able to write the file
- * could have made it, and would stay closed at every start. It is set aside whole: never erased, and nothing in it is
- * used, its keys no more than the rest. The engine then starts as on a new phone, just what it does when the file is not
- * there. Any other state that does not open stays where it is. Its name says which [account] it goes with; blank, not known.
+ * could have made it, and would stay closed at every start. It is set aside whole, and nothing in it is used, its keys no
+ * more than the rest. The engine then starts as on a new phone, just what it does when the file is not there; once it has,
+ * [eraseUnsealedState] takes the file away. Any other state that does not open stays where it is. Its name says which [account] it goes with; blank, not known.
  */
 fun setUnsealedStateAside(storageDir: String, origin: String, ownerId: String, account: String): Boolean {
     val file = File(storageDir, e2eeStateFileName(origin, ownerId))
@@ -388,6 +396,12 @@ fun setUnsealedStateAside(storageDir: String, origin: String, ownerId: String, a
     val names = File(storageDir).list() ?: return false
     val aside = generateSequence(1) { it + 1 }.map { "${file.nameWithoutExtension}$UNSEALED$it" }.first { free -> names.none { it.startsWith("$free.") } }
     return file.renameTo(File(storageDir, aside + if (account.isBlank()) ".json" else asideOf(account)))
+}
+
+/** Its keys are in clear and nothing reads them: what was set aside goes once the sealed engine of the same person opened. */
+fun eraseUnsealedState(storageDir: String, origin: String, ownerId: String) {
+    val aside = e2eeStateFileName(origin, ownerId).removeSuffix(".json") + UNSEALED
+    File(storageDir).listFiles()?.filter { it.name.startsWith(aside) }?.forEach { it.delete() }
 }
 
 /**
@@ -487,6 +501,7 @@ class E2eeEngineHandle(
             val reason = diagnoseE2eeOpenFailure(storageDir, origin, ownerId, storageKeyB64)
             throw IllegalStateException("Failed to open MobileE2eeEngine ($reason)")
         }
+        if (!storageKeyB64.isNullOrBlank()) eraseUnsealedState(storageDir, origin, ownerId)
     }
 
     private inline fun <reified T> unwrap(raw: String): T {

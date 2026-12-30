@@ -83,6 +83,22 @@ final class E2eeStorageTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("\(stem).unsealed-1\(E2eeStorage.asideEnd("zoe"))")), firstForm("KEY-1"))
     }
 
+    /// Its keys are in clear: once the new engine opened, only what is this person's on this server goes.
+    func testWhatWasSetAsideGoesOnceTheEngineOpened() throws {
+        let dir = try folder()
+        for owner in ["zoe", "zoe", "max"] {
+            try firstForm("K", owner: owner).write(to: dir.appendingPathComponent(E2eeStorage.stateFileName(origin: origin, ownerID: owner)))
+            XCTAssertTrue(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: owner, account: owner))
+        }
+        let sealed = E2eeStorage.stateFileName(origin: origin, ownerID: "zoe")
+        try Data("{}".utf8).write(to: dir.appendingPathComponent(sealed))
+        E2eeStorage.eraseUnsealedState(in: dir, origin: origin + "/", ownerID: "zoe")
+        let left = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0 != sealed }
+        XCTAssertEqual(left.count, 1)
+        XCTAssertTrue(left.allSatisfy { $0.hasSuffix(E2eeStorage.asideEnd("max")) })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(sealed).path))
+    }
+
     func testAnyOtherStateStaysWhereItIs() throws {
         let dir = try folder()
         let file = dir.appendingPathComponent(E2eeStorage.stateFileName(origin: origin, ownerID: "zoe"))

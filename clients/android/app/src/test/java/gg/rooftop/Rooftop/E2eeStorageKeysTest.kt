@@ -71,6 +71,26 @@ class E2eeStorageKeysTest {
         }
     }
 
+    /** Its keystore lost its key and all it has is a state from before the seals: it gets a new key, and that state opens nothing. */
+    @Test
+    fun aPhoneWithOnlyAnUnsealedStateGetsAKeyAgain() {
+        val files = java.nio.file.Files.createTempDirectory("rooftop-keys").toFile()
+        try {
+            assertNotNull(keys().readOrMake("ada"))
+            master = null
+            val origin = "https://hub.rooftop.gg"
+            val state = java.io.File(files, "rooftop-e2ee").apply { mkdirs() }.resolve(gg.rooftop.Rooftop.core.crypto.e2eeStateFileName(origin, "ada"))
+            state.writeText("""{"v":2,"origin":"$origin","owner_id":"ada","sealed":{}}""")
+            states = gg.rooftop.Rooftop.core.crypto.hasStatesToOpen(files)
+            assertNull("A sealed one waits for its key", keys().readOrMake("ada"))
+            state.writeText("""{"v":1,"origin":"$origin","owner_id":"ada"}""")
+            states = gg.rooftop.Rooftop.core.crypto.hasStatesToOpen(files)
+            assertNotNull(keys().readOrMake("ada"))
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
     /** Sealed with a key that is not written, a state would never open again. */
     @Test
     fun aKeyThatCannotBeWrittenIsNotHandedOut() {

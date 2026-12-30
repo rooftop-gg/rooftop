@@ -31,8 +31,8 @@ enum E2eeStorage {
     }
 
     /// Versions 2842 to 2998 wrote their state unsealed. The engine no longer takes one, since anybody able to write the
-    /// file could have made it, and would stay closed at every start. It is set aside whole: never erased here, and nothing
-    /// in it is used. The engine then starts as on a new phone. Any other state that does not open stays where it is, and
+    /// file could have made it, and would stay closed at every start. It is set aside whole, and nothing in it is used. The
+    /// engine then starts as on a new phone; once it has, `eraseUnsealedState` takes the file away. Any other state that does not open stays where it is, and
     /// so does this one when a step fails. A rename keeps the file's own protection, and keeps it out of the backups.
     /// A server's state names a member: its new name says which `account` it goes with, empty when not known.
     @discardableResult
@@ -56,6 +56,15 @@ enum E2eeStorage {
             return true
         } catch {
             return false
+        }
+    }
+
+    /// Its keys are in clear and nothing reads them: what was set aside goes once the sealed engine of the same person opened.
+    static func eraseUnsealedState(in dir: URL, origin: String, ownerID: String) {
+        let aside = dir.appendingPathComponent(stateFileName(origin: origin, ownerID: ownerID)).deletingPathExtension().lastPathComponent + asideMark
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        for name in names where name.hasPrefix(aside) {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
         }
     }
 

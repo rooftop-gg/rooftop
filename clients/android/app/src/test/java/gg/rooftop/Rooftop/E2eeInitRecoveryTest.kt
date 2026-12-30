@@ -3,6 +3,7 @@ package gg.rooftop.Rooftop
 import gg.rooftop.Rooftop.core.crypto.E2EE_FILES
 import gg.rooftop.Rooftop.core.crypto.diagnoseE2eeOpenFailure
 import gg.rooftop.Rooftop.core.crypto.e2eeStateFileName
+import gg.rooftop.Rooftop.core.crypto.eraseUnsealedState
 import gg.rooftop.Rooftop.core.crypto.hasStatesToOpen
 import gg.rooftop.Rooftop.core.crypto.normalizeKtOrigin
 import gg.rooftop.Rooftop.core.crypto.openPlaceE2eeWithKeyFallback
@@ -106,11 +107,33 @@ class E2eeInitRecoveryTest {
         val states = File(dir, E2EE_FILES).apply { mkdirs() }
         val origin = "https://hub.rooftop.gg"
         val stateFile = File(states, e2eeStateFileName(origin, "acc-1"))
-        stateFile.writeText("""{"v":1,"origin":"$origin","owner_id":"acc-1"}""")
+        val old = """{"v":1,"origin":"$origin","owner_id":"acc-1"}"""
+        // The key is asked for before the state is set aside: a phone whose keystore lost its own must get a new one.
+        stateFile.writeText(old)
+        assertFalse("Never sealed", hasStatesToOpen(dir))
+        for (doubt in listOf("{cut", "", """{"v":3,"origin":"$origin","owner_id":"acc-1"}""", """{"v":1,"origin":"$origin","owner_id":"acc-2"}""")) {
+            stateFile.writeText(doubt)
+            assertTrue(doubt, hasStatesToOpen(dir))
+        }
+        stateFile.writeText(old)
         assertTrue(setUnsealedStateAside(states.absolutePath, origin, "acc-1", "acc-1"))
         assertFalse(hasStatesToOpen(dir))
         File(states, e2eeStateFileName(origin, "acc-2")).writeText(sealV2Envelope(origin, "acc-2", keyB64(1)))
         assertTrue("Someone else's", hasStatesToOpen(dir))
+    }
+
+    /** Its keys are in clear: once the new engine opened, only what is this person's on this server goes. */
+    @Test
+    fun whatWasSetAsideGoesOnceTheEngineOpened() {
+        val origin = "https://hub.rooftop.gg"
+        for (owner in listOf("acc-1", "acc-1", "acc-2")) {
+            File(dir, e2eeStateFileName(origin, owner)).writeText("""{"v":1,"origin":"$origin","owner_id":"$owner"}""")
+            assertTrue(setUnsealedStateAside(dir.absolutePath, origin, owner, owner))
+        }
+        val sealed = File(dir, e2eeStateFileName(origin, "acc-1")).apply { writeText(sealV2Envelope(origin, "acc-1", keyB64(1))) }
+        eraseUnsealedState(dir.absolutePath, "$origin/", "acc-1")
+        assertTrue(sealed.exists())
+        assertEquals(listOf("acc-2"), dir.listFiles().orEmpty().filter { it != sealed }.map { if ("\"acc-2\"" in it.readText()) "acc-2" else it.name })
     }
 
     @Test

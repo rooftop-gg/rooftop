@@ -3744,6 +3744,7 @@ public final class AppModel: ObservableObject {
                     withVault: true,
                     storageKeyB64: storageKey
                 )
+                E2eeStorage.eraseUnsealedState(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: api.frontURL, ownerID: ownerID)
             } catch {
                 if sendConnectedOps {
                     api.reportError(whereTag: "ios_e2ee", error: error, context: "init_home_engine", state: Self.e2eeStatesOnPhone())
@@ -3813,6 +3814,7 @@ public final class AppModel: ObservableObject {
                     withVault: false,
                     storageKeyB64: storageKey
                 )
+                E2eeStorage.eraseUnsealedState(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: serverURL, ownerID: memberID)
             } catch {
                 // If an earlier cold boot sealed this place's state under `memberID` before
                 // `myAccountID` arrived (or vice versa), try every other existing Keychain
@@ -3845,6 +3847,7 @@ public final class AppModel: ObservableObject {
                 }
                 if let recovered {
                     placeE2ee = recovered
+                    E2eeStorage.eraseUnsealedState(in: URL(fileURLWithPath: Self.e2eeStorageDirPath(), isDirectory: true), origin: serverURL, ownerID: memberID)
                 } else {
                     if sendConnectedOps {
                         api.reportError(whereTag: "ios_e2ee", error: error, context: "init_place_engine", state: Self.e2eeStatesOnPhone())
