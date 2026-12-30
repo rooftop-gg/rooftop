@@ -57,6 +57,9 @@ export function databasePart(dir: string) {
   if (!has('messages', 'embeds')) db.exec('ALTER TABLE messages ADD COLUMN embeds TEXT')
   if (!has('messages', 'poll_json')) db.exec('ALTER TABLE messages ADD COLUMN poll_json TEXT')
   if (!has('messages', 'e2ee')) db.exec('ALTER TABLE messages ADD COLUMN e2ee TEXT')
+  // Frozen broadcast authorization at send time ('everyone' | 'here' | null): keeps unread mention
+  // counts immutable across role changes and prevents retroactive phantom badges on legacy messages.
+  if (!has('messages', 'broadcast')) db.exec('ALTER TABLE messages ADD COLUMN broadcast TEXT')
   // Derived searchable tokens for non-E2EE attachments (filenames, alt text) and embeds (never populated for E2EE).
   if (!has('messages', 'search_meta')) db.exec("ALTER TABLE messages ADD COLUMN search_meta TEXT NOT NULL DEFAULT ''")
   if (!has('passkeys', 'created_sid')) db.exec('ALTER TABLE passkeys ADD COLUMN created_sid TEXT')

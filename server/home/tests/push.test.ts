@@ -1,9 +1,11 @@
 // Phones: when they are told, in which words, rooms cut or muted, webhooks, bursts, and when they stay quiet.
 import type { Media } from '../../calls/media'
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { start } from '../../host/start'
-import type { PushWords } from '../../services/push'
+import type { Push, PushWords } from '../../services/push'
 import type { HomeServer } from '../../../shared/home'
 import type { Message } from '../../../shared/protocol'
 import {
@@ -919,6 +921,124 @@ test('push badge excludes muted spaces, muted DMs, and hidden DMs', async () => 
     mat.close()
     zoe.close()
   } finally {
+    await server.stop()
+  }
+})
+
+test('staff @everyone on a read-only open hub channel pushes and counts unread mentions for non-writers, respects mutes, skips edits and legacy rows, and fans out past 25 members', async () => {
+  const told: { token: string; key: string; title: string; body: string; kind?: string }[] = []
+  const push: Push = {
+    send: async (dev, words) => {
+      told.push({ token: dev.token, key: words.key, title: words.title, body: words.body, kind: words.kind })
+      return { result: 'sent' }
+    },
+  }
+  const data = folder()
+  const server = start({ port: 0, data, quiet: true, places: 'places.test', main: 'hub', accountKey, accountNamed, push, presenceGraceMs: 0 })
+  const HUB = 'hub.places.test'
+  const key = Buffer.alloc(32, 9).toString('base64')
+  const sockets: { close(): void }[] = []
+  const openHome = async (account: string, name: string) => {
+    const d = await device(server.port, account, name)
+    await d.next('welcome')
+    sockets.push(d)
+    return d
+  }
+  try {
+    // Ada is the first member on the shared hub -> admin (staff).
+    await openHome('ada-id', 'Ada')
+    const adaHub = await placeSocket(server.port, HUB, 'ada-id', 'Ada')
+    sockets.push(adaHub)
+
+    // Create a read-only announcements channel (member role denied SEND_MESSAGES).
+    adaHub.send({ t: 'channel', op: 'create', name: 'announcements', kind: 'text' })
+    const chEv = await adaHub.next('channels', (m) => (m.channels as { name: string }[]).some((c) => c.name === 'announcements'))
+    const annId = (chEv.channels as { id: string; name: string }[]).find((c) => c.name === 'announcements')!.id
+    adaHub.send({ t: 'channel_override', channel: annId, targetKind: 'role', targetId: 'member', allow: 0, deny: 16 })
+    await nap(30)
+
+    // Join 30 regular members (exceeds the legacy 25 cap): Mat (normal), MutedRoom, MutedHub, Stranger, plus 26 fan-out members.
+    const matHome = await openHome('mat-id', 'Mat')
+    const mutedRoomHome = await openHome('muted-room-id', 'MutedRoom')
+    const mutedHubHome = await openHome('muted-hub-id', 'MutedHub')
+    const strangerHome = await openHome('stranger-id', 'Stranger')
+
+    for (const [sock, tok] of [[matHome, 'mat-ios'], [mutedRoomHome, 'muted-room-ios'], [mutedHubHome, 'muted-hub-ios'], [strangerHome, 'stranger-ios']] as const) {
+      sock.send({ t: 'device', token: tok, platform: 'ios', key, lang: 'en', text: true, sandbox: false })
+      sock.send({ t: 'looking', on: false })
+    }
+    mutedRoomHome.send({ t: 'roompref', room: annId, notify: 'muted' })
+    await mutedRoomHome.next('roompref', (m) => m.pref.room === annId && m.pref.notify === 'muted')
+    mutedHubHome.send({ t: 'roompref', room: 'space:hub', notify: 'muted' })
+    await mutedHubHome.next('roompref', (m) => m.pref.room === 'space:hub' && m.pref.notify === 'muted')
+
+    const matHub = await placeSocket(server.port, HUB, 'mat-id', 'Mat')
+    const mutedRoomHub = await placeSocket(server.port, HUB, 'muted-room-id', 'MutedRoom')
+    const mutedHubHub = await placeSocket(server.port, HUB, 'muted-hub-id', 'MutedHub')
+    const strangerHub = await placeSocket(server.port, HUB, 'stranger-id', 'Stranger')
+    // Extra 26 members to verify >25 batch fan-out (total 30 non-author members).
+    for (let i = 0; i < 26; i += 1) {
+      const id = `fan-${i}`
+      const h = await openHome(id, `Fan${i}`)
+      h.send({ t: 'device', token: `fan-ios-${i}`, platform: 'ios', key, lang: 'en', text: true, sandbox: false })
+      h.send({ t: 'looking', on: false })
+      const p = await placeSocket(server.port, HUB, id, `Fan${i}`)
+      p.close()
+    }
+    // Disconnect recipients from hub WS so they are offline non-writers who never opened #announcements.
+    matHub.close()
+    mutedRoomHub.close()
+    mutedHubHub.close()
+    await nap(60)
+
+    // 1. Non-staff @everyone in general must NOT ping non-writer Mat (anti-spam preserved).
+    const generalId = (chEv.channels as { id: string; kind: string }[]).find((c) => c.kind === 'text' && c.id !== annId)!.id
+    told.length = 0
+    strangerHub.send({ t: 'say', channel: generalId, text: 'spam @everyone' })
+    await nap(80)
+    expect(told.filter((p) => p.token === 'mat-ios').length).toBe(0)
+    strangerHub.close()
+
+    // 2. Staff posts a regular message then EDITS it to add @everyone: must NOT push or set broadcast flag.
+    told.length = 0
+    adaHub.send({ t: 'say', channel: annId, text: 'draft note' })
+    const draftMsg = await adaHub.next('message', (m) => (m.message as { text?: string })?.text === 'draft note')
+    const draftId = (draftMsg.message as { id: number }).id
+    adaHub.send({ t: 'edit', message: draftId, text: 'draft note @everyone' })
+    await nap(80)
+    expect(told.filter((p) => p.token === 'mat-ios').length).toBe(0)
+
+    // 3. Simulate a legacy pre-fix @everyone message already in DB (broadcast = NULL): must NOT create retroactive mention badge.
+    const hubPlaceDb = new Database(join(data, 'places', 'hub', 'rooftop.db'))
+    hubPlaceDb.query('INSERT INTO messages (channel, author, text, at, broadcast) VALUES (?, ?, ?, ?, NULL)').run(annId, 'legacy-admin', 'old @everyone', Date.now())
+    hubPlaceDb.close()
+    const matCheckBefore = await placeSocket(server.port, HUB, 'mat-id', 'Mat')
+    const readsBefore = await matCheckBefore.next('reads')
+    const annReadBefore = (readsBefore.reads as { channel: string; tagged: number }[] | undefined)?.find((r) => r.channel === annId)
+    expect(annReadBefore?.tagged ?? 0).toBe(0)
+    matCheckBefore.close()
+    await nap(40)
+
+    // 4. Staff posts a real @everyone in read-only #announcements: reaches Mat + all 26 fan members (>25 batching!), never muted accounts.
+    told.length = 0
+    adaHub.send({ t: 'say', channel: annId, text: '@everyone Rooftop is open source' })
+    await nap(250)
+    const matPushes = told.filter((p) => p.token === 'mat-ios')
+    expect(matPushes.length).toBe(1)
+    expect(matPushes[0]?.kind).toBe('tag')
+    expect(told.filter((p) => p.token === 'muted-room-ios').length).toBe(0)
+    expect(told.filter((p) => p.token === 'muted-hub-ios').length).toBe(0)
+    const fanTokens = new Set(told.filter((p) => p.token.startsWith('fan-ios-')).map((p) => p.token))
+    expect(fanTokens.size).toBe(26)
+
+    // 5. Reconnecting Mat sees tagged === 1 on #announcements (only the frozen broadcast, NOT the edited or legacy row).
+    const matAfter = await placeSocket(server.port, HUB, 'mat-id', 'Mat')
+    sockets.push(matAfter)
+    const readsAfter = await matAfter.next('reads')
+    const annReadAfter = (readsAfter.reads as { channel: string; tagged: number }[] | undefined)?.find((r) => r.channel === annId)
+    expect(annReadAfter?.tagged).toBe(1)
+  } finally {
+    for (const s of sockets) s.close()
     await server.stop()
   }
 })

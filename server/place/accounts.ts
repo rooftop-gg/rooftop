@@ -519,7 +519,8 @@ export const accountsOf = (place: Place) => {
         const ok = isPresetAvatar(av) || !!store.file(av)?.type.startsWith('image/') || !!given.accountAvatar?.has?.(av) || av === place.members.avatarOf(rich ?? found)
         if (!ok) delete persona.avatar
       }
-      const said = store.write(channelId, found.id, text, [], validReply, undefined, undefined, false, persona ?? null)
+      const broadcast = place.notify.broadcastOf(found.id, text, false)
+      const said = store.write(channelId, found.id, text, [], validReply, undefined, undefined, false, persona ?? null, undefined, broadcast)
       if (guard.outcome === 'shadow_echo') {
         store.unsay(said.id, false)
         return { ok: true, note: toAgentNote(said) }
@@ -528,7 +529,7 @@ export const accountsOf = (place: Place) => {
       store.setReadUpTo(found.id, channelId, said.id)
       place.rooms.recordRoomVisit(policyChId, found.id)
       place.reads.tellRead(found.id, channelId)
-      const taggedAccounts = place.notify.tellTagged(said)
+      const taggedAccounts = place.notify.tellTagged(said, broadcast)
       place.notify.tellRoomMessage(said, taggedAccounts)
       place.safety.reviewAfterWrite({
         id: found.id,

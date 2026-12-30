@@ -131,6 +131,7 @@ export const socketsOf = (place: Place) => {
       if (place.voice.afkTimer) clearInterval(place.voice.afkTimer)
       if (place.events.eventsTimer) clearInterval(place.events.eventsTimer)
       place.page.stop()
+      place.notify.stop()
       lastVoiceActiveAt.clear()
       for (const timer of place.moderation.pauseTimers.values()) clearTimeout(timer)
       for (const timer of place.rooms.expiring.values()) clearTimeout(timer)

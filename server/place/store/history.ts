@@ -173,8 +173,8 @@ export function historyPart(db: Database, { LEGACY_MODBOT_ID, message, read, toM
    * What others wrote in a channel after a message (sound lines left out), the latest `most` of them, with whom a reply
    * answers and whether it tells them.
    */
-  const writtenAfter = (channelId: string, member: string, after: number, most = 1000): { author: string; at: number; text: string; replyTo: string | null; quiet: number | null }[] =>
-    db.query("SELECT m.author, m.at, m.text, r.author AS replyTo, m.quiet FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE m.channel = ? AND m.id > ? AND m.author != ? AND (m.kind IS NULL OR m.kind NOT IN ('sound', 'muzzle', 'event')) ORDER BY m.id DESC LIMIT ?").all(channelId, after, member, most) as { author: string; at: number; text: string; replyTo: string | null; quiet: number | null }[]
+  const writtenAfter = (channelId: string, member: string, after: number, most = 1000): { author: string; at: number; text: string; replyTo: string | null; quiet: number | null; broadcast: 'everyone' | 'here' | null }[] =>
+    db.query("SELECT m.author, m.at, m.text, r.author AS replyTo, m.quiet, m.broadcast FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE m.channel = ? AND m.id > ? AND m.author != ? AND (m.kind IS NULL OR m.kind NOT IN ('sound', 'muzzle', 'event')) ORDER BY m.id DESC LIMIT ?").all(channelId, after, member, most) as { author: string; at: number; text: string; replyTo: string | null; quiet: number | null; broadcast: 'everyone' | 'here' | null }[]
   /** New words (or new E2EE envelope) for a message, marked as edited now; the old content is not kept. */
   const edit = (id: number, text: string, e2ee?: EncryptedMessageEnvelope | null): Message | null => {
     if (e2ee) {

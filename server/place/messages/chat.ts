@@ -91,7 +91,8 @@ export const chatMessages = (place: Place) => {
         const ok = isPresetAvatar(av) || !!store.file(av)?.type.startsWith('image/') || !!given.accountAvatar?.has?.(av) || av === place.members.avatarOf(me)
         if (!ok) delete persona.avatar
       }
-      const said = store.write(message.channel, id, text, files, reply, undefined, nonce, message.quiet === true, persona ?? null, e2ee)
+      const broadcast = place.notify.broadcastOf(id, text, Boolean(e2ee))
+      const said = store.write(message.channel, id, text, files, reply, undefined, nonce, message.quiet === true, persona ?? null, e2ee, broadcast)
       if (guard.outcome === 'shadow_echo') {
         // Silent containment: purge severe content from DB immediately and echo only to sender so zero other users ever see it.
         store.unsay(said.id, false)
@@ -111,7 +112,7 @@ export const chatMessages = (place: Place) => {
         const acc = store.accountOfMember(id)
         if (acc) given.onRoomsCleared?.(acc, [message.channel])
       }
-      const taggedAccounts = place.notify.tellTagged(said)
+      const taggedAccounts = place.notify.tellTagged(said, broadcast)
       place.notify.tellRoomMessage(said, taggedAccounts)
       if (text) {
         place.safety.reviewAfterWrite({
