@@ -39,6 +39,7 @@ import gg.rooftop.Rooftop.RooftopVoiceWidgetProvider
 import gg.rooftop.Rooftop.core.crypto.DeviceIdentity
 import gg.rooftop.Rooftop.core.crypto.E2eeAttachmentDescriptorDto
 import gg.rooftop.Rooftop.core.crypto.E2eeEngineHandle
+import gg.rooftop.Rooftop.core.crypto.openPlaceE2eeWithKeyFallback
 import gg.rooftop.Rooftop.core.crypto.E2eeStatusDto
 import gg.rooftop.Rooftop.core.crypto.E2eeStepOutcomeDto
 import gg.rooftop.Rooftop.core.crypto.E2EE_FILES
@@ -4022,7 +4023,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         placeE2ee?.close()
         revertEncryptingForPlaceSwitch()
         placeE2eeBase = serverBase
-        val keyOwner = _ui.value.meAccountId.ifBlank { memberId }
+        val accountOwner = _ui.value.meAccountId
+        val keyOwner = accountOwner.ifBlank { memberId }
         val storageKey = prefs.getOrCreateE2eeStorageKeyB64(keyOwner)
         if (storageKey.isNullOrBlank()) {
             AndroidErrorReporter.report("android_e2ee", "keystore_place_storage_key_unavailable")
@@ -4030,13 +4032,23 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         placeE2ee = runCatching {
-            E2eeEngineHandle(
-                origin = serverBase,
-                ownerId = memberId,
-                storageDir = e2eeStorageDir(),
-                devicePrefix = "android",
-                withVault = false,
-                storageKeyB64 = storageKey,
+            openPlaceE2eeWithKeyFallback(
+                primaryOwner = keyOwner,
+                primaryKey = storageKey,
+                memberId = memberId,
+                accountOwner = accountOwner,
+                existingKeyOwners = prefs.e2eeKeyOwners(),
+                readExistingKey = { prefs.readE2eeStorageKeyB64(it) },
+                openEngine = { key ->
+                    E2eeEngineHandle(
+                        origin = serverBase,
+                        ownerId = memberId,
+                        storageDir = e2eeStorageDir(),
+                        devicePrefix = "android",
+                        withVault = false,
+                        storageKeyB64 = key,
+                    )
+                },
             )
         }.onFailure { err ->
             AndroidErrorReporter.report("android_e2ee", "e2ee_place_init_failed", err)
@@ -4069,7 +4081,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             // What it had not encrypted yet stays queued for its own server to be back (never marked failed).
             revertEncryptingForPlaceSwitch()
             placeE2eeBase = serverBase
-            val keyOwner = _ui.value.meAccountId.ifBlank { memberId }
+            val accountOwner = _ui.value.meAccountId
+            val keyOwner = accountOwner.ifBlank { memberId }
             val storageKey = prefs.getOrCreateE2eeStorageKeyB64(keyOwner)
             if (storageKey.isNullOrBlank()) {
                 AndroidErrorReporter.report("android_e2ee", "keystore_place_storage_key_unavailable")
@@ -4077,13 +4090,23 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
             placeE2ee = runCatching {
-                E2eeEngineHandle(
-                    origin = serverBase,
-                    ownerId = memberId,
-                    storageDir = e2eeStorageDir(),
-                    devicePrefix = "android",
-                    withVault = false,
-                    storageKeyB64 = storageKey,
+                openPlaceE2eeWithKeyFallback(
+                    primaryOwner = keyOwner,
+                    primaryKey = storageKey,
+                    memberId = memberId,
+                    accountOwner = accountOwner,
+                    existingKeyOwners = prefs.e2eeKeyOwners(),
+                    readExistingKey = { prefs.readE2eeStorageKeyB64(it) },
+                    openEngine = { key ->
+                        E2eeEngineHandle(
+                            origin = serverBase,
+                            ownerId = memberId,
+                            storageDir = e2eeStorageDir(),
+                            devicePrefix = "android",
+                            withVault = false,
+                            storageKeyB64 = key,
+                        )
+                    },
                 )
             }.onFailure { err ->
                 AndroidErrorReporter.report("android_e2ee", "e2ee_place_init_failed", err)

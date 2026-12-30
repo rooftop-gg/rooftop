@@ -3,6 +3,7 @@
 #include "mf_h264_decoder_impl.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <ios>
@@ -22,6 +23,11 @@ namespace {
 using livekit_ffi::MfAsyncEventQueue;
 using livekit_ffi::MfComPtr;
 using livekit_ffi::ScopedComInit;
+
+// Once hardware MediaFoundation H.264 decoding stalls or fails on this GPU/driver,
+// remember it for subsequent decoder instances so stream bounces and new shares
+// open CPU MediaFoundation immediately instead of repeating another HW black screen.
+std::atomic<bool> g_mf_hw_decode_disabled{false};
 
 // Scale 90 kHz RTP timestamp into 100 ns MF sample time cleanly (round-trippable).
 int64_t RtpToSampleTime(uint32_t rtp) {
@@ -74,7 +80,8 @@ bool MfH264DecoderImpl::Configure(const Settings& settings) {
   }
   saved_settings_ = settings;
   consecutive_sw_resets_ = 0;
-  if (ConfigureInternal(settings, false)) {
+  if (!g_mf_hw_decode_disabled.load(std::memory_order_acquire) &&
+      ConfigureInternal(settings, false)) {
     return true;
   }
   return ConfigureInternal(settings, true);
@@ -200,11 +207,12 @@ bool MfH264DecoderImpl::ConfigureInternal(const Settings& settings,
 int32_t MfH264DecoderImpl::FallbackToSoftwareOrError(const char* reason) {
   constexpr int kMaxConsecutiveSwResets = 3;
   if (!using_sw_fallback_) {
+    g_mf_hw_decode_disabled.store(true, std::memory_order_release);
     RTC_LOG(LS_WARNING)
         << "Windows MediaFoundation HW H264 decoder stalled/failed (" << reason
         << ", inputs_without_output=" << inputs_since_last_output_
         << ", failed_emits=" << failed_emits_
-        << "); switching to CPU MediaFoundation H264 decoder.";
+        << "); switching to CPU MediaFoundation H264 decoder for this session.";
     if (ConfigureInternal(saved_settings_, true)) {
       return WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME;
     }
@@ -357,6 +365,11 @@ int32_t MfH264DecoderImpl::Decode(const EncodedImage& input_image,
                                   int64_t render_time_ms) {
   (void)missing_frames;
   (void)render_time_ms;
+  return DecodeInternal(input_image, true);
+}
+
+int32_t MfH264DecoderImpl::DecodeInternal(const EncodedImage& input_image,
+                                          bool allow_sw_retry) {
   if (!configured_ || !mft_.transform || !callback_) {
     return WEBRTC_VIDEO_CODEC_UNINITIALIZED;
   }
@@ -401,9 +414,20 @@ int32_t MfH264DecoderImpl::Decode(const EncodedImage& input_image,
       }
       if (retry_rc != WEBRTC_VIDEO_CODEC_OK) return retry_rc;
       if (!event_queue_->ConsumeNeedInput(50)) {
+        if (first_unanswered_input_ms_ == 0) {
+          first_unanswered_input_ms_ = NowSteadyMs();
+        }
         consecutive_timeouts_ += 1;
-        if (consecutive_timeouts_ >= 3) {
-          return FallbackToSoftwareOrError("async_need_input_timeout");
+        const int64_t timeout_stall_ms =
+            NowSteadyMs() - first_unanswered_input_ms_;
+        if (consecutive_timeouts_ >= 2 || timeout_stall_ms >= 3000) {
+          const bool was_sw = using_sw_fallback_;
+          const int32_t fb = FallbackToSoftwareOrError("async_need_input_timeout");
+          if (allow_sw_retry && !was_sw && using_sw_fallback_ && is_key &&
+              fb == WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME) {
+            return DecodeInternal(input_image, false);
+          }
+          return fb;
         }
         // Recover from transient GPU stalls (e.g. fullscreen alt-tab) by requesting a keyframe.
         has_seen_keyframe_ = false;
@@ -450,7 +474,13 @@ int32_t MfH264DecoderImpl::Decode(const EncodedImage& input_image,
   if (FAILED(hr)) {
     RTC_LOG(LS_WARNING) << "MF H264 decoder ProcessInput failed: hr=0x"
                         << std::hex << hr;
-    return FallbackToSoftwareOrError("process_input_failed");
+    const bool was_sw = using_sw_fallback_;
+    const int32_t fb = FallbackToSoftwareOrError("process_input_failed");
+    if (allow_sw_retry && !was_sw && using_sw_fallback_ && is_key &&
+        fb == WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME) {
+      return DecodeInternal(input_image, false);
+    }
+    return fb;
   }
 
   if (inputs_since_last_output_ == 0) {
@@ -472,12 +502,18 @@ int32_t MfH264DecoderImpl::Decode(const EncodedImage& input_image,
                                : 0;
   if (failed_emits_ >= 3 || inputs_since_last_output_ >= 24 ||
       (inputs_since_last_output_ >= 4 && stall_ms >= 3000)) {
-    return FallbackToSoftwareOrError(
+    const bool was_sw = using_sw_fallback_;
+    const int32_t fb = FallbackToSoftwareOrError(
         failed_emits_ >= 3
             ? "emit_failed"
             : (inputs_since_last_output_ >= 24
                    ? "zero_decoded_frames"
                    : "zero_decoded_frames_timeout"));
+    if (allow_sw_retry && !was_sw && using_sw_fallback_ && is_key &&
+        fb == WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME) {
+      return DecodeInternal(input_image, false);
+    }
+    return fb;
   }
   return WEBRTC_VIDEO_CODEC_OK;
 }

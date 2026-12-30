@@ -329,6 +329,29 @@ class AppPrefs(context: Context) {
      * Returns a 32-byte per-account E2EE local storage sealing key (base64) wrapped at rest by a
      * non-exportable AES-256-GCM key inside `AndroidKeyStore`.
      */
+    /** Read-only lookup of an existing per-account E2EE storage key (never creates or rotates keys). */
+    fun readE2eeStorageKeyB64(ownerId: String): String? {
+        if (ownerId.isBlank()) return null
+        val existing = prefs.getString("$KEY_E2EE_WRAPPED_STORAGE_PREFIX$ownerId", null)
+        if (existing.isNullOrBlank()) return null
+        return runCatching {
+            val master = getOrCreateKeystoreMasterKey()
+            decryptWrappedStorageKey(master, existing)
+        }.getOrNull()
+    }
+
+    private fun decryptWrappedStorageKey(master: SecretKey, wrappedB64: String): String? = runCatching {
+        val blob = Base64.decode(wrappedB64, Base64.NO_WRAP)
+        if (blob.size > 12) {
+            val iv = blob.copyOfRange(0, 12)
+            val ct = blob.copyOfRange(12, blob.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, master, GCMParameterSpec(128, iv))
+            val raw = cipher.doFinal(ct)
+            if (raw.size == 32) Base64.encodeToString(raw, Base64.NO_WRAP) else null
+        } else null
+    }.getOrNull()
+
     fun getOrCreateE2eeStorageKeyB64(ownerId: String): String? {
         if (ownerId.isBlank()) return null
         return runCatching {
@@ -336,17 +359,7 @@ class AppPrefs(context: Context) {
             val prefKey = "$KEY_E2EE_WRAPPED_STORAGE_PREFIX$ownerId"
             val existing = prefs.getString(prefKey, null)
             if (!existing.isNullOrBlank()) {
-                val decoded = runCatching {
-                    val blob = Base64.decode(existing, Base64.NO_WRAP)
-                    if (blob.size > 12) {
-                        val iv = blob.copyOfRange(0, 12)
-                        val ct = blob.copyOfRange(12, blob.size)
-                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                        cipher.init(Cipher.DECRYPT_MODE, master, GCMParameterSpec(128, iv))
-                        val raw = cipher.doFinal(ct)
-                        if (raw.size == 32) Base64.encodeToString(raw, Base64.NO_WRAP) else null
-                    } else null
-                }.getOrNull()
+                val decoded = decryptWrappedStorageKey(master, existing)
                 if (decoded != null) {
                     return@runCatching decoded
                 }
