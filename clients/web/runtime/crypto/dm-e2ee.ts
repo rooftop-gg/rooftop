@@ -555,6 +555,8 @@ export class DmE2eeController {
 
   private lastKpLowRefillAt = 0
   private ktStatusByOwner = new Map<string, KtVerificationStatus>()
+  /** Consecutive server `rate_limited` answers per owner: bounded so a malicious server cannot hide tamper forever. */
+  private ktRateLimitStreak = new Map<string, number>()
   private ktInflight = new Map<string, Promise<KtVerificationStatus>>()
 
   private ktPinKey(): string {
@@ -756,6 +758,15 @@ export class DmE2eeController {
             || (m.op === 'e2ee_error' && !m.scope && m.opName === 'kt_proof'),
         )
         if (resp.op !== 'kt_proof') {
+          if (resp.code === 'rate_limited') {
+            const existingMismatch = this.ktStatusByOwner.get(ownerId)
+            if (existingMismatch?.status === 'mismatch') return existingMismatch
+            const streak = (this.ktRateLimitStreak.get(ownerId) ?? 0) + 1
+            this.ktRateLimitStreak.set(ownerId, streak)
+            if (streak <= 3) {
+              throw new KtTransientError('Key Transparency proof temporarily rate-limited')
+            }
+          }
           const reason = `Key Transparency proof refused by server (${resp.code})`
           const bad: KtVerificationStatus = {
             status: 'mismatch',
@@ -825,6 +836,7 @@ export class DmE2eeController {
           consistencyVerified: verified.consistencyVerified,
           verifiedDevices: verified.activeDevices,
         }
+        this.ktRateLimitStreak.delete(ownerId)
         this.ktStatusByOwner.set(ownerId, ok)
         this.transport.onChange?.()
         return ok
@@ -833,9 +845,11 @@ export class DmE2eeController {
         // Only treat typed transport/timeout/disposed errors as transient so a server-controlled
         // deviceId (e.g. "offline-1") can NEVER suppress a real cryptographic mismatch alert.
         if (err instanceof KtTransientError) {
+          // A real cryptographic mismatch is sticky: a later timeout or rate-limit NEVER clears it.
+          const prev = this.ktStatusByOwner.get(ownerId)
+          if (prev?.status === 'mismatch') return prev
           // Never return a stale cached `verified` status on timeout/transient error when
           // `expectedDevices` includes any device/key not already present in that verified snapshot!
-          const prev = this.ktStatusByOwner.get(ownerId)
           const prevCoversExpected =
             prev?.status === 'verified'
             && (!expectedDevices?.length

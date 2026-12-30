@@ -123,12 +123,28 @@ export function pairReviewCard(again: () => void): HTMLElement | null {
       sound('tick')
       again()
     }))
-    if (settingsControlsState.pairTeam !== null) {
-      pairBox.append(switchRow(t.agentTeamLabel, t.agentTeamSub, settingsControlsState.pairTeam, (on) => {
+    const teamPending = settingsControlsState.pairTeam !== null && !home.connected
+    const canShowTeam = settingsControlsState.pairTeam !== null && home.connected && home.staff
+    if (canShowTeam) {
+      pairBox.append(switchRow(t.agentTeamLabel, t.agentTeamSub, settingsControlsState.pairTeam!, (on) => {
         settingsControlsState.pairTeam = on
+        if (!on) settingsControlsState.pairProveNeeded = false
         sound('tick')
         again()
       }))
+    }
+
+    if (settingsControlsState.pairProveNeeded && canShowTeam && settingsControlsState.pairTeam) {
+      const prove = make('div', 'ag-pair-prove')
+      prove.setAttribute('role', 'status')
+      const proveIco = make('span', 'ag-pair-prove-ico')
+      proveIco.innerHTML = icon('shield')
+      const proveTxt = make('span', 'ag-pair-prove-text', t.agentPairProve)
+      const proveBtn = iconTextButton('b b-soft b-sm ag-pair-prove-btn', 'external-link', t.agentPairOpenAdmin, () => {
+        void rooftop.open(`${addresses.site}/admin`)
+      })
+      prove.append(proveIco, proveTxt, proveBtn)
+      pairBox.append(prove)
     }
 
     const pFoot = make('div', 'ag-foot')
@@ -151,7 +167,7 @@ export function pairReviewCard(again: () => void): HTMLElement | null {
     })
     const approveBtn = make('button', 'b b-main ag-submit')
     approveBtn.type = 'submit'
-    approveBtn.disabled = settingsControlsState.pairSubmitting
+    approveBtn.disabled = settingsControlsState.pairSubmitting || teamPending
     approveBtn.innerHTML = `${icon('check')}<span></span>`
     approveBtn.lastElementChild!.textContent = settingsControlsState.pairSubmitting ? t.agentPairApproving : t.agentPairApprove
     pActs.append(declineBtn, approveBtn)
@@ -160,11 +176,11 @@ export function pairReviewCard(again: () => void): HTMLElement | null {
 
     pairBox.addEventListener('submit', async (event) => {
       event.preventDefault()
-      if (settingsControlsState.pairSubmitting) return
+      if (settingsControlsState.pairSubmitting || (settingsControlsState.pairTeam !== null && !home.connected)) return
       settingsControlsState.pairSubmitting = true
       again()
       const scopes = buildAgentScopes(settingsControlsState.pairTier, settingsControlsState.pairServers)
-      if (settingsControlsState.pairTeam) scopes.push('team')
+      if (home.staff && settingsControlsState.pairTeam) scopes.push('team')
       const res = await rooftop.account.approvePair(pairCode, { label: settingsControlsState.pairLabelDraft.trim(), scopes })
       settingsControlsState.pairSubmitting = false
       if (res.ok) {
@@ -173,7 +189,7 @@ export function pairReviewCard(again: () => void): HTMLElement | null {
         showNoticeToast(t.agentPairApprovedDone)
         void refreshDevices(true)
       } else if (res.error === 'prove') {
-        showNoticeToast(t.agentPairProve, 'warn', undefined, 15_000)
+        settingsControlsState.pairProveNeeded = true
       } else if (res.error === 'busy') {
         showNoticeToast(t.tooMany, 'warn')
       } else if (res.error === 'down') {

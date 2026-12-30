@@ -663,3 +663,58 @@ test('DmE2eeController rejects MITM KeyPackage substitution against Key Transpar
     await server.stop()
   }
 })
+
+test('verifyOwnerKt treats transient rate_limited as bounded pending without validating unknown devices, escalates after 3, and keeps mismatch sticky', async () => {
+  await ensureVoiceCryptoWasm()
+  const ktAlerts: Array<{ ownerId: string; reason: string }> = []
+  let mode: 'rate_limited' | 'bad_request' = 'rate_limited'
+
+  const ctrl = new DmE2eeController({
+    origin: 'https://rooftop.gg',
+    ownerId: 'ada-id',
+    withVault: false,
+    sendE2ee(op) {
+      if (op.op === 'kt_proof') {
+        queueMicrotask(() => {
+          ctrl.handleServerOp({
+            op: 'e2ee_error',
+            opName: 'kt_proof',
+            code: mode,
+          })
+        })
+      }
+      return true
+    },
+    async uploadEncrypted() { throw new Error('unused') },
+    fileUrl() { return '' },
+    onKtMismatch(ownerId, reason) { ktAlerts.push({ ownerId, reason }) },
+  })
+
+  try {
+    // 1..3 consecutive `rate_limited` responses stay `pending` (fail-closed for unknown devices, zero false alert).
+    for (let i = 1; i <= 3; i += 1) {
+      const st = await ctrl.verifyOwnerKt('mat-id', [{ deviceId: 'new-dev', identityPub: 'PUB_NEW' }])
+      expect(st.status).toBe('pending')
+      expect(st.verifiedDevices).toEqual({})
+      expect(ktAlerts.length).toBe(0)
+    }
+
+    // 4th consecutive `rate_limited` escalates fail-closed to `mismatch` + triggers `onKtMismatch`.
+    const escalated = await ctrl.verifyOwnerKt('mat-id', [{ deviceId: 'new-dev', identityPub: 'PUB_NEW' }])
+    expect(escalated.status).toBe('mismatch')
+    expect(ktAlerts.length).toBe(1)
+
+    // Once `mismatch`, a subsequent `rate_limited` NEVER clears or downgrades `mismatch` back to `pending`.
+    const sticky = await ctrl.verifyOwnerKt('mat-id')
+    expect(sticky.status).toBe('mismatch')
+    expect(ctrl.getKtStatus('mat-id')?.status).toBe('mismatch')
+
+    // Non-transient server refusal (`bad_request`) fails closed immediately on a fresh owner.
+    mode = 'bad_request'
+    const immediate = await ctrl.verifyOwnerKt('bob-id')
+    expect(immediate.status).toBe('mismatch')
+    expect(ktAlerts.length).toBe(2)
+  } finally {
+    ctrl.dispose({ forLogout: true })
+  }
+})
