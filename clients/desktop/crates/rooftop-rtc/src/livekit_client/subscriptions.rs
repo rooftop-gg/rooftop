@@ -76,11 +76,12 @@ const STREAM_BOUNCES_FORGOTTEN: std::time::Duration = std::time::Duration::from_
 pub(super) const RX_BLACK_MIN_MEDIA_BYTES: u64 = 4_096;
 
 /// Whether pictures, or enough data to hold some, arrived between two checks. A still screen sends
-/// next to nothing, and what it sends is decoded.
+/// next to nothing, and what it sends is decoded. Packets that only came again do not count: a media
+/// server repeats old ones to measure the line, and more so while the screen is still.
 pub(super) fn media_arrived(prev: &VideoRxSnapshot, cur: &VideoRxSnapshot) -> bool {
     cur.frames_received > prev.frames_received
         || cur.frames_dropped > prev.frames_dropped
-        || cur.bytes_received.saturating_sub(prev.bytes_received) >= RX_BLACK_MIN_MEDIA_BYTES
+        || cur.new_bytes_since(prev) >= RX_BLACK_MIN_MEDIA_BYTES
 }
 
 impl WatchedStallEntry {
@@ -501,6 +502,15 @@ mod tests {
             self.rx.bytes_received += 512;
             self.check(true)
         }
+
+        /// A still screen while the media server repeats old packets to measure the line.
+        fn still_while_measured(&mut self) -> FreezeStep {
+            self.rx.bytes_received += 16_384;
+            self.rx.bytes_resent += 16_384;
+            self.rx.packets_received += 120;
+            self.rx.packets_resent += 120;
+            self.check(true)
+        }
     }
 
     /// At which checks a frozen share is asked again, over ten minutes.
@@ -604,6 +614,7 @@ mod tests {
     #[test]
     fn a_share_that_is_not_broken_is_never_asked_again() {
         assert_eq!(relaunches(&mut Checked::playing(), Checked::still), [], "a still screen");
+        assert_eq!(relaunches(&mut Checked::playing(), Checked::still_while_measured), [], "a still one, line measured");
         assert_eq!(relaunches(&mut Checked::playing(), Checked::plays), [], "one that plays");
         // A picture now and then, never two empty checks with data.
         let mut n = 0;

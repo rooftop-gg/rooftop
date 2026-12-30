@@ -2111,6 +2111,92 @@ where
     }
 }
 
+/// Puts the new app in place of this one once it has quit, then opens it (macOS).
+#[cfg(any(target_os = "macos", all(test, unix)))]
+const MAC_INSTALL_SCRIPT: &str = r#"
+set -eu
+PID="$1"
+ZIP="$2"
+DEST="$3"
+CUR_VER="$4"
+EXPECTED_SHA="$5"
+STAGE_DIR="$6"
+ERR_FILE="$7"
+TMP=""
+STEP=prepare
+# Stopped halfway: the next launch reads at which step, and the app that quit for this is opened again.
+finish() {
+  CODE=$?
+  trap - EXIT
+  rm -rf "$TMP" "$STAGE_DIR" || true
+  if [ "$CODE" -ne 0 ]; then
+    printf 'mac_%s\n' "$STEP" > "$ERR_FILE" || true
+    if [ -d "$DEST" ]; then open -n "$DEST" || true; fi
+  fi
+  exit "$CODE"
+}
+trap finish EXIT
+TMP="$(mktemp -d)"
+while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+STEP=checksum
+# Re-verify SHA-512 immediately before extraction (defeats same-user swap during process exit).
+ACTUAL_SHA="$(/usr/bin/openssl dgst -sha512 -binary "$ZIP" | /usr/bin/openssl base64 -A)"
+[ "$ACTUAL_SHA" = "$EXPECTED_SHA" ] || exit 1
+STEP=contents
+# Defense-in-depth: reject traversal, absolute paths, and ANY symlink/special mode BEFORE ditto runs.
+ZIP_NAMES="$(/usr/bin/zipinfo -1 "$ZIP")"
+[ -n "$ZIP_NAMES" ] || exit 1
+printf '%s\n' "$ZIP_NAMES" | /usr/bin/awk '
+  /^\// || /^\\/ || /(^|\/)\.\.(\/|$)/ || !/^Rooftop\.app(\/|$)/ { exit 1 }
+'
+ZIP_MODES="$(/usr/bin/zipinfo -s "$ZIP")"
+[ -n "$ZIP_MODES" ] || exit 1
+printf '%s\n' "$ZIP_MODES" | /usr/bin/awk '
+  $1 ~ /^[?a-zA-Z-][rwxstST-]{9}$/ {
+    seen++
+    c = substr($1, 1, 1)
+    if (c != "-" && c != "d") exit 1
+  }
+  END { if (seen < 1) exit 1 }
+'
+STEP=extract
+ditto -xk "$ZIP" "$TMP"
+# Verify zero symlinks exist anywhere in the extracted tree before codesign.
+[ -z "$(find "$TMP" -type l -print -quit)" ] || exit 1
+SRC="$(find "$TMP" -maxdepth 2 -type d -name 'Rooftop.app' -print -quit)"
+[ -n "$SRC" ] && [ ! -L "$SRC" ] || exit 1
+STEP=signature
+codesign --verify --strict --deep -R='anchor apple generic and identifier "gg.rooftop.Rooftop" and certificate leaf[subject.OU] = VP9U3RSL2K' "$SRC"
+STEP=version
+# Anti-rollback: verify the signed bundle's Info.plist CFBundleShortVersionString is strictly newer than CUR_VER.
+NEW_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SRC/Contents/Info.plist" 2>/dev/null || true)"
+[ -n "$NEW_VER" ] || exit 1
+/usr/bin/awk -v cur="$CUR_VER" -v nw="$NEW_VER" 'BEGIN {
+  sub(/^v/, "", cur); sub(/^v/, "", nw);
+  n1 = split(cur, a, "."); n2 = split(nw, b, ".");
+  m = (n1 > n2 ? n1 : n2);
+  for (i = 1; i <= m; i++) {
+    ai = (i <= n1 ? a[i] + 0 : 0);
+    bi = (i <= n2 ? b[i] + 0 : 0);
+    if (bi > ai) exit 0;
+    if (bi < ai) exit 1;
+  }
+  exit 1;
+}'
+STEP=replace
+BACKUP="${DEST}.old"
+rm -rf "$BACKUP"
+if [ -d "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
+if mv "$SRC" "$DEST"; then
+  rm -rf "$BACKUP"
+else
+  if [ -d "$BACKUP" ]; then mv "$BACKUP" "$DEST"; fi
+  exit 1
+fi
+STEP=open
+open -n "$DEST"
+"#;
+
 /// Atomically apply the verified update artifact and relaunch Rooftop.
 /// `current_version` MUST be the running application's real version (e.g. `crate::version::pkg_version()`),
 /// never `rooftop-net`'s internal `0.1.0` crate version.
@@ -2283,71 +2369,11 @@ pub fn install_and_relaunch(artifact_path: &Path, current_version: &str) -> Resu
             }
             _ => PathBuf::from("/Applications/Rooftop.app"),
         };
-        let script = r#"
-set -eu
-PID="$1"
-ZIP="$2"
-DEST="$3"
-CUR_VER="$4"
-EXPECTED_SHA="$5"
-STAGE_DIR="$6"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP" "$STAGE_DIR"' EXIT
-while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
-# Re-verify SHA-512 immediately before extraction (defeats same-user swap during process exit).
-ACTUAL_SHA="$(/usr/bin/openssl dgst -sha512 -binary "$ZIP" | /usr/bin/openssl base64 -A)"
-[ "$ACTUAL_SHA" = "$EXPECTED_SHA" ] || exit 1
-# Defense-in-depth: reject traversal, absolute paths, and ANY symlink/special mode BEFORE ditto runs.
-ZIP_NAMES="$(/usr/bin/zipinfo -1 "$ZIP")"
-[ -n "$ZIP_NAMES" ] || exit 1
-printf '%s\n' "$ZIP_NAMES" | /usr/bin/awk '
-  /^\// || /^\\/ || /(^|\/)\.\.(\/|$)/ || !/^Rooftop\.app(\/|$)/ { exit 1 }
-'
-ZIP_MODES="$(/usr/bin/zipinfo -s "$ZIP")"
-[ -n "$ZIP_MODES" ] || exit 1
-printf '%s\n' "$ZIP_MODES" | /usr/bin/awk '
-  $1 ~ /^[?a-zA-Z-][rwxstST-]{9}$/ {
-    seen++
-    c = substr($1, 1, 1)
-    if (c != "-" && c != "d") exit 1
-  }
-  END { if (seen < 1) exit 1 }
-'
-ditto -xk "$ZIP" "$TMP"
-# Verify zero symlinks exist anywhere in the extracted tree before codesign.
-[ -z "$(find "$TMP" -type l -print -quit)" ] || exit 1
-SRC="$(find "$TMP" -maxdepth 2 -type d -name 'Rooftop.app' -print -quit)"
-[ -n "$SRC" ] && [ ! -L "$SRC" ] || exit 1
-codesign --verify --strict --deep -R='anchor apple generic and identifier "gg.rooftop.Rooftop" and certificate leaf[subject.OU] = VP9U3RSL2K' "$SRC"
-# Anti-rollback: verify the signed bundle's Info.plist CFBundleShortVersionString is strictly newer than CUR_VER.
-NEW_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SRC/Contents/Info.plist" 2>/dev/null || true)"
-[ -n "$NEW_VER" ] || exit 1
-/usr/bin/awk -v cur="$CUR_VER" -v nw="$NEW_VER" 'BEGIN {
-  sub(/^v/, "", cur); sub(/^v/, "", nw);
-  n1 = split(cur, a, "."); n2 = split(nw, b, ".");
-  m = (n1 > n2 ? n1 : n2);
-  for (i = 1; i <= m; i++) {
-    ai = (i <= n1 ? a[i] + 0 : 0);
-    bi = (i <= n2 ? b[i] + 0 : 0);
-    if (bi > ai) exit 0;
-    if (bi < ai) exit 1;
-  }
-  exit 1;
-}'
-BACKUP="${DEST}.old"
-rm -rf "$BACKUP"
-if [ -d "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
-if mv "$SRC" "$DEST"; then
-  rm -rf "$BACKUP"
-else
-  if [ -d "$BACKUP" ]; then mv "$BACKUP" "$DEST"; fi
-  exit 1
-fi
-open -n "$DEST"
-"#;
+        let err_file = updates_dir().join(POST_QUIT_INSTALL_ERR_FILE);
+        let _ = std::fs::remove_file(&err_file);
         std::process::Command::new("/bin/sh")
             .arg("-c")
-            .arg(script)
+            .arg(MAC_INSTALL_SCRIPT)
             .arg("rooftop-updater")
             .arg(&pid)
             .arg(&staged_zip)
@@ -2355,6 +2381,7 @@ open -n "$DEST"
             .arg(current_version)
             .arg(verified.sha512.trim())
             .arg(&stage_dir)
+            .arg(&err_file)
             .spawn()
             .context("spawn macOS updater helper")?;
         Ok(())
@@ -2585,6 +2612,58 @@ files:
         assert!(install[replaced - 260..replaced].contains("/F /IM Rooftop.exe"));
     }
 
+    /// The helper runs for real, on files of its own: the update is refused at its checksum.
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_that_stops_halfway_says_where_and_opens_the_app_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rooftop-mac-install-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (bin, stage, app) = (dir.join("bin"), dir.join("stage"), dir.join("Rooftop.app"));
+        for d in [&bin, &stage, &app] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let open = bin.join("open");
+        std::fs::write(&open, "#!/bin/sh\nprintf '%s' \"$*\" > \"$OPENED\"\n").unwrap();
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let zip = stage.join("update.zip");
+        std::fs::write(&zip, "not the update").unwrap();
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        gone.wait().unwrap();
+        let run = std::process::Command::new("/bin/sh")
+            .args(["-c", MAC_INSTALL_SCRIPT, "rooftop-updater", &gone.id().to_string()])
+            .args([&zip, &app])
+            .args(["3910.0.0", "another checksum"])
+            .args([&stage, &dir.join(POST_QUIT_INSTALL_ERR_FILE)])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("OPENED", dir.join("opened"))
+            .status()
+            .unwrap();
+        assert!(!run.success());
+        assert_eq!(consume_post_quit_install_error_in(&dir).as_deref(), Some("mac_checksum"));
+        assert_eq!(std::fs::read_to_string(dir.join("opened")).unwrap(), format!("-n {}", app.display()));
+        assert!(!stage.exists(), "nothing is left of the update");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Opened by hand while Rooftop runs: the app may wait 1.5 s for the server before it goes, then puts its
+    /// call away. What the installer ends itself is not left behind as a crash.
+    #[test]
+    fn the_windows_installer_opened_by_hand_lets_the_app_close() {
+        let nsi = include_str!("../../../tools/installer.nsi");
+        let by_hand = &nsi[nsi.find("; Manual installer launch").unwrap()..nsi.find("SetOutPath \"$INSTDIR\"").unwrap()];
+        let at = |what: &str| by_hand.find(what).unwrap_or_else(|| panic!("no {what}"));
+        let (asked, waits, forced) = (at("taskkill.exe\" /IM"), at("Goto wait_app_closed"), at("taskkill.exe\" /F /IM"));
+        assert!(asked < waits && waits < forced);
+        let number = |after: &str| -> u64 {
+            let rest = &by_hand[at(after) + after.len()..];
+            rest.split_whitespace().next().unwrap().parse().unwrap()
+        };
+        assert!(number("Sleep ") * number("${AndIf} $R5 < ") >= 5_000);
+        let word = format!("$APPDATA\\rooftop-native\\{}", rooftop_core::crash_guard::SESSION_ALIVE_FILE);
+        assert!(at(&word) > forced);
+    }
+
     #[test]
     fn retryable_status_classification() {
         assert!(is_retryable_http_status(408));
@@ -2742,7 +2821,9 @@ files:
     #[test]
     fn net_loopback_a_download_that_never_moves_stops() {
         let (got, asked) = download_cut(&long_payload(), 0, true, None);
-        assert!(got.is_err());
+        let whole = format!("{:#}", got.unwrap_err());
+        assert!(whole.starts_with("read download chunk: "), "{whole}");
+        assert!(crate::ws::is_transient_network_error(&whole), "says why it was cut: {whole}");
         assert_eq!(asked, [0, 0, 0]);
     }
 

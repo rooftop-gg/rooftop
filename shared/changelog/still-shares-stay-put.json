@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Un partage où rien ne bouge ne se recharge plus tout seul pendant que tu le regardes.",
+      "en": "A share where nothing moves no longer reloads on its own while you watch it.",
+      "es": "Una pantalla compartida donde nada se mueve ya no se recarga sola mientras la ves.",
+      "es-419": "Una pantalla compartida donde nada se mueve ya no se recarga sola mientras la ves.",
+      "pt": "Um compartilhamento em que nada se move não recarrega mais sozinho enquanto você assiste.",
+      "pt-PT": "Uma partilha em que nada se mexe já não recarrega sozinha enquanto a vês.",
+      "de": "Eine Übertragung, in der sich nichts bewegt, lädt beim Zusehen nicht mehr von selbst neu.",
+      "ja": "動きのない共有画面が、視聴中に勝手に再読み込みされなくなりました。",
+      "zh-CN": "共享画面静止不动时，观看过程中不会再自行重新加载。",
+      "zh-TW": "分享畫面靜止不動時，觀看過程中不會再自行重新載入。",
+      "ar": "لم تعد المشاركة التي لا يتحرك فيها شيء تُعاد من تلقاء نفسها أثناء مشاهدتك."
+    }
+  ]
+}

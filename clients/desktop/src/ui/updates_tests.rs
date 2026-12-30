@@ -157,3 +157,12 @@ fn transient_app_borrow_error_detected_without_masking_lifecycle_errors() {
     assert!(!is_transient_app_borrow_error(&anyhow::anyhow!("app is quitting")));
     assert!(!is_transient_app_borrow_error(&anyhow::anyhow!("window not found")));
 }
+
+#[test]
+fn a_failed_download_is_told_in_plain_words() {
+    let cut = "read download chunk: request or response body error: end of file before message length reached";
+    let say = |err: &str, lang| said_of_update_failure(err, Words::new(lang));
+    assert_eq!(say(cut, Lang::En), "No server response: check your connection.");
+    assert_eq!(say(cut, Lang::Fr), "Pas de réponse du serveur : vérifie ta connexion.");
+    assert_eq!(say("finalize update artifact after 8 attempts", Lang::En), "", "the pill already says it failed");
+}

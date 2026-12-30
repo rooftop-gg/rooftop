@@ -126,10 +126,29 @@ Section "Install"
     ; Manual installer launch or legacy Electron upgrade: stop any running Rooftop without flashing cmd windows.
     nsExec::Exec '"$SYSDIR\taskkill.exe" /IM Rooftop.exe'
     Pop $0
-    Sleep 450
-    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
-    Pop $0
-    Sleep 350
+    ${If} $0 != 128 ; 128: none was running
+      ; It leaves its call, saves and may wait for the server before it goes: 5 s at most. A row of the list
+      ; starts with the name in quotes; without any, a sentence in the user's language comes instead.
+      StrCpy $R5 0
+      wait_app_closed:
+        Sleep 250
+        nsExec::ExecToStack '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq Rooftop.exe" /FO CSV /NH'
+        Pop $0
+        Pop $1
+        StrCpy $1 $1 11 1
+        IntOp $R5 $R5 + 1
+        ${If} $1 == "Rooftop.exe"
+        ${AndIf} $R5 < 20
+          Goto wait_app_closed
+        ${EndIf}
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
+      Pop $0
+      ${If} $0 == 0
+        Sleep 350
+        ; Ended by this installer (a window that only goes down when it is closed): not a crash to report.
+        Delete "$APPDATA\rooftop-native\session_alive.json"
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 
   SetOutPath "$INSTDIR"

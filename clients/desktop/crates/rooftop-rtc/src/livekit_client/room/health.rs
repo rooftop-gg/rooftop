@@ -253,6 +253,16 @@ impl RoomListener {
         })
     }
 
+    /// Whether a share watched owes a picture: still asked for, there, and not paused by its owner.
+    fn is_watched_share_due(&self) -> bool {
+        self.room.remote_participants().values().any(|rp| {
+            self.health.prev_rx_watched.contains(&rp.identity().0)
+                && rp.track_publications().values().any(|p| {
+                    p.source() == TrackSource::Screenshare && p.is_desired() && p.is_subscribed() && !p.is_muted()
+                })
+        })
+    }
+
     fn check_black_screen(
         &mut self,
         subscriber_stats: &[livekit::webrtc::stats::RtcStats],
@@ -268,7 +278,8 @@ impl RoomListener {
         }
         let cur_video_rx = video_rx_snapshot(subscriber_stats);
         if !self.health.prev_rx_watched.is_empty() {
-            if let Some(vrx) = &cur_video_rx {
+            let is_due = self.is_watched_share_due();
+            if let Some(vrx) = cur_video_rx.as_ref().filter(|_| is_due) {
                 if let Some(prev) = &self.health.prev_health_video_rx {
                     if vrx.frames_decoded < prev.frames_decoded {
                         self.health.rx_black_streak = 0;
@@ -300,16 +311,7 @@ impl RoomListener {
                     }
                 }
                 self.health.prev_health_video_rx = Some(vrx.clone());
-            } else if self.room.remote_participants().values().any(|rp| {
-                self.health
-                    .prev_rx_watched
-                    .iter()
-                    .any(|w| w == &rp.identity().0)
-                    && rp.track_publications().values().any(|p| {
-                        p.source() == TrackSource::Screenshare && p.is_subscribed() && !p.is_muted()
-                    })
-            }) && has_video_rtp_stream(subscriber_stats, false)
-            {
+            } else if is_due && has_video_rtp_stream(subscriber_stats, false) {
                 self.health.prev_health_video_rx = None;
                 self.health.rx_black_streak = self.health.rx_black_streak.saturating_add(1);
                 if self.health.rx_black_streak >= 2 && !self.health.rx_black_alerted {
@@ -592,15 +594,18 @@ fn age_step(age: Duration) -> &'static str {
 /// way. Pictures and none decoded: the decoder. No data: the one who shares, or the media server.
 /// Packets lost and few sent again: the network. Whole pictures asked for (`pli`) and none that
 /// comes: the one who shares, or the media server. What follows « more: » changes from one time to the
-/// next for the same cause, and does not make another report.
+/// next for the same cause, and does not make another report: `new` is the data that did not come
+/// twice, `got` the whole pictures since the start.
 fn rx_flow_words(prev: &VideoRxSnapshot, cur: &VideoRxSnapshot, key: &str) -> String {
     let step = |of: fn(&VideoRxSnapshot) -> u64| count_step(of(cur).saturating_sub(of(prev)));
     format!(
-        "data={} frames={} dropped={} decoder={} key={key} more: lost={} resent={} nack={} pli={} keyframes={} pkts={} disc={}",
+        "data={} frames={} dropped={} decoder={} key={key} more: new={} got={} lost={} resent={} nack={} pli={} keyframes={} pkts={} disc={}",
         bytes_step(cur.bytes_received.saturating_sub(prev.bytes_received)),
         step(|s| s.frames_received),
         step(|s| s.frames_dropped),
         codec_impl_tag(&cur.impl_name),
+        bytes_step(cur.new_bytes_since(prev)),
+        count_step(cur.frames_received),
         step(|s| s.packets_lost),
         step(|s| s.packets_resent),
         step(|s| s.nacks),
@@ -752,7 +757,7 @@ mod tests {
         let words = rx_flow_words(&start, &black, "MissingKey");
         assert_eq!(
             words,
-            "data=4k+ frames=0 dropped=0 decoder=none key=MissingKey more: lost=1_99 resent=1_99 nack=100+ pli=1_99 keyframes=1_99 pkts=100+ disc=1_99"
+            "data=4k+ frames=0 dropped=0 decoder=none key=MissingKey more: new=4k+ got=0 lost=1_99 resent=1_99 nack=100+ pli=1_99 keyframes=1_99 pkts=100+ disc=1_99"
         );
         let alike = VideoRxSnapshot {
             bytes_received: 912_345,
@@ -895,6 +900,16 @@ mod tests {
             ..base.clone()
         };
         assert!(!should_report_rx_black(&base, &static_screen));
+
+        // The same while the media server repeats old packets to measure the line -> NOT black.
+        let measured = VideoRxSnapshot {
+            bytes_received: base.bytes_received + 16_384,
+            bytes_resent: base.bytes_resent + 16_384,
+            packets_received: base.packets_received + 120,
+            packets_resent: base.packets_resent + 120,
+            ..base.clone()
+        };
+        assert!(!should_report_rx_black(&base, &measured));
 
         // Stuck decoder: new frames arrived without decoding -> black screen!
         let stuck_decoder = VideoRxSnapshot {

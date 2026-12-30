@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Une mise à jour coupée te dit simplement de vérifier ta connexion, sans texte technique en anglais.",
+      "en": "An update that gets cut simply tells you to check your connection, with no technical text.",
+      "es": "Si una actualización se corta, solo te pide revisar tu conexión, sin texto técnico.",
+      "es-419": "Si una actualización se corta, solo te pide revisar tu conexión, sin texto técnico.",
+      "pt": "Se uma atualização for interrompida, você só vê um aviso para verificar a conexão, sem texto técnico.",
+      "pt-PT": "Se uma atualização for interrompida, só te pedimos para verificar a ligação, sem texto técnico.",
+      "de": "Bricht ein Update ab, wirst du nur gebeten, deine Verbindung zu prüfen, ohne technischen Text.",
+      "ja": "更新が途中で切れたとき、専門的な文章ではなく、接続の確認だけを案内します。",
+      "zh-CN": "更新中断时，只会提示你检查网络连接，不再显示技术性文字。",
+      "zh-TW": "更新中斷時，只會提示你檢查網路連線，不再顯示技術性文字。",
+      "ar": "عند انقطاع التحديث، نطلب منك فقط التحقق من اتصالك، دون نص تقني."
+    }
+  ]
+}
