@@ -18,11 +18,11 @@ import { $, act, addresses, kept, make, net, norm, rooftop } from '../core'
 import '../shell'
 import {
   accountState, activeSettingsTab, applySettingsSection, askNotifyLater, awayFromPresent, backToSettings, callIn,
-  carried, closeMenu, comeIn, conversation, copyInvite, credentials, danger, deleteAccount, distFromBottom,
+  carried, closeMenu, comeIn, conversation, copyInvite, credentials, distFromBottom,
   enter, face, field, findShared, fold, forApp, friendNamed, friendsState, friendState, frontAuthMethodsInfo, goOn, goToFriend, goToRoom,
   home, hubMarkSrc, inboxState, inviteFunnel, isStandaloneServer, isStreamerMode, leaveLinkAddress, linesBox, maskEmail, me,
   moreButton, myRoom, navigationState, notesOpen, NOTIFY_ASKED, online,
-  openDm, openInDesktopApp, openPushPrePrompt, openRoomChat, otpSendError, paint, paintSettings, passwordCredentials, presenceOf, reportTelemetry, resolveAvatarUrl,
+  openDeletion, openDm, openInDesktopApp, openPushPrePrompt, openRoomChat, otpSendError, paint, paintSettings, passwordCredentials, presenceOf, reportTelemetry, resolveAvatarUrl,
   roomFilter, roomFilterField, roomNotifyOf, rooms, rulesAddress, runMeters, searchState,
   serverMark, setNotes, setPrefs, setTab, settingsControlsState, shared, showNoticeToast, signedInNow, standaloneServerMeta, statusOrder,
   switchAccount, syncRoute, textOf, toPlace, tr, typingDots, wantRoutePush,
@@ -30,7 +30,7 @@ import {
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
 export const hallState = {} as {
-  thenDoor: 'delete' | null
+  provingDeletion: boolean
   /** The code as typed since the mail of that hour, and the one the server refused: kept when the step is painted again. */
   code: { sentAt: number; typed: string; refused: string }
   friendSearch: string
@@ -111,7 +111,7 @@ net.on((message) => {
 
 let doorShown = ''
 /** The code being asked is the proof a deletion wants, not the way in. */
-hallState.thenDoor = null
+hallState.provingDeletion = false
 hallState.code = { sentAt: 0, typed: '', refused: '' }
 /** The pseudo as typed: a refusal keeps it in the field. */
 let nameTyped = ''
@@ -633,8 +633,8 @@ export function paintDoor(): void {
     case 'code': {
       heading(t.codeTitle)
       box.append(make('p', 'tagline', t.codeLine))
-      const { thenDoor } = hallState
-      box.append(givenAddress(accountState.mailing, thenDoor ? undefined : () => {
+      const { provingDeletion } = hallState
+      box.append(givenAddress(accountState.mailing, provingDeletion ? undefined : () => {
         navigationState.note = ''
         if (isStreamerMode()) accountState.mailing = ''
         navigationState.door = 'account'
@@ -692,7 +692,7 @@ export function paintDoor(): void {
         // A code the server knows to be wrong is not sent twice; one it never heard can be.
         if (now.error === 'wrong' || now.error === 'expired' || now.error === 'max_attempts') typed.refused = code
         paintSlots()
-        if (hallState.thenDoor && now.signedIn) { navigationState.door = hallState.thenDoor; hallState.thenDoor = null; accountState.account = now; navigationState.note = ''; paint(); return }
+        if (hallState.provingDeletion && now.signedIn) { hallState.provingDeletion = false; backToSettings(); openDeletion(now); return }
         signedInNow(now, t.wrongCode)
       }
       form.addEventListener('submit', (event) => {
@@ -712,7 +712,7 @@ export function paintDoor(): void {
       })
       otpWrap.append(slotsBox, input)
       form.append(otpWrap, submitBtn)
-      if (thenDoor) form.append(act(t.back, false, () => { hallState.thenDoor = null; backToSettings() }))
+      if (provingDeletion) form.append(act(t.back, false, () => { hallState.provingDeletion = false; backToSettings() }))
       box.append(form)
       noteLine(otpWrap)
 
@@ -807,13 +807,6 @@ export function paintDoor(): void {
       })
       box.append(form)
       noteLine(input)
-      break
-    }
-    case 'delete': {
-      heading(t.deleteTitle); noteLine()
-      box.append(make('p', '', t.deleteWhat))
-      const go = danger(act(t.accountGoneDo, false, () => { go.disabled = true; void deleteAccount() }))
-      box.append(go, act(t.back, false, backToSettings))
       break
     }
     case 'connecting':

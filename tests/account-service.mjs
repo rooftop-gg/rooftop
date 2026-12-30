@@ -26,6 +26,11 @@ export async function startAccounts({ app, port = 0 } = {}) {
   let count = 0
   const boards = new Map()
   let agent = ''
+  /** The question of a deletion: `{ mail }` as the hosted service asks it; none, a private or an older server. */
+  let goodbye
+  /** The next deletion is refused, as when the service fails. */
+  let refusing = false
+  const deletions = []
 
   const person = (email) => {
     if (!people.has(email)) people.set(email, { id: `a-${++count}`, email, name: null, lang: null, servers: [], password: null })
@@ -51,7 +56,7 @@ export async function startAccounts({ app, port = 0 } = {}) {
   const entryOf = (request) => sessions.get(tokenOf(request))
   const signedIn = (request) => entryOf(request)?.person
   const fresh = (token) => !old.has(token)
-  const seen = ({ id, name, email, lang, servers, password }, token) => ({ signedIn: true, player: id, name, email, lang, servers, sessionId: sidOf(token), hasPassword: !!password, fresh: fresh(token) })
+  const seen = ({ id, name, email, lang, servers, password }, token) => ({ signedIn: true, player: id, name, email, lang, servers, sessionId: sidOf(token), hasPassword: !!password, fresh: fresh(token), ...(goodbye ? { goodbye } : {}) })
   const opened = (one, request, answer) => {
     const token = randomUUID()
     const now = Date.now()
@@ -117,6 +122,8 @@ export async function startAccounts({ app, port = 0 } = {}) {
     if (path === '/account/delete') {
       if (!who) return answer(401, { error: 'signed out' })
       if (!fresh(tokenOf(request))) return answer(403, { error: 'stale' })
+      if (refusing) { refusing = false; return answer(500, { error: 'down' }) }
+      deletions.push(body)
       for (const [token, one] of sessions) if (one.person === who) sessions.delete(token)
       people.delete(who.email)
       // As the real one (server/account/service.ts): a signed receipt, which the page takes to a front desk that is not in this same program.
@@ -199,6 +206,10 @@ export async function startAccounts({ app, port = 0 } = {}) {
     /** Whether an address has an account here. */
     known: (email) => people.has(email),
     agent: () => agent,
+    askWhy: (given) => { goodbye = given },
+    refuseOnce: () => { refusing = true },
+    /** What each deletion said. */
+    deletions,
     /** A session left open since long before now. */
     age: (email) => { for (const [token, one] of sessions) if (one.person?.email === email) old.add(token) },
     /** The servers an account knows. */

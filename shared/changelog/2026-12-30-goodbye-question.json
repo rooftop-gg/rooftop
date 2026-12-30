@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "new",
+      "fr": "Quand tu supprimes ton compte, tu peux dire pourquoi, si tu veux. Sans réponse, tu reçois un seul email.",
+      "en": "When you delete your account, you can say why, if you like. If you don't answer, you get one single email.",
+      "es": "Cuando eliminas tu cuenta, puedes decir por qué, si quieres. Si no respondes, recibes un único correo.",
+      "es-419": "Cuando eliminas tu cuenta, puedes decir por qué, si quieres. Si no respondes, recibes un solo correo.",
+      "pt": "Ao excluir sua conta, você pode dizer o motivo, se quiser. Se não responder, recebe um único e-mail.",
+      "pt-PT": "Quando eliminas a tua conta, podes dizer porquê, se quiseres. Se não responderes, recebes um único e-mail.",
+      "de": "Wenn du dein Konto löschst, kannst du den Grund nennen, wenn du magst. Ohne Antwort bekommst du eine einzige E-Mail.",
+      "ja": "アカウントを削除するとき、よければ理由を伝えられるようになりました。回答がない場合は、メールが1通だけ届きます。",
+      "zh-CN": "删除账号时，你可以选择告诉我们原因。如果不回答，你只会收到一封邮件。",
+      "zh-TW": "刪除帳號時，你可以選擇告訴我們原因。如果不回答，你只會收到一封電子郵件。",
+      "ar": "عند حذف حسابك، يمكنك أن تذكر السبب إن أردت. وإن لم تجب، فستصلك رسالة بريد واحدة فقط."
+    }
+  ]
+}

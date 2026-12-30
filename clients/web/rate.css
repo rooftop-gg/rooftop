@@ -1,4 +1,4 @@
-/* « C'était comment ? »: the note after voice (src/rate.ts), in the middle of the screen over a lightly darkened app that
+/* « C'était comment ? »: the note after voice (rate.ts), in the middle of the screen over a lightly darkened app that
    stays usable (the shade lets clicks through; a click beside the card or Escape is « later »). */
 @layer look {
   .rate-shade { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgb(0 0 0 / .38); pointer-events: none; animation: rate-fade .2s ease-out }
@@ -11,7 +11,7 @@
   .rate-tx { flex: 1; min-width: 0 }
   .rate-tx b { display: block; font-size: calc(16px * var(--font-scale, 1)); font-weight: 700; line-height: 1.2 }
   .rate-sub { display: block; font-size: calc(12px * var(--font-scale, 1)); color: var(--t3, #A2A2B2); margin-top: 3px }
-  .rate-x { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--t3, #A2A2B2); background: none; border: 0; cursor: pointer; margin: -4px -6px 0 0; flex: none }
+  .rate-x { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--t3, #A2A2B2); background: none; border: 0; cursor: pointer; margin-block: -4px 0; margin-inline: 0 -6px; flex: none }
   .rate-x:hover { background: var(--s3, #26262E); color: var(--t1, #F7F7FA) }
   .rate-x .ico { width: 14px; height: 14px }
   .rate-scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 14px }
@@ -43,5 +43,32 @@
   .rate-act .ico { width: 13px; height: 13px; margin-right: 5px }
   .rate-thanks { display: flex; align-items: center; gap: 8px; padding: 18px 16px; font-weight: 700; font-size: calc(14px * var(--font-scale, 1)) }
   .rate-thanks .ico { color: var(--green, #34E58C) }
+  /* The window that deletes the account (goodbye.ts): the same card, in a real dialog; at the bottom of a phone. */
+  .rate-shade.bye { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; box-sizing: border-box; pointer-events: auto; outline: none }
+  .bye::backdrop { background: none }
+  .bye .rate-card { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto }
+  .bye .rate-sub { line-height: 1.45; margin-top: 5px }
+  .bye .rate-more { margin-top: 16px }
+  .bye .rate-more > .rate-sub { margin-top: 0 }
+  .bye .rate-chips { gap: 7px }
+  .bye .rate-act { gap: 8px; margin-top: 4px }
+  .bye .rate-chip:focus-visible, .bye .rate-x:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px }
+  .bye-refused { margin: 0; color: var(--ember) }
+  .bye-refused:empty { display: none }
+  @media (max-width: 640px) {
+    .rate-shade.bye { place-items: end stretch }
+    .bye .rate-card { width: 100%; max-height: calc(100dvh - var(--safe-top, 0px) - 12px); border-width: 1px 0 0; border-radius: 20px 20px 0 0; background: var(--s1) }
+    .bye .rate-in { padding: 10px 18px calc(28px + var(--safe-bottom, 0px)) }
+    .bye .rate-in::before { content: ''; display: block; width: 40px; height: 4px; margin: 0 auto 14px; border-radius: 999px; background: var(--hairline-strong) }
+    .bye .rate-thanks { padding: 22px 18px calc(28px + var(--safe-bottom, 0px)) }
+    .bye .rate-x { display: none }
+    .bye .rate-hd b { font-size: calc(20px * var(--font-scale, 1)) }
+    .bye .rate-sub, .bye-refused { font-size: calc(13.5px * var(--font-scale, 1)) }
+    .bye .rate-more label { font-size: calc(15px * var(--font-scale, 1)) }
+    .bye .rate-chip { height: auto; min-height: 44px; padding: 6px 14px; border-radius: 12px; font-size: calc(14px * var(--font-scale, 1)) }
+    .bye .rate-more textarea { height: 76px; font-size: calc(16px * var(--font-scale, 1)) }
+    .bye .rate-act { flex-direction: column-reverse }
+    .bye .rate-act .b { width: 100%; min-height: 48px; justify-content: center; border-radius: 12px; font-size: calc(15px * var(--font-scale, 1)) }
+  }
   @media (prefers-reduced-motion: reduce) { .rate-shade, .rate-card { animation: none } }
 }

@@ -247,11 +247,6 @@ export function sureAct(label: string, run: () => void): HTMLButtonElement {
   button.classList.add('danger', 'b-danger'); button.classList.remove('b-soft')
   return button
 }
-export function danger(button: HTMLButtonElement): HTMLButtonElement {
-  button.classList.add('danger', 'b-danger'); button.classList.remove('b-soft')
-  return button
-}
-
 
 // Dragging someone onto a room, as on TeamSpeak: for those who may move them.
 const tree = $('#people')

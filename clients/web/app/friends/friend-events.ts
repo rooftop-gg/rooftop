@@ -13,7 +13,7 @@ import { win } from '../../scene'
 import { $, kept, make, net, norm, rooftop, spacePool, viewer, voice, voiceNet } from '../core'
 import { shell } from '../shell'
 import {
-  accountState, blockFailed, isBlocked, boardMode, cancelDeferredHubBoot, clearPeople, closeDm, closeSpaces, conversation, conversationsState, dismissFriendVoiceToast, enter, feedbackUi, finishRebootIfActive,
+  accountState, blockFailed, isBlocked, boardMode, cancelDeferredHubBoot, clearPeople, closeDm, closeSpaces, conversation, conversationsState, dismissFriendVoiceToast, enter, erasure, feedbackUi, finishRebootIfActive,
   dmDockArrive, dmDockShows, friendOnlineTold, friendsState, goToRoom, hearSound, home, inboxState, inviteScope, isAlertsSilenced, isLeavingSpace, isStreamerMode,
   knownBase, leaveNothing, lineRefused, liveEventsState, lookingChanged, discoverPanel, lootPanel, maybeOpenFirstLaunchChoice,
   myMentionAliases, myName, navigationState, noteAsMessage, notesOpen, NOTIFY_TEXT, notifyCallsOn, notifyDmOn, notifyFriendVoiceOn, notifyFriendsOn,
@@ -560,6 +560,12 @@ home.onDraft((draft) => {
   }
 })
 home.onRevoked(() => {
+  // Deleting the account closes its sessions: no news, unless the deletion fails.
+  if (erasure.on) erasure.revoked = true
+  else leaveRevoked()
+})
+/** This session was closed from elsewhere: nothing stays, and the door says so. */
+export function leaveRevoked(): void {
   clearPendingNotify()
   try { sessionStorage.setItem('rooftop.revoked', '1') } catch { /* ignore */ }
   if (voice.channel || voice.call) voice.leave()
@@ -567,7 +573,7 @@ home.onRevoked(() => {
   net.disconnect()
   home.stop()
   void rooftop.account.signOut().finally(() => leaveNothing())
-})
+}
 home.onServerReboot((info) => startRebootCountdown(info))
 addEventListener('focus', () => paint())
 
