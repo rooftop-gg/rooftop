@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "ios",
+      "kind": "fixed",
+      "fr": "Les messages avec citation (comme les réponses du support) s'affichent en entier sur iPhone, sans être coupés.",
+      "en": "Quoted messages (including Rooftop Support replies) now display in full on iPhone without cutting off text.",
+      "es": "Los mensajes con cita (como las respuestas del soporte) se muestran completos en iPhone, sin cortarse.",
+      "es-419": "Los mensajes con cita (como las respuestas de soporte) se muestran completos en iPhone, sin cortarse.",
+      "pt": "Mensagens com citação (como respostas do suporte) agora aparecem inteiras no iPhone, sem cortes.",
+      "pt-PT": "As mensagens com citação (como as respostas do suporte) aparecem agora inteiras no iPhone, sem cortes.",
+      "de": "Nachrichten mit Zitat (wie Support-Antworten) erscheinen auf dem iPhone jetzt vollständig, ohne Abschneiden.",
+      "ja": "引用付きメッセージ（サポート返信など）が iPhone で途中切れせず全文表示されるようになりました。",
+      "zh-CN": "带引用的消息（包括客服回复）现在会在 iPhone 上完整显示，不再被截断。",
+      "zh-TW": "帶引用的訊息（包括客服回覆）現在會在 iPhone 上完整顯示，不再被截斷。",
+      "ar": "تظهر الرسائل المقتبسة (بما فيها ردود الدعم) الآن كاملة على iPhone دون قص النص."
+    }
+  ]
+}

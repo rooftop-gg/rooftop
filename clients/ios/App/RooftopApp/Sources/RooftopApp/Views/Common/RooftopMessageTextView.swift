@@ -170,6 +170,7 @@ public struct RooftopMessageTextView: View {
                 spoilerCounter: spoilerCounter
             ))
             .tracking(CGFloat(resolved.font.letterSpacingEm) * baseSize)
+            .fixedSize(horizontal: false, vertical: true)
 
         case .heading(let level, let nodes):
             let hSize: CGFloat = level == 1 ? CGFloat(20.0 * textScale) : (level == 2 ? CGFloat(17.5 * textScale) : CGFloat(15.5 * textScale))
@@ -185,6 +186,7 @@ public struct RooftopMessageTextView: View {
                 spoilerCounter: spoilerCounter
             ))
             .tracking(CGFloat(resolved.font.letterSpacingEm) * hSize)
+            .fixedSize(horizontal: false, vertical: true)
 
         case .subtext(let nodes):
             let subSize = CGFloat(12.0 * textScale)
@@ -199,6 +201,7 @@ public struct RooftopMessageTextView: View {
                 surfaces: surfaces,
                 spoilerCounter: spoilerCounter
             ))
+            .fixedSize(horizontal: false, vertical: true)
 
         case .list(_, let items):
             VStack(alignment: .leading, spacing: 3) {
@@ -222,30 +225,36 @@ public struct RooftopMessageTextView: View {
                             spoilerCounter: spoilerCounter
                         ))
                         .tracking(CGFloat(resolved.font.letterSpacingEm) * baseSize)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.leading, CGFloat(item.indent * 16))
                 }
             }
 
         case .quote(let nodes):
-            HStack(alignment: .top, spacing: 8) {
+            // Draw the quote bar as a leading overlay so the shape never claims vertical space
+            // inside VStack/LazyVStack and squeezes or truncates following paragraphs.
+            Text(buildInlineAttributed(
+                nodes,
+                openGlyph: openGlyph,
+                closeGlyph: closeGlyph,
+                baseSize: baseSize,
+                baseBold: false,
+                baseColor: palette.textSecondary,
+                resolved: resolved,
+                surfaces: surfaces,
+                spoilerCounter: spoilerCounter
+            ))
+            .tracking(CGFloat(resolved.font.letterSpacingEm) * baseSize)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 11)
+            .padding(.vertical, 2)
+            .overlay(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(palette.textMuted)
                     .frame(width: 3)
-                Text(buildInlineAttributed(
-                    nodes,
-                    openGlyph: openGlyph,
-                    closeGlyph: closeGlyph,
-                    baseSize: baseSize,
-                    baseBold: false,
-                    baseColor: palette.textSecondary,
-                    resolved: resolved,
-                    surfaces: surfaces,
-                    spoilerCounter: spoilerCounter
-                ))
-                .tracking(CGFloat(resolved.font.letterSpacingEm) * baseSize)
+                    .padding(.vertical, 2)
             }
-            .padding(.vertical, 2)
 
         case .codeblock(let code, let lang):
             codeBlockCard(code: code, lang: lang)
