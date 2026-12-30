@@ -30,6 +30,10 @@ When a client reports a crash or call error to `POST /api/report`, the server sc
 
 Installation deduplication uses a salted HMAC over a pseudonymous installation ID and a rotating 14-day network hash. Raw IPs are not retained in incident summaries.
 
+## When You Delete Your Account
+
+On managed `rooftop.gg`, the window that deletes your account asks why, and answering is optional. An answer is kept with the other feedback for at most 180 days, without your name, email address, account or device. If you leave it empty, one single email may ask you once, just after the deletion; your address is not kept for it. Self-hosted servers ask nothing and send nothing.
+
 ## Optional Operator Alerts
 
 Self-hosted operators who want server alert webhooks can explicitly set `ZENHOOK_URL` (and optional channel overrides) in `.env`. When unset (the default), no webhook traffic leaves the server.

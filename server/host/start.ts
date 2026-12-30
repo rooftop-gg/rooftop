@@ -24,7 +24,7 @@ import { clientFiles } from './client'
 import { openDaily } from './daily'
 import { openDecisions } from './decisions'
 import { openDesk } from './desk'
-import { forgetFeedback, toOffice } from './feedback'
+import { forgetFeedback, keepGoodbye, toOffice } from './feedback'
 import { listen } from './listen'
 import { openNodeMetrics } from './node-metrics'
 import { openNumbers } from './numbers'
@@ -163,6 +163,7 @@ export function start(options: Options = {}) {
           runStep('audioIncidents', () => host.audioIncidents.forget(id))
           if (errs.length > 0) throw new Error(errs.join('; '))
         },
+        onGoodbye: (answer) => keepGoodbye(host, answer, rootAddress || (host.hosted ? `https://${host.hosted.front}` : '')),
       })
   host.authoritativeAccounts = Boolean(accountService && !externalAccounts)
   if (accountService) {
