@@ -1425,7 +1425,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     }
                     val hasEncrypted = snap.messagesByChannel.values.any { l -> l.any { it.e2ee != null } }
                     if (hasEncrypted && snap.meMemberId.isNotBlank()) {
-                        openPlaceE2eeOffline(resolvedBase, snap.meMemberId)
+                        openPlaceE2eeOffline(resolvedBase, snap.meMemberId, cachedMe)
                     }
                     val decryptedMsgs = snap.messagesByChannel.mapValues { (chId, list) ->
                         list.map { if (it.e2ee != null) decryptChannelMessage(chId, it, sendSyncOp = false) else it }
@@ -4010,6 +4010,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 devicePrefix = "android",
                 withVault = true,
                 storageKeyB64 = storageKey,
+                account = ownerId,
             )
         }.onFailure { err ->
             AndroidErrorReporter.report("android_e2ee", "e2ee_home_init_failed", err)
@@ -4033,7 +4034,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Opens the sealed local Place E2EE engine without requiring a live socket (for offline cache decryption). */
-    private fun openPlaceE2eeOffline(serverBase: String, memberId: String) {
+    private fun openPlaceE2eeOffline(serverBase: String, memberId: String, account: String = "") {
         if (serverBase.isBlank() || memberId.isBlank() || leavingAccount || !NativeE2eeEngine.isLoaded) return
         if (!placeNeedsE2ee(serverBase)) {
             if (placeE2eeBase != serverBase || placeE2ee?.ownerId != memberId) {
@@ -4072,6 +4073,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         devicePrefix = "android",
                         withVault = false,
                         storageKeyB64 = key,
+                        account = accountOwner.ifBlank { account },
                     )
                 },
             )
@@ -4144,6 +4146,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             devicePrefix = "android",
                             withVault = false,
                             storageKeyB64 = key,
+                            account = accountOwner,
                         )
                     },
                 )

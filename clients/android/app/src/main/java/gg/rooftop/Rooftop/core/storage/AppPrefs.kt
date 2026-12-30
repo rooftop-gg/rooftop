@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import gg.rooftop.Rooftop.core.crypto.E2EE_FILES
+import gg.rooftop.Rooftop.core.crypto.hasStatesToOpen
 import gg.rooftop.Rooftop.core.model.withDraftLang
 import gg.rooftop.Rooftop.core.model.SavedCustomServer
 import gg.rooftop.Rooftop.core.model.SOUND_VOLUME
@@ -338,9 +338,7 @@ class AppPrefs(context: Context) {
                 KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.getKey(KEYSTORE_E2EE_ALIAS, null) as? SecretKey
             override fun make() = makeKeystoreMasterKey()
         },
-        hasStates = {
-            File(appFilesDir, E2EE_FILES).listFiles()?.any { it.isFile && it.name.endsWith(".json") } == true
-        },
+        hasStates = { hasStatesToOpen(appFilesDir) },
     )
 
     /** Read-only lookup of an existing per-account E2EE storage key (never creates or rotates keys). */
