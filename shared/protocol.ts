@@ -221,8 +221,8 @@ export type ClientMessage =
   | { t: 'category'; op: 'rename'; id: string; name: string }
   | { t: 'category'; op: 'delete'; id: string }
   | { t: 'category'; op: 'reorder'; ids: string[] }
-  | { t: 'role'; op: 'create'; name: string; color?: string; badge?: string; hoist?: boolean; perms?: number }
-  | { t: 'role'; op: 'update'; id: string; name?: string; color?: string; badge?: string; hoist?: boolean; perms?: number }
+  | { t: 'role'; op: 'create'; name: string; color?: string; badge?: string; hoist?: boolean; perms?: number; permsV2?: boolean }
+  | { t: 'role'; op: 'update'; id: string; name?: string; color?: string; badge?: string; hoist?: boolean; perms?: number; permsV2?: boolean }
   | { t: 'role'; op: 'delete'; id: string }
   | { t: 'role'; op: 'reorder'; ids: string[] }
   | { t: 'role'; op: 'assign'; member: string; roleIds: string[] }

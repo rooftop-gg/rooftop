@@ -1,6 +1,6 @@
 import { SUPPORT_BOT_ID } from '../../../shared/home'
 import { cleanReportDetail, GRAVE_WHYS, REPORT_DETAIL_MIN, reportWhyOf } from '../../../shared/protocol'
-import { isPauseMinutes, leads, mayLift, outranks } from '../../../shared/roles'
+import { canIn, isPauseMinutes, mayLift, outranks, PERM } from '../../../shared/roles'
 import { DEFAULT_REPORT_COOLDOWN_MS, NEW_ACCOUNT_REPORTS_PER_DAY, REPORTS_PER_DAY } from '../../admin/reports'
 import type { Handlers, Place } from '../types'
 
@@ -104,27 +104,45 @@ export const moderationMessages = (place: Place) => {
       place.moderation.pushReports(roomId)
       return tell(ws, { t: 'reported', ...n })
     },
-    reports({ ws, me }, message) {
+    reports({ ws, id, me }, message) {
       const room = message.channel ? place.rights.roomOf(message.channel) ?? store.channel(message.channel) : null
       if (message.channel && !room) return fail(ws, 'bad')
-      if (!place.rights.leadsHere(room, me)) return fail(ws, 'forbidden')
+      const curRoles = store.roles()
+      const canViewReports = room
+        ? (place.rights.leadsHere(room, me) || place.rights.channelCaps(id, room, { member: me, roles: curRoles }).moderate)
+        : (place.rights.leadsHere(null, me)
+          || canIn(me, null, PERM.MANAGE_MESSAGES, curRoles)
+          || canIn(me, null, PERM.TIMEOUT, curRoles)
+          || canIn(me, null, PERM.TIMEOUT_BAN, curRoles))
+      if (!canViewReports) return fail(ws, 'forbidden')
       return tell(ws, { t: 'reports', channel: message.channel, entries: store.roomReports(room?.id ?? '') })
     },
-    report_act({ ws, me }, message) {
+    report_act({ ws, id, me }, message) {
       const one = typeof message.id === 'number' ? store.roomReport(message.id) : null
       if (!one || one.state !== 'open') return fail(ws, 'bad')
       const room = one.room ? store.channel(one.room) : null
       if (one.room && !room) return fail(ws, 'bad')
+      const curRoles = store.roles()
+      const overrides = room ? store.channelOverrides(room.id) : undefined
       // Acted on by whoever is above who it is about: a report about a mod is the owner's, one about the owner nobody's
       // here (the grave ones reach the team).
       const target = place.members.roleOf(one.target)
-      if (target ? !outranks(room, me, target, store.roles()) : !leads(room, me)) return fail(ws, 'forbidden')
+      const canActHere = room
+        ? (place.rights.leadsHere(room, me) || place.rights.channelCaps(id, room, { member: me, roles: curRoles, overrides }).moderate)
+        : (place.rights.leadsHere(null, me)
+          || canIn(me, null, PERM.MANAGE_MESSAGES, curRoles)
+          || canIn(me, null, PERM.TIMEOUT, curRoles)
+          || canIn(me, null, PERM.TIMEOUT_BAN, curRoles))
+      if (target ? !outranks(room, me, target, curRoles) : !canActHere) return fail(ws, 'forbidden')
       // Never on a room one does not see into: the staff above its maker stay out of a locked one.
-      if (room && !place.rights.leadsHere(room, me)) return fail(ws, 'forbidden')
+      if (room && !canActHere) return fail(ws, 'forbidden')
       if (message.act === 'delete') {
+        if (!canIn(me, room, PERM.MANAGE_MESSAGES, curRoles, overrides)) return fail(ws, 'forbidden')
         const said = one.message ? store.message(one.message) : null
         if (!one.message) return fail(ws, 'bad')
         if (said) {
+          const guard = place.moderation.guardAntiNuke(me, 'msg_delete', { count: 1 })
+          if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
           const wasPinned = !!room?.pins?.includes(said.id)
           store.unsay(said.id)
           place.rooms.toWhoMay(said.channel, { t: 'unsaid', channel: said.channel, message: said.id })
@@ -133,11 +151,18 @@ export const moderationMessages = (place: Place) => {
         }
         store.closeRoomReports(one.id, 'deleted', me.id)
       } else if (message.act === 'pause') {
+        if (!canIn(me, room, PERM.TIMEOUT, curRoles, overrides)) return fail(ws, 'forbidden')
         if (!target || !isPauseMinutes(message.minutes)) return fail(ws, 'bad')
+        const guard = place.moderation.guardAntiNuke(me, 'timeout', { target })
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
         place.moderation.pause(one.room, target.id, message.minutes * 60_000, `report:${one.why}`, me.id)
         place.moderation.logMod(one.room, me, 'pause', target, String(message.minutes), `report:${one.why}`)
         store.closeRoomReports(one.id, 'paused', me.id)
       } else if (message.act === 'dismiss') {
+        const canDismiss = canIn(me, room, PERM.MANAGE_MESSAGES, curRoles, overrides)
+          || canIn(me, room, PERM.TIMEOUT, curRoles, overrides)
+          || canIn(me, room, PERM.TIMEOUT_BAN, curRoles, overrides)
+        if (!canDismiss) return fail(ws, 'forbidden')
         place.moderation.logMod(one.room, me, 'report-dismiss', target, undefined, one.why)
         store.closeRoomReports(one.id, 'dismissed', me.id)
       } else return fail(ws, 'bad')
@@ -197,12 +222,14 @@ export const moderationMessages = (place: Place) => {
         place.reads.baselineNewlyReadable(beforeAccess)
       }
       else if (message.op === 'unban') {
-        if (!mayLift(null, me, store.bannedBy(target.id))) return fail(ws, 'forbidden')
+        if (!mayLift(null, me, store.bannedBy(target.id)) && !canIn(me, null, PERM.TIMEOUT_BAN, curRolesMod)) return fail(ws, 'forbidden')
         const beforeAccess = place.reads.captureReadableText([target.id])
         store.setBanned(target.id, false)
         place.reads.baselineNewlyReadable(beforeAccess)
       }
       else if (message.op === 'remove' || message.op === 'ban') {
+        const guard = place.moderation.guardAntiNuke(me, 'ban', { target })
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
         if (message.op === 'ban') store.setBanned(target.id, true, me.id)
         else store.setLeft(target.id, true)
         place.e2ee.reconcileChannelAccess({ memberIds: new Set([target.id]) })
@@ -220,8 +247,13 @@ export const moderationMessages = (place: Place) => {
       if (!target || dest?.kind !== 'voice') return fail(ws, 'bad')
       // Whoever leads where they go, above them, and above them where they are (honors RBAC v2 roles & MODERATE_VOICE).
       const from = voices.get(target.id)?.channel
+      const fromRoom = from ? store.channel(from) : null
       const curRolesMove = store.roles()
-      if (!outranks(dest, me, target, curRolesMove) || (from && !outranks(store.channel(from), me, target, curRolesMove))) return fail(ws, 'forbidden')
+      if (
+        !outranks(dest, me, target, curRolesMove)
+        || !canIn(me, dest, PERM.MODERATE_VOICE, curRolesMove, store.channelOverrides(dest.id))
+        || (fromRoom && (!outranks(fromRoom, me, target, curRolesMove) || !canIn(me, fromRoom, PERM.MODERATE_VOICE, curRolesMove, store.channelOverrides(fromRoom.id))))
+      ) return fail(ws, 'forbidden')
       // The call is held on one device, and that device walks: it asks for the pass like any other entry.
       const holder = holders.get(target.id)
       if (holder) {

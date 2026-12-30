@@ -549,6 +549,7 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
         color: WOW_RARITY.uncommon.hex,
         hoist: false,
         perms: DEFAULT_MEMBER_PERMS,
+        permsV2: true,
       })
       activeTab = 'look'
     })
@@ -638,6 +639,7 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
           badge: tpl.badge,
           hoist: tpl.hoist,
           perms: tpl.perms,
+          permsV2: true,
         })
       })
       tplRow.append(b)

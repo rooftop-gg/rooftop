@@ -99,7 +99,7 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
   const {
     addModLog, modLog, modLogAll, roomReportsToday, lastRoomReportAt, hasOpenRoomReport, addRoomReport, roomReports, roomReport, openReportCounts, closeRoomReports,
     setPause, clearPause, pauseOf, pauses, setRoomOwner, setRoomMod, isRoomMod, setRoomBanned, roomBanBy,
-    roomBanners, isRoomBanned, setRoomTags,
+    roomBanners, isRoomBanned, setRoomTags, antiNukeFreezeOf, setAntiNukeFreeze, clearAntiNukeFreeze,
   } = moderationPart(db)
   const {
     roles, role, createRole, updateRole, deleteRole, reorderRoles, memberRoles, allMemberRoles, membersWithRole,
@@ -181,7 +181,7 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
     channels, channel, createChannel, renameChannel, reorderChannels, deleteChannel, setChannelCategory, cloneChannel,
     categories, category, createCategory, renameCategory, deleteCategory, reorderCategories, seedIn,
     setEphemeral, setTopic, setRoomTags,
-    setReadonly, setNoInvite, setAccess, rotateRoomKey, grantRoomKey, revokeRoomKey, transferRoomKeys, roomKeys, roomKeyAt, setMuteOnJoin, setMicLocked, setModKickOnly, setBitrate, setTag, setImage, setRoomBg, setRoomBanner, setStylePolicy, addModLog, modLog, modLogAll, roomReportsToday, lastRoomReportAt, hasOpenRoomReport, addRoomReport, roomReports, roomReport, openReportCounts, closeRoomReports, setPause, clearPause, pauseOf, pauses, addPin, removePin, atOnce, setTextId, textIdOf, separateVoiceText, setRoomOwner, roomMods, setRoomMod, isRoomMod, roomBans, setRoomBanned, roomBanBy, roomBanners, isRoomBanned, recordRoomVisitor, roomVisitorIds, allRoomVisitors,
+    setReadonly, setNoInvite, setAccess, rotateRoomKey, grantRoomKey, revokeRoomKey, transferRoomKeys, roomKeys, roomKeyAt, setMuteOnJoin, setMicLocked, setModKickOnly, setBitrate, setTag, setImage, setRoomBg, setRoomBanner, setStylePolicy, addModLog, modLog, modLogAll, roomReportsToday, lastRoomReportAt, hasOpenRoomReport, addRoomReport, roomReports, roomReport, openReportCounts, closeRoomReports, setPause, clearPause, pauseOf, pauses, antiNukeFreezeOf, setAntiNukeFreeze, clearAntiNukeFreeze, addPin, removePin, atOnce, setTextId, textIdOf, separateVoiceText, setRoomOwner, roomMods, setRoomMod, isRoomMod, roomBans, setRoomBanned, roomBanBy, roomBanners, isRoomBanned, recordRoomVisitor, roomVisitorIds, allRoomVisitors,
     file, addFile, letGoFile, totalFileBytes, memberFileBytesSince,
     message, write, latestChannelCandidates, sentAs, edit, history, historyAround, historyAfter, threadsFor, search, latestIn, latestAtOrBefore, readsPostJoinAt: () => readsPostJoinAt, readUpTo, setReadUpTo, writtenAfter, writtenByOthers, writtenIn, react, reactionsOf, unsay, recordUnsaid, recentUnsaid, saidSince, lastSaid, messagesByAuthor, seen, setSeen, forgetMember, anonymizeMember,
     webhook, webhooks, webhookAvatarsFor, moveRoomWebhooks, webhookCount, createWebhook, updateWebhook, rotateWebhook, deleteWebhook, webhookGithubSecret, writeWebhookMessage, editWebhookMessage, deleteWebhookMessage,

@@ -10,7 +10,7 @@ import {
 } from '../../shared/protocol'
 import {
   canIn, canManageRole, cleanRoleBadge, cleanRoleColor, cleanRoleName, highestRolePosition,
-  isAccessWho, isPlaceAdmin, PERM, PERM_ALL, permMaskFromNames, permNamesOf, SYSTEM_ROLE_IDS,
+  isAccessWho, isPlaceAdmin, PERM, PERM_ALL, permMaskFromNames, permNamesOf, SERVER_PERM_BITS, SYSTEM_ROLE_IDS,
 } from '../../shared/roles'
 import { spaceLink } from '../../shared/space-search'
 import { acquireUploadSlot } from '../files/blob'
@@ -275,7 +275,7 @@ export const openAgentServers = (place: Place) => {
   const actorPermMask = (me: RichMember, placeAdmin: boolean, roles: readonly Role[]): number => {
     if (placeAdmin) return PERM_ALL
     let m = 0
-    for (const bit of Object.values(PERM)) if (bit <= PERM.TIMEOUT_BAN && canIn(me, null, bit, roles)) m |= bit
+    for (const bit of SERVER_PERM_BITS) if (canIn(me, null, bit, roles)) m |= bit
     return m
   }
 

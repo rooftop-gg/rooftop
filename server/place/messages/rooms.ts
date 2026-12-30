@@ -3,7 +3,7 @@ import {
   cleanTags, cleanTopic, formatSystemEvent, isImageType, isRoomTag, VOICE_BITRATE_MAX, VOICE_BITRATE_MIN,
 } from '../../../shared/protocol'
 import {
-  accessWho, canAdminOwnedRoom, GUEST_TARGET, highestRolePosition, isPauseMinutes, leads, mayChangeAccess, mayKickInRoom, mayLift, mayNameRoomMod, outranks, PERM, stepIn, SYSTEM_ROLE_IDS,
+  accessWho, canAdminOwnedRoom, canIn, GUEST_TARGET, highestRolePosition, isPauseMinutes, leads, mayChangeAccess, mayKickInRoom, mayNameRoomMod, outranks, PERM, stepIn, SYSTEM_ROLE_IDS,
 } from '../../../shared/roles'
 import { same } from '../keys'
 import { hasForbiddenIdentityText } from '../../services/safety'
@@ -78,10 +78,12 @@ export const roomsMessages = (place: Place) => {
         return
       }
       const curRolesMod = store.roles()
-      const modCaps = place.rights.channelCaps(id, room, { member: me, roles: curRolesMod })
+      const roomOverrides = store.channelOverrides(room.id)
+      const modCaps = place.rights.channelCaps(id, room, { member: me, roles: curRolesMod, overrides: roomOverrides })
       if (!modCaps.moderate || store.isRoomBanned(room.id, id)) return fail(ws, 'forbidden')
       if (message.op === 'unban') {
-        if (target.id === id || !outranks(room, me, target, curRolesMod) || !mayLift(room, me, store.roomBanBy(room.id, target.id))) return fail(ws, 'forbidden')
+        const canBanHere = canIn(me, room, PERM.TIMEOUT_BAN, curRolesMod, roomOverrides)
+        if (target.id === id || !outranks(room, me, target, curRolesMod) || !canBanHere) return fail(ws, 'forbidden')
         const beforeAccess = place.reads.captureReadableText([target.id])
         store.setRoomBanned(room.id, target.id, false)
         place.reads.baselineNewlyReadable(beforeAccess)
@@ -93,38 +95,49 @@ export const roomsMessages = (place: Place) => {
       }
       if (!outranks(room, me, target, curRolesMod)) return fail(ws, 'forbidden')
       if (message.op === 'mute') {
+        if (!canIn(me, room, PERM.MODERATE_VOICE, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
         place.moderation.hush(room.id, target.id)
         done()
         return
       }
       if (message.op === 'unmute') {
+        if (!canIn(me, room, PERM.MODERATE_VOICE, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
         if (!place.moderation.unhush(room.id, target.id)) return fail(ws, 'bad')
         done()
         return
       }
       if (message.op === 'deafen') {
+        if (!canIn(me, room, PERM.MODERATE_VOICE, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
         place.moderation.deafenInRoom(room.id, target.id)
         done()
         return
       }
       if (message.op === 'undeafen') {
+        if (!canIn(me, room, PERM.MODERATE_VOICE, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
         if (!place.moderation.undeafenInRoom(room.id, target.id)) return fail(ws, 'bad')
         done()
         return
       }
       if (message.op === 'pause') {
+        if (!canIn(me, room, PERM.TIMEOUT, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
         if (!isPauseMinutes(message.minutes)) return fail(ws, 'bad')
+        const guard = place.moderation.guardAntiNuke(me, 'timeout', { target })
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
         place.moderation.pause(room.id, target.id, message.minutes * 60_000, reason, me.id)
         done(String(message.minutes))
         return
       }
       if (message.op === 'unpause') {
-        const canLiftPlacePause = leads(null, me)
+        if (!canIn(me, room, PERM.TIMEOUT, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
+        const canLiftPlacePause = leads(null, me) || canIn(me, null, PERM.TIMEOUT, curRolesMod)
         if (!place.moderation.liftPause(room.id, target.id, canLiftPlacePause)) return fail(ws, 'bad')
         done()
         return
       }
       if (message.op === 'ban') {
+        if (!canIn(me, room, PERM.TIMEOUT_BAN, curRolesMod, roomOverrides)) return fail(ws, 'forbidden')
+        const guard = place.moderation.guardAntiNuke(me, 'ban', { target })
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
         store.setRoomBanned(room.id, target.id, true, me.id)
         // Ban and wipe: what they wrote in the room's text in the last 24 h goes with them.
         let wiped = 0

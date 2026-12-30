@@ -146,10 +146,24 @@ export function moderationPart(db: Database) {
     const cleaned = cleanTags(tags)
     db.query('UPDATE channels SET tags = ? WHERE id = ?').run(cleaned.length ? JSON.stringify(cleaned) : '', id)
   }
+  type AntiNukeFreezeRow = { member: string; until: number; reason: string; at: number }
+  const clearAntiNukeFreeze = (member: string): boolean =>
+    db.query('DELETE FROM anti_nuke_freezes WHERE member = ?').run(member).changes > 0
+  const antiNukeFreezeOf = (member: string, now = Date.now()): AntiNukeFreezeRow | null => {
+    const row = db.query('SELECT member, until, reason, at FROM anti_nuke_freezes WHERE member = ?').get(member) as AntiNukeFreezeRow | null
+    if (row && row.until <= now) { clearAntiNukeFreeze(member); return null }
+    return row
+  }
+  const setAntiNukeFreeze = (member: string, until: number, reason: string, at = Date.now()): void => {
+    db.query(
+      'INSERT INTO anti_nuke_freezes (member, until, reason, at) VALUES (?, ?, ?, ?) ON CONFLICT (member) DO UPDATE SET until = excluded.until, reason = excluded.reason, at = excluded.at',
+    ).run(member, until, reason.slice(0, 200), at)
+  }
   return {
     addModLog, modLog, modLogAll, roomReportsToday, lastRoomReportAt, hasOpenRoomReport, addRoomReport, roomReports, roomReport, openReportCounts, closeRoomReports,
     setPause, clearPause, pauseOf, pauses, setRoomOwner, setRoomMod, isRoomMod, setRoomBanned, roomBanBy,
     roomBanners, isRoomBanned, setRoomTags,
+    antiNukeFreezeOf, setAntiNukeFreeze, clearAntiNukeFreeze,
   }
 }
 

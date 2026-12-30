@@ -315,6 +315,22 @@ export function databasePart(dir: string) {
       db.query("INSERT INTO settings (key, value) VALUES ('roles_migrated_v1', '1') ON CONFLICT (key) DO UPDATE SET value = '1'").run()
     })()
   }
+  // Split TIMEOUT (bit 13) from TIMEOUT_BAN (bit 11): backfill bit 13 on existing roles and channel overrides
+  // (both allow_mask and deny_mask) that already carry bit 11 so upgrades preserve every existing rule cleanly.
+  const timeoutSplitDone = (db.query("SELECT value FROM settings WHERE key = 'perms_split_timeout_v1'").get() as { value: string } | null)?.value === '1'
+  if (!timeoutSplitDone) {
+    const banBit = PERM.TIMEOUT_BAN
+    const timeoutBit = PERM.TIMEOUT
+    db.transaction(() => {
+      db.exec(`UPDATE roles SET perms_mask = perms_mask | ${timeoutBit} WHERE (perms_mask & ${banBit}) != 0`)
+      db.exec(`UPDATE channel_overrides SET allow_mask = allow_mask | ${timeoutBit} WHERE (allow_mask & ${banBit}) != 0`)
+      db.exec(`UPDATE channel_overrides SET deny_mask = deny_mask | ${timeoutBit} WHERE (deny_mask & ${banBit}) != 0`)
+      db.query("INSERT INTO settings (key, value) VALUES ('perms_split_timeout_v1', '1') ON CONFLICT (key) DO UPDATE SET value = '1'").run()
+    })()
+  }
+  // Persistent anti-nuke freezes: if a compromised non-owner mod/admin trips destructive rate limits,
+  // their destructive moderation actions stay frozen across server restarts until the Owner clears them.
+  db.exec('CREATE TABLE IF NOT EXISTS anti_nuke_freezes (member TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL)')
   // M1 (20 Dec. 2026): who comes in is a field of the room. A key stays a key; the members' « Voir » unticked becomes
   // « Rôles choisis » and leaves their line (the mode says it now); guests turned away become their own line's « Voir ».
   // The columns before « Accès » stay written (`mirrorAccess`), so the previous version, put back, opens nothing.

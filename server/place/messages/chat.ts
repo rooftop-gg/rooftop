@@ -192,6 +192,10 @@ export const chatMessages = (place: Place) => {
       if (!target) return fail(ws, 'bad')
       const policyCh = place.rights.roomOf(target.channel) ?? store.channel(target.channel)
       if (target.author !== id && (!policyCh || !place.rights.channelCaps(id, policyCh, { member: me }).deleteOthersMsg)) return fail(ws, 'forbidden')
+      if (target.author !== id) {
+        const guard = place.moderation.guardAntiNuke(me, 'msg_delete', { count: 1 })
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
+      }
       const wasPinned = !!policyCh?.pins?.includes(target.id)
       store.unsay(target.id)
       place.rooms.toWhoMay(target.channel, { t: 'unsaid', channel: target.channel, message: target.id })
@@ -205,6 +209,8 @@ export const chatMessages = (place: Place) => {
       if (!channel || channel.kind !== 'text' || typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > PURGE_MAX) return fail(ws, 'bad')
       if (!place.rights.mayIn(id, channel.id)) return fail(ws, place.rights.keptOut(id, channel.id))
       if (!place.rights.channelCaps(id, channel, { member: me }).purgeMessages) return fail(ws, 'forbidden')
+      const guard = place.moderation.guardAntiNuke(me, 'purge', { count: 1 })
+      if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
       const ids = store.lastSaid(channel.id, count)
       const wasPinned = ids.some((one) => channel.pins?.includes(one))
       // All of them or none, then everyone told.

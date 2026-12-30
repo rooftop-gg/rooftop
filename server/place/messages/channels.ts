@@ -5,7 +5,7 @@ import type { Handlers, Place } from '../types'
 
 /** The place's channels and the categories that hold them. */
 export const channelsMessages = (place: Place) => {
-  const { given, store, media, voices, holders, lastVoiceActiveAt, serverMuted, everyone, fail } = place
+  const { given, store, media, voices, holders, lastVoiceActiveAt, serverMuted, everyone, tell, fail } = place
   return {
     channel({ ws, id, me, placeAdmin }, message) {
       // Single Source of Truth: every channel op checks `place.rights.placeCaps` / `place.rights.channelCaps`.
@@ -100,6 +100,10 @@ export const channelsMessages = (place: Place) => {
       if (!may) return fail(ws, 'forbidden')
       const named = (name: string, kind: Channel['kind']): boolean => store.channels().some((one) => one.kind === kind && one.id !== was?.id && place.rights.sameName(one.name, name))
       if (message.op === 'delete') {
+        if (!was?.ephemeral) {
+          const guard = place.moderation.guardAntiNuke(me, 'channel_delete')
+          if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
+        }
         place.rooms.keepAlive(message.id)
         place.rooms.forgetChannel(message.id)
         for (const [member, voice] of [...voices]) if (voice.channel === message.id) { place.voice.cancelLeave(member); voices.delete(member); lastVoiceActiveAt.delete(member); serverMuted.delete(member); holders.delete(member); place.members.announce(member) }

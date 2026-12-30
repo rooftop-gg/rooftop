@@ -1,6 +1,23 @@
 import type { ModLogEntry, ServerMessage } from '../../shared/protocol'
+import { owns, placeStaff } from '../../shared/roles'
 import type { MemberRow } from './store'
-import type { Place } from './types'
+import type { Place, RichMember } from './types'
+
+export type AntiNukeKind = 'ban' | 'channel_delete' | 'role_delete' | 'purge' | 'msg_delete' | 'timeout'
+
+const ANTI_NUKE_WINDOW_MS = 5 * 60_000
+const ANTI_NUKE_FREEZE_MS = 24 * 3_600_000
+const ANTI_NUKE_FRESH_ACCOUNT_MS = 3_600_000
+const ANTI_NUKE_LIMITS: Record<string, number> = {
+  ban_established: 5,
+  ban_fresh: 50,
+  channel_delete: 3,
+  role_delete: 3,
+  purge: 3,
+  msg_delete: 30,
+  timeout_established: 20,
+  timeout_fresh: 50,
+}
 
 /** What a room's owner and mods do: mute, deafen, pause, and the log that keeps it. */
 export const openModeration = (place: Place) => {
@@ -136,9 +153,13 @@ export const openModeration = (place: Place) => {
   const toLeads = (roomId: string, message: ServerMessage): void => {
     const room = roomId ? store.channel(roomId) : null
     if (roomId && !room) return
+    const curRoles = store.roles()
     const payload = JSON.stringify(message)
     for (const [memberId, theirs] of sockets) {
-      if (!place.rights.leadsHere(room, place.members.roleOf(memberId))) continue
+      const who = place.members.roleOf(memberId)
+      const allowed = place.rights.leadsHere(room, who)
+        || (room ? place.rights.channelCaps(memberId, room, { member: who, roles: curRoles }).moderate : placeStaff(who, curRoles))
+      if (!allowed) continue
       for (const socket of theirs) socket.send(payload)
     }
   }
@@ -192,8 +213,72 @@ export const openModeration = (place: Place) => {
     }
   }
 
+  /**
+   * Anti-nuke circuit breaker: protects servers from compromised moderators or admins.
+   * Server Owner / Platform Owner are never throttled. Fresh raid accounts (<1 h on server)
+   * use a higher 50/5m quota so legitimate raid defense is never blocked.
+   */
+  type AntiNukeEvent = { at: number; key: string }
+  const antiNukeBuckets = new Map<string, AntiNukeEvent[]>()
+  const clearAntiNukeFreeze = (memberId: string): boolean => {
+    for (const k of [...antiNukeBuckets.keys()]) {
+      if (k.startsWith(`${memberId}\n`)) antiNukeBuckets.delete(k)
+    }
+    return store.clearAntiNukeFreeze(memberId)
+  }
+  const antiNukeFrozen = (memberId: string, now = Date.now()) => store.antiNukeFreezeOf(memberId, now)
+  const guardAntiNuke = (
+    actor: RichMember,
+    kind: AntiNukeKind,
+    opts?: { target?: MemberRow | null; count?: number; now?: number },
+  ): { ok: true } | { ok: false; wait: number; reason: string } => {
+    if (owns(null, actor)) return { ok: true }
+    const now = opts?.now ?? Date.now()
+    const frozen = store.antiNukeFreezeOf(actor.id, now)
+    if (frozen) {
+      return { ok: false, wait: Math.max(1, Math.ceil((frozen.until - now) / 1000)), reason: frozen.reason }
+    }
+    const isFresh = Boolean(opts?.target && opts.target.joined > now - ANTI_NUKE_FRESH_ACCOUNT_MS)
+    const bucketName = kind === 'ban'
+      ? (isFresh ? 'ban_fresh' : 'ban_established')
+      : kind === 'timeout'
+        ? (isFresh ? 'timeout_fresh' : 'timeout_established')
+        : kind
+    const limit = ANTI_NUKE_LIMITS[bucketName] ?? 5
+    const key = `${actor.id}\n${bucketName}`
+    const cutoff = now - ANTI_NUKE_WINDOW_MS
+    const recent = (antiNukeBuckets.get(key) ?? []).filter((e) => e.at > cutoff)
+    const weight = Math.max(1, opts?.count ?? 1)
+    let used: number
+    if ((kind === 'ban' || kind === 'timeout') && opts?.target) {
+      const distinct = new Set(recent.map((e) => e.key))
+      distinct.add(opts.target.id)
+      used = distinct.size
+    } else {
+      used = recent.length + weight
+    }
+    if (used > limit) {
+      const until = now + ANTI_NUKE_FREEZE_MS
+      const reason = `${bucketName}:${used}/${limit}`
+      store.setAntiNukeFreeze(actor.id, until, reason, now)
+      logMod('', actor, 'anti_nuke', opts?.target ?? null, reason)
+      return { ok: false, wait: Math.max(1, Math.ceil(ANTI_NUKE_FREEZE_MS / 1000)), reason }
+    }
+    const eventKey = opts?.target?.id ?? `${now}:${recent.length}`
+    if (weight === 1) recent.push({ at: now, key: eventKey })
+    else for (let i = 0; i < weight; i += 1) recent.push({ at: now, key: `${eventKey}:${i}` })
+    antiNukeBuckets.set(key, recent)
+    if (antiNukeBuckets.size > 5_000) {
+      for (const [bk, list] of antiNukeBuckets) {
+        if (!list.some((e) => e.at > cutoff)) antiNukeBuckets.delete(bk)
+      }
+    }
+    return { ok: true }
+  }
+
   return {
     hushKey, isHushed, isServerDeafened, hush, unhush, deafenInRoom, undeafenInRoom, pauseTimers, pausedIn, timePause, pause, liftPause, pushReports,
     logMod, announceSanction, KICK_EVERY, kickedAt,
+    guardAntiNuke, clearAntiNukeFreeze, antiNukeFrozen,
   }
 }

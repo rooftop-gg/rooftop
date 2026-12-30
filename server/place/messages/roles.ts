@@ -1,12 +1,12 @@
 import {
   ACCESS_PERMS, accessCell, accessWho, canIn, canManageRole, cleanRoleBadge, cleanRoleColor, cleanRoleName, GUEST_TARGET, highestRolePosition, isAccessWho,
-  mayChangeAccess, PERM, PERM_ALL, PERM_ALL_CHANNEL, SYSTEM_ROLE_IDS,
+  mayChangeAccess, PERM, PERM_ALL, PERM_ALL_CHANNEL, SERVER_PERM_BITS, SYSTEM_ROLE_IDS,
 } from '../../../shared/roles'
 import type { Handlers, Place } from '../types'
 
 /** The place's roles: made, changed, ordered, given. */
 export const rolesMessages = (place: Place) => {
-  const { given, store, fail } = place
+  const { given, store, tell, fail } = place
   return {
     role({ ws, id, me, placeOwner, placeAdmin }, message) {
       const curRoles = store.roles()
@@ -15,7 +15,7 @@ export const rolesMessages = (place: Place) => {
       const actorMask = (): number => {
         if (isOwnerActor || placeAdmin) return PERM_ALL
         let m = 0
-        for (const bit of Object.values(PERM)) if (bit <= PERM.TIMEOUT_BAN && canIn(me, null, bit, curRoles)) m |= bit
+        for (const bit of SERVER_PERM_BITS) if (canIn(me, null, bit, curRoles)) m |= bit
         return m
       }
       if (message.op === 'create') {
@@ -24,7 +24,10 @@ export const rolesMessages = (place: Place) => {
         if (!name) return fail(ws, 'bad')
         const color = cleanRoleColor(message.color)
         const badge = cleanRoleBadge(message.badge ?? '')
-        const rawPerms = typeof message.perms === 'number' && Number.isFinite(message.perms) ? (Math.trunc(message.perms) & PERM_ALL) : undefined
+        let rawPerms = typeof message.perms === 'number' && Number.isFinite(message.perms) ? (Math.trunc(message.perms) & PERM_ALL) : undefined
+        if (rawPerms !== undefined && message.permsV2 !== true && (rawPerms & PERM.TIMEOUT_BAN) !== 0) {
+          rawPerms |= PERM.TIMEOUT
+        }
         const perms = rawPerms === undefined ? undefined : (isOwnerActor ? rawPerms : rawPerms & actorMask())
         const created = store.createRole({ name, color, badge, hoist: Boolean(message.hoist), ...(perms !== undefined ? { perms } : {}) })
         if (created === 'bad' || created === 'roles_max') return fail(ws, created)
@@ -40,7 +43,18 @@ export const rolesMessages = (place: Place) => {
         let nextPerms: number | undefined
         if (message.perms !== undefined) {
           if (typeof message.perms !== 'number' || !Number.isFinite(message.perms)) return fail(ws, 'bad')
-          const masked = Math.trunc(message.perms) & PERM_ALL
+          let masked = Math.trunc(message.perms) & PERM_ALL
+          if (message.permsV2 !== true) {
+            // Preserve bit 13 (`TIMEOUT`) for older clients that do not know it yet:
+            // sync bit 13 with bit 11 if bit 11 toggled, otherwise retain existing bit 13.
+            const hadBan = (target.perms & PERM.TIMEOUT_BAN) !== 0
+            const nextBan = (masked & PERM.TIMEOUT_BAN) !== 0
+            if (hadBan !== nextBan) {
+              masked = nextBan ? (masked | PERM.TIMEOUT) : (masked & ~PERM.TIMEOUT)
+            } else {
+              masked = (masked & ~PERM.TIMEOUT) | (target.perms & PERM.TIMEOUT)
+            }
+          }
           if (!isOwnerActor) {
             const held = actorMask()
             const added = masked & ~target.perms
@@ -76,6 +90,8 @@ export const rolesMessages = (place: Place) => {
         const target = typeof message.id === 'string' ? store.role(message.id) : null
         if (!target || target.isSystem) return fail(ws, 'bad')
         if (!canManageRole(me, target, curRoles)) return fail(ws, 'forbidden')
+        const guard = place.moderation.guardAntiNuke(me, 'role_delete')
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
         const affected = store.membersWithRole(target.id)
         const beforeAccess = place.reads.captureReadableText(affected)
         if (!store.deleteRole(target.id)) return fail(ws, 'bad')
@@ -161,6 +177,7 @@ export const rolesMessages = (place: Place) => {
         }
         const beforeAccess = place.reads.captureReadableText([target.id])
         store.setMemberRoles(target.id, nextList)
+        if (isOwnerActor) place.moderation.clearAntiNukeFreeze(target.id)
         place.reads.baselineNewlyReadable(beforeAccess)
         place.moderation.logMod('', me, 'role-assign', target, nextList.filter((x) => x !== SYSTEM_ROLE_IDS.OWNER).join(','))
         given.onTelemetry?.('ux_roles', 'role_assign')
