@@ -53,10 +53,22 @@ const SCREEN_ASK_AFTER_MS = 4_500
 
 /**
  * A screen watched that never gave a picture is asked again, a few times, as the desktop app does. One that gave some is
- * left alone: still or paused, it has nothing new to give.
+ * for `shouldAskFrozenScreen`: still or paused, it has nothing new to give.
  */
 export const shouldAskScreenAgain = (decoded: number, waitedMs: number, asked: number): boolean =>
   decoded === 0 && asked < SCREEN_ASKS_MAX && waitedMs >= SCREEN_ASK_AFTER_MS
+
+/** Checks come every 5 s: about 10 s without a picture, then 20 s and 40 s once it was asked again. */
+const FROZEN_ASK_AFTER_MS = [9_000, 19_000, 39_000]
+/** A screen that plays this long after it was last asked again may be asked as many times. */
+const SCREEN_ASKS_FORGOTTEN_MS = 300_000
+
+/**
+ * A screen that played, then gives no picture while its data still comes (`shouldReportScreenRxBlack`), is asked again
+ * too, as the desktop app does. Not when its key is missing or wrong: asking again would not bring it.
+ */
+export const shouldAskFrozenScreen = (frozenMs: number, asked: number, keyTrouble: KeyTrouble | undefined): boolean =>
+  asked < SCREEN_ASKS_MAX && keyTrouble !== 'missing' && keyTrouble !== 'invalid' && frozenMs >= FROZEN_ASK_AFTER_MS[asked]!
 
 const VOICE_ASKS_MAX = 5
 const VOICE_ASK_AFTER_MS = 6_000
@@ -424,18 +436,28 @@ export const openHealth = (call: Call) => {
                 prev.sinceStuck.received += grownBy(received, prev.received)
                 prev.sinceStuck.dropped += grownBy(dropped, prev.dropped)
                 const secs = Math.round((now - prev.zeroSince) / 1000)
+                const trouble = keyTroubles.get(one.id)
+                const keyTrouble = trouble && now - trouble.at < 60_000 ? trouble.kind : undefined
                 if (secs >= 8 && !prev.reported) {
                   prev.reported = true
-                  const trouble = keyTroubles.get(one.id)
                   emitError('stream_web', new Error(rxBlackWords({
                     secs, decodedBefore: decoded, ...prev.sinceStuck,
                     codec: reps.find((r) => r.type === 'codec' && r.id === ins[0]!.codecId)?.mimeType, decoder: ins[0]!.decoderImplementation,
-                    e2ee: call.e2ee.status, keyTrouble: trouble && now - trouble.at < 60_000 ? trouble.kind : undefined, asked: ask.asked,
+                    e2ee: call.e2ee.status, keyTrouble, asked: ask.asked,
                   })))
+                }
+                if (decoded > 0 && shouldAskFrozenScreen(now - prev.zeroSince, ask.asked, keyTrouble)) {
+                  ask.asked += 1
+                  ask.since = now
+                  askScreenAgain(one.id, one.publication)
+                  // What comes next counts from zero.
+                  Object.assign(prev, { at: now, decoded: 0, received: 0, dropped: 0, bytes: 0, zeroSince: null })
+                  continue
                 }
               } else {
                 prev.zeroSince = null
                 prev.sinceStuck = { received: 0, dropped: 0, bytes: 0 }
+                if (decoded > prev.decoded && now - ask.since >= SCREEN_ASKS_FORGOTTEN_MS) ask.asked = 0
               }
               prev.at = now
               prev.decoded = decoded

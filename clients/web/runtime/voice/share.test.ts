@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { codecImplTag, formatPerfDecHealth, formatPerfEncHealth, formatPerfEncInit, isHwCodecImpl } from './codecs'
-import { grownBy, keyTroubleOf, rxBlackWords, sendingPaused, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
+import { grownBy, keyTroubleOf, rxBlackWords, sendingPaused, shouldAskFrozenScreen, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
 import { hasVoiceChannel, isRoomDeletedReason } from './media'
 import { displayPixelHeight, probeWebHardwareEncoder, resolveWebScreenChoice, retuneScreenSender, screenHintFor, screenKeeps, type ScreenSender } from './quality'
 import { endedSurface, SHARE_AUDIO } from './sharing'
@@ -208,7 +208,16 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     expect(['missing key at index 2 for participant m_1', 'key set not found for m_1 at index 0', 'Decryption failed: OperationError', 'no active decrypt transform'].map(keyTroubleOf)).toEqual(['missing', 'missing', 'invalid', 'other'])
   })
 
-  test('a screen that never gave a picture is asked again three times at most, one that played never', () => {
+  test('a screen that played and froze while its data comes is asked again, later each time, three times at most', () => {
+    expect([5_000, 10_000].map((ms) => shouldAskFrozenScreen(ms, 0, undefined))).toEqual([false, true])
+    expect([10_000, 20_000].map((ms) => shouldAskFrozenScreen(ms, 1, undefined))).toEqual([false, true])
+    expect([20_000, 40_000].map((ms) => shouldAskFrozenScreen(ms, 2, undefined))).toEqual([false, true])
+    expect(shouldAskFrozenScreen(600_000, 3, undefined)).toBe(false)
+    // Asking again brings no key.
+    expect((['missing', 'invalid', 'other'] as const).map((trouble) => shouldAskFrozenScreen(10_000, 0, trouble))).toEqual([false, false, true])
+  })
+
+  test('a screen that never gave a picture is asked again three times at most, one that played is not taken for it', () => {
     expect(shouldAskScreenAgain(0, 5_000, 0)).toBe(true)
     expect(shouldAskScreenAgain(0, 5_000, 2)).toBe(true)
     expect(shouldAskScreenAgain(0, 60_000, 3)).toBe(false)

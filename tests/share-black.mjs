@@ -1,5 +1,6 @@
 // A screen watched whose pictures do not come: « connecting » stays over it, it is asked again three times at most, never
-// while the page is hidden; once it has played, still or not, nothing covers it and it is left alone.
+// while the page is hidden; once it has played, a still one is left alone and never covered, and one whose pictures stop
+// while its data comes is asked again.
 import { startRooftop, until, wait } from './harness.mjs'
 
 const failures = []
@@ -20,10 +21,12 @@ const person = (name) => r.person(name, viewport, { context: async (context) => 
     }
     // Blind: what arrives is never decoded, as with a key that is missing.
     window.blind = false
+    // Stuck: it gave pictures, its data still comes, and none is decoded any more.
+    window.stuck = false
     const stats = RTCRtpReceiver.prototype.getStats
     RTCRtpReceiver.prototype.getStats = async function () {
       const all = await stats.call(this)
-      return window.blind ? new Map([...all].map(([id, one]) => [id, one.type === 'inbound-rtp' ? { ...one, framesDecoded: 0 } : one])) : all
+      return window.blind || window.stuck ? new Map([...all].map(([id, one]) => [id, one.type === 'inbound-rtp' ? { ...one, framesDecoded: window.blind ? 0 : 40 } : one])) : all
     }
     const width = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'videoWidth')
     Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get() { return window.blind ? 0 : width.get.call(this) } })
@@ -61,6 +64,12 @@ try {
   await bob.page.evaluate(() => { window.blind = false; window.__rooftop.voice.watch([]) })
   await until(() => bob.page.evaluate((id) => !window.__rooftop.voice.screens.has(id), anaId), 5000)
   check('watched again, its first picture uncovers it by itself', !!(await until(async () => (await covered(bob, anaId)) === false)))
+  const played = await arrivalsIn(bob, anaId, 6000)
+  await bob.page.evaluate(() => { window.stuck = true })
+  const again = await arrivalsIn(bob, anaId, 19_000)
+  await bob.page.evaluate(() => { window.stuck = false })
+  check('it played and its pictures stop while its data comes: asked again once', again === played + 1, `${played} → ${again}`)
+  check('and it plays', !!(await until(async () => (await covered(bob, anaId)) === false, 8000)))
   const before = await bob.page.evaluate((id) => window.arrivals(id), anaId)
   await ana.page.evaluate(() => window.freeze())
   await wait(3000)
