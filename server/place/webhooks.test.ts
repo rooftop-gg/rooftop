@@ -4,9 +4,12 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import {
   WEBHOOK_MAX_BODY_BYTES,
+  cleanWebhookFileId,
+  extractGithubAvatarUrls,
   neutralizeMassMentions,
   parseGithubWebhookPayload,
   parseWebhookPayload,
+  safeGithubAvatarUrl,
   safeJsonParse,
   safeWebhookUrl,
   stripUnsafeChars,
@@ -706,6 +709,151 @@ describe('incoming webhooks end-to-end security & protocol', () => {
       expect(server.store.message(clearMsg.message.id)?.webhook?.avatar).toBeUndefined()
       expect(server.store.file(imgD)).toBeNull()
     } finally {
+      server.stop()
+    }
+  })
+
+  test('GitHub webhooks cache repo logo and actor avatar safely on the server with zero client IP leaks', async () => {
+    expect(cleanWebhookFileId('a'.repeat(32))).toBe('a'.repeat(32))
+    expect(cleanWebhookFileId('https://tracker.evil/a.png')).toBeUndefined()
+    expect(safeGithubAvatarUrl('https://avatars.githubusercontent.com/u/143098904?v=4')).toBe('https://avatars.githubusercontent.com/u/143098904?v=4&s=96')
+    expect(safeGithubAvatarUrl('https://tracker.evil/u/1.png')).toBeUndefined()
+    expect(safeGithubAvatarUrl('https://avatars.githubusercontent.com.evil.com/u/1')).toBeUndefined()
+    expect(safeGithubAvatarUrl('http://avatars.githubusercontent.com/u/1')).toBeUndefined()
+    expect(extractGithubAvatarUrls({
+      repository: { owner: { avatar_url: 'https://avatars.githubusercontent.com/u/999?v=4' } },
+      sender: { avatar_url: 'https://avatars.githubusercontent.com/u/143098904?v=4' },
+    })).toEqual({
+      repo: 'https://avatars.githubusercontent.com/u/999?v=4&s=96',
+      author: 'https://avatars.githubusercontent.com/u/143098904?v=4&s=96',
+    })
+    const badIds = parseWebhookPayload({
+      embeds: [{ title: 'Test', thumbnail: 'https://tracker.evil/a.png', authorAvatar: 'http://127.0.0.1/b.png' }],
+    })
+    expect(badIds.ok).toBe(true)
+    if (badIds.ok) {
+      expect(badIds.data.embeds[0]!.thumbnail).toBeUndefined()
+      expect(badIds.data.embeds[0]!.authorAvatar).toBeUndefined()
+    }
+
+    const pngRepo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6pYAAAAASUVORK5CYII=', 'base64')
+    const pngAuthor = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC', 'base64')
+
+    const realFetch = globalThis.fetch
+    const fetchedUrls: string[] = []
+    let failGithub = false
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const u = input instanceof Request ? input.url : String(input)
+      if (u.startsWith('https://avatars.githubusercontent.com/')) {
+        fetchedUrls.push(u)
+        if (failGithub) throw new Error('offline')
+        const body = u.includes('/u/999') ? pngRepo : pngAuthor
+        return new Response(body, { status: 200, headers: { 'content-type': 'image/png' } })
+      }
+      return realFetch(input, init)
+    }) as typeof fetch
+
+    const server = start({ port: 0, data: folder(), media: false, quiet: true, accountKey: passKey })
+    try {
+      server.store.setSetting('admin_key', 'test-admin-key')
+      const base = `http://127.0.0.1:${server.port}`
+      const admin = await person(server.port, 'Alex', { account: await pass('a-admin', 'Alex'), admin: 'test-admin-key' })
+      const welcome = await admin.next('welcome')
+      const gen = welcome.channels.find((c) => c.kind === 'text')!
+
+      admin.send({ t: 'webhook_create', channel: gen.id, name: 'GitHub', color: '#22C55E' })
+      await admin.next('webhooks')
+      const sec = await admin.next('webhook_secret')
+      const hookPath = new URL(sec.url).pathname
+      const ghUrl = `${base}${hookPath}/github`
+
+      const prBody = JSON.stringify({
+        action: 'opened',
+        repository: {
+          full_name: 'rooftop-gg/rooftop',
+          html_url: 'https://github.com/rooftop-gg/rooftop',
+          owner: { avatar_url: 'https://avatars.githubusercontent.com/u/999?v=4' },
+        },
+        sender: { login: 'leGrandHeri', avatar_url: 'https://avatars.githubusercontent.com/u/143098904?v=4' },
+        pull_request: {
+          number: 10,
+          title: 'Ask why when someone deletes their account',
+          html_url: 'https://github.com/rooftop-gg/rooftop/pull/10',
+          merged: false,
+        },
+      })
+
+      const res1 = await realFetch(ghUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request' },
+        body: prBody,
+      })
+      expect(res1.status).toBe(204)
+      const msg1 = await admin.next('message', (m) => (m.message.embeds?.length ?? 0) > 0)
+      const emb1 = msg1.message.embeds![0]!
+      expect(emb1.thumbnail).toMatch(/^[0-9a-f]{32}$/)
+      expect(emb1.authorAvatar).toMatch(/^[0-9a-f]{32}$/)
+      expect(emb1.thumbnail).not.toBe(emb1.authorAvatar)
+      expect(fetchedUrls).toHaveLength(2)
+      expect(server.store.letGoFile(emb1.thumbnail!)).toBe(false)
+      expect(server.store.letGoFile(emb1.authorAvatar!)).toBe(false)
+
+      const imgRes = await realFetch(`${base}/files/${emb1.authorAvatar}`)
+      expect(imgRes.status).toBe(200)
+
+      // Repeat webhook hits in-memory cache (zero extra outbound fetches).
+      const res2 = await realFetch(ghUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request' },
+        body: prBody,
+      })
+      expect(res2.status).toBe(204)
+      const msg2 = await admin.next('message', (m) => m.message.id !== msg1.message.id && (m.message.embeds?.length ?? 0) > 0)
+      expect(msg2.message.embeds![0]!.thumbnail).toBe(emb1.thumbnail)
+      expect(msg2.message.embeds![0]!.authorAvatar).toBe(emb1.authorAvatar)
+      expect(fetchedUrls).toHaveLength(2)
+
+      // Offline fetch fails soft and never fetches non-GitHub hosts.
+      failGithub = true
+      const res3 = await realFetch(ghUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request' },
+        body: JSON.stringify({
+          action: 'closed',
+          repository: {
+            full_name: 'rooftop-gg/rooftop',
+            html_url: 'https://github.com/rooftop-gg/rooftop',
+            owner: { avatar_url: 'https://avatars.githubusercontent.com/u/777?v=4' },
+          },
+          sender: { login: 'alexfrih', avatar_url: 'https://tracker.evil/nope.png' },
+          pull_request: { number: 11, title: 'Offline fallback', html_url: 'https://github.com/rooftop-gg/rooftop/pull/11', merged: true },
+        }),
+      })
+      expect(res3.status).toBe(204)
+      const msg3 = await admin.next('message', (m) => m.message.id !== msg2.message.id && (m.message.embeds?.length ?? 0) > 0)
+      expect(msg3.message.embeds![0]!.thumbnail).toBeUndefined()
+      expect(msg3.message.embeds![0]!.authorAvatar).toBeUndefined()
+      expect(fetchedUrls.some((u) => u.includes('tracker.evil'))).toBe(false)
+
+      // Generic webhook strips nonexistent file IDs and keeps real stored image IDs.
+      const res4 = await realFetch(`${base}${hookPath}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          embeds: [{
+            title: 'Custom embed',
+            thumbnail: emb1.thumbnail,
+            authorAvatar: 'ffffffffffffffffffffffffffffffff',
+            footer: 'By bot',
+          }],
+        }),
+      })
+      expect(res4.status).toBe(204)
+      const msg4 = await admin.next('message', (m) => m.message.id !== msg3.message.id && (m.message.embeds?.length ?? 0) > 0)
+      expect(msg4.message.embeds![0]!.thumbnail).toBe(emb1.thumbnail)
+      expect(msg4.message.embeds![0]!.authorAvatar).toBeUndefined()
+    } finally {
+      globalThis.fetch = realFetch
       server.stop()
     }
   })

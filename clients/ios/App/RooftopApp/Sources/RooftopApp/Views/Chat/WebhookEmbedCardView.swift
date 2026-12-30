@@ -4,14 +4,22 @@ import SwiftUI
 public struct WebhookEmbedCardView: View {
     public let embed: WebhookEmbed
     public let webhookColor: String?
+    public let serverBase: String?
     public let l10n: L10n
 
     @Environment(\.rooftopPalette) private var palette
 
-    public init(embed: WebhookEmbed, webhookColor: String? = nil, l10n: L10n) {
+    public init(embed: WebhookEmbed, webhookColor: String? = nil, serverBase: String? = nil, l10n: L10n) {
         self.embed = embed
         self.webhookColor = webhookColor
+        self.serverBase = serverBase
         self.l10n = l10n
+    }
+
+    private func embedImageURL(_ raw: String?) -> URL? {
+        guard let id = WebhookEmbed.safeFileID(raw),
+              let base = serverBase, !base.isEmpty else { return nil }
+        return RooftopConfig.fileURL(fileID: id, serverBase: base, isHome: false)
     }
 
     private var accentColor: Color {
@@ -47,8 +55,17 @@ public struct WebhookEmbedCardView: View {
             }
 
             if let footer = embed.footer?.trimmingCharacters(in: .whitespacesAndNewlines), !footer.isEmpty {
-                HStack(spacing: 5) {
-                    if embed.workflow != nil {
+                HStack(spacing: 6) {
+                    if let authorURL = embedImageURL(embed.authorAvatar) {
+                        CachedAsyncImage(url: authorURL, maxPixelSize: 64) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            palette.surfaceElevated
+                        }
+                        .frame(width: 18, height: 18)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(palette.border, lineWidth: 0.75))
+                    } else if embed.workflow != nil {
                         Image(systemName: "arrow.triangle.branch")
                             .font(.icon(size: 10))
                             .foregroundColor(palette.textMuted)
@@ -82,8 +99,22 @@ public struct WebhookEmbedCardView: View {
         let title = embed.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let safeURL = embed.safeHTTPSURL
         let host = embed.safeDisplayHost
-        if !title.isEmpty || embed.workflow != nil || safeURL != nil {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        let thumbURL = embedImageURL(embed.thumbnail)
+        if !title.isEmpty || thumbURL != nil || embed.workflow != nil || safeURL != nil {
+            HStack(alignment: .center, spacing: 8) {
+                if let thumbURL {
+                    CachedAsyncImage(url: thumbURL, maxPixelSize: 64) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        palette.surfaceElevated
+                    }
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(palette.border, lineWidth: 0.75)
+                    )
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     if !title.isEmpty {
                         Text(title)

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Les cartes GitHub affichent le logo du dépôt et la photo de la personne, mis en cache par le serveur.",
+      "en": "GitHub webhook cards now show the repository logo and author avatar, cached safely by the server.",
+      "es": "Las tarjetas de GitHub ahora muestran el logo del repositorio y el avatar del autor, en caché en el servidor.",
+      "es-419": "Las tarjetas de GitHub ahora muestran el logo del repositorio y el avatar del autor, en caché en el servidor.",
+      "pt": "Os cartões do GitHub agora mostram o logo do repositório e o avatar do autor, em cache no servidor.",
+      "pt-PT": "Os cartões do GitHub agora mostram o logótipo do repositório e o avatar do autor, em cache no servidor.",
+      "de": "GitHub-Karten zeigen jetzt das Repository-Logo und den Avatar der Person, sicher vom Server zwischengespeichert.",
+      "ja": "GitHubカードにリポジトリのロゴと作成者のアバターが表示されるようになりました（サーバー側で安全にキャッシュ）。",
+      "zh-CN": "GitHub 卡片现已显示仓库徽标和作者头像，由服务器安全缓存。",
+      "zh-TW": "GitHub 卡片現已顯示儲存庫標誌和作者頭像，由伺服器安全快取。",
+      "ar": "تعرض بطاقات GitHub الآن شعار المستودع وصورة الكاتب بعد تخزينهما بأمان على الخادم."
+    }
+  ]
+}

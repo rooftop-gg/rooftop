@@ -416,6 +416,8 @@ data class WebhookEmbed(
     val description: String? = null,
     val url: String? = null,
     val color: String? = null,
+    val thumbnail: String? = null,
+    val authorAvatar: String? = null,
     val footer: String? = null,
     val fields: List<WebhookEmbedField> = emptyList(),
 )

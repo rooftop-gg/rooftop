@@ -3409,15 +3409,54 @@ private fun MessageRowItem(
 
             // Webhook Embeds
             msg.embeds.forEach { emb ->
+                val thumbId = emb.thumbnail?.trim()?.lowercase()?.takeIf { it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+                val authorAvId = emb.authorAvatar?.trim()?.lowercase()?.takeIf { it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+                val thumbUrl = thumbId?.let { MediaUrls.fileUrl(baseUrl, isDm, it) }
+                val authorAvUrl = authorAvId?.let { MediaUrls.fileUrl(baseUrl, isDm, it) }
                 Spacer(Modifier.height(6.dp))
                 Surface(
                     color = p.s1,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().border(1.dp, p.hairlineStrong, RoundedCornerShape(10.dp)),
                 ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        if (!emb.title.isNullOrBlank()) Text(emb.title, color = p.t1, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!emb.title.isNullOrBlank() || thumbUrl != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (thumbUrl != null) {
+                                    AsyncImage(
+                                        model = thumbUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(p.s3)
+                                            .border(1.dp, p.hairline, RoundedCornerShape(6.dp)),
+                                    )
+                                }
+                                if (!emb.title.isNullOrBlank()) {
+                                    Text(emb.title, color = p.t1, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                }
+                            }
+                        }
                         if (!emb.description.isNullOrBlank()) Text(emb.description, color = p.t2, fontSize = 13.sp)
+                        if (!emb.footer.isNullOrBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (authorAvUrl != null) {
+                                    AsyncImage(
+                                        model = authorAvUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(p.s3)
+                                            .border(1.dp, p.hairline, CircleShape),
+                                    )
+                                }
+                                Text(emb.footer, color = p.t3, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }

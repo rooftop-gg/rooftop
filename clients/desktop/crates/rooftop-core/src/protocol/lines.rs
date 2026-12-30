@@ -224,6 +224,10 @@ pub struct WebhookEmbed {
     #[serde(default)]
     pub icon: Option<String>,
     #[serde(default)]
+    pub thumbnail: Option<String>,
+    #[serde(default, rename = "authorAvatar")]
+    pub author_avatar: Option<String>,
+    #[serde(default)]
     pub fields: Option<Vec<WebhookEmbedField>>,
     #[serde(default)]
     pub workflow: Option<WebhookWorkflow>,

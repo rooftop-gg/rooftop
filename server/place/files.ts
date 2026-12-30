@@ -194,6 +194,25 @@ export const openFiles = (place: Place) => {
       releaseSlot()
     }
   }
+  /** Store a validated small server-fetched image (e.g. cached GitHub webhook avatar) deduplicated by content digest. */
+  async function keepImage(bytes: Uint8Array, author: string, maxBytes = 256 * 1024): Promise<string | null> {
+    if (!bytes.length || bytes.length > maxBytes) return null
+    const type = attachmentType(bytes, '')
+    if (!type || !isImageType(type)) return null
+    const storedBytes = stripImageMetadata(bytes, type)
+    const id = createHmac('sha256', ensureFileSalt()).update(storedBytes).digest('hex').slice(0, 32)
+    if (!store.file(id)) {
+      const ref: FileRef = { id, type, width: 0, height: 0 }
+      try {
+        await given.blob.put(given.blobNamespace, ref, storedBytes, join(filesDir, id))
+      } catch {
+        return null
+      }
+      store.addFile(ref, storedBytes.length, author)
+    }
+    return id
+  }
+
   /** A kept file, to whoever has its address: served from object storage (CDN edge) or local disk with HTTP Range support. */
   function picture(id: string, request: Request): Promise<Response> | Response {
     const found = /^[a-f0-9]{32}$/.test(id) ? store.file(id) : null
@@ -203,5 +222,5 @@ export const openFiles = (place: Place) => {
     return new Response('Not found', { status: 404 })
   }
 
-  return { upload, picture }
+  return { upload, keepImage, picture }
 }

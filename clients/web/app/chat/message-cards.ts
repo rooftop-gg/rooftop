@@ -7,7 +7,7 @@ import {
   type InviteHostScope, type ServerInfo, type InviteRef, type FileRef, isVideoType, fileBadge, type Reaction,
   customEmojiTokenName,
 } from '../../../../shared/protocol'
-import { cleanWebhookIcon, embedColorHex, formatWorkflowDuration, WEBHOOK_COLORS, WEBHOOK_WORKFLOW_STALE_MS, safeWebhookUrl, webhookDisplayHost } from '../../../../shared/webhooks'
+import { cleanWebhookFileId, cleanWebhookIcon, embedColorHex, formatWorkflowDuration, WEBHOOK_COLORS, WEBHOOK_WORKFLOW_STALE_MS, safeWebhookUrl, webhookDisplayHost } from '../../../../shared/webhooks'
 import { type Person, personStatus } from '../../../../shared/home'
 import { icon } from '../../icons'
 import { glyphButton, textButton } from '../../buttons'
@@ -98,6 +98,12 @@ function resolveEffectiveWorkflow(wf: WebhookWorkflow | undefined, updatedAtMs?:
   return { wf: effective, expiresInMs }
 }
 
+function webhookEmbedFileUrl(fileId: string | undefined): string {
+  const clean = cleanWebhookFileId(fileId)
+  if (!clean || !net.base) return ''
+  return `${net.base.replace(/\/$/, '')}/files/${clean}`
+}
+
 /** Render a structured incoming webhook embed card with XSS-safe text nodes, Rooftop Blade icons, and visible link hostnames. */
 export function webhookEmbedCard(emb: WebhookEmbed, hookColor?: string, updatedAtMs?: number, hideIcon = false): HTMLElement {
   const { wf, expiresInMs } = resolveEffectiveWorkflow(emb.workflow, updatedAtMs)
@@ -107,11 +113,21 @@ export function webhookEmbedCard(emb: WebhookEmbed, hookColor?: string, updatedA
     : embedColorHex(emb.color, /^#[0-9a-fA-F]{6}$/.test(hookColor ?? '') ? hookColor! : WEBHOOK_COLORS[0])
   card.style.setProperty('--wh-col', col)
   const safeHref = safeWebhookUrl(emb.url)
-  const cardIcon = hideIcon ? undefined : cleanWebhookIcon(emb.icon)
-  if (emb.title || wf || cardIcon || safeHref) {
+  const thumbUrl = webhookEmbedFileUrl(emb.thumbnail)
+  const authorUrl = webhookEmbedFileUrl(emb.authorAvatar)
+  const cardIcon = thumbUrl || hideIcon ? undefined : cleanWebhookIcon(emb.icon)
+  if (emb.title || wf || thumbUrl || cardIcon || safeHref) {
     const head = make('div', 'whe-head')
     const left = make('div', 'whe-head-main')
-    if (cardIcon) {
+    if (thumbUrl) {
+      const thumb = make('img', 'whe-thumb rt-av')
+      thumb.src = thumbUrl
+      thumb.alt = ''
+      thumb.loading = 'lazy'
+      thumb.draggable = false
+      thumb.addEventListener('error', () => thumb.remove(), { once: true })
+      left.append(thumb)
+    } else if (cardIcon) {
       const badge = make('span', 'whe-ico')
       badge.innerHTML = icon(cardIcon)
       left.append(badge)
@@ -192,7 +208,15 @@ export function webhookEmbedCard(emb: WebhookEmbed, hookColor?: string, updatedA
   }
   if (emb.footer) {
     const foot = make('div', 'whe-foot')
-    if (wf) {
+    if (authorUrl) {
+      const av = make('img', 'whe-foot-av rt-av')
+      av.src = authorUrl
+      av.alt = ''
+      av.loading = 'lazy'
+      av.draggable = false
+      av.addEventListener('error', () => av.remove(), { once: true })
+      foot.append(av)
+    } else if (wf) {
       const footIco = make('span', 'whe-foot-ico')
       footIco.innerHTML = icon('git-commit')
       foot.append(footIco)

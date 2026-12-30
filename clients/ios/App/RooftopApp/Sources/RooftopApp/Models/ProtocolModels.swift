@@ -978,6 +978,8 @@ public struct WebhookEmbed: Codable, Equatable, Hashable, Sendable {
     public let url: String?
     public let color: Int?
     public let icon: String?
+    public let thumbnail: String?
+    public let authorAvatar: String?
     public let fields: [WebhookEmbedField]?
     public let workflow: WebhookWorkflow?
     public let footer: String?
@@ -989,6 +991,8 @@ public struct WebhookEmbed: Codable, Equatable, Hashable, Sendable {
         url: String? = nil,
         color: Int? = nil,
         icon: String? = nil,
+        thumbnail: String? = nil,
+        authorAvatar: String? = nil,
         fields: [WebhookEmbedField]? = nil,
         workflow: WebhookWorkflow? = nil,
         footer: String? = nil,
@@ -999,6 +1003,8 @@ public struct WebhookEmbed: Codable, Equatable, Hashable, Sendable {
         self.url = url
         self.color = color
         self.icon = icon
+        self.thumbnail = thumbnail
+        self.authorAvatar = authorAvatar
         self.fields = fields
         self.workflow = workflow
         self.footer = footer
@@ -1018,10 +1024,22 @@ public struct WebhookEmbed: Codable, Equatable, Hashable, Sendable {
             color = nil
         }
         icon = try? c.decodeIfPresent(String.self, forKey: .icon)
+        thumbnail = Self.safeFileID(try? c.decodeIfPresent(String.self, forKey: .thumbnail))
+        authorAvatar = Self.safeFileID(try? c.decodeIfPresent(String.self, forKey: .authorAvatar))
         fields = try? c.decodeIfPresent([WebhookEmbedField].self, forKey: .fields)
         workflow = try? c.decodeIfPresent(WebhookWorkflow.self, forKey: .workflow)
         footer = try? c.decodeIfPresent(String.self, forKey: .footer)
         timestamp = try? c.decodeIfPresent(String.self, forKey: .timestamp)
+    }
+
+    /// Accepts only a server-hosted 32-hex file ID (never external URLs).
+    public static func safeFileID(_ raw: String?) -> String? {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              s.count == 32,
+              s.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) else {
+            return nil
+        }
+        return s
     }
 
     /// Parses `"#RRGGBB"` or `"RRGGBB"` into a 24-bit RGB integer (`0x000000...0xFFFFFF`).
