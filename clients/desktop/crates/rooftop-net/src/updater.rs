@@ -2122,16 +2122,18 @@ CUR_VER="$4"
 EXPECTED_SHA="$5"
 STAGE_DIR="$6"
 ERR_FILE="$7"
+FROM="$8"
 TMP=""
 STEP=prepare
-# Stopped halfway: the next launch reads at which step, and the app that quit for this is opened again.
+# Stopped halfway: the next launch reads at which step, and the app that quit for this is opened again,
+# not another version installed elsewhere.
 finish() {
   CODE=$?
   trap - EXIT
   rm -rf "$TMP" "$STAGE_DIR" || true
   if [ "$CODE" -ne 0 ]; then
     printf 'mac_%s\n' "$STEP" > "$ERR_FILE" || true
-    if [ -d "$DEST" ]; then open -n "$DEST" || true; fi
+    if [ -n "$FROM" ] && [ -d "$FROM" ]; then open -n "$FROM" || true; fi
   fi
   exit "$CODE"
 }
@@ -2190,7 +2192,12 @@ if [ -d "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
 if mv "$SRC" "$DEST"; then
   rm -rf "$BACKUP"
 else
-  if [ -d "$BACKUP" ]; then mv "$BACKUP" "$DEST"; fi
+  # What was copied of the new app goes first, or the old one would be put inside it.
+  if [ -d "$BACKUP" ]; then
+    case "$DEST" in
+      /*[!/].app) rm -rf "$DEST"; mv "$BACKUP" "$DEST" ;;
+    esac
+  fi
   exit 1
 fi
 STEP=open
@@ -2382,6 +2389,7 @@ pub fn install_and_relaunch(artifact_path: &Path, current_version: &str) -> Resu
             .arg(verified.sha512.trim())
             .arg(&stage_dir)
             .arg(&err_file)
+            .arg(detected_app.as_deref().unwrap_or(Path::new("")))
             .spawn()
             .context("spawn macOS updater helper")?;
         Ok(())
@@ -2612,38 +2620,113 @@ files:
         assert!(install[replaced - 260..replaced].contains("/F /IM Rooftop.exe"));
     }
 
-    /// The helper runs for real, on files of its own: the update is refused at its checksum.
     #[cfg(unix)]
-    #[test]
-    fn a_mac_update_that_stops_halfway_says_where_and_opens_the_app_again() {
+    struct MacInstall {
+        dir: PathBuf,
+        ended_well: bool,
+        reason: Option<String>,
+        opened: Option<String>,
+    }
+
+    /// Runs the helper for real, on files of its own; what only a Mac has is played by small scripts. `apart`:
+    /// the app that asked runs from another place than the one it is installed in. `is_moved`: whether the new
+    /// app can be put in place; when it cannot, half of it stays there.
+    #[cfg(unix)]
+    fn mac_install(name: &str, apart: Option<&str>, is_right_file: bool, is_moved: bool) -> MacInstall {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("rooftop-mac-install-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rooftop-mac-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (bin, stage, app) = (dir.join("bin"), dir.join("stage"), dir.join("Rooftop.app"));
         for d in [&bin, &stage, &app] {
             std::fs::create_dir_all(d).unwrap();
         }
-        let open = bin.join("open");
-        std::fs::write(&open, "#!/bin/sh\nprintf '%s' \"$*\" > \"$OPENED\"\n").unwrap();
-        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(app.join("which"), "old").unwrap();
+        let from = apart.map_or(app.clone(), |place| dir.join(place).join("Rooftop.app"));
+        std::fs::create_dir_all(&from).unwrap();
+        for (tool, does) in [
+            ("open", "printf '%s' \"$*\" > \"$DIR/opened\""),
+            ("codesign", "exit 0"),
+            ("PlistBuddy", "echo 3911.0.0"),
+            ("zipinfo", "if [ \"$1\" = -1 ]; then echo Rooftop.app/which; else echo '-rw-r--r-- 1'; fi"),
+            ("ditto", "mkdir \"$3/Rooftop.app\" && printf new > \"$3/Rooftop.app/which\""),
+            (
+                "mv",
+                "case \"$MOVES $1\" in no*.old | yes*) exec /bin/mv \"$@\" ;; esac\n\
+                 [ \"$2\" = \"$DIR/Rooftop.app\" ] || exec /bin/mv \"$@\"\n\
+                 mkdir \"$2\" && printf half > \"$2/which\"; exit 1",
+            ),
+        ] {
+            let path = bin.join(tool);
+            std::fs::write(&path, format!("#!/bin/sh\n{does}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let zip = stage.join("update.zip");
-        std::fs::write(&zip, "not the update").unwrap();
+        std::fs::write(&zip, "the update").unwrap();
+        let sum = if is_right_file { B64.encode(Sha512::digest(b"the update")) } else { "another".into() };
+        let script = MAC_INSTALL_SCRIPT.replace("/usr/libexec/PlistBuddy", "PlistBuddy").replace("/usr/bin/zipinfo", "zipinfo");
         let mut gone = std::process::Command::new("true").spawn().unwrap();
         gone.wait().unwrap();
         let run = std::process::Command::new("/bin/sh")
-            .args(["-c", MAC_INSTALL_SCRIPT, "rooftop-updater", &gone.id().to_string()])
+            .args(["-c", &script, "rooftop-updater", &gone.id().to_string()])
             .args([&zip, &app])
-            .args(["3910.0.0", "another checksum"])
-            .args([&stage, &dir.join(POST_QUIT_INSTALL_ERR_FILE)])
+            .args(["3910.0.0", &sum])
+            .args([&stage, &dir.join(POST_QUIT_INSTALL_ERR_FILE), &from])
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .env("OPENED", dir.join("opened"))
+            .env("DIR", &dir)
+            .env("MOVES", if is_moved { "yes" } else { "no" })
             .status()
             .unwrap();
-        assert!(!run.success());
-        assert_eq!(consume_post_quit_install_error_in(&dir).as_deref(), Some("mac_checksum"));
-        assert_eq!(std::fs::read_to_string(dir.join("opened")).unwrap(), format!("-n {}", app.display()));
         assert!(!stage.exists(), "nothing is left of the update");
-        let _ = std::fs::remove_dir_all(&dir);
+        MacInstall {
+            ended_well: run.success(),
+            reason: consume_post_quit_install_error_in(&dir),
+            opened: std::fs::read_to_string(dir.join("opened")).ok(),
+            dir,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_puts_the_new_app_in_place_and_opens_it() {
+        let done = mac_install("whole", Some("image"), true, true);
+        assert!(done.ended_well);
+        assert_eq!(done.reason, None);
+        let app = done.dir.join("Rooftop.app");
+        assert_eq!(std::fs::read_to_string(app.join("which")).unwrap(), "new");
+        assert_eq!(done.opened, Some(format!("-n {}", app.display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_that_stops_halfway_says_where_and_opens_the_app_again() {
+        let done = mac_install("checksum", None, false, true);
+        assert!(!done.ended_well);
+        assert_eq!(done.reason.as_deref(), Some("mac_checksum"));
+        assert_eq!(done.opened, Some(format!("-n {}", done.dir.join("Rooftop.app").display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    /// Opened from a disk image, with another version installed: the one that quit comes back, not the other.
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_that_fails_opens_the_app_that_asked_for_it() {
+        let done = mac_install("image", Some("image"), false, true);
+        assert_eq!(done.opened, Some(format!("-n {}", done.dir.join("image/Rooftop.app").display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_app_half_copied_gives_its_place_back_to_the_old_one() {
+        let done = mac_install("half", None, true, false);
+        assert!(!done.ended_well);
+        assert_eq!(done.reason.as_deref(), Some("mac_replace"));
+        let app = done.dir.join("Rooftop.app");
+        assert_eq!(std::fs::read_to_string(app.join("which")).unwrap(), "old");
+        assert!(!app.join("Rooftop.app.old").exists() && !done.dir.join("Rooftop.app.old").exists());
+        assert_eq!(done.opened, Some(format!("-n {}", app.display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
     }
 
     /// Opened by hand while Rooftop runs: the app may wait 1.5 s for the server before it goes, then puts its
