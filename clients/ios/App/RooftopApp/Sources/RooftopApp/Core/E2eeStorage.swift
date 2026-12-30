@@ -16,33 +16,43 @@ enum E2eeStorage {
     static func leaving(_ account: String, keyAccounts: Set<String>?, files: [StateFile]) -> (files: [String], key: Bool) {
         guard !account.isEmpty, let keyAccounts else { return ([], false) }
         if keyAccounts.subtracting([account]).isEmpty { return (files.map(\.name), true) }
-        return (files.filter { $0.account == account }.map(\.name), files.allSatisfy { $0.account != nil })
+        // What was set aside was never sealed: it holds back no key, and one nobody can tell the owner of stays.
+        let hers = files.filter { $0.account == account || (isAside($0.name) && $0.name.hasSuffix(asideEnd(account))) }
+        return (hers.map(\.name), files.allSatisfy { $0.account != nil || isAside($0.name) })
     }
 
     private static let asideMark = ".unsealed-"
 
     static func isAside(_ name: String) -> Bool { name.contains(asideMark) }
 
+    /// The end of the name of what is set aside for `account`, the same on both phones.
+    static func asideEnd(_ account: String) -> String {
+        "." + SHA256.hash(data: Data(account.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + ".json"
+    }
+
     /// Versions 2842 to 2998 wrote their state unsealed. The engine no longer takes one, since anybody able to write the
     /// file could have made it, and would stay closed at every start. It is set aside whole: never erased here, and nothing
     /// in it is used. The engine then starts as on a new phone. Any other state that does not open stays where it is, and
     /// so does this one when a step fails. A rename keeps the file's own protection, and keeps it out of the backups.
+    /// A server's state names a member: its new name says which `account` it goes with, empty when not known.
     @discardableResult
-    static func setUnsealedStateAside(in dir: URL, origin: String, ownerID: String) -> Bool {
+    static func setUnsealedStateAside(in dir: URL, origin: String, ownerID: String, account: String) -> Bool {
         let name = stateFileName(origin: origin, ownerID: ownerID)
         var file = dir.appendingPathComponent(name)
         guard let data = try? Data(contentsOf: file), isUnsealed(data, origin: origin, ownerID: ownerID) else { return false }
         let files = FileManager.default
-        let stem = file.deletingPathExtension().lastPathComponent
+        guard let names = try? files.contentsOfDirectory(atPath: dir.path) else { return false }
+        let stem = file.deletingPathExtension().lastPathComponent + asideMark
         var turn = 1
-        while files.fileExists(atPath: dir.appendingPathComponent("\(stem)\(asideMark)\(turn).json").path) { turn += 1 }
+        while names.contains(where: { $0.hasPrefix("\(stem)\(turn).") }) { turn += 1 }
+        let aside = "\(stem)\(turn)" + (account.isEmpty ? ".json" : asideEnd(account))
         do {
             // Its keys are in clear: said on the file itself, before it moves, and not on its folder alone.
             var kept = URLResourceValues()
             kept.isExcludedFromBackup = true
             try file.setResourceValues(kept)
             // Never over another file: the move fails when there is one.
-            try files.moveItem(at: file, to: dir.appendingPathComponent("\(stem)\(asideMark)\(turn).json"))
+            try files.moveItem(at: file, to: dir.appendingPathComponent(aside))
             return true
         } catch {
             return false

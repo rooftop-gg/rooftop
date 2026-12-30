@@ -39,3 +39,19 @@ test('the iPhone names a state as the engine does', () => {
   expect(read('clients/ios/App/RooftopApp/Tests/RooftopAppTests/E2eeStorageTests.swift')).toContain(name)
   expect(read('clients/android/app/src/test/java/gg/rooftop/Rooftop/E2eeInitRecoveryTest.kt')).toContain(name)
 })
+
+test('what the iPhone sets aside for a server says whose account it goes with, and leaves with that one only', () => {
+  // The same print of the account as on the other phone.
+  expect(between(storage, 'static func asideEnd(')).toContain('"." + SHA256.hash(data: Data(account.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + ".json"')
+  const print = createHash('sha256').update('acc-42').digest('hex').slice(0, 16)
+  expect(read('clients/ios/App/RooftopApp/Tests/RooftopAppTests/E2eeStorageTests.swift')).toContain(`asideEnd("acc-42"), ".${print}.json")`)
+  const move = between(storage, 'static func setUnsealedStateAside(')
+  expect(move).toContain('(account.isEmpty ? ".json" : asideEnd(account))')
+  expect(move).toContain('$0.hasPrefix("\\(stem)\\(turn).")')
+  const leaving = between(storage, 'static func leaving(')
+  expect(leaving).toContain('$0.account == account || (isAside($0.name) && $0.name.hasSuffix(asideEnd(account)))')
+  expect(leaving).toContain('files.allSatisfy { $0.account != nil || isAside($0.name) }')
+  const model = read(`${APP}State/AppModel.swift`)
+  expect(between(model, 'private func initHomeE2ee(')).toContain('ownerID: ownerID, account: ownerID)')
+  expect(between(model, 'private func initPlaceE2ee(')).toContain('ownerID: memberID, account: accountOwner)')
+})

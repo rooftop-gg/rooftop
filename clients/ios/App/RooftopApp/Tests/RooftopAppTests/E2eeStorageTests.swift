@@ -73,14 +73,14 @@ final class E2eeStorageTests: XCTestCase {
         // One already set aside is never written over.
         for (turn, key) in ["KEY-1", "KEY-2"].enumerated() {
             try firstForm(key).write(to: file)
-            XCTAssertTrue(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin + "/", ownerID: "zoe"))
+            XCTAssertTrue(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin + "/", ownerID: "zoe", account: "zoe"))
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-            XCTAssertFalse(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: "zoe"))
-            let aside = dir.appendingPathComponent("\(stem).unsealed-\(turn + 1).json")
+            XCTAssertFalse(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: "zoe", account: "zoe"))
+            let aside = dir.appendingPathComponent("\(stem).unsealed-\(turn + 1)\(E2eeStorage.asideEnd("zoe"))")
             XCTAssertEqual(try Data(contentsOf: aside), firstForm(key))
             XCTAssertEqual(try aside.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         }
-        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("\(stem).unsealed-1.json")), firstForm("KEY-1"))
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("\(stem).unsealed-1\(E2eeStorage.asideEnd("zoe"))")), firstForm("KEY-1"))
     }
 
     func testAnyOtherStateStaysWhereItIs() throws {
@@ -93,7 +93,7 @@ final class E2eeStorageTests: XCTestCase {
         ]
         for data in others {
             try data.write(to: file)
-            XCTAssertFalse(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: "zoe"))
+            XCTAssertFalse(E2eeStorage.setUnsealedStateAside(in: dir, origin: origin, ownerID: "zoe", account: "zoe"))
             XCTAssertEqual(try Data(contentsOf: file), data)
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).count, 1)
         }
@@ -103,5 +103,25 @@ final class E2eeStorageTests: XCTestCase {
         let hers = E2eeStorage.stateFile(name: "e2ee-a.unsealed-1.json", data: firstForm("K"), frontURL: origin)
         XCTAssertEqual(hers.account, "zoe")
         XCTAssertEqual(E2eeStorage.leaving("zoe", keyAccounts: ["zoe", "max"], files: [hers]).files, [hers.name])
+    }
+
+    /// On a server one is a member, under another name than the account's.
+    func testAServerStateSetAsideGoesWithItsAccountOnly() throws {
+        XCTAssertEqual(E2eeStorage.asideEnd("acc-42"), ".4542113c75c9333b.json")
+        let dir = try folder()
+        let server = "https://place.test"
+        for (member, account) in [("m-1", "zoe"), ("m-1", "zoe"), ("m-2", "max"), ("m-3", "")] {
+            try firstForm("K", origin: server, owner: member).write(to: dir.appendingPathComponent(E2eeStorage.stateFileName(origin: server, ownerID: member)))
+            XCTAssertTrue(E2eeStorage.setUnsealedStateAside(in: dir, origin: server, ownerID: member, account: account))
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).map {
+            E2eeStorage.stateFile(name: $0, data: try Data(contentsOf: dir.appendingPathComponent($0)), frontURL: origin)
+        }
+        XCTAssertEqual(files.count, 4)
+        let gone = E2eeStorage.leaving("zoe", keyAccounts: ["zoe", "max"], files: files)
+        XCTAssertEqual(gone.files.count, 2)
+        XCTAssertTrue(gone.files.allSatisfy { $0.hasSuffix(E2eeStorage.asideEnd("zoe")) })
+        XCTAssertTrue(gone.key, "Never sealed: it needs no key")
+        XCTAssertEqual(E2eeStorage.leaving("max", keyAccounts: ["max"], files: files).files.count, 4, "Nobody else is left")
     }
 }
