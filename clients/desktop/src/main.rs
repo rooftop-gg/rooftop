@@ -368,6 +368,7 @@ fn enable_windows_dpi_awareness() {}
 
 fn main() {
     enable_windows_dpi_awareness();
+    os_shell::raise_open_file_limit();
     rooftop_core::protocol::init_app_version(crate::version::pkg_version());
     let startup_instant = Instant::now();
     // If launched by an updating previous instance (Electron or Rust), wait for the old PID to exit cleanly.

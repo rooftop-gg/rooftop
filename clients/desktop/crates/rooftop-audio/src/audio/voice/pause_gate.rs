@@ -22,6 +22,7 @@ pub(super) struct AiPauseGate {
     pub(super) gain_db: f32,
     pub(super) hangover: u32,
     pub(super) floor_db: Option<f32>,
+    energy_streak: u8,
 }
 
 impl AiPauseGate {
@@ -65,6 +66,7 @@ impl AiPauseGate {
             gain_db: 0.0,
             hangover: 0,
             floor_db: None,
+            energy_streak: 0,
         }
     }
 
@@ -74,6 +76,7 @@ impl AiPauseGate {
         self.gain_db = 0.0;
         self.hangover = 0;
         self.floor_db = None;
+        self.energy_streak = 0;
     }
 
     pub(crate) fn process(
@@ -103,6 +106,7 @@ impl AiPauseGate {
             self.gain_db = 0.0;
             self.hangover = 0;
             self.floor_db = None;
+            self.energy_streak = 0;
             out.copy_from_slice(denoised);
             return kept_by_denoiser;
         }
@@ -124,8 +128,17 @@ impl AiPauseGate {
                 self.hangover = self.hangover.max(Self::EARLY_OPEN_FRAMES);
             }
             let neural_speech = lsnr >= -3.0 && level_db > Self::MIN_SPEECH_DB;
-            let energy_speech = lsnr >= Self::MIN_ENERGY_OPEN_LSNR
+            let energy_hit = kept_by_denoiser
+                && lsnr >= Self::MIN_ENERGY_OPEN_LSNR
                 && level_db > next_floor + Self::SPEECH_ABOVE_FLOOR_DB;
+            self.energy_streak = if energy_hit {
+                self.energy_streak.saturating_add(1)
+            } else {
+                0
+            };
+            // Reject single-frame (10 ms) sharp mechanical key clicks on low-LSNR energy fallback
+            // while still opening smoothly on >= 20 ms sustained quiet speech onsets.
+            let energy_speech = self.energy_streak >= 2;
             if kept_by_denoiser && (energy_speech || neural_speech) {
                 self.hangover = Self::LOOKAHEAD_FRAMES as u32 + Self::HANGOVER_FRAMES;
             }

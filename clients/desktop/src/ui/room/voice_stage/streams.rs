@@ -207,17 +207,29 @@ pub(in super::super) fn place_watched_stream(
         .as_ref()
         .is_some_and(|m| m.tag == viewers_menu_tag);
     // One's own screen when the upload no longer holds what goes out: a word, the choice stays.
-    let tighter_note: Option<AnyElement> = is_local_stream
-        .then(|| app.screen_tighter())
-        .flatten()
-        .map(|better| {
+    // While the shared game is down in the taskbar, how to get its picture moving again comes first.
+    let away = is_local_stream
+        && app.video_stats.source_away.load(std::sync::atomic::Ordering::Relaxed);
+    let own_note: Option<String> = if away {
+        Some(w.t("En pause pour tes amis : reviens dans le jeu.", "Paused for your friends: go back into the game.").to_string())
+    } else {
+        is_local_stream.then(|| app.screen_tighter()).flatten().map(|better| {
             let label = better.label();
+            w.t(
+                &format!("Ta connexion tient mieux {label}"),
+                &format!("Your connection holds {label} better"),
+            )
+            .to_string()
+        })
+    };
+    let tighter_note: Option<AnyElement> = own_note
+        .map(|note| {
             div()
                 .absolute()
                 .top_2()
                 .left(gpui::relative(0.5))
-                .ml(px(-140.))
-                .w(px(280.))
+                .ml(px(-170.))
+                .w(px(340.))
                 .flex()
                 .justify_center()
                 .child(
@@ -229,10 +241,10 @@ pub(in super::super) fn place_watched_stream(
                         .text_size(crate::theme::fsz(11.5))
                         .text_color(rgb(0xFFFFFF))
                         .whitespace_nowrap()
-                        .child(w.t(
-                            &format!("Ta connexion tient mieux {label}"),
-                            &format!("Your connection holds {label} better"),
-                        ).to_string()),
+                        .id("own-stream-note")
+                        .role(gpui::Role::Label)
+                        .aria_label(note.clone())
+                        .child(note),
                 )
                 .into_any_element()
         });

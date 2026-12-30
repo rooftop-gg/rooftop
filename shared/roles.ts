@@ -143,9 +143,7 @@ export function outranks(room: Pick<Channel, 'owner' | 'mods'> | null | undefine
       actor.platformOwner
       || actor.admin
       || actor.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER)
-      || canIn(actor, null, PERM.MODERATE_VOICE, roles)
-      || canIn(actor, null, PERM.TIMEOUT_BAN, roles)
-      || canIn(actor, null, PERM.MANAGE_ROLES, roles),
+      || canIn(actor, null, STAFF_PERMS, roles),
     )
     if (!hasModPower) return false
     return aPos > tPos
@@ -194,7 +192,9 @@ export function mayKickInRoom(
 ): boolean {
   if (!room || !actor || !target || actor.id === target.id) return false
   if (target.bot) return false
-  if (outranks(room, actor, target, roles)) return true
+  if (outranks(room, actor, target, roles)) {
+    if (!roles?.length || canIn(actor, room as Parameters<typeof canIn>[1], PERM.MODERATE_VOICE, roles)) return true
+  }
   // The fun kick never reaches who leads there, the place's staff, nor anyone above the one kicking.
   if (leads(room, target) || placeStaff(target, roles) || outranks(room, target, actor, roles)) return false
   return sameVoice && !room.modKickOnly && stepIn(room, actor) !== 'guest'
@@ -262,26 +262,47 @@ export const PERM = {
   ATTACH_FILES: 1 << 5,
   PIN_MESSAGES: 1 << 6,
   MANAGE_MESSAGES: 1 << 7,
-  // Voice & Moderation (bits 8..11)
+  // Voice & Moderation (bits 8..11 + bit 13)
   CONNECT_SPEAK: 1 << 8,
   STREAM_VIDEO: 1 << 9,
   MODERATE_VOICE: 1 << 10,
   TIMEOUT_BAN: 1 << 11,
   // Channel-level visibility override (bit 12)
   VIEW_CHANNEL: 1 << 12,
+  // Separate timeout (pause) permission without permanent ban/remove (bit 13)
+  TIMEOUT: 1 << 13,
 } as const
 
-export const PERM_ALL = (1 << 12) - 1
-export const PERM_ALL_CHANNEL = (1 << 13) - 1
+/** Canonical server-level permission bits (excludes channel-only `VIEW_CHANNEL` at bit 12). */
+export const SERVER_PERM_BITS: readonly number[] = [
+  PERM.MANAGE_CHANNELS,
+  PERM.MANAGE_ROLES,
+  PERM.CREATE_INVITE,
+  PERM.VIEW_MOD_LOG,
+  PERM.SEND_MESSAGES,
+  PERM.ATTACH_FILES,
+  PERM.PIN_MESSAGES,
+  PERM.MANAGE_MESSAGES,
+  PERM.CONNECT_SPEAK,
+  PERM.STREAM_VIDEO,
+  PERM.MODERATE_VOICE,
+  PERM.TIMEOUT,
+  PERM.TIMEOUT_BAN,
+]
+export const PERM_ALL = SERVER_PERM_BITS.reduce((acc, bit) => acc | bit, 0)
+export const PERM_ALL_CHANNEL = (1 << 14) - 1
+export const isServerPermBit = (bit: number): boolean => (PERM_ALL & bit) !== 0
 /** The moderation bits that make a role part of the place's staff (`placeStaff`). */
-const STAFF_PERMS = PERM.MODERATE_VOICE | PERM.TIMEOUT_BAN | PERM.MANAGE_ROLES
-export const PERM_MOD_ONLY = PERM.MANAGE_CHANNELS | PERM.MANAGE_ROLES | PERM.VIEW_MOD_LOG | PERM.PIN_MESSAGES | PERM.MANAGE_MESSAGES | PERM.MODERATE_VOICE | PERM.TIMEOUT_BAN
+const STAFF_PERMS = PERM.MODERATE_VOICE | PERM.TIMEOUT | PERM.TIMEOUT_BAN | PERM.MANAGE_ROLES
+export const PERM_MOD_ONLY = PERM.MANAGE_CHANNELS | PERM.MANAGE_ROLES | PERM.VIEW_MOD_LOG | PERM.PIN_MESSAGES | PERM.MANAGE_MESSAGES | PERM.MODERATE_VOICE | PERM.TIMEOUT | PERM.TIMEOUT_BAN
 export const DEFAULT_MEMBER_PERMS = PERM.CREATE_INVITE | PERM.SEND_MESSAGES | PERM.ATTACH_FILES | PERM.CONNECT_SPEAK | PERM.STREAM_VIDEO
-export const DEFAULT_MOD_PERMS = DEFAULT_MEMBER_PERMS | PERM.VIEW_MOD_LOG | PERM.PIN_MESSAGES | PERM.MANAGE_MESSAGES | PERM.MODERATE_VOICE | PERM.TIMEOUT_BAN
+/** Trial Mod: calms and cleans (timeout, voice moderation, delete/pin messages, mod log), with zero ban, server kick, or channel/role edits. */
+export const DEFAULT_TRIAL_MOD_PERMS = DEFAULT_MEMBER_PERMS | PERM.VIEW_MOD_LOG | PERM.PIN_MESSAGES | PERM.MANAGE_MESSAGES | PERM.MODERATE_VOICE | PERM.TIMEOUT
+export const DEFAULT_MOD_PERMS = DEFAULT_TRIAL_MOD_PERMS | PERM.TIMEOUT_BAN
 /** A server's Moderator also manages its channels; a mod of one room alone does not. */
 export const DEFAULT_MOD_ROLE_PERMS = DEFAULT_MOD_PERMS | PERM.MANAGE_CHANNELS
 export const GUEST_BASE_PERMS = PERM.SEND_MESSAGES | PERM.CONNECT_SPEAK | PERM.STREAM_VIDEO
-export const ROOM_MOD_OVERRIDE_ALLOW = PERM.SEND_MESSAGES | PERM.PIN_MESSAGES | PERM.MANAGE_MESSAGES | PERM.CONNECT_SPEAK | PERM.MODERATE_VOICE | PERM.TIMEOUT_BAN | PERM.VIEW_CHANNEL
+export const ROOM_MOD_OVERRIDE_ALLOW = PERM.SEND_MESSAGES | PERM.PIN_MESSAGES | PERM.MANAGE_MESSAGES | PERM.CONNECT_SPEAK | PERM.MODERATE_VOICE | PERM.TIMEOUT | PERM.TIMEOUT_BAN | PERM.VIEW_CHANNEL
 
 export const SYSTEM_ROLE_IDS = {
   OWNER: 'owner',
@@ -323,6 +344,8 @@ export const SYSTEM_ROLES_SEED: readonly Role[] = [
 
 export const ROLE_TEMPLATES = [
   { key: 'mod', nameFr: 'Modo', nameEn: 'Mod', color: WOW_RARITY.rare.hex, badge: 'MOD', hoist: true, perms: DEFAULT_MOD_ROLE_PERMS },
+  { key: 'trial_mod', nameFr: 'Trial Mod', nameEn: 'Trial Mod', color: WOW_RARITY.heirloom.hex, badge: 'TRIAL', hoist: true, perms: DEFAULT_TRIAL_MOD_PERMS },
+  { key: 'helper', nameFr: 'Helper', nameEn: 'Helper', color: WOW_RARITY.uncommon.hex, badge: 'HELPER', hoist: true, perms: DEFAULT_MEMBER_PERMS },
   { key: 'guild', nameFr: 'Guilde', nameEn: 'Guild', color: WOW_RARITY.uncommon.hex, badge: 'GUILDE', hoist: true, perms: DEFAULT_MEMBER_PERMS },
   { key: 'vip', nameFr: 'VIP', nameEn: 'VIP', color: WOW_RARITY.artifact.hex, badge: 'VIP', hoist: false, perms: DEFAULT_MEMBER_PERMS },
   { key: 'bot', nameFr: 'Bot', nameEn: 'Bot', color: '#94A3B8', badge: 'BOT', hoist: false, perms: DEFAULT_MEMBER_PERMS },
@@ -359,7 +382,8 @@ export const PERM_GROUPS = [
       { bit: PERM.CONNECT_SPEAK, labelFr: 'Parler et rejoindre un vocal', labelEn: 'Connect & speak', descFr: 'Entrer dans les salons vocaux autorisés.', descEn: 'Join and speak in allowed voice channels.' },
       { bit: PERM.STREAM_VIDEO, labelFr: 'Partager l’écran et la caméra', labelEn: 'Share screen & video', descFr: 'Lancer un flux vidéo en appel.', descEn: 'Stream your screen or camera in a call.' },
       { bit: PERM.MODERATE_VOICE, labelFr: 'Couper micro, déplacer et expulser', labelEn: 'Moderate voice', descFr: 'Gérer les participants d’un rang inférieur en vocal.', descEn: 'Mute, move, or kick lower-ranked participants in voice.' },
-      { bit: PERM.TIMEOUT_BAN, labelFr: 'Mettre en pause et bannir', labelEn: 'Timeout & ban', descFr: 'Suspendre temporairement ou exclure du serveur.', descEn: 'Temporarily pause or ban members from the server.' },
+      { bit: PERM.TIMEOUT, labelFr: 'Mettre en pause', labelEn: 'Timeout members', descFr: 'Suspendre temporairement un membre sans le bannir.', descEn: 'Temporarily pause a member without banning them.' },
+      { bit: PERM.TIMEOUT_BAN, labelFr: 'Bannir et expulser', labelEn: 'Ban & remove', descFr: 'Bannir d’un salon ou du serveur, ou expulser du serveur.', descEn: 'Ban from a room or server, or remove from the server.' },
     ],
   },
 ] as const
@@ -507,7 +531,7 @@ export function canAssignRoleTo(
       mod: next.includes(SYSTEM_ROLE_IDS.MOD) || next.includes(SYSTEM_ROLE_IDS.ADMIN),
     }
     if (!canIn(after, null, PERM.MANAGE_ROLES, roles)) return false
-    for (let bit = 1; bit <= PERM_ALL; bit <<= 1) {
+    for (const bit of SERVER_PERM_BITS) {
       if (canIn(after, null, bit, roles) && !canIn(actor, null, bit, roles)) return false
     }
   }
@@ -806,6 +830,7 @@ export const PERM_NAME_BITS = {
   connect_speak: PERM.CONNECT_SPEAK,
   stream_video: PERM.STREAM_VIDEO,
   moderate_voice: PERM.MODERATE_VOICE,
+  timeout: PERM.TIMEOUT,
   timeout_ban: PERM.TIMEOUT_BAN,
 } as const
 export type PermName = keyof typeof PERM_NAME_BITS
@@ -946,7 +971,14 @@ export function computeChannelCapabilities(
   const changeAccessMode = manageAccess
     && mayChangeAccess(actor, { ...room, overrides: [...overrides] }, ctx.roles, { kind: 'who' })
   const lockWithKey = changeAccessMode && !permanentLobby
-  const moderate = leadsHere
+  const moderate = Boolean(
+    leadsHere
+    || (actor && canSee && (
+      canIn(actor, room, PERM.MODERATE_VOICE, ctx.roles, overrides)
+      || canIn(actor, room, PERM.TIMEOUT, ctx.roles, overrides)
+      || canIn(actor, room, PERM.TIMEOUT_BAN, ctx.roles, overrides)
+    )),
+  )
   const manageWebhooks = Boolean(
     room.kind === 'text'
     && !room.encrypted

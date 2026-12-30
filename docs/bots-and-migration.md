@@ -186,7 +186,7 @@ await fetch('https://new.rooftop.gg/api/agent/send', {
 - **Server mutation routes (`servers` scope)**:
   - `POST /servers` (supports atomic 1-shot declarative setup of categories, channels, roles, rules, tags, and AFK channel), `PATCH /servers/:slug` (no `DELETE /servers/:slug`).
   - `PUT / POST / DELETE /servers/:slug/icon` (<= **2 MB**), `PUT / POST / DELETE /servers/:slug/banner` (<= **4 MB**), `POST /servers/:slug/emojis` (<= **512 KB**), `DELETE /servers/:slug/emojis/:emojiId` (all uploads are EXIF-stripped and statically scanned, plus ClamAV-scanned when `ROOFTOP_CLAMD` is configured).
-  - `POST`, `PATCH /:id`, `DELETE /:id`, and `POST /reorder` on `/servers/:slug/categories`, `/servers/:slug/channels` (`text` | `voice`), and `/servers/:slug/roles` (12 named permissions: `manage_channels`, `manage_roles`, `create_invite`, `view_mod_log`, `send_messages`, `attach_files`, `pin_messages`, `manage_messages`, `connect_speak`, `stream_video`, `moderate_voice`, `timeout_ban`; read current lists via `GET /servers/:slug`).
+  - `POST`, `PATCH /:id`, `DELETE /:id`, and `POST /reorder` on `/servers/:slug/categories`, `/servers/:slug/channels` (`text` | `voice`), and `/servers/:slug/roles` (13 named permissions: `manage_channels`, `manage_roles`, `create_invite`, `view_mod_log`, `send_messages`, `attach_files`, `pin_messages`, `manage_messages`, `connect_speak`, `stream_video`, `moderate_voice`, `timeout`, `timeout_ban`; read current lists via `GET /servers/:slug`).
 
 ### Streamable HTTP MCP (`POST /api/agent/mcp` & managed `POST https://rooftop.gg/mcp`)
 

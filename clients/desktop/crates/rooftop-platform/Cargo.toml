@@ -29,9 +29,11 @@ notify-rust = "4.19"
 resvg = { version = "0.48", default-features = false, features = ["text"] }
 hayro = "0.10"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = "0.3"
-libc = "0.2"
 x11rb = { version = "0.13", features = ["xtest"] }
 raw-window-handle = "0.6"
 wayland-client = "0.31"

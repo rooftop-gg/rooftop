@@ -32,6 +32,8 @@ pub struct CaptureTarget {
     /// Virtual desktop coordinates of a monitor (`0, 0` for windows).
     pub x: i32,
     pub y: i32,
+    /// A game down in the taskbar: it stays in the list, its picture starts when it comes back.
+    pub minimized: bool,
 }
 
 /// True when running under a Linux Wayland compositor (GNOME, KDE, Hyprland, Sway...).
@@ -62,6 +64,90 @@ fn should_include_window_ex(
         && (allow_hidden || !minimized)
         && width >= 120
         && height >= 80
+}
+
+/// A game played in exclusive fullscreen goes down to the taskbar as soon as another window is
+/// clicked, Rooftop's share window included: hidden like any minimized window, it could never be
+/// picked. `width` x `height` is the size it comes back to, `fills_monitor` whether that size is a
+/// whole screen.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn keep_minimized_game(
+    title: &str,
+    app_name: &str,
+    exe_hint: &str,
+    width: u32,
+    height: u32,
+    fills_monitor: bool,
+) -> bool {
+    should_include_window_ex(title, true, width, height, true)
+        && looks_like_game(app_name, exe_hint, fills_monitor)
+}
+
+/// The size a minimized window comes back to, and whether it fills its screen. Its rectangle while
+/// minimized is a stub of the taskbar's (160x28), which says nothing of the window.
+#[cfg(target_os = "windows")]
+fn minimized_window_size(window_id: u32) -> Option<(u32, u32, bool)> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT};
+    let hwnd = HWND(window_id as usize as *mut core::ffi::c_void);
+    let mut place = WINDOWPLACEMENT {
+        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetWindowPlacement(hwnd, &mut place) }.ok()?;
+    let back = place.rcNormalPosition;
+    let (w, h) = ((back.right - back.left).max(0) as u32, (back.bottom - back.top).max(0) as u32);
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // For a minimized window, Windows answers with the screen it was on before.
+    let screen = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let known = unsafe { GetMonitorInfoW(screen, &mut info) }.as_bool();
+    let (mw, mh) = (
+        (info.rcMonitor.right - info.rcMonitor.left).max(0) as u32,
+        (info.rcMonitor.bottom - info.rcMonitor.top).max(0) as u32,
+    );
+    Some((w, h, known && mw > 0 && w + 2 >= mw && h + 2 >= mh))
+}
+
+/// True while the shared window is down in the taskbar: Windows and X11 then have no picture of it
+/// (X11 neither for a window on another workspace). macOS keeps the behaviour of its own capture.
+pub(super) fn is_target_window_minimized(window_id: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::IsIconic;
+        window_id != 0 && unsafe { IsIconic(HWND(window_id as usize as *mut core::ffi::c_void)) }.as_bool()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        window_id != 0 && !is_wayland_session() && !is_x11_window_in_view(window_id)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = window_id;
+        false
+    }
+}
+
+/// Whether the X server draws this window. True when it cannot say. Asked for every picture: the
+/// thread keeps its connection.
+#[cfg(target_os = "linux")]
+fn is_x11_window_in_view(window_id: u32) -> bool {
+    use x11rb::protocol::xproto::{ConnectionExt, MapState};
+    thread_local! {
+        static X11: Option<x11rb::rust_connection::RustConnection> =
+            x11rb::connect(None).ok().map(|(connection, _)| connection);
+    }
+    X11.with(|x11| {
+        x11.as_ref()
+            .and_then(|c| c.get_window_attributes(window_id).ok()?.reply().ok())
+            .is_none_or(|window| window.map_state == MapState::VIEWABLE)
+    })
 }
 
 fn should_include_window(title: &str, minimized: bool, width: u32, height: u32) -> bool {
@@ -354,6 +440,7 @@ pub fn list_capture_targets() -> Vec<CaptureTarget> {
                 refresh_hz,
                 x: mx,
                 y: my,
+                minimized: false,
             });
         }
     }
@@ -395,6 +482,36 @@ pub fn list_capture_targets() -> Vec<CaptureTarget> {
                 title = app_name.clone();
             }
             let minimized = win.is_minimized().unwrap_or(false);
+            #[cfg(target_os = "windows")]
+            if minimized {
+                let Some((back_w, back_h, fills)) = minimized_window_size(id) else {
+                    continue;
+                };
+                let exe_hint = pid.map(process_exe_hint).unwrap_or_default();
+                if keep_minimized_game(&title, &app_name, &exe_hint, back_w, back_h, fills)
+                    && seen_ids.insert(id)
+                {
+                    out.push(CaptureTarget {
+                        id,
+                        name: title,
+                        is_window: true,
+                        width: back_w,
+                        height: back_h,
+                        pixel_height: back_h,
+                        thumbnail: None,
+                        pid,
+                        app_name,
+                        is_game: true,
+                        is_primary: false,
+                        refresh_hz: None,
+                        x: 0,
+                        y: 0,
+                        minimized: true,
+                    });
+                    added += 1;
+                }
+                continue;
+            }
             if !should_include_window(&title, minimized, w, h) {
                 continue;
             }
@@ -443,6 +560,7 @@ pub fn list_capture_targets() -> Vec<CaptureTarget> {
                 refresh_hz: None,
                 x: 0,
                 y: 0,
+                minimized: false,
             });
             added += 1;
         }
@@ -478,6 +596,7 @@ pub fn list_capture_targets() -> Vec<CaptureTarget> {
                     refresh_hz: None,
                     x: 0,
                     y: 0,
+                    minimized: false,
                 });
                 added += 1;
             }
@@ -508,6 +627,51 @@ mod tests {
         let jpeg = encode_i420_preview_jpeg(&mut i420).expect("jpeg preview");
         assert!(jpeg.len() > 100 && jpeg.len() <= 96 * 1024);
         assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+    }
+
+    /// Dec. 2026: a player could not share Counter-Strike. In exclusive fullscreen it goes down as
+    /// soon as Rooftop is clicked, and minimized windows were left out of the list.
+    #[test]
+    fn a_minimized_game_stays_in_the_list_and_other_minimized_windows_do_not() {
+        let cs2 = r"C:\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe";
+        let kept = |title, app, exe, w, h, fills| keep_minimized_game(title, app, exe, w, h, fills);
+        assert!(kept("Counter-Strike 2", "Counter-Strike 2", cs2, 1280, 960, false));
+        assert!(kept("Some Game", "Some Game", r"D:\Some Game\game.exe", 1920, 1080, true), "fills its screen");
+        assert!(!kept("Notes", "Notepad", r"C:\Windows\notepad.exe", 1280, 800, false));
+        assert!(!kept("Rooftop - Brave", "Brave Browser", r"C:\Brave\brave.exe", 1920, 1080, true));
+        assert!(!kept("Steam", "Steam Client WebHelper", r"C:\Steam\bin\steamwebhelper.exe", 1280, 800, false));
+        assert!(!kept("", "Counter-Strike 2", cs2, 1280, 960, false), "no name to show");
+        assert!(!kept("Crash window", "Counter-Strike 2", cs2, 100, 40, false), "too small to be the game");
+    }
+
+    /// Windows' own answers about a real window, up then down in the taskbar.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_minimized_window_tells_the_size_it_comes_back_to() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, SW_SHOWMINNOACTIVE, ShowWindow, WINDOW_EX_STYLE, WS_POPUP,
+        };
+        use windows::core::w;
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(), w!("STATIC"), w!("Rooftop test"), WS_POPUP,
+                0, 0, 1280, 960, None, None, None, None,
+            )
+        }
+        .expect("a window");
+        let id = hwnd.0 as usize as u32;
+        assert!(!is_target_window_minimized(id));
+        assert_eq!(minimized_window_size(id).map(|(w, h, _)| (w, h)), Some((1280, 960)));
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+        }
+        assert!(is_target_window_minimized(id));
+        assert_eq!(minimized_window_size(id).map(|(w, h, _)| (w, h)), Some((1280, 960)));
+        unsafe {
+            let _ = DestroyWindow(hwnd);
+        }
+        assert!(!is_target_window_minimized(id), "a closed window is not a minimized one");
+        assert!(!is_target_window_minimized(0));
     }
 
     #[test]

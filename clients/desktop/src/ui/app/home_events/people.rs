@@ -183,7 +183,7 @@ impl RooftopApp {
                                 suppress_os_sound: self.store.notify.suppress_os_sound,
                                 replace_tag: Some(format!("friendvoice:{fid}")),
                                 space_url: Some(space_url),
-                                open_label: Some(w.t("Rejoindre", "Join").to_string()),
+                                open_label: Some(w.t("Voir le salon", "View room").to_string()),
                                 avatar_path,
                         msg_id: None,
                             },

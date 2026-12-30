@@ -3,7 +3,7 @@
  * and changes held until « Enregistrer ». No DOM here: what is locked and what is waiting, for the screen and its tests.
  */
 import type { ClientMessage, Role } from '../../shared/protocol'
-import { PERM, PERM_ALL, PERM_GROUPS, SYSTEM_ROLE_IDS, canIn, canManageRole, owns, type Someone } from '../../shared/roles'
+import { PERM, PERM_ALL, PERM_GROUPS, SYSTEM_ROLE_IDS, canIn, canManageRole, isServerPermBit, owns, type Someone } from '../../shared/roles'
 
 /** Why a role's column cannot be changed by whoever looks: '' when it can. */
 export type RoleLock = '' | 'owner' | 'rank' | 'noperm' | 'unheld'
@@ -21,7 +21,7 @@ export function roleLock(self: Someone | null | undefined, role: Pick<Role, 'id'
 export function cellLock(self: Someone | null | undefined, role: Pick<Role, 'id' | 'position' | 'isSystem' | 'isDefault' | 'perms'>, bit: number, roles: readonly Role[], lock: RoleLock = roleLock(self, role, roles)): RoleLock {
   if (lock) return lock
   if ((role.perms & bit) !== 0 || owns(null, self)) return ''
-  return bit <= PERM.TIMEOUT_BAN && canIn(self, null, bit, roles) ? '' : 'unheld'
+  return isServerPermBit(bit) && canIn(self, null, bit, roles) ? '' : 'unheld'
 }
 
 /** Roles in their order of rank, the highest first: the table's columns. */
@@ -79,11 +79,11 @@ export function pendingUpdates(draft: PermDraft, roles: readonly Role[]): Client
   for (const role of rolesByRank(roles)) {
     const perms = draft.get(role.id)
     if (perms === undefined || perms === role.perms || role.id === SYSTEM_ROLE_IDS.OWNER) continue
-    out.push({ t: 'role', op: 'update', id: role.id, perms })
+    out.push({ t: 'role', op: 'update', id: role.id, perms, permsV2: true })
   }
   return out
 }
 
-/** The rights the table lists, and how many of them a role holds (« 5 droits sur 12 »). */
+/** The rights the table lists, and how many of them a role holds (« 5 droits sur 13 »). */
 export const TABLE_BITS: readonly number[] = PERM_GROUPS.flatMap((g) => g.items.map((i) => i.bit))
 export const heldCount = (perms: number): number => TABLE_BITS.filter((b) => (perms & b) !== 0).length

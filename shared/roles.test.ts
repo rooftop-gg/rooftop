@@ -405,11 +405,12 @@ test('an admin always opens a room\'s « Accès », « Gérer les salons » or n
   expect(mayEditAccess({ id: 'u', player: true }, { mods: [] }, roles)).toBe(false)
 })
 
-test('permNamesOf and permMaskFromNames round-trip all 12 server role permissions and reject unknown names', () => {
+test('permNamesOf and permMaskFromNames round-trip all 13 server role permissions and reject unknown names', () => {
   const allNames = permNamesOf(PERM_ALL)
-  expect(allNames.length).toBe(12)
+  expect(allNames.length).toBe(13)
+  expect(allNames).toContain('timeout')
   expect(permMaskFromNames(allNames)).toBe(PERM_ALL)
-  expect(permMaskFromNames(['MANAGE_CHANNELS', '  moderate_voice '])).toBe(PERM.MANAGE_CHANNELS | PERM.MODERATE_VOICE)
+  expect(permMaskFromNames(['MANAGE_CHANNELS', '  moderate_voice ', 'timeout'])).toBe(PERM.MANAGE_CHANNELS | PERM.MODERATE_VOICE | PERM.TIMEOUT)
   expect(permMaskFromNames(['manage_channels', 'nonexistent_perm'])).toBeNull()
   expect(permMaskFromNames([123])).toBeNull()
 })

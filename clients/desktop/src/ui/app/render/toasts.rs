@@ -125,8 +125,8 @@ impl RooftopApp {
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.friend_voice_toasts.retain(|o| o.id != tid_open);
-                this.send_telemetry("feat_friend_voice_notify", "joined".to_string());
-                this.join_voice_in(&base_open, PendingVoice::Name(room_open.clone()));
+                this.send_telemetry("feat_friend_voice_notify", "opened".to_string());
+                this.preview_voice_room_in(&base_open, &room_open);
                 cx.notify();
             }))
             .child(chrome::render_avatar(

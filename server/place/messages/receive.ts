@@ -14,9 +14,16 @@ import { voiceMessages } from './voice'
 import { watchMessages } from './watch'
 import { webhooksMessages } from './webhooks'
 
+/** Staff, role, channel, room, and moderation mutations quarantined while an actor is anti-nuke frozen. */
+const QUARANTINED_OPS = new Set<string>([
+  'role', 'moderate', 'move', 'room', 'roomcfg', 'channel', 'category',
+  'settings', 'server', 'emoji', 'webhook_create', 'webhook_update',
+  'webhook_rotate', 'webhook_delete', 'report_act', 'purge',
+])
+
 /** A message from someone who is in: handed to what answers its kind, with who sent it. A kind nobody knows says nothing. */
 export const openReceive = (place: Place) => {
-  const { fail } = place
+  const { fail, tell } = place
   const all: Handlers = {
     ...accountMessages(place), ...chatMessages(place), ...moderationMessages(place), ...roomsMessages(place),
     ...channelsMessages(place), ...rolesMessages(place), ...voiceMessages(place), ...watchMessages(place), ...webhooksMessages(place),
@@ -40,6 +47,13 @@ export const openReceive = (place: Place) => {
     const placeAdmin = isPlaceAdmin(me)
     const ownsOrAdmin = (room: Channel | null | undefined): boolean => ownsOrAdminIn(room, me)
     const admin = (): boolean => { if (!placeOwner) fail(ws, 'forbidden'); return placeOwner }
+    if (!placeOwner && QUARANTINED_OPS.has(message.t)) {
+      const frozen = place.moderation.antiNukeFrozen(id)
+      if (frozen) {
+        tell(ws, { t: 'error', code: 'slow_down', wait: Math.max(1, Math.ceil((frozen.until - Date.now()) / 1000)) })
+        return
+      }
+    }
     handlers.get(message.t)?.({ ws, id, me, placeOwner, placeAdmin, ownsOrAdmin, admin }, message as never)
   }
 }

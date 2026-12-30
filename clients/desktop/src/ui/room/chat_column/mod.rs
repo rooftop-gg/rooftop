@@ -1317,13 +1317,21 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
     };
     let invite_btn = can_invite.then(|| flat(room_invite_button(t, w, target_id, title, narrow, cx), false));
     let fav_btn = flat(room_favorite_button(t, w, is_fav, target_id.clone(), cx), !is_fav).w(px(28.));
+    let notify_open = matches!(&app.open_menu, Some(m) if matches!(&m.kind, MenuKind::RoomNotify(id) if id == target_id));
+    let notify_highlight = app.default_room_notify_mode() == "mentions"
+        && app.room_notify_now(target_id).as_deref() == Some("all");
+    let notify_btn = flat(
+        room_notify_button(app, t, w, target_id.clone(), cx),
+        !notify_open && !notify_highlight,
+    )
+    .w(px(28.));
     let search_btn = flat(room_search_button(t, w, search_open, app.search_btn_rect.clone(), cx), !search_open).w(px(28.));
     let pins_btn = flat(room_pins_button(t, w, pins_open, target_id.clone(), app.pins_btn_rect.clone(), cx), !pins_open).w(px(28.));
     let cfg_pill = can_manage && !narrow;
     let cfg_btn = flat(room_settings_button(t, w, cfg_pill, rid_cfg, cx), !cfg_pill);
     let mem_open = app.store.members_panel;
     let topic_str = topic_opt.clone().filter(|s| !s.is_empty());
-    let head_room_img = current_channel.as_ref().and_then(|c| app.resolve_room_image(c));
+    let head_room_img = current_channel.as_ref().and_then(|c| app.resolve_room_image_with_tone(c));
     let is_e2ee_chan = current_channel
         .as_ref()
         .is_some_and(|c| c.encrypted == Some(true));
@@ -1353,14 +1361,22 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                 .items_center()
                 .gap(px(8.))
                 .child(match head_room_img {
-                    Some(im) => div()
-                        .flex_shrink_0()
-                        .w(px(22.))
-                        .h(px(22.))
-                        .rounded(px(6.))
-                        .overflow_hidden()
-                        .child(img(im).size_full().object_fit(ObjectFit::Cover))
-                        .into_any_element(),
+                    Some((im, tone)) => {
+                        let plate = crate::ui::icon_contrast_plate(tone, t);
+                        div()
+                            .flex_shrink_0()
+                            .w(px(22.))
+                            .h(px(22.))
+                            .rounded(px(6.))
+                            .overflow_hidden()
+                            .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(2.)))
+                            .child(img(im).size_full().object_fit(if plate.is_some() {
+                                ObjectFit::Contain
+                            } else {
+                                ObjectFit::Cover
+                            }))
+                            .into_any_element()
+                    }
                     None => icon(
                         if is_e2ee_chan { "lock" } else { "hash" },
                         17.,
@@ -1550,6 +1566,7 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                 .gap(px(4.))
                 .children(invite_btn)
                 .child(fav_btn)
+                .child(notify_btn)
                 .child(search_btn)
                 .child(pins_btn)
                 .child(cfg_btn)

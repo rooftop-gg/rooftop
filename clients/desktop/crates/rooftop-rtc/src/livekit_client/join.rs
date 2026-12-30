@@ -726,6 +726,7 @@ impl ActiveCall {
         }
         if let Some(sid) = self.cam_sid.take() {
             let _ = self.room.local_participant().unpublish_track(&sid).await;
+            super::publish::free_idle_encoders();
         }
     }
 
@@ -747,6 +748,7 @@ impl ActiveCall {
         video_stats.source_height.store(0, Ordering::Relaxed);
         if let Some(sid) = self.screen_sid.take() {
             let _ = self.room.local_participant().unpublish_track(&sid).await;
+            super::publish::free_idle_encoders();
         }
         self.screen_clip_tap = None;
         if let Some(prev) = self.screen_audio_handle.take() {

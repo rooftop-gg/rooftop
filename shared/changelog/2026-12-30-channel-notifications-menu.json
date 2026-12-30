@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Notifications d'un salon accessibles en un clic : cloche en haut sur Web et Desktop, en tête du menu sur mobile.",
+      "en": "Channel notifications are one tap away: bell in the header on Web and Desktop, top of the room menu on mobile.",
+      "es": "Notificaciones del canal a un toque: campana arriba en Web y Escritorio, o al inicio del menú en móvil.",
+      "es-419": "Notificaciones del canal a un toque: campana arriba en Web y Escritorio, o al inicio del menú en móvil.",
+      "pt": "Notificações do canal a um toque: sino no topo na Web e Desktop, ou no início do menu no celular.",
+      "pt-PT": "Notificações do canal a um toque: sino no topo na Web e Desktop, ou no início do menu no telemóvel.",
+      "de": "Kanalbenachrichtigungen direkt erreichbar: Glocke oben auf Web und Desktop, ganz oben im Menü mobil.",
+      "ja": "チャンネル通知がすぐ切り替えられます。Webとデスクトップは上部のベル、モバイルはメニュー先頭に表示。",
+      "zh-CN": "频道通知一键切换：Web 和桌面端在顶部铃铛，移动端在频道菜单顶部。",
+      "zh-TW": "頻道通知一鍵切換：Web 與桌面版在頂部鈴鐺，行動版在頻道選單頂部。",
+      "ar": "إشعارات القناة بضغطة واحدة: الجرس في الأعلى على الويب وسطح المكتب، وأعلى قائمة القناة على الجوال."
+    }
+  ]
+}

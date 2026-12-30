@@ -15,7 +15,7 @@ import {
   paintDoor, paintFriends, paintHomeDock, paintInboxButton, paintLines, paintMembersPanel, paintMobilePingPill,
   paintPeople, paintRadioBar, paintRing, paintScreen, paintSpaceRail, paintTopSearch,
   paintUpdate, placeCaps, planCutEnd, presenceState, profileAvatarUrl, radioEngine, readServerText,
-  resolveAvatarUrl, roomLink, roomMembers, roomPeopleState, roomStageState, roomToOpen, roomVoiceTimerStart, runMeters, searchState,
+  resolveAvatarUrl, roomCutUntil, roomLink, roomMembers, roomNotifyOf, roomPeopleState, roomStageState, roomToOpen, roomVoiceTimerStart, runMeters, searchState,
   servers, settingsControlsState, shared, shownRoomId, sidebarEligible, sidebarState, stampVoiceTimer, statusDotClass,
   statusLabel, syncRoute, syncSearch, syncTopNewRoom, syncVoiceTimerTicker, taggedIn, tagsAway, textOf, thumb, tr, translateAvailable,
   translateScopeKey, voiceRoom, whatsNewOnce,
@@ -212,6 +212,21 @@ export function paint(): void {
     if (roomFavBtn.dataset.shown !== favSig) {
       roomFavBtn.dataset.shown = favSig
       iconButton(roomFavBtn, 'star', favOn ? tr('Retirer des favoris', 'Remove from favorites') : tr('Ajouter aux favoris', 'Add to favorites'))
+    }
+  }
+  const roomNotifyBtn = $('#roomnotify')
+  roomNotifyBtn.hidden = !inRoomScreen || !activeRoom || isAfk(activeRoom) || !!activeDm
+  if (!roomNotifyBtn.hidden && activeRoom) {
+    const mode = roomNotifyOf(activeRoom.id)
+    const isMuted = mode === 'muted' || !!roomCutUntil(activeRoom.id)
+    const isAll = !isMuted && mode === 'all'
+    roomNotifyBtn.classList.toggle('on', isAll && !!net.info?.open)
+    roomNotifyBtn.classList.toggle('muted', isMuted)
+    const modeLabel = isMuted ? t.roomNotifyMuted : mode === 'mentions' ? t.roomNotifyMentions : t.roomNotifyAll
+    const nSig = `${lang}|${mode}|${isMuted ? 1 : 0}|${net.info?.open ? 1 : 0}`
+    if (roomNotifyBtn.dataset.shown !== nSig) {
+      roomNotifyBtn.dataset.shown = nSig
+      iconButton(roomNotifyBtn, isMuted ? 'bell-off' : 'bell', `${tr('Notifications', 'Notifications')} : ${modeLabel}`)
     }
   }
   // The pinned messages of a text room, in a panel under this pin.

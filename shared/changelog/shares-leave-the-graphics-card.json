@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Après plusieurs partages, ta carte graphique continue de les encoder au lieu de tous les refuser.",
+      "en": "After several shares, your graphics card keeps encoding them instead of refusing every new one.",
+      "es": "Tras compartir varias veces, tu tarjeta gráfica sigue codificando en vez de rechazar cada nuevo intento.",
+      "es-419": "Tras compartir varias veces, tu tarjeta gráfica sigue codificando en vez de rechazar cada nuevo intento.",
+      "pt": "Depois de compartilhar várias vezes, sua placa de vídeo continua codificando em vez de recusar tudo.",
+      "pt-PT": "Depois de várias partilhas, a tua placa gráfica continua a codificar em vez de recusar tudo.",
+      "de": "Nach mehreren Übertragungen kodiert deine Grafikkarte weiter, statt jede neue abzulehnen.",
+      "ja": "何度共有しても、グラフィックボードが新しい共有を拒否せず、エンコードを続けます。",
+      "zh-CN": "多次共享后，显卡会继续编码，不再拒绝新的共享。",
+      "zh-TW": "多次分享後，顯示卡會繼續編碼，不再拒絕新的分享。",
+      "ar": "بعد عدة مشاركات، تواصل بطاقة الرسومات الترميز بدل رفض كل مشاركة جديدة."
+    }
+  ]
+}

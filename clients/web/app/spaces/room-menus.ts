@@ -234,7 +234,17 @@ export function roomMenu(roomId: string, x: number, y: number, anchor?: Element)
     all.disabled = !anyNew
     box.append(read, all, menu.sep())
     const cutUntil = roomCutUntil(room.id)
-    if (cutUntil || roomNotifyOf(room.id) === 'muted') {
+    const notifyMode = roomNotifyOf(room.id)
+    const notifyLabel = notifyMode === 'all' ? t.roomNotifyAll : notifyMode === 'mentions' ? t.roomNotifyMentions : t.roomNotifyMuted
+    box.append(menu.sub({
+      icon: notifyMode === 'muted' ? 'bell-off' : 'bell',
+      label: `${tr('Notifications', 'Notifications')} · ${notifyLabel}`,
+      title: tr('Notifications', 'Notifications'),
+      build: (subBox) => {
+        fillRoomNotifyItems(subBox, room.id)
+      },
+    }))
+    if (cutUntil || notifyMode === 'muted') {
       let hint: string | undefined
       if (cutUntil) {
         const end = new Date(cutUntil)
@@ -362,6 +372,55 @@ export function roomMenu(roomId: string, x: number, y: number, anchor?: Element)
   }
   if (anchor) menu.openFrom(anchor, fill, { tag: `room:${roomId}` })
   else menu.openAt(x, y, fill, { tag: `room:${roomId}` })
+}
+
+function fillRoomNotifyItems(box: HTMLElement, roomId: string): void {
+  const cutUntil = roomCutUntil(roomId)
+  const mode = roomNotifyOf(roomId)
+  const isMuted = Boolean(cutUntil) || mode === 'muted'
+  box.append(
+    menu.item({
+      icon: 'bell',
+      label: t.roomNotifyAll,
+      checked: !isMuted && mode === 'all',
+      run: () => setRoomNotify(roomId, 'all'),
+    }),
+    menu.item({
+      icon: 'bell',
+      label: t.roomNotifyMentions,
+      checked: !isMuted && mode === 'mentions',
+      run: () => setRoomNotify(roomId, 'mentions'),
+    }),
+    menu.sep(),
+  )
+  if (isMuted) {
+    let hint: string | undefined
+    if (cutUntil) {
+      const end = new Date(cutUntil)
+      const sameDay = end.toDateString() === new Date().toDateString()
+      hint = t.roomCutUntil(sameDay ? stamp(cutUntil) : `${end.toLocaleDateString(locale, { weekday: 'long' })} ${stamp(cutUntil)}`)
+    }
+    box.append(menu.item({
+      icon: 'bell',
+      label: tr('Réactiver les notifications', 'Unmute notifications'),
+      ...(hint ? { hint } : {}),
+      run: () => unmuteRoom(roomId),
+    }))
+  } else {
+    box.append(
+      menu.item({ icon: 'clock', label: tr('Pendant 15 min', 'For 15 min'), run: () => setRoomNotify(roomId, 'muted', snoozeEnd('15m')) }),
+      menu.item({ icon: 'clock', label: tr('Pendant 1 h', 'For 1 hour'), run: () => setRoomNotify(roomId, 'muted', snoozeEnd('1h')) }),
+      menu.item({ icon: 'clock', label: tr('Pendant 8 h', 'For 8 hours'), run: () => setRoomNotify(roomId, 'muted', snoozeEnd('8h')) }),
+      menu.item({ icon: 'clock', label: tr("Jusqu'à demain 8 h", 'Until tomorrow 8 AM'), run: () => setRoomNotify(roomId, 'muted', snoozeEnd('tomorrow')) }),
+      menu.item({ icon: 'bell-off', label: t.roomNotifyMuted, run: () => setRoomNotify(roomId, 'muted') }),
+    )
+  }
+}
+
+export function openRoomNotifyMenu(roomId: string, anchor: HTMLElement): void {
+  menu.openFrom(anchor, (box) => {
+    fillRoomNotifyItems(box, roomId)
+  }, { tag: `roomnotify:${roomId}`, ariaLabel: tr('Notifications', 'Notifications') })
 }
 
 document.addEventListener('contextmenu', (event) => {

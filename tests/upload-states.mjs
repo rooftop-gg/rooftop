@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { engine } from './calls.mjs'
 import { fakeClamd } from './clamd-fake.mjs'
 import { startRooftop, until, wait } from './harness.mjs'
+import { PERM, SYSTEM_ROLE_IDS } from '../shared/roles.ts'
 
 const root = new URL('..', import.meta.url).pathname
 const flag = (name) => process.argv.find((one) => one.startsWith(`--${name}=`))?.split('=')[1]
@@ -291,7 +292,8 @@ async function room() {
   await enter(ben)
   await page.evaluate(() => window.__rooftop.net.send({ t: 'channel', op: 'create', name: 'sealed', kind: 'text', closed: true, encrypted: true }))
   const id = await until(() => page.evaluate(() => window.__rooftop.net.channels.find((one) => one.name === 'sealed' && one.encrypted)?.id))
-  await page.evaluate(([channel, grant]) => window.__rooftop.net.send({ t: 'roomcfg', channel, grant }), [id, await ben.page.evaluate(() => window.__rooftop.net.me)])
+  // The « See » box of a role in the room's settings, as every app sends it.
+  await page.evaluate(([channel, targetId, perm]) => window.__rooftop.net.send({ t: 'role', op: 'cell', channel, targetId, perm, on: true }), [id, SYSTEM_ROLE_IDS.MEMBER, PERM.VIEW_CHANNEL])
   await until(() => ben.page.evaluate((i) => window.__rooftop.net.channels.some((one) => one.id === i), id))
   const open = async (who) => { await who.page.locator('#contactbook .cb-room.text-only .cb-room-go', { hasText: 'sealed' }).first().click(); await who.page.waitForSelector('#sayinput', { state: 'visible' }) }
   await open(ana)

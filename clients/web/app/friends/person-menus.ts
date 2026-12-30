@@ -2,7 +2,7 @@
 import { syncIosAudioSession, play as sound } from '../../runtime/sounds'
 import { cleanReportDetail, type Member, NAME_MAX, REPORT_DETAIL_MAX, REPORT_DETAIL_MIN, REPORT_WHYS, type ReportWhy, formatFileSize } from '../../../../shared/protocol'
 import {
-  canAssignRoleTo, canBanFromServer, canEditOtherMemberMood, canRenameOtherMember, isPlaceAdmin, mayKickInRoom, outranks as outranksIn, mayNameRoomMod, PAUSE_MINUTES, SYSTEM_ROLE_IDS,
+  canAssignRoleTo, canBanFromServer, canEditOtherMemberMood, canIn, canRenameOtherMember, isPlaceAdmin, mayKickInRoom, outranks as outranksIn, mayNameRoomMod, PAUSE_MINUTES, PERM, SYSTEM_ROLE_IDS,
 } from '../../../../shared/roles'
 import { buildRolesSubmenu, memberRolesSummary } from '../../roles-ui'
 import { MOOD_MAX, cleanMood } from '../../../../shared/home'
@@ -421,7 +421,7 @@ export function personMenu(id: string, x: number, y: number, anchor?: Element | 
     const ctxRoom = activeCtxRoom && !isAfk(activeCtxRoom) ? activeCtxRoom : undefined
     // Allow moving a member OUT of an AFK voice channel too.
     const moveFromRoom = there ?? ctxRoom
-    const canMoveMember = !!(moveFromRoom && member && member.voice && outranksIn(moveFromRoom, self, member, net.roles))
+    const canMoveMember = !!(moveFromRoom && member && member.voice && outranksIn(moveFromRoom, self, member, net.roles) && canIn(self, moveFromRoom, PERM.MODERATE_VOICE, net.roles))
     const canVoiceKick = !!(inSameVoice && ctxRoom && member && mayKickInRoom(ctxRoom, self, member, true, net.roles))
     if (inSameVoice) {
       const [muteItem, volumeItem] = hearingItems(id)
@@ -449,7 +449,11 @@ export function personMenu(id: string, x: number, y: number, anchor?: Element | 
       if (social.length) box.append(menu.section(t.menuSocial), ...social)
     }
     const pCaps = placeCaps()
-    const canRoomModAct = !!(ctxRoom && member && member.id !== net.me && outranksIn(ctxRoom, self, member, net.roles))
+    const canRoomModBase = !!(ctxRoom && member && member.id !== net.me && outranksIn(ctxRoom, self, member, net.roles))
+    const canRoomVoiceMod = !!(canRoomModBase && ctxRoom && canIn(self, ctxRoom, PERM.MODERATE_VOICE, net.roles))
+    const canRoomTimeout = !!(canRoomModBase && ctxRoom && canIn(self, ctxRoom, PERM.TIMEOUT, net.roles))
+    const canRoomBan = !!(canRoomModBase && ctxRoom && canIn(self, ctxRoom, PERM.TIMEOUT_BAN, net.roles))
+    const canRoomModAct = canRoomVoiceMod || canRoomTimeout || canRoomBan
     // Only a room with an owner has mods of its own: elsewhere the place's « Nommer modo » is the one line.
     const ctxRoomOwner = ctxRoom?.owner ? net.members.get(ctxRoom.owner) ?? null : null
     const canToggleRoomMod = !!(ctxRoom?.owner && member && channelCaps(ctxRoom).manageRoomMods && mayNameRoomMod(ctxRoom, self, member, ctxRoomOwner, net.roles))
@@ -578,45 +582,57 @@ export function personMenu(id: string, x: number, y: number, anchor?: Element | 
       if (canRoomModAct && ctxRoom && member) {
         const roomOp = (op: 'mute' | 'unmute' | 'deafen' | 'undeafen' | 'unpause' | 'kick' | 'ban', extra: { purge?: boolean } = {}): void =>
           net.send({ t: 'room', op, channel: ctxRoom.id, member: member.id, ...extra })
-        // « Give the floor back » for a mic a mod cut (in the room or gone from it); « mute » for one in the room.
-        if (ctxRoom.hushed?.includes(member.id)) box.append(menu.item({ icon: 'mic', label: t.roomUnmuteUser, run: () => roomOp('unmute') }))
-        else if (member.voice?.channel === ctxRoom.id) box.append(menu.item({ icon: 'mic-off', label: t.roomMuteUser, run: () => roomOp('mute') }))
-        if (ctxRoom.serverDeafened?.includes(member.id)) box.append(menu.item({ icon: 'headphones', label: t.roomUndeafenUser, run: () => roomOp('undeafen') }))
-        else if (member.voice?.channel === ctxRoom.id) box.append(menu.item({ icon: 'headphone-off', label: t.roomDeafenUser, run: () => roomOp('deafen') }))
-        const pausedUntil = ctxRoom.pauses?.[member.id]
-        if (pausedUntil && pausedUntil > Date.now()) {
-          box.append(menu.item({ icon: 'play', label: t.unpauseUser(stamp(pausedUntil)), run: () => roomOp('unpause') }))
-        } else {
-          box.append(menu.sub({
-            icon: 'pause',
-            label: t.pauseUser,
-            build: (subBox) => {
-              for (const minutes of PAUSE_MINUTES) {
-                subBox.append(menu.item({ label: t.pauseFor(minutes), run: () => net.send({ t: 'room', op: 'pause', channel: ctxRoom.id, member: member.id, minutes }) }))
-              }
-            },
-          }))
+        if (canRoomVoiceMod) {
+          // « Give the floor back » for a mic a mod cut (in the room or gone from it); « mute » for one in the room.
+          if (ctxRoom.hushed?.includes(member.id)) box.append(menu.item({ icon: 'mic', label: t.roomUnmuteUser, run: () => roomOp('unmute') }))
+          else if (member.voice?.channel === ctxRoom.id) box.append(menu.item({ icon: 'mic-off', label: t.roomMuteUser, run: () => roomOp('mute') }))
+          if (ctxRoom.serverDeafened?.includes(member.id)) box.append(menu.item({ icon: 'headphones', label: t.roomUndeafenUser, run: () => roomOp('undeafen') }))
+          else if (member.voice?.channel === ctxRoom.id) box.append(menu.item({ icon: 'headphone-off', label: t.roomDeafenUser, run: () => roomOp('deafen') }))
         }
-        const destinations = member.voice ? rooms().filter((r) => r.id !== member.voice!.channel && outranksIn(r, self, member, net.roles)) : []
-        if (destinations.length) {
-          box.append(menu.sub({
-            icon: 'arrow-right',
-            label: t.moveToSub,
-            badge: String(destinations.length),
-            build: (subBox) => {
-              for (const room of destinations) {
-                subBox.append(menu.item({ icon: 'audio-lines', label: room.name, run: () => net.send({ t: 'move', member: id, channel: room.id }) }))
-              }
-            },
-          }))
+        if (canRoomTimeout) {
+          const pausedUntil = ctxRoom.pauses?.[member.id]
+          if (pausedUntil && pausedUntil > Date.now()) {
+            box.append(menu.item({ icon: 'play', label: t.unpauseUser(stamp(pausedUntil)), run: () => roomOp('unpause') }))
+          } else {
+            box.append(menu.sub({
+              icon: 'pause',
+              label: t.pauseUser,
+              build: (subBox) => {
+                for (const minutes of PAUSE_MINUTES) {
+                  subBox.append(menu.item({ label: t.pauseFor(minutes), run: () => net.send({ t: 'room', op: 'pause', channel: ctxRoom.id, member: member.id, minutes }) }))
+                }
+              },
+            }))
+          }
         }
-        box.append(
-          ...(!canVoiceKick && member.voice?.channel === ctxRoom.id ? [menu.item({ icon: 'user-x', label: t.roomKick, danger: true, run: () => roomOp('kick') })] : []),
-          menu.item({ icon: 'ban', label: t.roomBan, danger: true, run: () => roomOp('ban') }),
-          menu.item({ icon: 'trash-2', label: t.roomBanWipe, danger: true, run: () => roomOp('ban', { purge: true }) }),
-        )
+        if (canRoomVoiceMod) {
+          const destinations = member.voice
+            ? rooms().filter((r) => r.id !== member.voice!.channel && outranksIn(r, self, member, net.roles) && canIn(self, r, PERM.MODERATE_VOICE, net.roles))
+            : []
+          if (destinations.length) {
+            box.append(menu.sub({
+              icon: 'arrow-right',
+              label: t.moveToSub,
+              badge: String(destinations.length),
+              build: (subBox) => {
+                for (const room of destinations) {
+                  subBox.append(menu.item({ icon: 'audio-lines', label: room.name, run: () => net.send({ t: 'move', member: id, channel: room.id }) }))
+                }
+              },
+            }))
+          }
+          if (!canVoiceKick && member.voice?.channel === ctxRoom.id) {
+            box.append(menu.item({ icon: 'user-x', label: t.roomKick, danger: true, run: () => roomOp('kick') }))
+          }
+        }
+        if (canRoomBan) {
+          box.append(
+            menu.item({ icon: 'ban', label: t.roomBan, danger: true, run: () => roomOp('ban') }),
+            menu.item({ icon: 'trash-2', label: t.roomBanWipe, danger: true, run: () => roomOp('ban', { purge: true }) }),
+          )
+        }
       } else if (canMoveMember && member && member.voice) {
-        const destinations = rooms().filter((r) => r.id !== member.voice!.channel && outranksIn(r, self, member, net.roles))
+        const destinations = rooms().filter((r) => r.id !== member.voice!.channel && outranksIn(r, self, member, net.roles) && canIn(self, r, PERM.MODERATE_VOICE, net.roles))
         if (destinations.length) {
           box.append(menu.sub({
             icon: 'arrow-right',

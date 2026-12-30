@@ -1,0 +1,64 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les icônes de salon transparentes restent visibles sur tous les thèmes, sombres comme clairs.",
+      "en": "Transparent room icons now stay legible across every dark and light theme.",
+      "es": "Los iconos de sala transparentes se ven bien en todos los temas oscuros y claros.",
+      "es-419": "Los íconos de sala transparentes se ven bien en todos los temas oscuros y claros.",
+      "pt": "Ícones de sala transparentes agora ficam legíveis em todos os temas escuros e claros.",
+      "pt-PT": "Os ícones de sala transparentes mantêm-se legíveis em todos os temas escuros e claros.",
+      "de": "Transparente Raum-Icons bleiben jetzt in jedem dunklen und hellen Design gut lesbar.",
+      "ja": "透過チャンネルアイコンが暗いテーマでも明るいテーマでも見やすくなりました。",
+      "zh-CN": "透明频道图标现在在所有深色和浅色主题下都清晰可见。",
+      "zh-TW": "透明頻道圖示現在在所有深色和淺色主題下都清晰可見。",
+      "ar": "تبقى أيقونات الغرف الشفافة واضحة الآن في جميع السمات الداكنة والفاتحة."
+    },
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Cliquer sur une notification vocale ouvre l'aperçu du salon sans activer le micro par surprise.",
+      "en": "Clicking a voice notification now previews the room instead of joining with a hot mic.",
+      "es": "Hacer clic en una notificación de voz abre la vista previa sin activar el micrófono.",
+      "es-419": "Hacer clic en una notificación de voz abre la vista previa sin activar el micrófono.",
+      "pt": "Clicar numa notificação de voz abre a prévia da sala sem ligar o microfone de surpresa.",
+      "pt-PT": "Clicar numa notificação de voz abre a pré-visualização da sala sem ligar o microfone.",
+      "de": "Ein Klick auf eine Sprachbenachrichtigung zeigt erst die Raumvorschau ohne offenes Mikro.",
+      "ja": "通話通知をクリックしてもマイクオンで即参加せずルームのプレビューを開きます。",
+      "zh-CN": "点击语音通知现在会先预览频道，不再意外直接开麦加入。",
+      "zh-TW": "點擊語音通知現在會先預覽頻道，不再意外直接開麥加入。",
+      "ar": "يفتح النقر على إشعار الصوت معاينة الغرفة الآن بدلاً من الدخول المفاجئ بالميكروفون."
+    },
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "La réduction de bruit IA atténue mieux les claviers mécaniques sans amplifier le bruit de fond.",
+      "en": "AI noise suppression curbs mechanical keyboard clicks without pumping background noise.",
+      "es": "La reducción de ruido con IA filtra mejor el teclado mecánico sin amplificar el ruido.",
+      "es-419": "La reducción de ruido con IA filtra mejor el teclado mecánico sin subir el ruido de fondo.",
+      "pt": "A redução de ruído por IA filtra melhor teclados mecânicos sem amplificar o ruído de fundo.",
+      "pt-PT": "A redução de ruído por IA filtra melhor teclados mecânicos sem amplificar ruído de fundo.",
+      "de": "Die KI-Rauschunterdrückung dämpft mechanische Tastaturen besser ohne Hintergrundpumpen.",
+      "ja": "AIノイズ抑制が背景音を増幅せずメカニカルキーボードの打鍵音をより抑えます。",
+      "zh-CN": "AI 降噪更好地抑制机械键盘敲击声，不再拉高背景底噪。",
+      "zh-TW": "AI 降噪更能抑制機械鍵盤敲擊聲，不再拉高背景底噪。",
+      "ar": "تقلل ميزة عزل الضوضاء بالذكاء الاصطناعي نقرات لوحة المفاتيح دون تضخيم الضوضاء الخلفية."
+    },
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Les messages chiffrés d'un autre appareil expliquent clairement comment déverrouiller le coffre.",
+      "en": "Locked cross-device encrypted messages now clearly guide you to unlock your key vault.",
+      "es": "Los mensajes cifrados de otro dispositivo explican claramente cómo desbloquear la bóveda.",
+      "es-419": "Los mensajes cifrados de otro dispositivo muestran claramente cómo desbloquear la bóveda.",
+      "pt": "Mensagens criptografadas de outro dispositivo mostram claramente como desbloquear o cofre.",
+      "pt-PT": "Mensagens encriptadas de outro dispositivo explicam claramente como desbloquear o cofre.",
+      "de": "Verschlüsselte Nachrichten anderer Geräte führen jetzt direkt zur Tresor-Entsperrung.",
+      "ja": "別デバイスの暗号化メッセージでキー保管庫の解除手順が分かりやすくなりました。",
+      "zh-CN": "来自其他设备的加密消息现在会清晰引导你解锁密钥库。",
+      "zh-TW": "來自其他裝置的加密訊息現在會清晰引導你解鎖金鑰庫。",
+      "ar": "توضح الرسائل المشفرة من جهاز آخر الآن بوضوح كيفية فتح خزنة المفاتيح."
+    }
+  ]
+}

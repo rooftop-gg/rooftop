@@ -386,16 +386,16 @@ pub(in super::super) fn add_e2ee_unreadable_notice(
         E2eeUnreadableReason::PreJoinVaultLocked => (
             "lock",
             w.t(
-                "Message chiffré avant l'ajout de cet appareil.",
-                "Encrypted before this device joined.",
+                "Envoyé depuis un autre appareil avant l'ajout de celui-ci. Déverrouille ton coffre pour lire l'historique.",
+                "Sent from another device before this one was added. Unlock your key vault to read older messages.",
             ),
             true,
         ),
         E2eeUnreadableReason::PreJoinNoKey => (
             "lock",
             w.t(
-                "Message chiffré avant l'ajout de cet appareil.",
-                "Encrypted before this device joined.",
+                "Envoyé depuis un autre appareil avant l'ajout de celui-ci (clé d'historique absente du coffre).",
+                "Sent from another device before this one was added (history key not in vault).",
             ),
             false,
         ),

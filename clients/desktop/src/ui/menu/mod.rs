@@ -104,6 +104,8 @@ pub enum MenuKind {
     DraftTranslateLang(At),
     /// The language the app speaks, at the door or in Settings › Apparence.
     AppLang,
+    /// Quick notification mode menu for a room (`all` / `mentions` / `muted` + snooze durations).
+    RoomNotify(String),
     /// The pinned messages of a room or a conversation, under the pin of its head.
     Pins { is_dm: bool, target: String },
 }
@@ -217,6 +219,7 @@ pub fn render_open_menu(
         MenuKind::TranslateLang => 336.0,
         MenuKind::DraftTranslateLang(_) => 336.0,
         MenuKind::AppLang => 240.0,
+        MenuKind::RoomNotify(_) => 252.0,
         MenuKind::Pins { .. } => 420.0,
         _ => 256.0,
     };
@@ -407,6 +410,7 @@ fn fill_root(
         MenuKind::DraftTranslateLang(at) => composer::reply_language(app, card, at, w, t, cx),
         MenuKind::ChatStyle(at) => chat_style::chat_style(app, card, at, w, t, cx),
         MenuKind::AppLang => language::app_language(app, card, w, t, cx),
+        MenuKind::RoomNotify(id) => room::room_notify(app, card, id, w, t, cx),
         MenuKind::Pins { is_dm, target } => pins::pins(app, card, *is_dm, target, w, t, cx),
     }
 }

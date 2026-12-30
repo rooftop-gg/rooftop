@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Ton propre partage s'affiche toujours, avec son bouton pour l'arrêter, même si un jeu prend la main.",
+      "en": "Your own share always shows, with its button to stop it, even when a game takes over.",
+      "es": "Tu pantalla compartida siempre se muestra, con su botón para detenerla, aunque un juego pase al frente.",
+      "es-419": "Tu pantalla compartida siempre se muestra, con su botón para detenerla, aunque un juego pase al frente.",
+      "pt": "Sua tela compartilhada sempre aparece, com o botão para parar, mesmo que um jogo passe à frente.",
+      "pt-PT": "O teu ecrã partilhado aparece sempre, com o botão para parar, mesmo que um jogo passe para a frente.",
+      "de": "Dein geteilter Bildschirm ist immer zu sehen, samt Knopf zum Beenden, auch wenn ein Spiel vorn ist.",
+      "ja": "ゲームが前面に来ても、自分の画面共有と停止ボタンが必ず表示されるようになりました。",
+      "zh-CN": "即使游戏切到前台，你自己的屏幕共享和停止按钮也始终显示。",
+      "zh-TW": "即使遊戲切到前景，你自己的螢幕分享和停止按鈕也一律會顯示。",
+      "ar": "تظهر مشاركتك دائمًا مع زر إيقافها، حتى عندما تنتقل اللعبة إلى الواجهة."
+    }
+  ]
+}

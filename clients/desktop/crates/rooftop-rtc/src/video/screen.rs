@@ -18,6 +18,7 @@ use super::pace::WinTimerResolutionGuard;
 #[cfg(target_os = "linux")]
 use super::wayland::{WaylandPortalSession, run_linux_wayland_portal_capture};
 use super::{
+    away::{Away, WindowAway, mark_paused, waiting_picture},
     desktop_capture,
     pace::{CaptureBeat, FrameTimer},
     picture::{DecodedVideoFrame, bgra_to_render_image},
@@ -26,7 +27,7 @@ use super::{
         CaptureGate, PREVIEW_MODE_ACTIVE, VideoStats, encode_i420_preview_jpeg,
         should_emit_local_preview,
     },
-    targets::is_target_window_alive,
+    targets::{is_target_window_alive, is_target_window_minimized},
 };
 
 pub const SMOOTH_WIDTH: u32 = 1920;
@@ -229,7 +230,8 @@ pub fn start_screen_capture(
             // Continuous capture (Windows Graphics Capture, ScreenCaptureKit, X11 damage) when
             // the system has it; xcap's repeated screenshots otherwise, and as soon as it fails
             // before its first picture.
-            let mut continuous = if !synthetic && desktop_capture::SUPPORTED {
+            let starts_away = watched_window_id.is_some_and(is_target_window_minimized);
+            let mut continuous = if !synthetic && desktop_capture::SUPPORTED && !starts_away {
                 open_continuous_capture(
                     selected_window.as_ref(),
                     watched_window_id,
@@ -241,6 +243,7 @@ pub fn start_screen_capture(
                 None
             };
             if !synthetic
+                && !starts_away
                 && continuous.is_none()
                 && selected_window.is_none()
                 && selected_monitor.is_none()
@@ -256,6 +259,14 @@ pub fn start_screen_capture(
             let mut continuous_waiting_since: Option<Instant> = None;
             let mut monitor_recovery = MonitorCaptureRecovery::new();
             let mut last_alive_check = Instant::now();
+            let mut away = WindowAway::default();
+            // The last picture sent of a window, to keep in view while the window is down.
+            let mut last_picture: Option<I420Buffer> = None;
+            let mut right_screen_checked = Instant::now();
+            let mut right_screen_height: u32 = 0;
+            let mut screen_asked_at = Instant::now();
+            let mut way_checked = Instant::now();
+            stats.source_away.store(false, Ordering::Relaxed);
 
             stats.reset_local_preview_pending();
             #[cfg(target_os = "windows")]
@@ -306,6 +317,47 @@ pub fn start_screen_capture(
                         }
                     }
                 }
+                if let Some(wid) = watched_window_id {
+                    match away.step(is_target_window_minimized(wid), Instant::now()) {
+                        Away::Here | Away::Down => {}
+                        Away::Left => {
+                            rooftop_core::diag::log(format!(
+                                "screen capture waiting: target window {wid} is minimized"
+                            ));
+                            stats.source_away.store(true, Ordering::Relaxed);
+                            continuous = None;
+                            continuous_waiting_since = None;
+                            consec_errs = 0;
+                            match last_picture.as_mut() {
+                                Some(picture) => mark_paused(picture),
+                                None => last_picture = Some(waiting_picture()),
+                            }
+                        }
+                        Away::Back => {
+                            rooftop_core::diag::log(format!(
+                                "screen capture resuming: target window {wid} is back"
+                            ));
+                            stats.source_away.store(false, Ordering::Relaxed);
+                            continuous_frames = 0;
+                            beat.restart(Instant::now());
+                        }
+                    }
+                }
+                // A game that takes its screen for itself, or gives it back, needs another capture.
+                if way_checked.elapsed() >= WAY_CHECK_EVERY {
+                    way_checked = Instant::now();
+                    if !away.is_down() && continuous.as_ref().is_some_and(|c| !c.is_right_way()) {
+                        rooftop_core::diag::log(format!(
+                            "desktop capture {}: the screen changed hands, opening again",
+                            continuous.as_ref().map_or("", |c| c.backend)
+                        ));
+                        // Closed first: a screen is not given twice.
+                        continuous = None;
+                        continuous_waiting_since = None;
+                        continuous_frames = 0;
+                        away.reopen(way_checked);
+                    }
+                }
                 // Zero-CPU/GPU capture pause when 0 viewers are subscribed AND local preview is off,
                 // waking once every 15 s to refresh a single lightweight hover-preview JPEG.
                 let need_idle_hover_jpeg = last_hover_jpeg.elapsed() >= Duration::from_secs(15);
@@ -327,7 +379,33 @@ pub fn start_screen_capture(
                 let mut convert_started = None;
                 let mut permanent_close = false;
                 let mut raw_source_height: u32 = 0;
-                if let Some(ref mut cap) = continuous {
+                if away.is_down() {
+                    stats.outbound_fps.store(0, Ordering::Relaxed);
+                    fps_window_start = tick_start;
+                    fps_window_frames = 0;
+                    if !away.picture_due(tick_start) {
+                        std::thread::sleep(Duration::from_millis(60));
+                        beat.restart(Instant::now());
+                        continue;
+                    }
+                    captured = last_picture.take();
+                } else if continuous.is_none() && away.coming_back(tick_start) && desktop_capture::SUPPORTED {
+                    if away.ask_again(tick_start) {
+                        continuous = open_continuous_capture(
+                            selected_window.as_ref(),
+                            watched_window_id,
+                            selected_monitor.as_ref(),
+                            max_w,
+                            max_h,
+                        );
+                        timer = FrameTimer::new(continuous.as_ref().map_or("xcap", |c| c.backend));
+                    }
+                    if continuous.is_none() {
+                        std::thread::sleep(Duration::from_millis(60));
+                        beat.restart(Instant::now());
+                    }
+                    continue;
+                } else if let Some(ref mut cap) = continuous {
                     match cap.grab() {
                         desktop_capture::Grab::Frame {
                             i420,
@@ -337,11 +415,37 @@ pub fn start_screen_capture(
                         } => {
                             continuous_frames += 1;
                             continuous_waiting_since = None;
-                            monitor_recovery.on_frame();
-                            timer.record(capture, convert);
-                            consec_errs = 0;
-                            raw_source_height = source_height;
-                            captured = Some(i420);
+                            // A game in exclusive fullscreen can take its screen out of the
+                            // capturer's list, which then gives the next screen instead.
+                            let wrong_screen = !is_window
+                                && (source_height != right_screen_height
+                                    || right_screen_checked.elapsed() >= RIGHT_SCREEN_CHECK_EVERY)
+                                && !cap.is_on_wanted_screen();
+                            if wrong_screen {
+                                rooftop_core::diag::log(format!(
+                                    "desktop capture {}: no longer on the chosen screen",
+                                    cap.backend
+                                ));
+                                right_screen_height = 0;
+                                continuous = None;
+                                continuous_frames = 0;
+                                away.reopen(tick_start);
+                                continue;
+                            } else {
+                                if !is_window
+                                    && (source_height != right_screen_height
+                                        || right_screen_checked.elapsed() >= RIGHT_SCREEN_CHECK_EVERY)
+                                {
+                                    right_screen_checked = Instant::now();
+                                    right_screen_height = source_height;
+                                }
+                                monitor_recovery.on_frame();
+                                away.settled();
+                                timer.record(capture, convert);
+                                consec_errs = 0;
+                                raw_source_height = source_height;
+                                captured = Some(i420);
+                            }
                         }
                         desktop_capture::Grab::Temporary => {
                             // A window behind another, or the first picture not there yet: wait,
@@ -353,6 +457,14 @@ pub fn start_screen_capture(
                             }
                         }
                         desktop_capture::Grab::Permanent => {
+                            // The window went down between two looks: the next turn waits for it.
+                            if watched_window_id.is_some_and(is_target_window_minimized) {
+                                continue;
+                            }
+                            if away.coming_back(tick_start) {
+                                continuous = None;
+                                continue;
+                            }
                             if continuous_frames > 0 {
                                 permanent_close = true;
                             }
@@ -432,6 +544,21 @@ pub fn start_screen_capture(
                         timer = FrameTimer::new("xcap");
                         continue;
                     }
+                } else if cfg!(target_os = "windows")
+                    && !synthetic
+                    && selected_monitor.is_some()
+                    && screen_asked_at.elapsed() >= SCREEN_ASK_AGAIN_EVERY
+                {
+                    // On screenshots because the capturer did not offer the chosen screen: it may
+                    // again once the game has left it.
+                    screen_asked_at = Instant::now();
+                    continuous = open_continuous_capture(None, None, selected_monitor.as_ref(), max_w, max_h);
+                    if let Some(ref opened) = continuous {
+                        continuous_frames = 0;
+                        continuous_waiting_since = None;
+                        timer = FrameTimer::new(opened.backend);
+                    }
+                    continue;
                 } else if let Some(ref win) = selected_window {
                     if let Ok(img) = win.capture_image() {
                         let w = img.width();
@@ -534,7 +661,7 @@ pub fn start_screen_capture(
                     let (tw, th) = super::pixels::fit_aspect_even(w, h, 320, 180);
                     stats.clips.maybe_push_thumbnail(super::OWN, i420.scale(tw as i32, th as i32));
                 }
-                let vf = VideoFrame {
+                let mut vf = VideoFrame {
                     rotation: VideoRotation::VideoRotation0,
                     timestamp_us: ts_us,
                     buffer: i420,
@@ -559,12 +686,12 @@ pub fn start_screen_capture(
                 }
 
                 if let Some((pmw, pmh)) = should_emit_local_preview(emit_preview, &stats) {
-                    let mut preview_i420 = vf.buffer;
                     let (pw_t, ph_t) = fit_aspect_even(w, h, pmw, pmh);
-                    if pw_t != w || ph_t != h {
-                        preview_i420 = preview_i420.scale(pw_t as i32, ph_t as i32);
-                    }
-                    let (pw, ph, bgra) = i420_to_bgra(&preview_i420);
+                    let (pw, ph, bgra) = if pw_t != w || ph_t != h {
+                        i420_to_bgra(&vf.buffer.scale(pw_t as i32, ph_t as i32))
+                    } else {
+                        i420_to_bgra(&vf.buffer)
+                    };
                     if let Some(image) = bgra_to_render_image(pw, ph, bgra) {
                         stats.acquire_local_preview_slot();
                         if preview_tx
@@ -584,8 +711,13 @@ pub fn start_screen_capture(
                     }
                 }
 
+                if watched_window_id.is_some() {
+                    last_picture = Some(vf.buffer);
+                }
+
                 std::thread::sleep(beat.wait(Instant::now()));
             }
+            stats.source_away.store(false, Ordering::Relaxed);
             stats.outbound_fps.store(0, Ordering::Relaxed);
             stats.source_height.store(0, Ordering::Relaxed);
             stats.reset_local_preview_pending();
@@ -640,6 +772,14 @@ fn render_synthetic_1080p_frame(buf: &mut [u8], w: u32, h: u32, frame_idx: u64) 
         }
     }
 }
+
+/// How often a running capture is asked whether it still shows the chosen screen (and at once when
+/// its height changes).
+const RIGHT_SCREEN_CHECK_EVERY: Duration = Duration::from_millis(250);
+/// How often a screen shared by screenshots tries the continuous capture again.
+const SCREEN_ASK_AGAIN_EVERY: Duration = Duration::from_secs(10);
+/// How often a running capture is asked whether it still is the way to see its source.
+const WAY_CHECK_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PermanentCloseAction {

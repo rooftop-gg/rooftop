@@ -192,8 +192,13 @@ mod tests {
 
             fn passthrough_chain_guard_for_test(frames: &[u8]) -> Vec<u8>;
 
+            include!("livekit/h264_e2ee.h");
+            include!("livekit/resting_encoder.h");
             include!("livekit/keyframe_request.h");
 
+            fn h264_for_e2ee_for_test(picture: &[u8], is_baseline: bool) -> Vec<u8>;
+            fn resting_encoder_for_test(on_the_card: bool, idle_ms: i32) -> Vec<i32>;
+            fn refused_encoder_for_test() -> i32;
             fn keyframe_request_for_test(ignored: i32, delay: i32, pictures: i32) -> Vec<i32>;
 
             include!("livekit/video_track.h");
@@ -224,6 +229,77 @@ mod tests {
     fn passthrough_waits_for_first_keyframe() {
         let results = ffi_tests::passthrough_chain_guard_for_test(&[DELTA, KEY, DELTA]);
         assert_eq!(results, [KEY_REQUESTED, SENT, SENT]);
+    }
+
+    /// Dec. 2026: friends of a player whose Intel chip encoded the share saw nothing. Quick Sync writes
+    /// a short start code before the picture itself, the receiver puts back a long one, and what was
+    /// signed with the picture is no longer the same.
+    #[test]
+    fn every_part_of_an_encoded_picture_starts_with_a_long_code() {
+        let long = |picture: &[u8]| ffi_tests::h264_for_e2ee_for_test(picture, true);
+        let quick_sync = [
+            0, 0, 0, 1, 0x09, 0x30, 0, 0, 0, 1, 0x28, 0xce, 0x3c, 0x80, 0, 0, 0, 1, 0x06, 0x01, 0x07, 0, 0, 3, 2, 0x80,
+            0, 0, 1, 0x21, 0x9a, 0x02, 0x3f,
+        ];
+        let sent = [
+            0, 0, 0, 1, 0x09, 0x30, 0, 0, 0, 1, 0x28, 0xce, 0x3c, 0x80, 0, 0, 0, 1, 0x06, 0x01, 0x07, 0, 0, 3, 2, 0x80,
+            0, 0, 0, 1, 0x21, 0x9a, 0x02, 0x3f,
+        ];
+        assert_eq!(long(&quick_sync), sent);
+        assert_eq!(long(&sent), sent, "already long: left as it is");
+        assert_eq!(long(&[0, 0, 1, 0x67, 9, 0, 0, 1, 0x65]), [0, 0, 0, 1, 0x67, 9, 0, 0, 0, 1, 0x65]);
+        assert_eq!(long(&[0x65, 0, 0]), [0x65, 0, 0], "no code: nothing is lost");
+        assert!(long(&[]).is_empty());
+    }
+
+    /// Then they saw it after up to 13 s, at random: in a whole picture from Quick Sync, the number of its
+    /// parameters fell in the encrypted part, and the browser threw the picture away.
+    #[test]
+    fn a_whole_picture_says_its_parameters_in_its_first_byte() {
+        let sent = |picture: &[u8]| ffi_tests::h264_for_e2ee_for_test(picture, true);
+        // 1 0001000 | 1 0000000 0100.. becomes 1 011 1 000 | 0000 0100..: the « 1 » after the type is the number.
+        assert_eq!(sent(&[0, 0, 1, 0x25, 0x88, 0x80, 0x4f, 0xff, 0xdc]), [0, 0, 0, 1, 0x25, 0xb8, 0x04, 0xff, 0xfd, 0xc0]);
+        // The end moves to the byte before when it fits there.
+        assert_eq!(sent(&[0, 0, 1, 0x65, 0x88, 0x84, 0x10]), [0, 0, 0, 1, 0x65, 0xb8, 0x41]);
+        // Protected zeros: taken out before the bits move, put back where they are needed after.
+        assert_eq!(
+            sent(&[0, 0, 1, 0x65, 0x88, 0x80, 0, 0, 3, 1, 0x80]),
+            [0, 0, 0, 1, 0x65, 0xb8, 0, 0, 3, 0, 0x18],
+        );
+        // Another profile, a picture that follows another, and one already short stay as they are.
+        assert_eq!(
+            ffi_tests::h264_for_e2ee_for_test(&[0, 0, 1, 0x65, 0x88, 0x84, 0x10], false),
+            [0, 0, 0, 1, 0x65, 0x88, 0x84, 0x10],
+        );
+        assert_eq!(sent(&[0, 0, 1, 0x41, 0x88, 0x84]), [0, 0, 0, 1, 0x41, 0x88, 0x84]);
+        assert_eq!(sent(&[0, 0, 1, 0x65, 0xb8, 0x41]), [0, 0, 0, 1, 0x65, 0xb8, 0x41]);
+    }
+
+    /// After four shares in one call, an NVIDIA card refused every other one: those that had stopped still held
+    /// its eight places.
+    #[test]
+    fn an_idle_encoder_gives_its_place_back_and_takes_one_again() {
+        // Opened, closed, pictures, kbps, pictures received, sizes asked whole: all of them on its return.
+        assert_eq!(ffi_tests::resting_encoder_for_test(true, 0), [2, 1, 2, 500, 2, 2]);
+        // Not for an encoder that was at work a moment ago, nor for one of the processor.
+        assert_eq!(ffi_tests::resting_encoder_for_test(true, 60_000), [1, 0, 2, 500, 2, 0]);
+        assert_eq!(ffi_tests::resting_encoder_for_test(false, 0), [1, 0, 2, 500, 2, 0]);
+    }
+
+    #[test]
+    fn an_encoder_the_card_refused_is_not_put_to_rest() {
+        assert_eq!(ffi_tests::refused_encoder_for_test(), 0);
+    }
+
+    /// Intel's encoder was let go without being told to stop, and stayed in memory for good.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_closed_encoder_is_gone() {
+        extern "C" {
+            fn rooftop_closed_encoder_is_gone_for_test() -> bool;
+        }
+        // SAFETY: takes nothing and keeps nothing.
+        assert!(unsafe { rooftop_closed_encoder_is_gone_for_test() });
     }
 
     /// A whole picture asked of an encoder that takes three pictures to answer: told once, given once.

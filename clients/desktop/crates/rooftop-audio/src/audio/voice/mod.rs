@@ -485,9 +485,10 @@ impl MicDsp {
     fn level_voice(&mut self, voice: &mut Frame, heard: &Heard, set: &Settings, shared: &AudioShared) {
         let level_db = heard.post_db;
         let is_speech = if heard.ai_live {
+            let quiet_cold_start = self.post_gain.voice.db.is_none_or(|v| v < -34.0);
             heard.pause_open
-                && ((self.pause_gate.hangover > 0 && heard.lsnr >= -12.5)
-                    || (heard.kept_by_denoiser && heard.lsnr >= -3.0))
+                && ((heard.kept_by_denoiser && heard.lsnr >= -3.0)
+                    || (quiet_cold_start && self.pause_gate.hangover > 0 && heard.lsnr >= -12.5))
         } else if heard.webrtc_ns {
             const STD_NS_WARMUP_FRAMES: u32 = 25;
             self.std_warmup_frames = self.std_warmup_frames.saturating_add(1);

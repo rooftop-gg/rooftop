@@ -613,3 +613,14 @@ mod call_tests;
 
 #[cfg(test)]
 mod updates_tests;
+
+/// Adaptive backing color for uploaded transparent room/server icons that would otherwise vanish
+/// against the active theme surface (e.g. a black GitHub Octocat PNG on dark/OLED themes, or a
+/// white transparent logo on light Paper theme). Returns `None` for normal/colorful/opaque icons.
+pub(crate) fn icon_contrast_plate(tone: crate::assets::ImageTone, t: crate::theme::ThemeTokens) -> Option<u32> {
+    match (tone, t.is_light) {
+        (crate::assets::ImageTone::DarkOnTransparent, false) => Some(0xECEEF2),
+        (crate::assets::ImageTone::LightOnTransparent, true) => Some(0x1C1E24),
+        _ => None,
+    }
+}

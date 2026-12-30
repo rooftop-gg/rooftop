@@ -1,3 +1,4 @@
+import { classifyRgbaTone, type RoomImageTone } from './room-icon'
 /** A server's hall: what it says at its door, friend search, and what is new in its rooms. */
 import { baseKey } from '../../spaces'
 import { play as sound } from '../../runtime/sounds'
@@ -321,12 +322,43 @@ export interface HallRoomEntry {
 }
 
 /** A room's picture where its icon would be: square, rounded, never a link. */
+const roomImageToneCache = new Map<string, RoomImageTone>()
+
+function probeRoomImageTone(img: HTMLImageElement, src: string): void {
+  const cached = roomImageToneCache.get(src)
+  if (cached) {
+    if (cached !== 'normal') img.dataset.tone = cached
+    return
+  }
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = 24
+    canvas.height = 24
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return
+    ctx.drawImage(img, 0, 0, 24, 24)
+    const tone = classifyRgbaTone(ctx.getImageData(0, 0, 24, 24).data)
+    if (roomImageToneCache.size > 256) roomImageToneCache.clear()
+    roomImageToneCache.set(src, tone)
+    if (tone !== 'normal') img.dataset.tone = tone
+  } catch {
+    // Cross-origin image without CORS headers: leave untouched.
+  }
+}
+
 export function roomPicture(src: string): HTMLElement {
   const img = make('img', 'roomimg') as HTMLImageElement
+  img.crossOrigin = 'anonymous'
   img.src = src
   img.alt = ''
   img.loading = 'lazy'
   img.draggable = false
+  const cached = roomImageToneCache.get(src)
+  if (cached) {
+    if (cached !== 'normal') img.dataset.tone = cached
+  } else {
+    img.addEventListener('load', () => probeRoomImageTone(img, src), { once: true })
+  }
   return img
 }
 function buildHallChanCard(r: HallRoomEntry, base: string, compact: boolean): HTMLElement {

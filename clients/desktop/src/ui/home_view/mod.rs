@@ -57,28 +57,34 @@ fn render_room_cover(
         app.channels
             .iter()
             .find(|c| c.id == room.id)
-            .and_then(|c| app.resolve_room_image(c))
+            .and_then(|c| app.resolve_room_image_with_tone(c))
     });
     let border_col = if live || room.in_this_room {
         t.ca(t.green, 0x66)
     } else {
         t.hairline_strong()
     };
-    if let Some(im) = cover_img {
+    if let Some((im, tone)) = cover_img {
+        let plate = crate::ui::icon_contrast_plate(tone, t);
         return div()
             .flex_shrink_0()
             .w(px(size))
             .h(px(size))
             .rounded(px(radius))
             .overflow_hidden()
-            .bg(t.c(t.s2))
+            .bg(plate.map(rgb).unwrap_or_else(|| t.c(t.s2)))
+            .when(plate.is_some(), |el| el.p(px((size * 0.1).clamp(2., 5.))))
             .border_1()
             .border_color(border_col)
             .child(
                 img(im)
                     .size_full()
                     .rounded(px(radius))
-                    .object_fit(gpui::ObjectFit::Cover),
+                    .object_fit(if plate.is_some() {
+                        gpui::ObjectFit::Contain
+                    } else {
+                        gpui::ObjectFit::Cover
+                    }),
             )
             .into_any_element();
     }

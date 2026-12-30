@@ -226,6 +226,20 @@ impl RooftopApp {
         self.open_space(url.to_string());
     }
 
+    /// Opens the server and previews a voice room without activating the microphone
+    /// (used when clicking a notification body or OS notification, never surprise hot-mic).
+    pub fn preview_voice_room_in(&mut self, url: &str, room_name: &str) {
+        if crate::store::same_server_url(url, &self.active_server_url) && self.conn_status == ConnStatus::Online {
+            if let Some(rid) = self.voice_room_for(&PendingVoice::Name(room_name.to_string())) {
+                self.peek_room(&rid);
+            }
+            return;
+        }
+        self.pending_voice_join = None;
+        self.pending_join_room = Some(room_name.to_string());
+        self.open_space(url.to_string());
+    }
+
     /// Back in the space where we talk: its kept connection is the one we look at again, with all it said meanwhile.
     /// If the outgoing viewed server is healthy, keep it warm in `warm_spaces` instead of dropping its socket.
     pub fn come_back_to_voice_space(&mut self) {

@@ -27,24 +27,25 @@ pub(crate) struct PermItem {
 }
 
 /// The rights grouped as the site shows them: Général, Texte, Vocal & Modération.
-pub(crate) const PERM_GROUPS: [(&str, &str, [PermItem; 4]); 3] = [
-    ("Général", "General", [
+pub(crate) const PERM_GROUPS: [(&str, &str, &[PermItem]); 3] = [
+    ("Général", "General", &[
         PermItem { bit: 1 << 0, fr: "Gérer les salons et catégories", en: "Manage channels & categories", desc_fr: "Créer, renommer, déplacer ou supprimer les salons du serveur.", desc_en: "Create, rename, move, or delete server channels." },
         PermItem { bit: 1 << 1, fr: "Gérer les rôles inférieurs", en: "Manage lower roles", desc_fr: "Modifier ou attribuer les rôles placés sous ce rang.", desc_en: "Edit or assign roles positioned below this rank." },
         PermItem { bit: 1 << 2, fr: "Inviter des amis", en: "Create invites", desc_fr: "Copier et partager le lien d’invitation du serveur.", desc_en: "Copy and share the server invite link." },
         PermItem { bit: 1 << 3, fr: "Voir le journal de modération", en: "View moderation log", desc_fr: "Consulter l’historique des sanctions et suppressions.", desc_en: "Review the history of bans, kicks, and deletions." },
     ]),
-    ("Texte", "Text", [
+    ("Texte", "Text", &[
         PermItem { bit: 1 << 4, fr: "Écrire et répondre", en: "Send messages", desc_fr: "Poster dans les salons ouverts et les fils.", desc_en: "Post messages in open channels and threads." },
         PermItem { bit: 1 << 5, fr: "Envoyer des fichiers et médias", en: "Attach files & media", desc_fr: "Joindre images, vidéos, audio ou documents.", desc_en: "Upload images, videos, audio, or documents." },
         PermItem { bit: 1 << 6, fr: "Épingler des messages", en: "Pin messages", desc_fr: "Mettre en avant un message important en haut du salon.", desc_en: "Highlight an important message at the top of a channel." },
         PermItem { bit: 1 << 7, fr: "Supprimer et mentionner le salon", en: "Manage messages", desc_fr: "Retirer le message d’un tiers et alerter les actifs.", desc_en: "Delete other people’s messages and ping active members." },
     ]),
-    ("Vocal & Modération", "Voice & Moderation", [
+    ("Vocal & Modération", "Voice & Moderation", &[
         PermItem { bit: 1 << 8, fr: "Parler et rejoindre un vocal", en: "Connect & speak", desc_fr: "Entrer dans les salons vocaux autorisés.", desc_en: "Join and speak in allowed voice channels." },
         PermItem { bit: 1 << 9, fr: "Partager l’écran et la caméra", en: "Share screen & video", desc_fr: "Lancer un flux vidéo en appel.", desc_en: "Stream your screen or camera in a call." },
         PermItem { bit: 1 << 10, fr: "Couper micro, déplacer et expulser", en: "Moderate voice", desc_fr: "Gérer les participants d’un rang inférieur en vocal.", desc_en: "Mute, move, or kick lower-ranked participants in voice." },
-        PermItem { bit: 1 << 11, fr: "Mettre en pause et bannir", en: "Timeout & ban", desc_fr: "Suspendre temporairement ou exclure du serveur.", desc_en: "Temporarily pause or ban members from the server." },
+        PermItem { bit: 1 << 13, fr: "Mettre en pause", en: "Timeout members", desc_fr: "Suspendre temporairement un membre sans le bannir.", desc_en: "Temporarily pause a member without banning them." },
+        PermItem { bit: 1 << 11, fr: "Bannir et expulser", en: "Ban & remove", desc_fr: "Bannir d’un salon ou du serveur, ou expulser du serveur.", desc_en: "Ban from a room or server, or remove from the server." },
     ]),
 ];
 
@@ -59,7 +60,7 @@ pub(crate) use crate::roles::can_manage_role;
 pub(crate) fn unheld(me: Option<&Member>, role: &Role, bit: u32, roles: &[Role]) -> bool {
     role.perms & bit == 0
         && !crate::roles::is_place_admin(me)
-        && !(bit <= crate::roles::PERM_TIMEOUT_BAN && crate::roles::can_in(me, None, bit, roles))
+        && !(crate::roles::is_server_perm_bit(bit) && crate::roles::can_in(me, None, bit, roles))
 }
 
 /// A role's rights as the table shows them: the draft not yet saved, else what the server says.
@@ -233,11 +234,13 @@ pub(super) fn roles_pane(app: &mut RooftopApp, t: ThemeTokens, cx: &mut Context<
     }
     let can_roles = app.place_caps().manage_roles;
     let mut tpl_row = div().flex().flex_wrap().gap(px(5.));
-    for (tname, thex, tbadge, thoist, trgb) in [
-        (w.t("Guilde", "Guild"), "#1EFF00", "GUILDE", true, 0x1EFF00_u32),
-        ("VIP", "#E6CC80", "VIP", false, 0xE6CC80_u32),
-        ("Streamer", "#00CCFF", "LIVE", false, 0x00CCFF_u32),
-        ("Bot", "#94A3B8", "BOT", false, 0x94A3B8_u32),
+    for (tname, thex, tbadge, thoist, trgb, tperms) in [
+        ("Trial Mod", "#00CCFF", "TRIAL", true, 0x00CCFF_u32, crate::roles::DEFAULT_TRIAL_MOD_PERMS),
+        ("Helper", "#1EFF00", "HELPER", true, 0x1EFF00_u32, crate::roles::DEFAULT_MEMBER_PERMS),
+        (w.t("Guilde", "Guild"), "#1EFF00", "GUILDE", true, 0x1EFF00_u32, crate::roles::DEFAULT_MEMBER_PERMS),
+        ("VIP", "#E6CC80", "VIP", false, 0xE6CC80_u32, crate::roles::DEFAULT_MEMBER_PERMS),
+        ("Streamer", "#00CCFF", "LIVE", false, 0x00CCFF_u32, crate::roles::DEFAULT_MEMBER_PERMS),
+        ("Bot", "#94A3B8", "BOT", false, 0x94A3B8_u32, crate::roles::DEFAULT_MEMBER_PERMS),
     ] {
         let nm = tname.to_string();
         let (hx, bg) = (thex.to_string(), tbadge.to_string());
@@ -263,7 +266,7 @@ pub(super) fn roles_pane(app: &mut RooftopApp, t: ThemeTokens, cx: &mut Context<
                                 let rid = existing.id.clone();
                                 this.pick_role(Some(rid), cx);
                             } else {
-                                this.send_server_raw(ClientMessage::role_create(nm.clone(), hx.clone(), Some(bg.clone()), thoist));
+                                this.send_server_raw(ClientMessage::role_create_with_perms(nm.clone(), hx.clone(), Some(bg.clone()), thoist, tperms));
                             }
                             cx.notify();
                         }))
@@ -977,7 +980,7 @@ fn rights_table(app: &RooftopApp, sorted: &[Role], w: Words, t: ThemeTokens, cx:
                 .border_color(t.hairline()),
         );
 
-        for item in items {
+        for item in *items {
             let bit = item.bit;
             left_col = left_col.child(
                 div()
@@ -1282,12 +1285,12 @@ mod tests {
     fn the_groups_hold_every_server_right_once() {
         let mut all = 0u32;
         for (_, _, items) in &PERM_GROUPS {
-            for item in items {
+            for item in *items {
                 assert_eq!(all & item.bit, 0);
                 all |= item.bit;
             }
         }
-        assert_eq!(all, (1 << 12) - 1, "PERM_ALL");
+        assert_eq!(all, ((1 << 12) - 1) | (1 << 13), "PERM_ALL");
     }
 
     #[test]
