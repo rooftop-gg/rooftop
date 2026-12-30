@@ -185,7 +185,6 @@ pub fn outranks_with_roles(
     if !roles.is_empty() && room.is_none_or(|r| r.owner.is_none()) {
         let a_pos = highest_role_position(Some(a), roles);
         let t_pos = highest_role_position(Some(t), roles);
-        let mod_mask = PERM_MODERATE_VOICE | PERM_TIMEOUT | PERM_TIMEOUT_BAN | PERM_MANAGE_ROLES;
         let mut effective_ids: Vec<&str> = a
             .role_ids
             .as_deref()
@@ -201,7 +200,7 @@ pub fn outranks_with_roles(
         }
         let has_role_mod_perm = roles
             .iter()
-            .any(|r| effective_ids.contains(&r.id.as_str()) && (r.perms & mod_mask) != 0);
+            .any(|r| effective_ids.contains(&r.id.as_str()) && (r.perms & STAFF_PERMS) != 0);
         let has_mod_power = a.platform_owner == Some(true) || owns(None, Some(a)) || has_role_mod_perm;
         if !has_mod_power {
             return false;
@@ -238,7 +237,9 @@ pub fn may_kick_in_room_with_roles(
     if a.id == t.id || t.bot == Some(true) {
         return false;
     }
-    if outranks_with_roles(Some(r), Some(a), Some(t), roles) {
+    if outranks_with_roles(Some(r), Some(a), Some(t), roles)
+        && (roles.is_empty() || can_in(Some(a), Some(r), PERM_MODERATE_VOICE, roles))
+    {
         return true;
     }
     // The fun kick never reaches who leads there, the place's staff, nor anyone above the one kicking.

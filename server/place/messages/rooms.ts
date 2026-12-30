@@ -50,7 +50,10 @@ export const roomsMessages = (place: Place) => {
       if (message.op === 'kick') {
         if (target.id === id) return fail(ws, 'bad')
         const curRolesKick = store.roles()
-        const isModKick = outranks(room, me, target, curRolesKick)
+        const kickOverrides = store.channelOverrides(room.id)
+        const isModKick = !store.isRoomBanned(room.id, id)
+          && outranks(room, me, target, curRolesKick)
+          && canIn(me, room, PERM.MODERATE_VOICE, curRolesKick, kickOverrides)
         if (!isModKick) {
           const sameVoice = voices.get(id)?.channel === room.id && voices.get(target.id)?.channel === room.id
           if (place.voice.isAfk(room) || !mayKickInRoom(room, me, target, sameVoice, curRolesKick) || store.isRoomBanned(room.id, id) || place.moderation.pausedIn(room.id, id) || place.moderation.isHushed(room.id, id)) {

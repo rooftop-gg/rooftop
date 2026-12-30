@@ -266,6 +266,9 @@ export const openAgentServers = (place: Place) => {
     if (!me) return { ok: false, status: 404, error: 'not_found' }
     const roles = store.roles()
     const placeOwner = isOwner(store, account) || Boolean(me.admin || me.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER))
+    if (!placeOwner && place.moderation.antiNukeFrozen(me.id)) {
+      return { ok: false, status: 429, error: 'slow_down' }
+    }
     const placeAdmin = placeOwner || isPlaceAdmin(me)
     const canManageChannels = placeAdmin || canIn(me, null, PERM.MANAGE_CHANNELS, roles)
     const canManageRoles = placeAdmin || canIn(me, null, PERM.MANAGE_ROLES, roles)
@@ -798,6 +801,8 @@ export const openAgentServers = (place: Place) => {
       if (!actor.ok) return actor
       if (!actor.canManageChannels) return { ok: false, status: 403, error: 'forbidden' }
       if (!store.category(categoryId)) return { ok: false, status: 404, error: 'not_found' }
+      const guard = place.moderation.guardAntiNuke(actor.me, 'channel_delete')
+      if (!guard.ok) return { ok: false, status: 429, error: 'slow_down' }
       store.deleteCategory(categoryId)
       place.rooms.broadcastChannels()
       place.rooms.broadcastCategories()
@@ -911,6 +916,10 @@ export const openAgentServers = (place: Place) => {
       if (!place.rights.mayIn(actor.memberId, target.id)) return { ok: false, status: 403, error: 'forbidden' }
       const caps = place.rights.channelCaps(actor.memberId, target, { member: actor.me })
       if (!caps.delete) return { ok: false, status: 403, error: 'forbidden' }
+      if (!target.ephemeral) {
+        const guard = place.moderation.guardAntiNuke(actor.me, 'channel_delete')
+        if (!guard.ok) return { ok: false, status: 429, error: 'slow_down' }
+      }
       place.rooms.keepAlive(target.id)
       place.rooms.forgetChannel(target.id)
       for (const [member, voice] of [...voices]) {
@@ -1032,6 +1041,8 @@ export const openAgentServers = (place: Place) => {
       if (!target) return { ok: false, status: 404, error: 'not_found' }
       if (target.isSystem) return { ok: false, status: 400, error: 'system_role' }
       if (!canManageRole(actor.me, target, curRoles)) return { ok: false, status: 403, error: 'forbidden' }
+      const guard = place.moderation.guardAntiNuke(actor.me, 'role_delete')
+      if (!guard.ok) return { ok: false, status: 429, error: 'slow_down' }
       const affected = store.membersWithRole(target.id)
       const beforeAccess = place.reads.captureReadableText(affected)
       if (!store.deleteRole(target.id)) return { ok: false, status: 400, error: 'bad' }

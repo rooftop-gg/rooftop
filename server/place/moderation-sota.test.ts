@@ -211,8 +211,14 @@ test('anti-nuke freezes rogue Admin on 6th established ban in 5m, allows fresh r
     admin.send({ t: 'moderate', op: 'ban', member: established[5]!.id })
     expect(await admin.refused()).toBe('slow_down')
 
-    // Frozen Admin can no longer delete permanent channels either.
+    // Frozen Admin is fully quarantined: cannot delete channels, promote an accomplice, edit roles, or change server settings.
     admin.send({ t: 'channel', op: 'delete', id: extraCh.id })
+    expect(await admin.refused()).toBe('slow_down')
+    admin.send({ t: 'role', op: 'assign', member: established[5]!.id, roleIds: [SYSTEM_ROLE_IDS.ADMIN] })
+    expect(await admin.refused()).toBe('slow_down')
+    admin.send({ t: 'role', op: 'update', id: SYSTEM_ROLE_IDS.MEMBER, perms: 0, permsV2: true })
+    expect(await admin.refused()).toBe('slow_down')
+    admin.send({ t: 'server', name: 'Hacked' })
     expect(await admin.refused()).toBe('slow_down')
 
     // Audit log recorded the anti_nuke trigger.
@@ -233,5 +239,43 @@ test('anti-nuke freezes rogue Admin on 6th established ban in 5m, allows fresh r
     expect((await established[5]!.next('refused')).reason).toBe('banned')
   } finally {
     await srv.stop()
+  }
+})
+
+test('voice kick requires MODERATE_VOICE (TIMEOUT alone never bypasses modKickOnly) and legacy overrides preserve bit 13', async () => {
+  const { server, lea, tom, liam, lobby, lobbyText } = await hubWithSquad()
+  try {
+    // 1. Role with TIMEOUT only (no MODERATE_VOICE) cannot voice-kick in a modKickOnly room.
+    lea.send({
+      t: 'role', op: 'create', name: 'TimeoutOnly', color: '#00CCFF', badge: 'TO', hoist: false,
+      perms: DEFAULT_MEMBER_PERMS | PERM.TIMEOUT, permsV2: true,
+    })
+    const toRole = (await lea.next('roles', (m) => m.roles.some((r) => r.name === 'TimeoutOnly'))).roles.find((r) => r.name === 'TimeoutOnly')!
+    lea.send({ t: 'role', op: 'assign', member: tom.id, roleIds: [toRole.id] })
+    await tom.next('member', (m) => m.member.id === tom.id && !!m.member.roleIds?.includes(toRole.id))
+    lea.send({ t: 'roomcfg', channel: lobby.id, modKickOnly: true })
+    await tom.next('channels', (m) => m.channels.find((c) => c.id === lobby.id)?.modKickOnly === true)
+    for (const one of [tom, liam]) {
+      one.send({ t: 'voice', state: { channel: lobby.id, muted: false, deafened: false } })
+      await one.next('media')
+    }
+    tom.send({ t: 'room', op: 'kick', channel: lobby.id, member: liam.id })
+    expect(await tom.refused()).toBe('forbidden')
+
+    // 2. Legacy channel override without permsV2 preserves bit 13 (`TIMEOUT`) when bit 11 is unchanged.
+    lea.send({ t: 'role', op: 'override', channel: lobbyText.id, targetKind: 'role', targetId: toRole.id, allow: PERM.TIMEOUT, deny: 0, permsV2: true })
+    await lea.next('channels', (m) => {
+      const ov = m.channels.find((c) => c.id === lobbyText.id)?.overrides?.find((o) => o.targetId === toRole.id)
+      return Boolean(ov && (ov.allow & PERM.TIMEOUT) !== 0)
+    })
+    // Legacy client sends PIN_MESSAGES allow without bit 13 and without permsV2: bit 13 must stay set!
+    lea.send({ t: 'role', op: 'override', channel: lobbyText.id, targetKind: 'role', targetId: toRole.id, allow: PERM.PIN_MESSAGES, deny: 0 })
+    const afterLegacyOv = (await lea.next('channels', (m) => {
+      const ov = m.channels.find((c) => c.id === lobbyText.id)?.overrides?.find((o) => o.targetId === toRole.id)
+      return Boolean(ov && (ov.allow & PERM.PIN_MESSAGES) !== 0)
+    })).channels.find((c) => c.id === lobbyText.id)!.overrides!.find((o) => o.targetId === toRole.id)!
+    expect((afterLegacyOv.allow & PERM.TIMEOUT) !== 0).toBe(true)
+  } finally {
+    await server.stop()
   }
 })

@@ -108,8 +108,10 @@ export const moderationMessages = (place: Place) => {
       const room = message.channel ? place.rights.roomOf(message.channel) ?? store.channel(message.channel) : null
       if (message.channel && !room) return fail(ws, 'bad')
       const curRoles = store.roles()
+      const overrides = room ? store.channelOverrides(room.id) : undefined
+      const roomCaps = room ? place.rights.channelCaps(id, room, { member: me, roles: curRoles, overrides }) : null
       const canViewReports = room
-        ? (place.rights.leadsHere(room, me) || place.rights.channelCaps(id, room, { member: me, roles: curRoles }).moderate)
+        ? (place.rights.leadsHere(room, me) || Boolean(roomCaps?.moderate || roomCaps?.deleteOthersMsg))
         : (place.rights.leadsHere(null, me)
           || canIn(me, null, PERM.MANAGE_MESSAGES, curRoles)
           || canIn(me, null, PERM.TIMEOUT, curRoles)
@@ -127,8 +129,9 @@ export const moderationMessages = (place: Place) => {
       // Acted on by whoever is above who it is about: a report about a mod is the owner's, one about the owner nobody's
       // here (the grave ones reach the team).
       const target = place.members.roleOf(one.target)
+      const roomCaps = room ? place.rights.channelCaps(id, room, { member: me, roles: curRoles, overrides }) : null
       const canActHere = room
-        ? (place.rights.leadsHere(room, me) || place.rights.channelCaps(id, room, { member: me, roles: curRoles, overrides }).moderate)
+        ? (place.rights.leadsHere(room, me) || Boolean(roomCaps?.moderate || roomCaps?.deleteOthersMsg))
         : (place.rights.leadsHere(null, me)
           || canIn(me, null, PERM.MANAGE_MESSAGES, curRoles)
           || canIn(me, null, PERM.TIMEOUT, curRoles)

@@ -7,6 +7,15 @@ import type { Handlers, Place } from '../types'
 /** The place's roles: made, changed, ordered, given. */
 export const rolesMessages = (place: Place) => {
   const { given, store, tell, fail } = place
+  /** Preserve bit 13 (`TIMEOUT`) for legacy clients that omit `permsV2`: sync with bit 11 if bit 11 changed, else keep existing bit 13. */
+  const syncLegacyTimeoutBit = (prevMask: number, nextMask: number): number => {
+    const hadBan = (prevMask & PERM.TIMEOUT_BAN) !== 0
+    const nextBan = (nextMask & PERM.TIMEOUT_BAN) !== 0
+    if (hadBan !== nextBan) {
+      return nextBan ? (nextMask | PERM.TIMEOUT) : (nextMask & ~PERM.TIMEOUT)
+    }
+    return (nextMask & ~PERM.TIMEOUT) | (prevMask & PERM.TIMEOUT)
+  }
   return {
     role({ ws, id, me, placeOwner, placeAdmin }, message) {
       const curRoles = store.roles()
@@ -45,15 +54,7 @@ export const rolesMessages = (place: Place) => {
           if (typeof message.perms !== 'number' || !Number.isFinite(message.perms)) return fail(ws, 'bad')
           let masked = Math.trunc(message.perms) & PERM_ALL
           if (message.permsV2 !== true) {
-            // Preserve bit 13 (`TIMEOUT`) for older clients that do not know it yet:
-            // sync bit 13 with bit 11 if bit 11 toggled, otherwise retain existing bit 13.
-            const hadBan = (target.perms & PERM.TIMEOUT_BAN) !== 0
-            const nextBan = (masked & PERM.TIMEOUT_BAN) !== 0
-            if (hadBan !== nextBan) {
-              masked = nextBan ? (masked | PERM.TIMEOUT) : (masked & ~PERM.TIMEOUT)
-            } else {
-              masked = (masked & ~PERM.TIMEOUT) | (target.perms & PERM.TIMEOUT)
-            }
+            masked = syncLegacyTimeoutBit(target.perms, masked)
           }
           if (!isOwnerActor) {
             const held = actorMask()
@@ -279,8 +280,13 @@ export const rolesMessages = (place: Place) => {
         }
         // R1: every bit it touches, set or cleared, one the author holds there, on a line strictly below theirs.
         const cur = store.channelOverrides(room.id).find((o) => o.targetKind === message.targetKind && o.targetId === message.targetId)
-        const nextAllow = message.op === 'override' && typeof message.allow === 'number' ? (Math.trunc(message.allow) & PERM_ALL_CHANNEL) : 0
-        const nextDeny = message.op === 'override' && typeof message.deny === 'number' ? (Math.trunc(message.deny) & PERM_ALL_CHANNEL) : 0
+        let nextAllow = message.op === 'override' && typeof message.allow === 'number' ? (Math.trunc(message.allow) & PERM_ALL_CHANNEL) : 0
+        let nextDeny = message.op === 'override' && typeof message.deny === 'number' ? (Math.trunc(message.deny) & PERM_ALL_CHANNEL) : 0
+        if (message.op === 'override' && message.permsV2 !== true) {
+          nextAllow = syncLegacyTimeoutBit(cur?.allow ?? 0, nextAllow)
+          nextDeny = syncLegacyTimeoutBit(cur?.deny ?? 0, nextDeny)
+          nextAllow &= ~nextDeny
+        }
         const touched = ((cur?.allow ?? 0) ^ nextAllow) | ((cur?.deny ?? 0) ^ nextDeny)
         // Nothing it would change: nothing done, nothing written down.
         if (!touched) return

@@ -366,13 +366,21 @@ test('tellTagged supports @here/@everyone with open-hub anti-spam scoping and RP
     await Bun.sleep(100)
     expect(eveHome.inbox.some((m) => m.t === 'tagged')).toBe(false)
 
-    // Room creator Ada sending @here or @everyone on open Hub ALSO stays strictly scoped (never spams outsider Eve)!
+    // Non-staff Ben sending @everyone on open Hub stays strictly scoped (never spams outsider Eve)!
+    adaHome.inbox.length = 0; eveHome.inbox.length = 0
+    ben.send({ t: 'say', channel: raidText.id, text: 'pret @everyone ?' })
+    const adaEveryoneTag = await adaHome.next((m) => m.t === 'tagged' && m.text === 'pret @everyone ?')
+    expect(adaEveryoneTag.from).toBe('Ben')
+    await Bun.sleep(100)
+    expect(eveHome.inbox.some((m) => m.t === 'tagged')).toBe(false)
+
+    // Hub Owner Ada sending @everyone on open Hub broadcasts to active Hub members (including Eve)!
     benHome.inbox.length = 0; eveHome.inbox.length = 0
     ada.send({ t: 'say', channel: raidText.id, text: 'pret @everyone !' })
     const benBroadTag = await benHome.next((m) => m.t === 'tagged' && m.text === 'pret @everyone !')
     expect(benBroadTag.from).toBe('Ada')
-    await Bun.sleep(100)
-    expect(eveHome.inbox.some((m) => m.t === 'tagged')).toBe(false)
+    const eveBroadTag = await eveHome.next((m) => m.t === 'tagged' && m.text === 'pret @everyone !')
+    expect(eveBroadTag.from).toBe('Ada')
 
     // Outsider Eve who has NEVER joined Raid is NEVER spammed by direct @Eve from Raid on an open Hub!
     eveHome.inbox.length = 0

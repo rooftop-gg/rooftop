@@ -143,10 +143,7 @@ export function outranks(room: Pick<Channel, 'owner' | 'mods'> | null | undefine
       actor.platformOwner
       || actor.admin
       || actor.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER)
-      || canIn(actor, null, PERM.MODERATE_VOICE, roles)
-      || canIn(actor, null, PERM.TIMEOUT, roles)
-      || canIn(actor, null, PERM.TIMEOUT_BAN, roles)
-      || canIn(actor, null, PERM.MANAGE_ROLES, roles),
+      || canIn(actor, null, STAFF_PERMS, roles),
     )
     if (!hasModPower) return false
     return aPos > tPos
@@ -195,7 +192,9 @@ export function mayKickInRoom(
 ): boolean {
   if (!room || !actor || !target || actor.id === target.id) return false
   if (target.bot) return false
-  if (outranks(room, actor, target, roles)) return true
+  if (outranks(room, actor, target, roles)) {
+    if (!roles?.length || canIn(actor, room as Parameters<typeof canIn>[1], PERM.MODERATE_VOICE, roles)) return true
+  }
   // The fun kick never reaches who leads there, the place's staff, nor anyone above the one kicking.
   if (leads(room, target) || placeStaff(target, roles) || outranks(room, target, actor, roles)) return false
   return sameVoice && !room.modKickOnly && stepIn(room, actor) !== 'guest'
@@ -290,7 +289,7 @@ export const SERVER_PERM_BITS: readonly number[] = [
   PERM.TIMEOUT,
   PERM.TIMEOUT_BAN,
 ]
-export const PERM_ALL = ((1 << 12) - 1) | PERM.TIMEOUT
+export const PERM_ALL = SERVER_PERM_BITS.reduce((acc, bit) => acc | bit, 0)
 export const PERM_ALL_CHANNEL = (1 << 14) - 1
 export const isServerPermBit = (bit: number): boolean => (PERM_ALL & bit) !== 0
 /** The moderation bits that make a role part of the place's staff (`placeStaff`). */

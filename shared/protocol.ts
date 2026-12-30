@@ -231,7 +231,7 @@ export type ClientMessage =
   | { t: 'role'; op: 'cell'; channel: string; targetId: string; perm: number; on: boolean }
   /** An app from before « Accès »: one of its four profiles, for the room's owner or the server's admins. */
   | { t: 'role'; op: 'preset'; channel: string; preset: OldRoomPreset }
-  | { t: 'role'; op: 'override'; channel: string; targetKind: 'role' | 'member'; targetId: string; allow: number; deny: number }
+  | { t: 'role'; op: 'override'; channel: string; targetKind: 'role' | 'member'; targetId: string; allow: number; deny: number; permsV2?: boolean }
   | { t: 'role'; op: 'override_clear'; channel: string; targetKind: 'role' | 'member'; targetId: string }
   /** Room-scoped moderation and roles (owner / room mod / global mod): kick/ban/mute/deafen/pause in this room, appoint room mods, transfer ownership. */
   | { t: 'room'; op: 'mod' | 'unmod' | 'kick' | 'ban' | 'unban' | 'transfer' | 'mute' | 'unmute' | 'deafen' | 'undeafen' | 'pause' | 'unpause'; channel: string; member: string; minutes?: number; reason?: string; purge?: boolean }

@@ -182,6 +182,8 @@ export const channelsMessages = (place: Place) => {
       }
       if (message.op === 'delete') {
         if (typeof message.id !== 'string' || !store.category(message.id)) return fail(ws, 'bad')
+        const guard = place.moderation.guardAntiNuke(me, 'channel_delete')
+        if (!guard.ok) return tell(ws, { t: 'error', code: 'slow_down', wait: guard.wait })
         store.deleteCategory(message.id)
         place.rooms.broadcastChannels()
         place.rooms.broadcastCategories()
