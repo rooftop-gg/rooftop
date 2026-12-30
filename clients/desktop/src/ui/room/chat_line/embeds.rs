@@ -192,7 +192,10 @@ fn add_link_preview_sized(
                                 .bg(t.c(t.s0))
                                 .overflow_hidden()
                                 .child(img(im).size_full().rounded(px(7.)).object_fit(ObjectFit::Cover))
-                                .when(matches!(prov, EmbedProvider::YouTube | EmbedProvider::Twitch), |box_el| {
+                                .when(
+                                    matches!(prov, EmbedProvider::YouTube | EmbedProvider::Twitch)
+                                        || (prov == EmbedProvider::TikTok && lp.badge.as_deref() == Some("VIDEO")),
+                                    |box_el| {
                                     box_el.child(
                                         div()
                                             .absolute()

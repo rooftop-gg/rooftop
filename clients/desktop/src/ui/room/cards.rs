@@ -1230,6 +1230,13 @@ pub(super) fn detect_embed_provider(url: &str) -> EmbedProvider {
         || low.contains("://vxtwitter.com/")
     {
         EmbedProvider::X
+    } else if low.contains("://tiktok.com/")
+        || low.contains("://www.tiktok.com/")
+        || low.contains("://m.tiktok.com/")
+        || low.contains("://vm.tiktok.com/")
+        || low.contains("://vt.tiktok.com/")
+    {
+        EmbedProvider::TikTok
     } else if low.contains("://github.com/") {
         EmbedProvider::GitHub
     } else {

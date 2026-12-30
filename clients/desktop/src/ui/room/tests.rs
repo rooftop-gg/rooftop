@@ -73,6 +73,14 @@ fn detects_embed_providers_and_url_suppression() {
         EmbedProvider::X
     );
     assert_eq!(
+        detect_embed_provider("https://www.tiktok.com/@zachking/video/6768504823336815877"),
+        EmbedProvider::TikTok
+    );
+    assert_eq!(
+        detect_embed_provider("https://vm.tiktok.com/ZM8123456/"),
+        EmbedProvider::TikTok
+    );
+    assert_eq!(
         detect_embed_provider("https://github.com/Solar-Beam-Studio/rooftop"),
         EmbedProvider::GitHub
     );
