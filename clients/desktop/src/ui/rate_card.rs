@@ -16,6 +16,7 @@ use crate::{
     protocol::ClientMessage,
     rate::{ExitKind, LOW_MAX, PendingExit, REASONS, RateCard, RateCtx, RateIn, RateLink, call_subtitle},
     theme::ThemeTokens,
+    updater::UpdateStatus,
     ui::{RooftopApp, motion, styled_text_area},
 };
 use crate::ui::pieces::button::{Kind, icon_button, sign_button};
@@ -117,9 +118,9 @@ impl RooftopApp {
     /// Sign-out or quit asked by the person: true when it is held while the server may ask for a rating
     /// (`rate_check`, 1.5 s at most), false when the caller leaves now. Asking again while held leaves now.
     pub fn hold_exit_for_rating(&mut self, kind: ExitKind, cx: &mut Context<Self>) -> bool {
-        if self.pending_exit.take().is_some() {
+        if let Some(exit) = self.pending_exit.take() {
             self.close_rate_card(cx);
-            self.pending_exit = None;
+            exit.end(self.is_update_installing());
             return false;
         }
         let now = Instant::now();
@@ -143,6 +144,10 @@ impl RooftopApp {
         }
         self.pending_exit = Some(PendingExit::new(kind, asked, now));
         true
+    }
+
+    fn is_update_installing(&self) -> bool {
+        matches!(self.update_status, UpdateStatus::Installing { .. })
     }
 
     pub fn request_sign_out(&mut self, cx: &mut Context<Self>) {
@@ -169,7 +174,8 @@ impl RooftopApp {
             }
         }
         if self.pending_exit.as_ref().is_some_and(|e| e.ready(now)) {
-            let kind = self.pending_exit.take().map(|e| e.kind);
+            let is_updating = self.is_update_installing();
+            let kind = self.pending_exit.take().map(|e| e.end(is_updating));
             match kind {
                 Some(ExitKind::SignOut) => self.sign_out(cx),
                 Some(ExitKind::Quit) => {

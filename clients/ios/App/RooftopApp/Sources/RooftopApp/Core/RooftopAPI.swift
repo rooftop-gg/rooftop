@@ -1469,9 +1469,9 @@ public final class RooftopAPI: @unchecked Sendable {
 
     /// Reports a Swift `Error` to `POST {frontURL}/api/report` -> Zenhook `#errors`,
     /// automatically dropping offline/cancelled/expected client errors and scrubbing secrets/PII.
-    public func reportError(whereTag: String, error: Error, context: String? = nil) {
+    public func reportError(whereTag: String, error: Error, context: String? = nil, state: String? = nil) {
         guard !RooftopErrorScrubber.isTransientNetwork(error) else { return }
-        let msg = RooftopErrorScrubber.describeError(error, context: context)
+        let msg = RooftopErrorScrubber.describeError(error, context: context, state: state)
         reportErrorAsync(whereTag: whereTag, message: msg)
     }
 
@@ -1505,8 +1505,11 @@ public final class RooftopAPI: @unchecked Sendable {
         return await Self.postErrorReport(session: session, frontURL: frontURL, whereTag: safeWhere, message: clean)
     }
 
+    /// Only the app itself reports: unit tests have no app around them, and iOS's own version instead of ours.
+    private static var runsInApp: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+
     private static func postErrorReport(session: URLSession, frontURL: String, whereTag: String, message: String) async -> Bool {
-        guard let url = URL(string: "\(frontURL)/api/report") else { return false }
+        guard runsInApp, let url = URL(string: "\(frontURL)/api/report") else { return false }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("text/plain", forHTTPHeaderField: "Content-Type")
@@ -1530,7 +1533,7 @@ public final class RooftopAPI: @unchecked Sendable {
     public func reportAudioIncident(kind: String, detail: String, view: String = "voice", diagnostics: String? = nil) {
         let safeKind = RooftopErrorScrubber.sanitizeWhereTag(kind.lowercased())
         let cleanDetail = RooftopErrorScrubber.scrub(detail, maxLength: 240)
-        guard !safeKind.isEmpty, !RooftopErrorScrubber.isTransientNetworkMessage(cleanDetail) else { return }
+        guard Self.runsInApp, !safeKind.isEmpty, !RooftopErrorScrubber.isTransientNetworkMessage(cleanDetail) else { return }
 
         reportLock.lock()
         let now = Date()

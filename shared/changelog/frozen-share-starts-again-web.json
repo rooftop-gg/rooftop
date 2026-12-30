@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Un partage d'écran qui se fige chez toi alors qu'il continue est relancé tout seul après une dizaine de secondes.",
+      "en": "A screen share that freezes on your side while it goes on now restarts by itself after about ten seconds.",
+      "es": "Una pantalla compartida que se congela en tu lado mientras continúa se reinicia sola a los diez segundos.",
+      "es-419": "Una pantalla compartida que se congela de tu lado mientras continúa se reinicia sola a los diez segundos.",
+      "pt": "Um compartilhamento de tela que trava para você enquanto continua recomeça sozinho após uns dez segundos.",
+      "pt-PT": "Uma partilha de ecrã que bloqueia do teu lado enquanto continua recomeça sozinha após uns dez segundos.",
+      "de": "Eine Bildschirmübertragung, die bei dir einfriert, startet nach etwa zehn Sekunden von selbst neu.",
+      "ja": "共有中の画面が自分の側だけで固まったとき、約10秒後に自動で再開するようになりました。",
+      "zh-CN": "屏幕共享仍在进行但你这边画面卡住时，约十秒后会自动重新开始。",
+      "zh-TW": "螢幕分享仍在進行但你這邊畫面卡住時，約十秒後會自動重新開始。",
+      "ar": "مشاركة الشاشة التي تتجمد عندك وهي مستمرة تُعاد تلقائيًا بعد نحو عشر ثوانٍ."
+    }
+  ]
+}

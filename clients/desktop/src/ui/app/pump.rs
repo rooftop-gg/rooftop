@@ -1175,7 +1175,7 @@ impl RooftopApp {
             if !self.store.ephemeral {
                 if is_non_benign_mic_fail {
                     self.http
-                        .report_error_async("audio_mic", format!("mic_open_failed: {detail}"));
+                        .report_error_async("audio_mic", self.audio_shared.describe_mic_failure(&detail));
                 } else if is_mic_flapping {
                     self.http.report_error_async(
                         "audio_mic",

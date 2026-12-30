@@ -114,9 +114,9 @@ Section "Install"
       ${If} $1 != 0
         ; Keep process handle `$0` open during taskkill so Windows cannot recycle PID `$R4`.
         ; Never pass `/T`: this installer was spawned by `$R4`, so a tree kill would terminate the updater itself.
-        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /PID $R4'
+        nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /PID $R4'
         Pop $2
-        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
+        nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
         Pop $2
         Sleep 500
       ${EndIf}
@@ -124,12 +124,49 @@ Section "Install"
     ${EndIf}
   ${Else}
     ; Manual installer launch or legacy Electron upgrade: stop any running Rooftop without flashing cmd windows.
-    nsExec::Exec '"$SYSDIR\taskkill.exe" /IM Rooftop.exe'
+    nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /IM Rooftop.exe'
     Pop $0
-    Sleep 450
-    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
+    ; It leaves its call, saves and may wait for the server before it goes: 5 s at most. A row of the list
+    ; starts with the name in quotes; without any, a sentence in the user's language comes instead.
+    StrCpy $R5 0
+    look_app_closed:
+      nsExec::ExecToStack /TIMEOUT=5000 '"$SYSDIR\tasklist.exe" /FI "IMAGENAME eq Rooftop.exe" /FO CSV /NH'
+      Pop $0
+      Pop $1
+      StrCpy $1 $1 11 1
+      ${If} $0 != 0
+        ; The list cannot be read: the app has its time without a look.
+        Sleep 5000
+      ${ElseIf} $1 == "Rooftop.exe"
+      ${AndIf} $R5 < 20
+        IntOp $R5 $R5 + 1
+        Sleep 250
+        Goto look_app_closed
+      ${EndIf}
+    ; Whatever was said above: the first taskkill may fail for an app whose window is hidden.
+    nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
     Pop $0
-    Sleep 350
+    ${If} $0 == 0
+      Sleep 350
+      ; Ended by this installer (a window that only goes down when it is closed): not a crash to report.
+      ; One whose window was frozen (two looks missed or more) stays to be told at the next launch.
+      ClearErrors
+      FileOpen $R7 "$APPDATA\rooftop-native\session_alive.json" r
+      ${IfNot} ${Errors}
+        FileRead $R7 $1
+        FileClose $R7
+        StrCpy $R5 0
+        look_ui_missed:
+          StrCpy $2 $1 14 $R5
+          ${If} $2 == '"ui_missed":0,'
+          ${OrIf} $2 == '"ui_missed":1,'
+            Delete "$APPDATA\rooftop-native\session_alive.json"
+          ${ElseIf} $2 != ""
+            IntOp $R5 $R5 + 1
+            Goto look_ui_missed
+          ${EndIf}
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 
   SetOutPath "$INSTDIR"
@@ -186,7 +223,7 @@ Section "Install"
       ${If} $R5 == 3
       ${OrIf} $R5 == 15
         ; Never kill by stale PID after CloseHandle (PID may already be reused by an unrelated process).
-        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
+        nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
         Pop $0
       ${EndIf}
       ${If} $R5 < 60
@@ -222,7 +259,7 @@ Section "Install"
   ; Versions that do not know the name above, opened again by the user during the installation, still run
   ; from the file moved aside: they would keep the new version from opening. Ours is not started yet.
   ${If} $R2 == "1"
-    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
+    nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
     Pop $0
     ${If} $0 == 0
       Sleep 500
@@ -294,7 +331,7 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
+  nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
   Pop $0
   Sleep 250
   Delete "$SMPROGRAMS\Rooftop.lnk"

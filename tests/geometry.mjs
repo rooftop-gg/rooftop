@@ -184,7 +184,7 @@ export const headerClustered = (page) => page.evaluate(() => {
   const hBox = head.getBoundingClientRect()
   const label = head.querySelector('#talklabel')
   const lBox = label?.getBoundingClientRect()
-  const actionSel = '#roomjoinvoice, #roomwatch, #roominvite, #roomtranslate, #roomfav, #roompins, #roomsettings, #roomsearch, #membersbtn'
+  const actionSel = '#roomjoinvoice, #roomwatch, #roominvite, #roomtranslate, #roomfav, #roomnotify, #roompins, #roomsettings, #roomsearch, #membersbtn'
   const actions = [...head.querySelectorAll(actionSel)]
     .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 0)
     .map((el) => ({ id: el.id, r: el.getBoundingClientRect() }))

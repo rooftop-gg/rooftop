@@ -107,6 +107,9 @@ pub(super) fn tx_layers(stats: &[livekit::webrtc::stats::RtcStats]) -> Vec<TxLay
 pub(super) struct VideoRxSnapshot {
     pub(super) streams: u32,
     pub(super) bytes_received: u64,
+    /// Of these, the ones that came again: packets asked for once more, and the old ones a media
+    /// server repeats to measure the line. They hold no new picture.
+    pub(super) bytes_resent: u64,
     pub(super) frames_received: u64,
     pub(super) frames_decoded: u64,
     pub(super) frames_dropped: u64,
@@ -123,6 +126,14 @@ pub(super) struct VideoRxSnapshot {
     pub(super) height: u32,
     pub(super) codec: String,
     pub(super) impl_name: String,
+}
+
+impl VideoRxSnapshot {
+    /// The data that came for the first time since `prev`.
+    pub(super) fn new_bytes_since(&self, prev: &Self) -> u64 {
+        let first_time = |s: &Self| s.bytes_received.saturating_sub(s.bytes_resent);
+        first_time(self).saturating_sub(first_time(prev))
+    }
 }
 
 pub(super) fn is_hw_codec_impl(impl_name: &str, power_efficient: bool) -> bool {
@@ -375,6 +386,7 @@ fn video_rx_sum(
             }
             agg.streams = agg.streams.saturating_add(1);
             agg.bytes_received = agg.bytes_received.saturating_add(i.inbound.bytes_received);
+            agg.bytes_resent = agg.bytes_resent.saturating_add(i.inbound.retransmitted_bytes_received);
             agg.frames_received = agg
                 .frames_received
                 .saturating_add(i.inbound.frames_received);

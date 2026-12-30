@@ -198,7 +198,7 @@ class AndroidErrorReporterTest {
         assertNull(AndroidErrorReporter.classifyProcessExitReason(android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE, cached))
         // Real background CPU burn kills must still be surfaced so regressions are caught.
         assertEquals(
-            "android_oom",
+            "android_cpu_kill",
             AndroidErrorReporter.classifyProcessExitReason(
                 android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
                 cached,
@@ -206,6 +206,14 @@ class AndroidErrorReporterTest {
             ),
         )
         assertEquals("android_anr", AndroidErrorReporter.classifyProcessExitReason(android.app.ApplicationExitInfo.REASON_ANR, cached))
+    }
+
+    @Test
+    fun aStopForTooMuchComputingIsOneErrorWhateverItsMeasures() {
+        fun said(description: String) = AndroidErrorReporter.formatHistoricalExitMessage("android_cpu_kill", 0, 400, 0L, 190464L, description, null)
+        val one = said("[EXCESSIVE CPU USAGE] excessive cpu 17830 during 300125 dur=1138817 limit=2")
+        assertEquals("imp=400 | pss=0MB | rss=186MB | [EXCESSIVE CPU USAGE] excessive cpu N during N dur=N limit=2", one)
+        assertEquals(one, said("[EXCESSIVE CPU USAGE] excessive cpu 9120 during 300127 dur=1500020 limit=2"))
     }
 
     @Test

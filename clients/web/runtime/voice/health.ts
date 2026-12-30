@@ -53,10 +53,43 @@ const SCREEN_ASK_AFTER_MS = 4_500
 
 /**
  * A screen watched that never gave a picture is asked again, a few times, as the desktop app does. One that gave some is
- * left alone: still or paused, it has nothing new to give.
+ * for `shouldAskFrozenScreen`: still or paused, it has nothing new to give.
  */
 export const shouldAskScreenAgain = (decoded: number, waitedMs: number, asked: number): boolean =>
   decoded === 0 && asked < SCREEN_ASKS_MAX && waitedMs >= SCREEN_ASK_AFTER_MS
+
+/** Checks come every 5 s: about 10 s without a picture, then 20 s and 40 s once it was asked again. */
+const FROZEN_ASK_AFTER_MS = [9_000, 19_000, 39_000]
+/** A screen that plays this long after it was last asked again may be asked as many times. */
+const SCREEN_ASKS_FORGOTTEN_MS = 300_000
+
+/**
+ * A screen that played, then gives no picture while its data still comes (`shouldReportScreenRxBlack`), is asked again
+ * too, as the desktop app does. Not when its key is missing or wrong: asking again would not bring it.
+ */
+export const shouldAskFrozenScreen = (frozenMs: number, asked: number, keyTrouble: KeyTrouble | undefined): boolean =>
+  asked < SCREEN_ASKS_MAX && keyTrouble !== 'missing' && keyTrouble !== 'invalid' && frozenMs >= FROZEN_ASK_AFTER_MS[asked]!
+
+export interface ScreenAsk {
+  /** Since when it waits for its first picture, or was last asked again; null: not counted now. */
+  since: number | null
+  asked: number
+  /** It had played when it was asked again: what comes next counts its pictures from zero, and still is no first try. */
+  played: boolean
+}
+
+/** Whether to ask again now, and remembers it. `frozenSince`: since when a screen that played gives nothing, null when it does. */
+export function askScreenNow(ask: ScreenAsk, now: number, decoded: number, frozenSince: number | null, keyTrouble: KeyTrouble | undefined): boolean {
+  ask.since ??= now
+  const due = decoded > 0
+    ? frozenSince !== null && shouldAskFrozenScreen(now - frozenSince, ask.asked, keyTrouble)
+    : ask.played ? shouldAskFrozenScreen(now - ask.since, ask.asked, keyTrouble) : shouldAskScreenAgain(decoded, now - ask.since, ask.asked)
+  if (!due) return false
+  ask.asked += 1
+  ask.since = now
+  if (decoded > 0) ask.played = true
+  return true
+}
 
 const VOICE_ASKS_MAX = 5
 const VOICE_ASK_AFTER_MS = 6_000
@@ -80,6 +113,7 @@ export function sendingPaused(sender: Pick<RTCRtpSender, 'getParameters'>): bool
 // words (`appErrorDedupKey`), and an exact number would make each one new.
 const countStep = (n: number): string => n <= 0 ? '0' : n < 100 ? '1_99' : '100+'
 const bytesStep = (n: number): string => n <= 0 ? '0' : n < RX_BLACK_MIN_MEDIA_BYTES ? 'lt4k' : '4k+'
+const networkStep = (bps: number | undefined): string => bps === undefined ? 'unknown' : bps < 100_000 ? 'lt100k' : bps < 1_000_000 ? 'lt1m' : '1m+'
 const viewersStep = (n: number): string => n < 2 ? String(n) : n < 5 ? '2_4' : '5+'
 const ageStep = (ms: number): string => ms < 60_000 ? 'lt1m' : ms < 600_000 ? '1_10m' : '10m+'
 
@@ -92,12 +126,14 @@ export interface TxFreezeFacts {
   /** Pictures the capture gave since the last check; undefined where the browser does not say. */
   captured: number | undefined
   encoder: string | undefined; sharedForMs: number
+  /** What the browser thinks the connection can take, in bits per second: almost nothing, and the freeze is the network's. */
+  network: number | undefined
 }
 
 /** A frozen share, said without a name, an id or an exact count. */
 export const txFreezeWords = (f: TxFreezeFacts): string =>
   `stream_tx_freeze: 0fps for ${f.secs}s, limit ${f.limit ?? 'none'}, ${countStep(f.sentBefore)} sent before, watched by ${viewersStep(f.viewers)}, `
-  + `layers ${f.layersActive}/${f.layers}, captured ${f.captured === undefined ? 'unknown' : countStep(f.captured)}, encoder ${codecImplTag(f.encoder)}, shared ${ageStep(f.sharedForMs)}`
+  + `layers ${f.layersActive}/${f.layers}, captured ${f.captured === undefined ? 'unknown' : countStep(f.captured)}, encoder ${codecImplTag(f.encoder)}, shared ${ageStep(f.sharedForMs)}, network ${networkStep(f.network)}`
 
 export type KeyTrouble = 'missing' | 'invalid' | 'other'
 
@@ -177,12 +213,13 @@ export const openHealth = (call: Call) => {
   let txFreezeSince: number | null = null
   let txFreezeReportedFor: string | null = null
   const healthRxMap = new Map<string, { at: number; decoded: number; received: number; dropped: number; bytes: number; zeroSince: number | null; sinceStuck: { received: number; dropped: number; bytes: number }; reported: boolean }>()
-  /** The screens watched, how long each has waited for its first picture (null: not counted now) and how many times it was asked again. */
-  const screenAsks = new Map<string, { since: number | null; asked: number }>()
+  /** The screens watched, and what was asked again of each. */
+  const screenAsks = new Map<string, ScreenAsk>()
 
   /** Left and taken again: a new way in, and a whole picture to start from. */
   const askScreenAgain = (id: string, publication: RemoteTrackPublication): void => {
     const room = call.room
+    call.people.holdScreen(id)
     publication.setSubscribed(false)
     setTimeout(() => {
       const who = call.on && call.room === room ? room?.remoteParticipants.get(id) : undefined
@@ -349,7 +386,7 @@ export const openHealth = (call: Call) => {
           type: string; kind?: string; id?: string; codecId?: string; mimeType?: string
           frames?: number; encoderImplementation?: string; decoderImplementation?: string
           framesEncoded?: number; framesDecoded?: number; framesReceived?: number; framesDropped?: number; bytesReceived?: number; packetsSent?: number
-          qualityLimitationReason?: string
+          qualityLimitationReason?: string; availableOutgoingBitrate?: number
         }
         // 1) Screen Share TX Freeze (0 FPS for 2 consecutive intervals / >= 10s on genuine stall)
         if (screenLive && screenPub?.track?.sender) {
@@ -386,6 +423,7 @@ export const openHealth = (call: Call) => {
                     layersActive: encodings.filter((one) => one.active !== false).length, layers: encodings.length,
                     captured: captured === undefined || healthTxPrev.captured === undefined ? undefined : captured - healthTxPrev.captured,
                     encoder: outs.find((r) => r.encoderImplementation)?.encoderImplementation, sharedForMs: now - healthTxSince.at,
+                    network: reps.find((r) => r.type === 'candidate-pair' && r.availableOutgoingBitrate !== undefined)?.availableOutgoingBitrate,
                   })))
                 }
               } else {
@@ -404,14 +442,11 @@ export const openHealth = (call: Call) => {
             const reps = [...((await one.receiver.getStats().catch(() => new Map())).values() as Iterable<HealthRep>)]
             const ins = reps.filter((r) => r.type === 'inbound-rtp' && r.kind === 'video')
             const decoded = ins.reduce((sum, r) => sum + (r.framesDecoded ?? 0), 0)
-            const ask = screenAsks.get(one.key) ?? { since: null, asked: 0 }
+            const ask = screenAsks.get(one.key) ?? { since: null, asked: 0, played: false }
             screenAsks.set(one.key, ask)
-            ask.since ??= now
-            if (!document.hidden && shouldAskScreenAgain(decoded, now - ask.since, ask.asked)) {
-              ask.asked += 1
-              ask.since = now
-              askScreenAgain(one.id, one.publication)
-            }
+            const trouble = keyTroubles.get(one.id)
+            const keyTrouble = trouble && now - trouble.at < 60_000 ? trouble.kind : undefined
+            if (!document.hidden && askScreenNow(ask, now, decoded, null, keyTrouble)) askScreenAgain(one.id, one.publication)
             if (ins.length === 0) continue
             const received = ins.reduce((sum, r) => sum + (r.framesReceived ?? 0), 0)
             const dropped = ins.reduce((sum, r) => sum + (r.framesDropped ?? 0), 0)
@@ -426,16 +461,22 @@ export const openHealth = (call: Call) => {
                 const secs = Math.round((now - prev.zeroSince) / 1000)
                 if (secs >= 8 && !prev.reported) {
                   prev.reported = true
-                  const trouble = keyTroubles.get(one.id)
                   emitError('stream_web', new Error(rxBlackWords({
                     secs, decodedBefore: decoded, ...prev.sinceStuck,
                     codec: reps.find((r) => r.type === 'codec' && r.id === ins[0]!.codecId)?.mimeType, decoder: ins[0]!.decoderImplementation,
-                    e2ee: call.e2ee.status, keyTrouble: trouble && now - trouble.at < 60_000 ? trouble.kind : undefined, asked: ask.asked,
+                    e2ee: call.e2ee.status, keyTrouble, asked: ask.asked,
                   })))
+                }
+                if (decoded > 0 && askScreenNow(ask, now, decoded, prev.zeroSince, keyTrouble)) {
+                  askScreenAgain(one.id, one.publication)
+                  // What comes next counts from zero.
+                  Object.assign(prev, { at: now, decoded: 0, received: 0, dropped: 0, bytes: 0, zeroSince: null })
+                  continue
                 }
               } else {
                 prev.zeroSince = null
                 prev.sinceStuck = { received: 0, dropped: 0, bytes: 0 }
+                if (decoded > prev.decoded && ask.since !== null && now - ask.since >= SCREEN_ASKS_FORGOTTEN_MS) Object.assign(ask, { asked: 0, played: false })
               }
               prev.at = now
               prev.decoded = decoded

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "mac",
+      "kind": "fixed",
+      "fr": "Si une mise à jour ne peut pas s'installer sur Mac, Rooftop se rouvre tout seul au lieu de rester fermé.",
+      "en": "If an update cannot be installed on Mac, Rooftop opens again on its own instead of staying closed.",
+      "es": "Si una actualización no se puede instalar en Mac, Rooftop se vuelve a abrir solo en vez de quedarse cerrado.",
+      "es-419": "Si una actualización no se puede instalar en Mac, Rooftop se vuelve a abrir solo en vez de quedarse cerrado.",
+      "pt": "Se uma atualização não puder ser instalada no Mac, o Rooftop reabre sozinho em vez de ficar fechado.",
+      "pt-PT": "Se uma atualização não puder ser instalada no Mac, o Rooftop volta a abrir sozinho em vez de ficar fechado.",
+      "de": "Lässt sich ein Update auf dem Mac nicht installieren, öffnet sich Rooftop von selbst wieder.",
+      "ja": "Mac で更新をインストールできなかった場合、Rooftop は閉じたままにならず自動で開き直します。",
+      "zh-CN": "如果更新无法在 Mac 上安装，Rooftop 会自动重新打开，而不是一直关闭。",
+      "zh-TW": "如果更新無法在 Mac 上安裝，Rooftop 會自動重新開啟，而不是一直關閉。",
+      "ar": "إذا تعذّر تثبيت تحديث على Mac، يُعاد فتح Rooftop تلقائيًا بدل أن يبقى مغلقًا."
+    }
+  ]
+}

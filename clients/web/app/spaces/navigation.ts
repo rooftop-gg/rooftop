@@ -858,7 +858,12 @@ function connectTo(target: Net, base: string, how: { password?: string; invite?:
       name: kept.get('rooftop.name'),
       ...how,
       ...(pass ? { account: pass } : {}),
-      refreshAccount: () => rooftop.account.pass(host).then((fresh) => fresh || undefined).catch(() => undefined),
+      refreshAccount: async () => {
+        const fresh = await rooftop.account.passOrDown(host)
+        if (fresh.down && accountState.account.signedIn && accountState.account.name) throw new Error('no pass')
+        return fresh.pass || undefined
+      },
+      accountOnly: !!spaceSlug(addresses.front, base),
     })
     paint()
   })
