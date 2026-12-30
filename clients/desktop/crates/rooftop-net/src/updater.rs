@@ -2131,14 +2131,15 @@ FROM="$8"
 TMP=""
 STEP=prepare
 # Stopped halfway: the next launch reads at which step, and the app that quit for this is opened again,
-# not another version installed elsewhere.
+# not another version installed elsewhere unless the first is gone (it ran from an ejected disk image).
 finish() {
   CODE=$?
   trap - EXIT
   rm -rf "$TMP" "$STAGE_DIR" || true
   if [ "$CODE" -ne 0 ]; then
     printf 'mac_%s\n' "$STEP" > "$ERR_FILE" || true
-    if [ -n "$FROM" ] && [ -d "$FROM" ]; then open -n "$FROM" || true; fi
+    if [ -n "$FROM" ] && [ -d "$FROM" ]; then open -n "$FROM" || true
+    elif [ -d "$DEST" ]; then open -n "$DEST" || true; fi
   fi
   exit "$CODE"
 }
@@ -2192,6 +2193,8 @@ NEW_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SRC/
 }'
 STEP=replace
 BACKUP="${DEST}.old"
+# Left alone there, it is the only app this Mac still has.
+if [ -d "$BACKUP" ] && [ ! -e "$DEST" ]; then mv "$BACKUP" "$DEST"; fi
 rm -rf "$BACKUP"
 if [ -d "$DEST" ]; then mv "$DEST" "$BACKUP"; fi
 if mv "$SRC" "$DEST"; then
@@ -2200,7 +2203,7 @@ else
   # What was copied of the new app goes first, or the old one would be put inside it.
   if [ -d "$BACKUP" ]; then
     case "$DEST" in
-      /*[!/].app) rm -rf "$DEST"; mv "$BACKUP" "$DEST" ;;
+      /*[!/].app) rm -rf "$DEST" || true; if [ ! -e "$DEST" ]; then mv "$BACKUP" "$DEST"; fi ;;
     esac
   fi
   exit 1
@@ -2648,6 +2651,11 @@ files:
         std::fs::write(app.join("which"), "old").unwrap();
         let from = apart.map_or(app.clone(), |place| dir.join(place).join("Rooftop.app"));
         std::fs::create_dir_all(&from).unwrap();
+        match name {
+            "ejected" => std::fs::remove_dir_all(&from).unwrap(),
+            "left" => std::fs::rename(&app, dir.join("Rooftop.app.old")).unwrap(),
+            _ => {}
+        }
         for (tool, does) in [
             ("open", "printf '%s' \"$*\" > \"$DIR/opened\""),
             ("codesign", "exit 0"),
@@ -2718,6 +2726,26 @@ files:
     fn a_mac_update_that_fails_opens_the_app_that_asked_for_it() {
         let done = mac_install("image", Some("image"), false, true);
         assert_eq!(done.opened, Some(format!("-n {}", done.dir.join("image/Rooftop.app").display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    /// The disk image was ejected meanwhile: the installed app opens, rather than none.
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_update_that_fails_opens_the_installed_app_when_the_other_is_gone() {
+        let done = mac_install("ejected", Some("image"), false, true);
+        assert_eq!(done.opened, Some(format!("-n {}", done.dir.join("Rooftop.app").display())));
+        let _ = std::fs::remove_dir_all(&done.dir);
+    }
+
+    /// An earlier update stopped with the old app put aside: the next one, failing too, does not erase it.
+    #[cfg(unix)]
+    #[test]
+    fn a_mac_app_left_aside_is_not_erased_by_the_next_update() {
+        let done = mac_install("left", None, true, false);
+        let app = done.dir.join("Rooftop.app");
+        assert_eq!(std::fs::read_to_string(app.join("which")).unwrap(), "old");
+        assert_eq!(done.opened, Some(format!("-n {}", app.display())));
         let _ = std::fs::remove_dir_all(&done.dir);
     }
 
