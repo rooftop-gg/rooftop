@@ -9,6 +9,20 @@ const open = (key: string, sealed: string): unknown => {
   box.setAuthTag(all.subarray(all.length - 16))
   return JSON.parse(Buffer.concat([box.update(all.subarray(12, all.length - 16)), box.final()]).toString('utf8'))
 }
+/** Strip sealed AES-GCM base64 boxes (`c` / `x`) so plaintext-leak checks never false-fail on random 3-char base64 collisions like "Mat" or "ch1". */
+const withoutCiphertext = (rawJson: string): string => {
+  const parsed = JSON.parse(rawJson) as Record<string, unknown>
+  delete parsed.c
+  delete parsed.x
+  const msg = parsed.message as { data?: Record<string, unknown> } | undefined
+  if (msg?.data && typeof msg.data === 'object') {
+    const data = { ...msg.data }
+    delete data.c
+    delete data.x
+    parsed.message = { ...msg, data }
+  }
+  return JSON.stringify(parsed)
+}
 const key = randomBytes(32).toString('base64')
 const words = { key: 'dm:mat-id', title: 'Mat', body: 'un mot que personne ne lit' }
 const iphone: PushDevice = { token: 'aabbcc', platform: 'ios', key, lang: 'fr', sandbox: false }
@@ -46,9 +60,10 @@ test('Apple: signed for the team, in the app\'s name, and it reads nothing of wh
   expect(JSON.parse(Buffer.from(head, 'base64url').toString())).toEqual({ alg: 'ES256', kid: 'KEYID' })
   expect(JSON.parse(Buffer.from(claims, 'base64url').toString()).iss).toBe('TEAM')
   expect(verify('sha256', Buffer.from(`${head}.${claims}`), { key: createPublicKey(apple.publicKey), dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'))).toBe(true)
-  expect(body).not.toContain('Mat')
-  expect(body).not.toContain('personne ne lit')
-  expect(body).not.toContain('mat-id')
+  const outer = withoutCiphertext(body)
+  expect(outer).not.toContain('Mat')
+  expect(outer).not.toContain('personne ne lit')
+  expect(outer).not.toContain('mat-id')
   const payload = JSON.parse(body) as { aps: { alert: { title: string; body: string }; 'mutable-content': number; badge?: number }; c: string }
   expect(payload.aps.alert).toEqual({ title: 'Rooftop', body: 'Nouveau message' })
   expect(payload.aps['mutable-content']).toBe(1)
@@ -133,8 +148,9 @@ test('Google: its own key, only data, nothing it can draw or read', async () => 
   const push = createPush({ fcm: { projectId: 'rooftop', clientEmail: 'push@rooftop', privateKey: google.privateKey, tokenUrl: `${address}/token`, sendUrl: `${address}/send` } })
 
   expect(await push.send(pixel, words)).toEqual({ result: 'sent' })
-  expect(sent[0]).not.toContain('Mat')
-  expect(sent[0]).not.toContain('personne ne lit')
+  const fcmOuter = withoutCiphertext(sent[0]!)
+  expect(fcmOuter).not.toContain('Mat')
+  expect(fcmOuter).not.toContain('personne ne lit')
   const { message } = JSON.parse(sent[0]!) as { message: { token: string; notification?: unknown; data: { c: string }; android: { priority: string; ttl: string } } }
   expect(message.token).toBe('token-of-a-pixel')
   expect(message.notification).toBeUndefined()
@@ -187,7 +203,7 @@ test('Apple VoIP PushKit: sends apns-push-type=voip on .voip topic for calls and
   expect(seen[0]!.headers['apns-push-type']).toBe('voip')
   expect(seen[0]!.headers['apns-topic']).toBe('gg.rooftop.Rooftop.voip')
   expect(seen[0]!.headers[':path']).toBe('/3/device/ff00ee11')
-  expect(seen[0]!.body).not.toContain('Mat')
+  expect(withoutCiphertext(seen[0]!.body)).not.toContain('Mat')
   const opened = open(key, (JSON.parse(seen[0]!.body) as { c: string }).c) as { key: string; kind: string; senderName: string }
   expect(opened.key).toBe('call:mat-id')
   expect(opened.kind).toBe('call')
@@ -238,15 +254,16 @@ test('silent cross-device clear push: APNs background badge=0 + sealed x, FCM da
   expect(await push.clear!(iphone, { keys, badge: 0 })).toEqual({ result: 'sent', endpoint: 'production' })
   expect(appleSeen[0]!.headers['apns-push-type']).toBe('background')
   expect(appleSeen[0]!.headers['apns-priority']).toBe('5')
-  expect(appleSeen[0]!.body).not.toContain('ada-id')
-  expect(appleSeen[0]!.body).not.toContain('ch1')
+  const clearApnsOuter = withoutCiphertext(appleSeen[0]!.body)
+  expect(clearApnsOuter).not.toContain('ada-id')
+  expect(clearApnsOuter).not.toContain('ch1')
   const apnsBody = JSON.parse(appleSeen[0]!.body) as { aps: { 'content-available': number; badge: number; alert?: unknown }; x: string; c?: string }
   expect(apnsBody.aps).toEqual({ 'content-available': 1, badge: 0 })
   expect(apnsBody.c).toBeUndefined()
   expect(open(key, apnsBody.x)).toEqual({ clear: keys })
 
   expect(await push.clear!(pixel, { keys, badge: 0 })).toEqual({ result: 'sent' })
-  expect(fcmSent[0]).not.toContain('ada-id')
+  expect(withoutCiphertext(fcmSent[0]!)).not.toContain('ada-id')
   const fcmMsg = (JSON.parse(fcmSent[0]!) as { message: { data: Record<string, string>; android: { priority: string; ttl: string } } }).message
   expect(Object.keys(fcmMsg.data)).toEqual(['x'])
   expect(fcmMsg.data.c).toBeUndefined()
