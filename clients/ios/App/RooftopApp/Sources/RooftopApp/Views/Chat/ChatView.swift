@@ -636,6 +636,10 @@ public struct ChatView: View {
                 }
                 // The rest behind one button: five icons in a row left no room for the name of the person.
                 Menu {
+                    if let room {
+                        RoomNotifyMenu(roomID: room.id)
+                        Divider()
+                    }
                     if isHome {
                         Button { showInfo = true } label: {
                             Label(infoTitle, systemImage: "info.circle")

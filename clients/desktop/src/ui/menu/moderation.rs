@@ -99,7 +99,13 @@ pub(super) fn moderation(
         && m.banned != Some(true)
         && m.player == Some(true);
     let can_server_ban = p_caps.ban_members && !is_bot && m.banned != Some(true) && app.outranks_in(None, m);
-    let led_room = room.filter(|c| app.outranks_in(Some(c), m));
+    let me_mem = app.my_member();
+    let led_room = room.filter(|c| {
+        app.outranks_in(Some(c), m)
+            && (crate::roles::can_in(me_mem, Some(c), crate::roles::PERM_MODERATE_VOICE, &app.roles)
+                || crate::roles::can_in(me_mem, Some(c), crate::roles::PERM_TIMEOUT, &app.roles)
+                || crate::roles::can_in(me_mem, Some(c), crate::roles::PERM_TIMEOUT_BAN, &app.roles))
+    });
     if can_admin_edit
         || has_roles_sub
         || led_room.is_some()
@@ -242,8 +248,12 @@ fn in_room(
     let sub = |spec: RowSpec<'_>, to: MenuSub, cx: &mut Context<RooftopApp>| {
         menu_sub_row(app, spec, to, t, cx)
     };
+    let me_mem = app.my_member();
+    let can_voice = crate::roles::can_in(me_mem, Some(room), crate::roles::PERM_MODERATE_VOICE, &app.roles);
+    let can_timeout = crate::roles::can_in(me_mem, Some(room), crate::roles::PERM_TIMEOUT, &app.roles);
+    let can_ban = crate::roles::can_in(me_mem, Some(room), crate::roles::PERM_TIMEOUT_BAN, &app.roles);
     let (channel, member) = (channel_id.to_string(), m.id.clone());
-    if m.voice.is_some() {
+    if can_voice && m.voice.is_some() {
         let spec = RowSpec::new("mm-move", w.t("Déplacer dans un salon", "Move to room")).ico("arrow-right");
         card = card.child(sub(spec, MenuSub::MoveMember(member.clone()), cx));
     }
@@ -251,7 +261,7 @@ fn in_room(
     // « Rendre le micro » for a mic a mod cut (in the room or gone from it); « Couper » for one in the room.
     let in_this_room = m.voice.as_ref().is_some_and(|v| v.channel == channel_id);
     let muted_now = room.hushed.as_ref().is_some_and(|h| h.contains(&m.id));
-    if in_this_room || muted_now {
+    if can_voice && (in_this_room || muted_now) {
         let (spec, op) = if muted_now {
             (RowSpec::new("mm-runmute", w.t("Rendre le micro", "Give the mic back")).ico("mic"), "unmute")
         } else {
@@ -260,7 +270,7 @@ fn in_room(
         card = card.child(act(spec, op, channel_id, &m.id, t, cx));
     }
     let deaf_now = room.server_deafened.as_ref().is_some_and(|d| d.contains(&m.id));
-    if in_this_room || deaf_now {
+    if can_voice && (in_this_room || deaf_now) {
         let (spec, op) = if deaf_now {
             let label = w.t("Rétablir le son (serveur)", "Server undeafen");
             (RowSpec::new("mm-rundeafen", label).ico("headphones"), "undeafen")
@@ -271,23 +281,28 @@ fn in_room(
         card = card.child(act(spec, op, channel_id, &m.id, t, cx));
     }
 
-    card = card.child(match app.pause_of(room, &m.id) {
-        Some(until) => {
-            let left = crate::roles::left_words(until.saturating_sub(crate::ui::now_ms()), w);
-            let label = format!("{} ({left})", w.t("Lever la pause", "Lift the pause"));
-            act(RowSpec::new("mm-unpause", label).ico("clock"), "unpause", channel_id, &m.id, t, cx)
-        }
-        None => {
-            let to = MenuSub::Pause { channel: channel.clone(), member: member.clone() };
-            sub(RowSpec::new("mm-pause", w.t("Mettre en pause", "Pause")).ico("clock"), to, cx)
-        }
-    });
-    if !voice_kick_shown && in_this_room {
+    if can_timeout {
+        card = card.child(match app.pause_of(room, &m.id) {
+            Some(until) => {
+                let left = crate::roles::left_words(until.saturating_sub(crate::ui::now_ms()), w);
+                let label = format!("{} ({left})", w.t("Lever la pause", "Lift the pause"));
+                act(RowSpec::new("mm-unpause", label).ico("clock"), "unpause", channel_id, &m.id, t, cx)
+            }
+            None => {
+                let to = MenuSub::Pause { channel: channel.clone(), member: member.clone() };
+                sub(RowSpec::new("mm-pause", w.t("Mettre en pause", "Pause")).ico("clock"), to, cx)
+            }
+        });
+    }
+    if can_voice && !voice_kick_shown && in_this_room {
         let spec = RowSpec::new("mm-rkick", w.t("Exclure du salon", "Kick from room"));
         card = card.child(act(spec.ico("user-x").danger(), "kick", channel_id, &m.id, t, cx));
     }
-    let spec = RowSpec::new("mm-rban", w.t("Bannir du salon", "Ban from room")).ico("ban").danger();
-    card.child(sub(spec, MenuSub::BanRoom { channel, member }, cx))
+    if can_ban {
+        let spec = RowSpec::new("mm-rban", w.t("Bannir du salon", "Ban from room")).ico("ban").danger();
+        card = card.child(sub(spec, MenuSub::BanRoom { channel, member }, cx));
+    }
+    card
 }
 
 /// Roles the current user may assign or revoke on `m`, sorted highest rank first.

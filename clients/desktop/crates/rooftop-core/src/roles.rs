@@ -136,7 +136,7 @@ pub fn outranks(room: Option<&Channel>, actor: Option<&Member>, target: Option<&
 }
 
 /// The moderation bits that make a role part of the place's staff (`place_staff`).
-const STAFF_PERMS: u32 = PERM_MODERATE_VOICE | PERM_TIMEOUT_BAN | PERM_MANAGE_ROLES;
+const STAFF_PERMS: u32 = PERM_MODERATE_VOICE | PERM_TIMEOUT | PERM_TIMEOUT_BAN | PERM_MANAGE_ROLES;
 
 /// `shared/roles.ts` `placeStaff`: the place's owner, its admins and mods, or a role of the place that moderates;
 /// never a bot. Above any room's maker (`outranks_with_roles`).
@@ -185,7 +185,6 @@ pub fn outranks_with_roles(
     if !roles.is_empty() && room.is_none_or(|r| r.owner.is_none()) {
         let a_pos = highest_role_position(Some(a), roles);
         let t_pos = highest_role_position(Some(t), roles);
-        let mod_mask = PERM_MODERATE_VOICE | PERM_TIMEOUT_BAN | PERM_MANAGE_ROLES;
         let mut effective_ids: Vec<&str> = a
             .role_ids
             .as_deref()
@@ -201,7 +200,7 @@ pub fn outranks_with_roles(
         }
         let has_role_mod_perm = roles
             .iter()
-            .any(|r| effective_ids.contains(&r.id.as_str()) && (r.perms & mod_mask) != 0);
+            .any(|r| effective_ids.contains(&r.id.as_str()) && (r.perms & STAFF_PERMS) != 0);
         let has_mod_power = a.platform_owner == Some(true) || owns(None, Some(a)) || has_role_mod_perm;
         if !has_mod_power {
             return false;
@@ -238,7 +237,9 @@ pub fn may_kick_in_room_with_roles(
     if a.id == t.id || t.bot == Some(true) {
         return false;
     }
-    if outranks_with_roles(Some(r), Some(a), Some(t), roles) {
+    if outranks_with_roles(Some(r), Some(a), Some(t), roles)
+        && (roles.is_empty() || can_in(Some(a), Some(r), PERM_MODERATE_VOICE, roles))
+    {
         return true;
     }
     // The fun kick never reaches who leads there, the place's staff, nor anyone above the one kicking.
@@ -333,6 +334,7 @@ pub fn log_action_word(action: &str, w: Words) -> String {
         "webhook-resume" => w.t("a réactivé le webhook", "resumed webhook"),
         "webhook-rotate" => w.t("a régénéré le secret du webhook", "rotated webhook secret"),
         "webhook-delete" => w.t("a supprimé le webhook", "deleted webhook"),
+        "anti_nuke" => w.t("a déclenché la protection anti-raid (actions bloquées 24 h)", "triggered anti-nuke protection (actions frozen 24h)"),
         other => return other.to_string(),
     }
     .to_string()
@@ -364,6 +366,15 @@ pub const PERM_ATTACH_FILES: u32 = 1 << 5;
 pub const PERM_MANAGE_MESSAGES: u32 = 1 << 7;
 pub const PERM_MODERATE_VOICE: u32 = 1 << 10;
 pub const PERM_TIMEOUT_BAN: u32 = 1 << 11;
+pub const PERM_TIMEOUT: u32 = 1 << 13;
+pub const SERVER_PERM_BITS: [u32; 13] = [
+    1 << 0, 1 << 1, 1 << 2, 1 << 3,
+    1 << 4, 1 << 5, 1 << 6, 1 << 7,
+    1 << 8, 1 << 9, 1 << 10, 1 << 11, 1 << 13,
+];
+pub fn is_server_perm_bit(bit: u32) -> bool {
+    (PERM_ALL & bit) != 0
+}
 
 pub fn can_manage_channels(who: Option<&Member>, roles: &[Role]) -> bool {
     let Some(m) = who else { return false };
@@ -617,12 +628,10 @@ pub fn can_assign_role_to(actor: Option<&Member>, target: &Member, target_role: 
         if !can_in(Some(&after), None, PERM_MANAGE_ROLES, roles) {
             return false;
         }
-        let mut bit = 1u32;
-        while bit <= PERM_ALL {
+        for bit in SERVER_PERM_BITS {
             if can_in(Some(&after), None, bit, roles) && !can_in(actor, None, bit, roles) {
                 return false;
             }
-            bit <<= 1;
         }
     }
     true
@@ -632,7 +641,7 @@ pub const PERM_CONNECT_SPEAK: u32 = 1 << 8;
 pub const PERM_STREAM_VIDEO: u32 = 1 << 9;
 pub const PERM_VIEW_CHANNEL: u32 = 1 << 12;
 /// `shared/roles.ts` `DEFAULT_MEMBER_PERMS` and `GUEST_BASE_PERMS`.
-const DEFAULT_MEMBER_PERMS: u32 = (1 << 2) | PERM_SEND_MESSAGES | (1 << 5) | PERM_CONNECT_SPEAK | PERM_STREAM_VIDEO;
+pub const DEFAULT_MEMBER_PERMS: u32 = (1 << 2) | PERM_SEND_MESSAGES | (1 << 5) | PERM_CONNECT_SPEAK | PERM_STREAM_VIDEO;
 const GUEST_BASE_PERMS: u32 = PERM_SEND_MESSAGES | PERM_CONNECT_SPEAK | PERM_STREAM_VIDEO;
 
 /// A room's « Accès » tab (`shared/roles.ts` `ACCESS_PERMS`): see it, write in it, speak in it, share a screen there.
@@ -705,10 +714,11 @@ pub fn access_cell(ch: &Channel, roles: &[Role], target: &str, bit: u32) -> bool
     (own_perms | def.map_or(DEFAULT_MEMBER_PERMS, |r| r.perms)) & bit != 0
 }
 
-const PERM_ALL: u32 = (1 << 12) - 1;
-const DEFAULT_MOD_PERMS: u32 = DEFAULT_MEMBER_PERMS | (1 << 3) | (1 << 6) | (1 << 7) | PERM_MODERATE_VOICE | PERM_TIMEOUT_BAN;
+const PERM_ALL: u32 = ((1 << 12) - 1) | PERM_TIMEOUT;
+pub const DEFAULT_TRIAL_MOD_PERMS: u32 = DEFAULT_MEMBER_PERMS | (1 << 3) | (1 << 6) | (1 << 7) | PERM_MODERATE_VOICE | PERM_TIMEOUT;
+const DEFAULT_MOD_PERMS: u32 = DEFAULT_TRIAL_MOD_PERMS | PERM_TIMEOUT_BAN;
 const DEFAULT_MOD_ROLE_PERMS: u32 = DEFAULT_MOD_PERMS | PERM_MANAGE_CHANNELS;
-const PERM_MOD_ONLY: u32 = PERM_MANAGE_CHANNELS | PERM_MANAGE_ROLES | (1 << 3) | (1 << 6) | (1 << 7) | PERM_MODERATE_VOICE | PERM_TIMEOUT_BAN;
+const PERM_MOD_ONLY: u32 = PERM_MANAGE_CHANNELS | PERM_MANAGE_ROLES | (1 << 3) | (1 << 6) | (1 << 7) | PERM_MODERATE_VOICE | PERM_TIMEOUT | PERM_TIMEOUT_BAN;
 
 /// `shared/roles.ts` `effectiveRoleIdsOf`: the roles someone holds, the server's default one included (not a guest's).
 pub fn effective_role_ids(who: &Member, roles: &[Role]) -> Vec<String> {
@@ -1024,7 +1034,12 @@ pub fn compute_channel_capabilities(
     let change_access_mode = manage_access
         && may_change_access(actor, room, roles, AccessChange::Who);
     let lock_with_key = change_access_mode && !permanent_lobby;
-    let moderate = leads_here;
+    let moderate = leads_here
+        || (actor.is_some()
+            && (is_maker_or_mod || can_see)
+            && (can_in(actor, Some(room), PERM_MODERATE_VOICE, roles)
+                || can_in(actor, Some(room), PERM_TIMEOUT, roles)
+                || can_in(actor, Some(room), PERM_TIMEOUT_BAN, roles)));
     let manage_webhooks = room.kind == "text"
         && room.encrypted != Some(true)
         && admin_owned

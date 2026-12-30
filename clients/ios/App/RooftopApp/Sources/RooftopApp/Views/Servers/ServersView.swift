@@ -441,6 +441,9 @@ public struct ServersView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            if !ch.isAway(app.serverInfo) {
+                RoomNotifyMenu(roomID: ch.id)
+            }
             Button { settingsOf = ch.id } label: {
                 Label(app.l10n.t("Réglages du salon", "Room settings"), systemImage: "gearshape")
             }
@@ -564,6 +567,9 @@ public struct ServersView: View {
                 .fill(isActive ? palette.surface : Color.clear)
         )
         .contextMenu {
+            if !ch.isAway(app.serverInfo) {
+                RoomNotifyMenu(roomID: ch.id)
+            }
             Button { settingsOf = ch.id } label: {
                 Label(app.l10n.t("Réglages du salon", "Room settings"), systemImage: "gearshape")
             }

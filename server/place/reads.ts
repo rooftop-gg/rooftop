@@ -13,7 +13,7 @@ export const openReads = (place: Place) => {
   const countMentionsIn = (
     memberId: string,
     channelId: string,
-    after: ReadonlyArray<{ text: string; replyTo: string | null; quiet: number | null }>,
+    after: ReadonlyArray<{ text: string; replyTo: string | null; quiet: number | null; broadcast?: 'everyone' | 'here' | null }>,
   ): number => {
     if (!after.length) return 0
     const name = store.member(memberId)?.name
@@ -48,8 +48,13 @@ export const openReads = (place: Place) => {
       if (myAliasSet.size) aliases = [...myAliasSet]
       names = [...allMembers.map((row) => row.name), ...allAliases]
     }
-    const broadOk = !given.open || isRecentWriter
-    return after.filter((one) => (one.replyTo === memberId && !one.quiet) || tags(one.text, name, names, { aliases, allowHere: broadOk, allowEveryone: broadOk })).length
+    const localBroadOk = !given.open || isRecentWriter
+    return after.filter((one) => {
+      if (one.replyTo === memberId && !one.quiet) return true
+      const allowEveryone = localBroadOk || one.broadcast === 'everyone'
+      const allowHere = localBroadOk
+      return tags(one.text, name, names, { aliases, allowHere, allowEveryone })
+    }).length
   }
   /**
    * First-read baseline for a channel with no `channel_reads` row yet:

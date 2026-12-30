@@ -1243,6 +1243,14 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
     };
     let invite_btn = can_invite.then(|| flat(room_invite_button(t, w, target_id, title, narrow, cx), false));
     let fav_btn = flat(room_favorite_button(t, w, is_fav, target_id.clone(), cx), !is_fav).w(px(28.));
+    let notify_open = matches!(&app.open_menu, Some(m) if matches!(&m.kind, MenuKind::RoomNotify(id) if id == target_id));
+    let notify_highlight = app.default_room_notify_mode() == "mentions"
+        && app.room_notify_now(target_id).as_deref() == Some("all");
+    let notify_btn = flat(
+        room_notify_button(app, t, w, target_id.clone(), cx),
+        !notify_open && !notify_highlight,
+    )
+    .w(px(28.));
     let search_btn = flat(room_search_button(t, w, search_open, app.search_btn_rect.clone(), cx), !search_open).w(px(28.));
     let pins_btn = flat(room_pins_button(t, w, pins_open, target_id.clone(), app.pins_btn_rect.clone(), cx), !pins_open).w(px(28.));
     let cfg_pill = can_manage && !narrow;
@@ -1484,6 +1492,7 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                 .gap(px(4.))
                 .children(invite_btn)
                 .child(fav_btn)
+                .child(notify_btn)
                 .child(search_btn)
                 .child(pins_btn)
                 .child(cfg_btn)

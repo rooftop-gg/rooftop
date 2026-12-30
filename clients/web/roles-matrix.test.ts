@@ -66,8 +66,8 @@ test('Enregistrer sends one update per role changed, with its whole perms; the c
   toggleDraft(draft, byId('mod'), PERM.MANAGE_ROLES)
   expect(pendingCount(draft, roles)).toBe(3)
   expect(pendingUpdates(draft, roles)).toEqual([
-    { t: 'role', op: 'update', id: 'mod', perms: byId('mod').perms | PERM.MANAGE_ROLES },
-    { t: 'role', op: 'update', id: 'member', perms: DEFAULT_MEMBER_PERMS & ~PERM.SEND_MESSAGES & ~PERM.CREATE_INVITE },
+    { t: 'role', op: 'update', id: 'mod', perms: byId('mod').perms | PERM.MANAGE_ROLES, permsV2: true },
+    { t: 'role', op: 'update', id: 'member', perms: DEFAULT_MEMBER_PERMS & ~PERM.SEND_MESSAGES & ~PERM.CREATE_INVITE, permsV2: true },
   ])
 })
 
@@ -84,9 +84,9 @@ test('once the server holds the change, or the role is gone, the draft drops it'
 })
 
 test('the reminder counts the rights of the table a role holds', () => {
-  expect(TABLE_BITS.length).toBe(12)
+  expect(TABLE_BITS.length).toBe(13)
   expect(heldCount(DEFAULT_MEMBER_PERMS)).toBe(5)
-  expect(heldCount(PERM_ALL)).toBe(12)
+  expect(heldCount(PERM_ALL)).toBe(13)
 })
 
 test('a right one lacks is greyed on the roles below: the server refuses to give it; one the role holds may be taken off', () => {
@@ -95,6 +95,7 @@ test('a right one lacks is greyed on the roles below: the server refuses to give
   expect(guildRole.perms & PERM.MANAGE_CHANNELS).toBe(0)
   expect(cellLock(mod, guildRole, PERM.MANAGE_CHANNELS, managing)).toBe('unheld')
   expect(cellLock(mod, guildRole, PERM.MANAGE_ROLES, managing)).toBe('')
+  expect(cellLock(mod, guildRole, PERM.TIMEOUT, managing)).toBe('')
   expect(cellLock(mod, { ...guildRole, perms: guildRole.perms | PERM.MANAGE_CHANNELS }, PERM.MANAGE_CHANNELS, managing)).toBe('')
   expect(cellLock(owner, guildRole, PERM.MANAGE_CHANNELS, managing)).toBe('')
   expect(cellLock(mod, managing.find((r) => r.id === 'admin')!, PERM.MANAGE_CHANNELS, managing)).toBe('rank')

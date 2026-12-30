@@ -19,17 +19,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -236,5 +241,101 @@ private fun Choice(icon: ImageVector, label: String, value: String, options: Lis
             }
         }
         if (enabled) Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = p.t3, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+    }
+}
+
+/** Quick bottom sheet to switch a channel's notification mode (`All` / `@mentions` / `Muted` + snooze durations). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RoomNotifySheet(
+    roomId: String,
+    ui: RooftopUiState,
+    strings: UiStrings,
+    onNotify: (RoomNotify, Long?) -> Unit,
+    onUncut: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val p = LocalRooftopPalette.current
+    val words = roomWordsFor(strings)
+    val now = System.currentTimeMillis()
+    val pref = ui.roomPrefs[roomId]
+    val mode = pref?.modeAt(now) ?: ui.usualNotify
+    val cut = pref?.cutUntil(now)
+    val isMuted = cut != null || mode == RoomNotify.MUTED
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = p.s1) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                words.notifications,
+                color = p.t1,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            NotifySheetOption(
+                icon = Icons.Rounded.Notifications,
+                label = words.allMessages,
+                selected = !isMuted && mode == RoomNotify.ALL,
+            ) { onNotify(RoomNotify.ALL, null); onDismiss() }
+            NotifySheetOption(
+                icon = Icons.Rounded.Notifications,
+                label = words.mentions,
+                selected = !isMuted && mode == RoomNotify.MENTIONS,
+            ) { onNotify(RoomNotify.MENTIONS, null); onDismiss() }
+            HorizontalDivider(color = p.hairline, modifier = Modifier.padding(vertical = 6.dp))
+            if (isMuted) {
+                NotifySheetOption(
+                    icon = Icons.Rounded.Notifications,
+                    label = if (cut != null) "${words.mutedUntil} ${hourOf(cut, ui.language)} · ${words.no}" else words.allMessages,
+                    selected = false,
+                ) { onUncut(); onDismiss() }
+            } else {
+                val lengths = listOf(
+                    RoomCut.QUARTER to words.quarter,
+                    RoomCut.HOUR to words.hour,
+                    RoomCut.NIGHT to words.night,
+                    RoomCut.TOMORROW to words.tomorrow,
+                )
+                lengths.forEach { (length, label) ->
+                    NotifySheetOption(
+                        icon = Icons.Rounded.Schedule,
+                        label = "${words.cutFor} · $label",
+                        selected = false,
+                    ) { onNotify(RoomNotify.MUTED, length.end(System.currentTimeMillis())); onDismiss() }
+                }
+                NotifySheetOption(
+                    icon = Icons.Rounded.NotificationsOff,
+                    label = words.muted,
+                    selected = false,
+                ) { onNotify(RoomNotify.MUTED, null); onDismiss() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotifySheetOption(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val p = LocalRooftopPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) p.accent else p.t2, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            color = if (selected) p.accent else p.t1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
+        }
     }
 }

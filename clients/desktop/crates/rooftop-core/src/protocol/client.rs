@@ -216,6 +216,8 @@ pub enum ClientMessage {
         hoist: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         perms: Option<u32>,
+        #[serde(rename = "permsV2", skip_serializing_if = "Option::is_none")]
+        perms_v2: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         ids: Option<Vec<String>>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -612,6 +614,7 @@ impl ClientMessage {
             badge: None,
             hoist: None,
             perms: None,
+            perms_v2: None,
             ids: None,
             member: None,
             role_ids: None,
@@ -637,6 +640,21 @@ impl ClientMessage {
         msg
     }
 
+    pub fn role_create_with_perms(
+        name: impl Into<String>,
+        color: impl Into<String>,
+        badge: Option<String>,
+        hoist: bool,
+        perms: u32,
+    ) -> Self {
+        let mut msg = Self::role_create(name, color, badge, hoist);
+        if let ClientMessage::Role { perms: p, perms_v2: v2, .. } = &mut msg {
+            *p = Some(perms);
+            *v2 = Some(true);
+        }
+        msg
+    }
+
     pub fn role_update_look(id: impl Into<String>, color: Option<String>, hoist: Option<bool>) -> Self {
         let mut msg = Self::role_base("update");
         if let ClientMessage::Role { id: rid, color: c, hoist: h, .. } = &mut msg {
@@ -650,9 +668,10 @@ impl ClientMessage {
     /// A role's rights, all of them at once, as the site sends them (`{ t: 'role', op: 'update', id, perms }`).
     pub fn role_update_perms(id: impl Into<String>, perms: u32) -> Self {
         let mut msg = Self::role_base("update");
-        if let ClientMessage::Role { id: rid, perms: p, .. } = &mut msg {
+        if let ClientMessage::Role { id: rid, perms: p, perms_v2: v2, .. } = &mut msg {
             *rid = Some(id.into());
             *p = Some(perms);
+            *v2 = Some(true);
         }
         msg
     }

@@ -89,7 +89,7 @@ export function messagesPart(db: Database) {
   }
   const read = "SELECT m.id, m.channel, m.author, COALESCE(m.hook_name, p.name, '?') AS name, m.text, m.at, m.files, m.reply, m.kind, m.sound, m.event, m.edited, m.quiet, m.hook_color, CASE WHEN w.id IS NOT NULL THEN w.avatar ELSE m.hook_avatar END AS hook_avatar, m.embeds, m.persona, m.e2ee FROM messages m LEFT JOIN members p ON p.id = m.author LEFT JOIN webhooks w ON substr(m.author, 1, 5) = 'hook:' AND w.id = substr(m.author, 6)"
   const message = (id: number): Message | null => toMessages(db.query(`${read} WHERE m.id = ?`).all(id) as RawMessage[])[0] ?? null
-  const write = (channelId: string, author: string, text: string, files: FileRef[] = [], reply?: number, kind?: 'wizz' | { sound: Played } | { event: SystemEvent }, nonce?: string, quiet?: boolean, persona?: MessagePersona | null, e2ee?: EncryptedMessageEnvelope | null): Message => {
+  const write = (channelId: string, author: string, text: string, files: FileRef[] = [], reply?: number, kind?: 'wizz' | { sound: Played } | { event: SystemEvent }, nonce?: string, quiet?: boolean, persona?: MessagePersona | null, e2ee?: EncryptedMessageEnvelope | null, broadcast?: 'everyone' | 'here' | null): Message => {
     // Defense-in-depth store invariant: every non-event caller targeting text channels (`chat.ts`,
     // `accounts.ts` checkWritePermission, `answers/feed.ts`, `store/webhooks.ts`) rejects encrypted
     // channels with a structured protocol/HTTP error first; `voice.ts` wizz/sound never calls `write()`.
@@ -103,7 +103,8 @@ export function messagesPart(db: Database) {
     const soundCol = typeof kind === 'object' && 'sound' in kind ? JSON.stringify(kind.sound) : null
     const eventCol = typeof kind === 'object' && 'event' in kind ? JSON.stringify(kind.event) : null
     const searchMeta = e2ee ? '' : buildSearchMeta(files, undefined)
-    const { lastInsertRowid } = db.query('INSERT INTO messages (channel, author, text, at, files, reply, kind, sound, event, nonce, quiet, persona, e2ee, search_meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(channelId, author, e2ee ? '' : text, Date.now(), files.length ? JSON.stringify(files) : null, validReply, kindCol, soundCol, eventCol, nonce ?? null, validReply && quiet ? 1 : null, persona ? JSON.stringify(persona) : null, e2ee ? JSON.stringify(e2ee) : null, searchMeta)
+    const broadcastCol = !e2ee && (broadcast === 'everyone' || broadcast === 'here') ? broadcast : null
+    const { lastInsertRowid } = db.query('INSERT INTO messages (channel, author, text, at, files, reply, kind, sound, event, nonce, quiet, persona, e2ee, search_meta, broadcast) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(channelId, author, e2ee ? '' : text, Date.now(), files.length ? JSON.stringify(files) : null, validReply, kindCol, soundCol, eventCol, nonce ?? null, validReply && quiet ? 1 : null, persona ? JSON.stringify(persona) : null, e2ee ? JSON.stringify(e2ee) : null, searchMeta, broadcastCol)
     const said = message(Number(lastInsertRowid))!
     return nonce ? { ...said, nonce } : said
   }

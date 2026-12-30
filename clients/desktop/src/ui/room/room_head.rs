@@ -84,6 +84,9 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
         rid_fav,
         cx,
     ));
+    let notify_btn = (!is_dm && current_channel.as_ref().is_some_and(|c| !app.is_afk_channel(c))).then(|| {
+        room_notify_button(app, t, w, target_id.clone(), cx)
+    });
     let rid_cfg = target_id.clone();
     let can_manage_cfg = current_channel.as_ref().is_some_and(|c| {
         let caps = app.channel_caps(c);
@@ -287,6 +290,7 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
         .children(watch_btn)
         .children(invite)
         .children(fav_btn)
+        .children(notify_btn)
         .children(search_btn)
         .children(pins_btn)
         .child(cfg_btn)
@@ -581,6 +585,99 @@ pub(super) fn room_favorite_button(
             cx.notify();
         }))
         .child(icon("star", 14., if is_fav { t.c(t.amber) } else { t.c(t.t3) }))
+}
+
+/// The bell of the room head: shows current notification mode and opens quick mode & snooze choices.
+pub(super) fn room_notify_button(
+    app: &RooftopApp,
+    t: ThemeTokens,
+    w: Words,
+    rid_notify: String,
+    cx: &mut Context<RooftopApp>,
+) -> gpui::Stateful<gpui::Div> {
+    let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
+    let is_muted = app.store.room_cut_until(&rid_notify, now_ms).is_some()
+        || app.room_notify_now(&rid_notify).as_deref() == Some("muted");
+    let mode = app
+        .room_notify_now(&rid_notify)
+        .unwrap_or_else(|| app.default_room_notify_mode().to_string());
+    let is_open_hub = app.default_room_notify_mode() == "mentions";
+    let highlight_all = !is_muted && mode == "all" && is_open_hub;
+    let open = matches!(&app.open_menu, Some(m) if matches!(&m.kind, MenuKind::RoomNotify(id) if id == &rid_notify));
+    let mode_label = if is_muted {
+        w.t("Muet", "Muted")
+    } else if mode == "mentions" {
+        w.t("@mentions uniquement", "@mentions only")
+    } else {
+        w.t("Tous les messages", "All messages")
+    };
+    let tip = format!("{} : {mode_label}", w.t("Notifications", "Notifications"));
+    let rect = new_anchor_slot();
+    let rect_c = rect.clone();
+    let rid_click = rid_notify.clone();
+    div()
+        .id("room-head-notify")
+        .relative()
+        .role(gpui::Role::Button)
+        .aria_label(tip.clone())
+        .flex_shrink_0()
+        .w(px(30.))
+        .h(px(30.))
+        .rounded(px(8.))
+        .bg(if open {
+            gpui::Background::from(t.c(t.s3))
+        } else if highlight_all {
+            gpui::Background::from(t.ca(t.accent, 0x24))
+        } else {
+            t.btn_soft_bg()
+        })
+        .border_1()
+        .border_color(if highlight_all {
+            t.ca(t.accent, 0x66)
+        } else {
+            t.hairline_strong()
+        })
+        .hover(|s| {
+            s.bg(if highlight_all {
+                gpui::Background::from(t.ca(t.accent, 0x36))
+            } else {
+                t.btn_soft_hover_bg()
+            })
+        })
+        .transitions(motion::tr_btn)
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .tooltip(tooltip_pill(tip, t))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                this.open_menu_from(
+                    format!("room-notify-{rid_click}"),
+                    MenuKind::RoomNotify(rid_click.clone()),
+                    rect_c.get(),
+                    ev.position,
+                    false,
+                );
+                cx.notify();
+            }),
+        )
+        .child(icon(
+            if is_muted { "bell-off" } else { "bell" },
+            14.,
+            if is_muted {
+                t.c(t.amber)
+            } else if highlight_all {
+                t.c(t.accent_soft)
+            } else if open {
+                t.c(t.t1)
+            } else {
+                t.c(t.t3)
+            },
+        ))
+        .child(track_anchor_bounds(rect))
 }
 
 /// The search magnifier of a room head: opens or closes the anchored message search popover under it.

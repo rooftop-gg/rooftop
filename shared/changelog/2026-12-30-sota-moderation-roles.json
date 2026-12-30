@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "kind": "new",
+      "on": "all",
+      "fr": "Modération progressive : droit Pause séparé du Ban, rôles Trial Mod et Helper en 1 clic, et protection anti-raid.",
+      "en": "Progressive moderation: separate Timeout and Ban permissions, 1-click Trial Mod and Helper templates, and anti-nuke.",
+      "es": "Moderación progresiva: permiso de Pausa separado de Ban, plantillas Trial Mod y Helper en 1 clic, y protección anti-nuke.",
+      "es-419": "Moderación progresiva: permiso de Pausa separado de Ban, plantillas Trial Mod y Helper en 1 clic y protección anti-nuke.",
+      "pt": "Moderação progressiva: permissão de Pausa separada de Ban, modelos Trial Mod e Helper em 1 clique e proteção anti-nuke.",
+      "pt-PT": "Moderação progressiva: permissão de Pausa separada de Ban, modelos Trial Mod e Helper em 1 clique e proteção anti-nuke.",
+      "de": "Stufenweise Moderation: Timeout getrennt von Ban, Trial-Mod- und Helper-Vorlagen mit 1 Klick sowie Anti-Nuke-Schutz.",
+      "ja": "段階的モデレーション：タイムアウトとBANを分離、ワンクリックのTrial ModとHelperテンプレート、アンチヌーク保護を追加。",
+      "zh-CN": "分级审核：将禁言与封禁权限分离，新增一键 Trial Mod 与 Helper 模板及防破坏保护。",
+      "zh-TW": "分級審核：將禁言與封鎖權限分離，新增一鍵 Trial Mod 與 Helper 範本及防破壞保護。",
+      "ar": "إشراف تدريجي: فصل إذن الإيقاف المؤقت عن الحظر، وقوالب Trial Mod وHelper بنقرة واحدة، وحماية ضد التخريب."
+    }
+  ]
+}
