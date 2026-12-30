@@ -2,13 +2,12 @@
 import { type RoomDraft, roomMade, roomRequest } from './room-draft'
 import { baseKey } from '../../spaces'
 import { spaceBase } from '../../../../shared/spaces'
-import { accessWho } from '../../../../shared/roles'
 import { shouldAutoJoinCreatedVoiceRoom, shouldLeaveVoiceOnChannels } from '../../runtime/voice/room-lifecycle'
 import { t } from '../../words'
 import { $, act, addresses, kept, net, norm, voice, voiceNet } from '../core'
 import '../shell'
 import {
-  accountState, canAdminRoomMe, conversation, enter, home, inboxState, isSelfGuest, isStandaloneServer, joinRoom, leadsRoom, navigationState, online, paint,
+  accountState, conversation, enter, home, inboxState, isSelfGuest, isStandaloneServer, joinRoom, leadsRoom, navigationState, online, paint,
   placeCaps, roomPeopleState, rooms, searchState, servers, settingsControlsState, shared, showNoticeToast, voiceAway,
 } from '../index'
 
@@ -102,12 +101,11 @@ function forgetAsked(): void {
   roomActionsState.roomAsked = 0
 }
 forgetAsked()
-/** A room one makes stays, open to all by default or private when requested. */
+/** Standard rooms use the server’s normal permissions. */
 export function askRoom(draft: Partial<RoomDraft> & { name: string }): void {
   if (isSelfGuest()) return
-  const asked: RoomDraft = { kind: 'voice', topic: '', categoryId: null, closed: false, encrypted: false, ...draft }
+  const asked: RoomDraft = { kind: 'voice', topic: '', categoryId: null, encrypted: false, ...draft }
   const { name, topic } = asked
-  const closed = asked.closed || asked.encrypted
   const countIn = (channelId: string): number => [...net.members.values()].filter((m) => m.online && m.voice?.channel === channelId).length
   if (asked.kind === 'voice' && net.base === shared) {
     const existing = rooms().find((one) => one.kind === 'voice' && norm(one.name) === norm(name))
@@ -119,7 +117,6 @@ export function askRoom(draft: Partial<RoomDraft> & { name: string }): void {
       const canManage = leadsRoom(existing)
       if (canManage) {
         if (topic !== (existing.topic ?? '')) net.send({ t: 'topic', channel: existing.id, topic })
-        if (closed && accessWho(existing) !== 'key' && canAdminRoomMe(existing)) net.send({ t: 'role', op: 'access', channel: existing.id, who: 'key' })
       }
       roomPeopleState.browseHall = false
       paint()

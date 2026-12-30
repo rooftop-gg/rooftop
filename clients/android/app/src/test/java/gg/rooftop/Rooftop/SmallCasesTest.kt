@@ -49,11 +49,11 @@ class SmallCasesTest {
 
     @Test
     fun `the window asks for a room or a category, with what was chosen`() {
-        fun asked(kind: String, name: String = " raid ", topic: String = "", category: String? = null, closed: Boolean = false, renamed: Category? = null) =
-            roomAsked(kind, name, topic, category, closed, renamed, listOf(lobby), listOf(games))
-        assertEquals(ServerChange.NewRoom("text", "raid", "On part", "c1", true, setOf("lobby")), asked("text", topic = " On part ", category = "c1", closed = true))
+        fun asked(kind: String, name: String = " raid ", topic: String = "", category: String? = null, renamed: Category? = null) =
+            roomAsked(kind, name, topic, category, renamed, listOf(lobby), listOf(games))
+        assertEquals(ServerChange.NewRoom("text", "raid", "On part", "c1", false, setOf("lobby")), asked("text", topic = " On part ", category = "c1"))
         assertNull("a category taken away meanwhile", (asked("voice", category = "gone") as ServerChange.NewRoom).categoryId)
-        assertEquals(ServerChange.NewCategory("raid", setOf("c1")), asked(NEW_CATEGORY, topic = "x", closed = true))
+        assertEquals(ServerChange.NewCategory("raid", setOf("c1")), asked(NEW_CATEGORY, topic = "x"))
         assertNull(asked("text", name = "  "))
         assertEquals(ServerChange.RenameCategory("c1", "raid"), asked(NEW_CATEGORY, renamed = games))
         assertNull("the same name is no change", asked(NEW_CATEGORY, name = "Jeux", renamed = games))

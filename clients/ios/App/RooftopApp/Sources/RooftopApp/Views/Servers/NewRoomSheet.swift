@@ -57,7 +57,6 @@ struct NewRoomSheet: View {
                         .onSubmit(save)
                         .accessibilityIdentifier("room-topic")
                     if !app.categories.isEmpty { categories }
-                    lock
                 } else if window.renaming == nil {
                     Text(app.l10n.t("Elle range les salons sous un même titre. Pour la renommer, la même fenêtre s'ouvre avec son nom.", "It groups rooms under one title. To rename it, this same window opens with its name."))
                         .font(.ui(.footnote))
@@ -107,21 +106,6 @@ struct NewRoomSheet: View {
                 .padding(.horizontal, 1)
             }
         }
-    }
-
-    private var lock: some View {
-        Toggle(isOn: $draft.closed) {
-            HStack(spacing: 12) {
-                Image(systemName: "lock").font(.icon(.callout, .medium)).foregroundColor(palette.textSecondary).frame(width: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(app.l10n.t("Salon privé", "Private room")).font(.ui(.subheadline, .semibold)).foregroundColor(palette.textPrimary)
-                    Text(app.l10n.t("Seules les personnes invitées entrent", "Only invited people can enter")).font(.ui(.footnote)).foregroundColor(palette.textMuted)
-                }
-            }
-        }
-        .tint(palette.accent)
-        .padding(.vertical, 2)
-        .accessibilityIdentifier("room-private")
     }
 
     private func save() {

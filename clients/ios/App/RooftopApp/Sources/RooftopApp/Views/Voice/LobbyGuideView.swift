@@ -116,8 +116,8 @@ struct LobbyGuide: View {
                     app.l10n.t("Règle ta photo et ton pseudo.", "Set your avatar and name."),
                     app.l10n.t("Ouvrir mon profil →", "Open my profile →"))
         case .room:
-            return (app.l10n.t("Privé ou Public", "Private or Public"),
-                    app.l10n.t("Public : ouvert à tous. Privé : uniquement via ton lien.", "Public: open to everyone. Private: invite link only."),
+            return (app.l10n.t("Nouveau salon", "New room"),
+                    app.l10n.t("Les rôles du serveur déterminent les droits dans le salon.", "Server roles determine room permissions."),
                     app.l10n.t("+ Créer un salon →", "+ Create a room →"))
         case .feedback:
             return (app.l10n.t("Feedback vocal", "Voice feedback"),

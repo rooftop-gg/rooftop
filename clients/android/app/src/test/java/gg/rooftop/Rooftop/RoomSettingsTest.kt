@@ -141,7 +141,7 @@ class RoomSettingsTest {
         val english = roomWordsFor(stringsFor("en"))
         for (language in APP_LANGUAGES.map { it.code }.filter { it != "en" }) {
             val words = roomWordsFor(stringsFor(language))
-            for (say in listOf<(gg.rooftop.Rooftop.ui.i18n.RoomWords) -> String>({ it.title }, { it.notifyMe }, { it.cutFor }, { it.link }, { it.wholeServer }, { it.onKey }, { it.voice }, { it.voiceRegion }, { it.elsewhere }, { it.deleteAsk })) {
+            for (say in listOf<(gg.rooftop.Rooftop.ui.i18n.RoomWords) -> String>({ it.title }, { it.notifyMe }, { it.cutFor }, { it.link }, { it.wholeServer }, { it.chosenRoles }, { it.voice }, { it.voiceRegion }, { it.elsewhere }, { it.deleteAsk })) {
                 assertNotEquals(language, say(english), say(words))
             }
         }

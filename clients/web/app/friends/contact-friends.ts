@@ -64,7 +64,7 @@ export const roomsListSig = (): string => JSON.stringify([
   voice.joinedAt ?? 0,
   home.spaces.map((s) => [s.slug, s.name, s.unread ?? 0, s.mentions ?? 0]),
   net.events.map((e) => [e.id, e.status, e.nextStartAt ?? e.startAt, e.rsvps.length]),
-  listedRooms().map((r) => [r.id, r.hasRoomKey, r.kind, r.name, r.image ?? '', r.categoryId ?? '', r.topic ?? '', r.voiceStartedAt ?? 0, roomNotifyOf(r.id), roomIsNew(net.base, r.id), tagCount(textOf(r).channel?.id), roomMembers(r.id).map((m) => [m.id, m.name, m.avatar ?? '', !!m.voice?.muted, !!m.voice?.deafened, !!m.voice?.serverDeafened, !!m.voice?.screen])]),
+  listedRooms().map((r) => [r.id, r.kind, r.name, r.image ?? '', r.categoryId ?? '', r.topic ?? '', r.voiceStartedAt ?? 0, roomNotifyOf(r.id), roomIsNew(net.base, r.id), tagCount(textOf(r).channel?.id), roomMembers(r.id).map((m) => [m.id, m.name, m.avatar ?? '', !!m.voice?.muted, !!m.voice?.deafened, !!m.voice?.serverDeafened, !!m.voice?.screen])]),
 ])
 export let cbFriendSearch = ''
 /** The field to add a friend by name, at the top of the column: open or closed. */

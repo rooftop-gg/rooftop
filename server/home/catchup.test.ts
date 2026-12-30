@@ -85,6 +85,7 @@ async function homeOf(port: number, account: string, name = account) {
 
 test('GET /api/home/catchup aggregates standalone text & voice rooms across multiple servers with exact permissions, unread, mentions, muted, and live voice', async () => {
   const srv = start({
+    legacyRoomKeys: true,
     port: 0,
     data: folder(),
     password: '',
@@ -399,6 +400,7 @@ test('GET /api/home/catchup aggregates standalone text & voice rooms across mult
 
 test('reopening a closed room via roomcfg and deleting a denying role never flood pre-access backlog as unread', async () => {
   const srv = start({
+    legacyRoomKeys: true,
     port: 0,
     data: folder(),
     password: '',

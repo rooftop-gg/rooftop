@@ -41,7 +41,7 @@ test('purge: a mod takes the last N away for everyone, in one log line; a member
 })
 
 test('purge: a hub mod never empties a locked room he does not see', async () => {
-  const { server, lea, heri, tom, liam, text } = await hubWithSquad()
+  const { server, lea, heri, tom, liam, text } = await hubWithSquad({ legacyRoomKeys: true })
   lea.send({ t: 'moderate', op: 'mod', member: tom.id })
   await tom.next('member', (m) => m.member.id === tom.id && m.member.mod === true)
   heri.send({ t: 'roomcfg', channel: text.id, closed: true })

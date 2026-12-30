@@ -67,7 +67,7 @@ function latestState(c: Connected): { caps: PlaceCapabilities; channels: Channel
 
 describe('moderation & permissions single source of truth', () => {
   test('open hub: text #Lobby is editable/lockable/deletable while voice Lobby stays permanent', async () => {
-    const server = start({ port: 0, data: folder(), quiet: true, accountKey: passKey, places: 'places.test', main: 'hub', reportCooldownMs: 0 })
+    const server = start({ legacyRoomKeys: true, port: 0, data: folder(), quiet: true, accountKey: passKey, places: 'places.test', main: 'hub', reportCooldownMs: 0 })
     const host = 'hub.places.test'
     try {
       const owner = await connectTo(server, host, 'Owner', { account: 'a-owner' })

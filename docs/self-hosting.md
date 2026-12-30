@@ -105,6 +105,16 @@ docker compose up -d
 
 Pin a specific release tag from GitHub Releases in `.env` (`ROOFTOP_VERSION=<tag>`) if you prefer explicit manual upgrades.
 
+### Room permissions on upgrade
+
+Public or private describes the server. Create a text or voice room, then use **Room settings > Access** to choose the whole server or selected roles. The See column controls visibility. A room invitation no longer substitutes for a role.
+
+Before upgrading, stop the server and back up the data directory, including files and databases. Upgrade the server before updating clients. No migration flag is needed.
+
+Each place automatically converts its key-protected rooms in a transaction before accepting connections. Text, voice and encrypted rooms switch to selected roles, never to the whole server. Active members who could use a key keep an individual **See** grant. Existing role permissions, explicit denials and bans remain in place. Guests, banned members and members who left receive no new grant. Rooms without key holders stay restricted. Room IDs, messages and files are preserved. Room links no longer grant access. Server invitations are unaffected.
+
+Check access with both an authorized member and a member who never had access. Review individual grants as well as roles when revoking access. Restarting does not restore keys. To roll back, stop the server and restore the pre-upgrade backup and matching binary.
+
 ## Backup & Restore
 
 All server state (SQLite databases and uploaded files) lives in one directory (`ROOFTOP_DATA`, mounted on the `rooftop_data` Docker volume). Docker Compose prefixes volume names with your project directory name (`<project>_rooftop_data`).

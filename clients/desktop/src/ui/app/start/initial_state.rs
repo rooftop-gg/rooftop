@@ -469,7 +469,6 @@ impl RooftopApp {
             pending_open_lobby: false,
             pending_room_key: None,
             room_draft: RoomDraft::default(),
-            room_keys_open: false,
             space_text_collapsed: false,
             space_voice_collapsed: false,
             space_voice_chat_open: false,

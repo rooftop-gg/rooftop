@@ -26,11 +26,11 @@ final class SmallCasesTests: XCTestCase {
 
     // MARK: - A new room
 
-    func testANewRoomTakesItsCategoryAndItsLock() throws {
+    func testANewRoomTakesItsCategoryAndUsesServerPermissions() throws {
         let plain = RoomDraft(kind: .text, name: "  raid   du samedi ")
         XCTAssertEqual(try json(ServerChange.newRoom(plain, before: []).message), #"{"ephemeral":false,"kind":"text","name":"raid du samedi","op":"create","t":"channel"}"#)
-        let locked = RoomDraft(kind: .voice, name: "Raid", topic: "21 h", category: "c1", closed: true)
-        XCTAssertEqual(try json(ServerChange.newRoom(locked, before: []).message), #"{"categoryId":"c1","closed":true,"ephemeral":false,"kind":"voice","name":"Raid","op":"create","t":"channel"}"#)
+        let voice = RoomDraft(kind: .voice, name: "Raid", topic: "21 h", category: "c1")
+        XCTAssertEqual(try json(ServerChange.newRoom(voice, before: []).message), #"{"categoryId":"c1","ephemeral":false,"kind":"voice","name":"Raid","op":"create","t":"channel"}"#)
     }
 
     func testACategoryGoneMeanwhileIsNotSent() throws {

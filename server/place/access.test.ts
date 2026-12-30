@@ -54,7 +54,7 @@ test('Castella’s Hangout: restricted members talk without writing or screen-sh
 })
 
 test('who comes in: the chosen roles turn the others and the guests away, the whole server lets them back', async () => {
-  const { server, heri, liam, lou, room } = await hubWithSquad()
+  const { server, heri, liam, lou, room } = await hubWithSquad({ legacyRoomKeys: true })
   heri.send({ t: 'role', op: 'access', channel: room.id, who: 'roles' })
   expect((await liam.next('room_kicked')).channel).toBe(room.id)
   expect((await lou.next('room_kicked')).channel).toBe(room.id)

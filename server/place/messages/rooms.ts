@@ -154,6 +154,7 @@ export const roomsMessages = (place: Place) => {
       return fail(ws, 'bad')
     },
     roomcfg({ ws, id, me, ownsOrAdmin }, message) {
+      if (place.roleRooms && (message.rotateKey || message.grant !== undefined || message.revoke !== undefined || message.closed !== undefined)) return fail(ws, 'forbidden')
       const room = store.channel(message.channel)
       if (!room || (room.kind !== 'voice' && room.kind !== 'text')) return fail(ws, 'bad')
       const isAfkVoice = room.kind === 'voice' && place.voice.isAfk(room)
@@ -310,6 +311,7 @@ export const roomsMessages = (place: Place) => {
       place.rooms.broadcastChannels()
     },
     room_unlock({ ws, id, me }, message) {
+      if (place.roleRooms) return fail(ws, 'forbidden')
       const room = store.channel(String(message.channel ?? ''))
       if (!room || (room.kind !== 'voice' && room.kind !== 'text')) return fail(ws, 'bad')
       if (room.bans?.includes(id)) return fail(ws, 'banned_room')

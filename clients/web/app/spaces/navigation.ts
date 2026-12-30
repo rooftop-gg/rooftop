@@ -5,7 +5,7 @@ import { spaceBase, ofThisHub, spaceSlug } from '../../../../shared/spaces'
 import { play as sound } from '../../runtime/sounds'
 import { type AuthMethodsInfo, type FrontInfo, type ServerInfo, type Member, type Channel, type ChannelCapabilities, type PlaceCapabilities, isAfkChannel, mayTalk } from '../../../../shared/protocol'
 import {
-  stepIn, maySayIn, leads as leadsIn, isPlaceAdmin, ownsOrAdmin, outranks as outranksIn,
+  stepIn, maySayIn, leads as leadsIn, isPlaceAdmin, outranks as outranksIn,
   computePlaceCapabilities, computeChannelCapabilities,
 } from '../../../../shared/roles'
 import { type Person, type RoomNotifyMode, notifyNow, spaceNotifyKey } from '../../../../shared/home'
@@ -287,7 +287,6 @@ export function roomMembers(roomId: string): Member[] {
 /** The steps, as the server reads them (shared/roles): whoever leads the place, a room, owns it, is above someone. */
 export const leads = (): boolean => leadsIn(null, me())
 export const isPlaceAdminMe = (): boolean => isPlaceAdmin(me())
-export const canAdminRoomMe = (room: Channel | undefined): boolean => !!room && ownsOrAdmin(room, me())
 export const leadsRoom = (room: Channel | undefined): boolean => !!room && leadsIn(room, me())
 
 /**

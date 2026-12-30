@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,15 +39,14 @@ import gg.rooftop.Rooftop.core.model.RoomAccess
 import gg.rooftop.Rooftop.core.model.RoomBox
 import gg.rooftop.Rooftop.core.model.RoomWho
 import gg.rooftop.Rooftop.core.model.ServerChange
-import gg.rooftop.Rooftop.core.model.isCustomSpaceSlug
 import gg.rooftop.Rooftop.ui.RooftopUiState
 import gg.rooftop.Rooftop.ui.components.parseStyleHex
 import gg.rooftop.Rooftop.ui.i18n.RoomWords
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 
-/** Under « Qui entre ici »: who has the key of a private room, then what each role may do there (`buildChannelAccessSection` on the web). */
+/** Under « Qui entre ici »: what each role may do there (`buildChannelAccessSection` on the web). */
 @Composable
-internal fun RoomAccessParts(room: Channel, ui: RooftopUiState, words: RoomWords, keys: Boolean, busy: Boolean, onChange: (ServerChange) -> Unit) {
+internal fun RoomAccessParts(room: Channel, ui: RooftopUiState, words: RoomWords, busy: Boolean, onChange: (ServerChange) -> Unit) {
     val p = LocalRooftopPalette.current
     val space = ui.activeSpace
     val access = RoomAccess(room, space.roles, space.members.firstOrNull { it.id == space.meMemberId })
@@ -57,26 +55,9 @@ internal fun RoomAccessParts(room: Channel, ui: RooftopUiState, words: RoomWords
     val hint = when (who) {
         RoomWho.ALL -> words.hintAll
         RoomWho.ROLES -> words.hintRoles
-        RoomWho.KEY -> words.hintKey
+        RoomWho.KEY -> words.hintRoles
     }
     Text(hint, color = p.t3, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
-
-    if (who == RoomWho.KEY && keys) Part(words.onKey) {
-        val holders = access.keyHolders(space.members)
-        if (holders.isEmpty()) Text(words.noKeys, color = p.t3, fontSize = 14.sp, modifier = Modifier.padding(14.dp))
-        holders.forEachIndexed { i, one ->
-            if (i > 0) Rule()
-            Line(one.name) { Act(words.takeKey, !busy) { onChange(ServerChange.Key(room.id, one.id, given = false)) } }
-        }
-        // A server of one's own says who its members are: their handles prove nothing there.
-        val friends = if (isCustomSpaceSlug(space.slug)) emptySet() else ui.friends.mapTo(HashSet()) { it.name.lowercase() }
-        access.mayReceiveKey(space.members, friends).forEach { one ->
-            Rule()
-            Line("@${one.accountHandle}") { Act(words.giveKey, !busy) { onChange(ServerChange.Key(room.id, one.id, given = true)) } }
-        }
-        Rule()
-        IconRow(Icons.Rounded.Refresh, words.newLink, enabled = !busy) { onChange(ServerChange.NewRoomLink(room.id, room.inviteCode)) }
-    }
 
     Part(words.whoMay) {
         val lines = access.lines.map { Triple(it.id, it.said(words), parseStyleHex(it.color, p.t2)) } + Triple(GUEST_LINE, words.guests, p.t3)

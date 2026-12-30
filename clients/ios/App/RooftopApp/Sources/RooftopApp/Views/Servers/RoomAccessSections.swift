@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// Under « Qui entre ici »: who has the key of a private room, then what each role may do there (`RoomAccessParts.kt` on Android).
+/// Under « Qui entre ici »: what each role may do there (`RoomAccessParts.kt` on Android).
 struct RoomAccessSections: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.rooftopPalette) private var palette
 
     let room: Channel
-    /// Whether one may hand its key out.
-    let keys: Bool
     let busy: Bool
     let ask: (ServerChange) -> Void
 
@@ -16,43 +14,7 @@ struct RoomAccessSections: View {
     }
 
     var body: some View {
-        if room.who == .key, keys { keyHolders }
         whoMay
-    }
-
-    private var keyHolders: some View {
-        let holders = access.keyHolders(app.members)
-        // A server of one's own says who its members are: their handles prove nothing there.
-        let friends = app.isCustomSpace(slug: app.selectedSpaceSlug) ? [] : Set(app.friends.map { $0.name.lowercased() })
-        return Section(app.l10n.t("Sur clé", "On a key")) {
-            if holders.isEmpty {
-                Text(app.l10n.t("Personne n'a encore la clé.", "Nobody has the key yet.")).foregroundColor(palette.textMuted)
-            }
-            ForEach(holders) { one in
-                row(one.name, app.l10n.t("Reprendre sa clé", "Take their key back"), .roomKey(id: room.id, member: one.id, given: false))
-            }
-            ForEach(access.mayReceiveKey(app.members, friends: friends)) { one in
-                row("@\(one.accountHandle ?? "")", app.l10n.t("Offrir une clé", "Give a key"), .roomKey(id: room.id, member: one.id, given: true))
-            }
-            Button {
-                ask(.newRoomLink(id: room.id, before: room.inviteCode))
-            } label: {
-                HStack {
-                    Image(systemName: "arrow.clockwise").foregroundColor(palette.accent)
-                    Text(app.l10n.t("Nouveau lien", "New link")).foregroundColor(palette.textPrimary)
-                }
-            }
-            .disabled(busy)
-        }
-        .listRowBackground(palette.surface)
-    }
-
-    private func row(_ name: String, _ label: String, _ change: ServerChange) -> some View {
-        HStack {
-            Text(name).foregroundColor(palette.textPrimary).lineLimit(1)
-            Spacer(minLength: 12)
-            SettingsAct(label: label) { ask(change) }.disabled(busy)
-        }
     }
 
     private var whoMay: some View {

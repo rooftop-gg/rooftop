@@ -104,7 +104,7 @@ test('agent HTTP API: read/unread/thread/search/draft/send/read with strict scop
 
 test('AI agent API supports server text channels: list, unread, thread, search, read, draft, send, and strict permissions', async () => {
   const data = folder()
-  const server = hosting(data)
+  const server = hosting(data, { legacyRoomKeys: true })
   const makeSpace = async (name: string, account: string, display: string) => {
     const r = await fetch(`http://localhost:${server.port}/api/places`, {
       method: 'POST',

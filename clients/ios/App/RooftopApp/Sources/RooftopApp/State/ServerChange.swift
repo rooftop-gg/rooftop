@@ -117,7 +117,6 @@ enum ServerChange: Equatable {
         case .newCategory(let name, _): return ["t": "category", "op": "create", "name": name]
         case .newRoom(let room, _):
             var asked: [String: Any] = ["t": "channel", "op": "create", "name": room.cleanName, "kind": room.kind.rawValue, "ephemeral": false]
-            if room.closed { asked["closed"] = true }
             if let category = room.category { asked["categoryId"] = category }
             return asked
         case .renameCategory(let id, let name): return ["t": "category", "op": "rename", "id": id, "name": name]

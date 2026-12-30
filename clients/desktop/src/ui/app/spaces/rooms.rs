@@ -330,7 +330,7 @@ impl RooftopApp {
         let _ = self.net_cmd_tx.send(if draft.encrypted && text_only {
             NetCommand::CreateEncryptedChannel { name, category_id }
         } else {
-            NetCommand::CreateRoom { ephemeral: false, name, closed: draft.private, text_only, category_id }
+            NetCommand::CreateRoom { ephemeral: false, name, closed: false, text_only, category_id }
         });
         self.active_modal = None;
         cx.notify();

@@ -553,7 +553,6 @@ pub struct RooftopApp {
     pub pending_room_key: Option<(String, String, String)>,
     /// What « Nouveau salon » holds beside the name and the topic.
     pub room_draft: RoomDraft,
-    pub room_keys_open: bool,
     pub space_text_collapsed: bool,
     pub space_voice_collapsed: bool,
     pub space_voice_chat_open: bool,

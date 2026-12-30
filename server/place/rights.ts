@@ -57,7 +57,7 @@ export const openRights = (place: Place) => {
     const overrides = opts?.overrides ?? store.channelOverrides(room.id)
     const pCaps = opts?.pCaps ?? placeCaps(memberId, who, roles)
     const textChannelCount = opts?.textChannelCount ?? store.channels().filter((c) => c.kind === 'text').length
-    return computeChannelCapabilities(who, room, {
+    const caps = computeChannelCapabilities(who, room, {
       openHub: Boolean(given.open),
       hubStaff: isHubStaff(memberId),
       isRealOwner: isRealServerOwner(memberId, who),
@@ -68,6 +68,8 @@ export const openRights = (place: Place) => {
       placeCaps: pCaps,
       roomOwner: room.owner ? place.members.roleOf(room.owner) : null,
     })
+    if (place.roleRooms) caps.lockWithKey = false
+    return caps
   }
 
   /** Push fresh server-authoritative `PlaceCapabilities` to connected sockets (all or a scoped subset). */
@@ -139,7 +141,7 @@ export const openRights = (place: Place) => {
    */
   const setWho = (room: Channel, who: AccessWho, by: RichMember): 'ok' | 'forbidden' => {
     if (room.encrypted && who === 'all') return 'forbidden'
-    if (who === 'key' && isPermanentHubLobby(room, Boolean(given.open))) return 'forbidden'
+    if (who === 'key' && (place.roleRooms || isPermanentHubLobby(room, Boolean(given.open)))) return 'forbidden'
     if (accessWho(room) === who) return 'ok'
     const beforeAccess = place.reads.captureReadableText()
     store.setAccess(room.id, who)

@@ -129,7 +129,7 @@ describe('channel categories & cloning', () => {
 
   test('clone channel duplicates kind, settings, tags, readonly, closed, and categoryId', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rooftop-clone-'))
-    const srv = start({ data: dir, port: 0, quiet: true })
+    const srv = start({ legacyRoomKeys: true, data: dir, port: 0, quiet: true })
     srv.store.setSetting('admin_key', 'k')
     // A server made before categories came with it: its channels stand alone.
     for (const one of srv.store.categories()) srv.store.deleteCategory(one.id)

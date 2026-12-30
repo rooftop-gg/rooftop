@@ -1,5 +1,5 @@
 import { cleanName, cleanTags, isRoomTag, NAME_MAX, type Channel, type RoomTag } from '../../../shared/protocol'
-import { isPermanentHubLobby } from '../../../shared/roles'
+import { isPermanentHubLobby, PERM } from '../../../shared/roles'
 import { hasForbiddenIdentityText } from '../../services/safety'
 import type { Handlers, Place } from '../types'
 
@@ -115,6 +115,12 @@ export const channelsMessages = (place: Place) => {
         if (!name || hasForbiddenIdentityText(name)) return fail(ws, 'bad')
         if (message.op === 'create') {
           if (message.kind !== 'text' && message.kind !== 'voice') return fail(ws, 'bad')
+          const closed = Boolean(message.closed)
+          const encrypted = Boolean(message.encrypted)
+          if (encrypted && (message.kind !== 'text' || !closed)) return fail(ws, 'bad')
+          // Never silently publish a room an older client asked to lock.
+          if (place.roleRooms && closed && !encrypted) return fail(ws, 'forbidden')
+          const access = !closed ? 'all' : place.roleRooms ? 'roles' : 'key'
           if (given.open) {
             if (message.kind === 'voice') {
               // On the shared hub, empty ephemeral rooms from other owners waiting to expire are invisible
@@ -136,17 +142,15 @@ export const channelsMessages = (place: Place) => {
           const tags: string[] = isVoice ? cleanTags(message.tags) : []
           const readonly = Boolean(message.readonly)
           const noInvite = isVoice ? Boolean(message.noInvite) : false
-          const closed = Boolean(message.closed)
-          const encrypted = Boolean(message.encrypted)
-          if (encrypted && (message.kind !== 'text' || !closed)) return fail(ws, 'bad')
           const micLocked = isVoice ? Boolean(message.micLocked) : false
           const muteOnJoin = isVoice ? Boolean(message.muteOnJoin || micLocked) : false
           const modKickOnly = isVoice ? Boolean(message.modKickOnly) : false
           const catId = typeof message.categoryId === 'string' && store.category(message.categoryId) ? message.categoryId : null
           // Permanent server channels (text channels or channels on categorized servers/categories) created by channel managers belong to the server (unowned), not personally to their creator.
           const channelOwner = given.open && (!canManageCh || ephemeral || (isVoice && !catId && store.categories().length === 0)) ? id : undefined
-          const created = store.createChannel(name, message.kind, channelOwner, { ephemeral, tag, tags, readonly, noInvite, access: closed ? 'key' : 'all', encrypted, muteOnJoin, micLocked, modKickOnly, categoryId: catId })
-          if (closed) store.grantRoomKey(created.id, id)
+          const created = store.createChannel(name, message.kind, channelOwner, { ephemeral, tag, tags, readonly, noInvite, access, encrypted, muteOnJoin, micLocked, modKickOnly, categoryId: catId })
+          if (access === 'key') store.grantRoomKey(created.id, id)
+          if (encrypted && place.roleRooms) store.setChannelOverride(created.id, 'member', id, PERM.VIEW_CHANNEL, 0)
           place.rooms.recordRoomVisit(created.id, id, false)
           if (ephemeral) place.rooms.expireIfEmpty(created.id)
         } else {

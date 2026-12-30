@@ -601,10 +601,10 @@ pub(super) fn render_lobby_welcome_guide(
                         .when(app.can_create_room(), |el| el.child(
                             guide_card(
                                 "lobby-guide-card-create",
-                                w.t("Privé ou Public", "Private or Public"),
+                                w.t("Nouveau salon", "New room"),
                                 w.t(
-                                    "Public : ouvert à tous. Privé : uniquement via ton lien.",
-                                    "Public: open to everyone. Private: invite link only.",
+                                    "Les rôles du serveur déterminent les droits dans le salon.",
+                                    "Server roles determine room permissions.",
                                 ),
                                 w.t("+ Créer un salon →", "+ Create a room →"),
                             )

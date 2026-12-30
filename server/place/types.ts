@@ -223,6 +223,8 @@ export interface AgentChannelHit {
 
 /** What a place is given by whoever opens it. */
 export interface Given {
+  /** Compatibility fixtures only. A converted store never accepts keys again. */
+  legacyRoomKeys?: boolean
   data: string
   store: Store
   password: string

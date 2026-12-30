@@ -126,7 +126,7 @@ export const shell = createShell({
   isSelfGuest: () => isSelfGuest(),
   launchQuickVoice: () => launchQuickVoiceRoom(),
   openAddServer: () => openAddSpaceModal(),
-  createRoom: (name, topic, closed) => {
+  createRoom: (name, topic) => {
     if (isSelfGuest()) return
     reportTelemetry('feat_quick_launch', 'starter')
     discoverPanel.close()
@@ -135,9 +135,9 @@ export const shell = createShell({
     if (settingsControlsState.prefs) setPrefs(false)
     if (inboxState.tab !== 'community') setTab('community')
     if (online()) {
-      askRoom({ name, topic: topic ?? '', closed: !!closed })
+      askRoom({ name, topic: topic ?? '' })
     } else if (shared) {
-      roomActionsState.wantRoom = { kind: 'voice', name, topic: topic ?? '', categoryId: null, closed: !!closed, encrypted: false }
+      roomActionsState.wantRoom = { kind: 'voice', name, topic: topic ?? '', categoryId: null, encrypted: false }
       enter(shared)
     }
   },

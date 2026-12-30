@@ -1,3 +1,4 @@
+import { useRoleRooms } from './store/role-rooms'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ServerWebSocket } from 'bun'
@@ -125,6 +126,8 @@ function loadPersistedRadioSessions(
 /** What a place holds while it is open, kept in memory alone: who is connected, who is in voice, what is on. And how it speaks to them. */
 export const openState = (given: Given) => {
   const { store, media, file, password } = given
+  if (store.setting('voice_text_separated_v1') !== '1') store.separateVoiceText(!!given.open)
+  const roleRooms = useRoleRooms(store, given.legacyRoomKeys)
   const dataDir = given.data
   const filesDir = join(dataDir, 'files')
   mkdirSync(filesDir, { recursive: true })
@@ -311,7 +314,7 @@ export const openState = (given: Given) => {
     expectedRoomName: (channel) => (media.roomName ? media.roomName(channel) : channel),
   })
   return {
-    given, store, media, file, password, filesDir, sockets, voices, holders, lastVoiceActiveAt, pendingLeave, uploads, open, waiting, hushed,
+    given, store, roleRooms, media, file, password, filesDir, sockets, voices, holders, lastVoiceActiveAt, pendingLeave, uploads, open, waiting, hushed,
     serverDeafened, serverMuted, voiceStartedAt, watchSessions, watchLastAutoNext, radioSessions,
     persistWatchSessions, persistRadioSessions, sweepPersistedMedia, mls, tell, everyone, fail, refuse, shutDown: false,
   }

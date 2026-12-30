@@ -7,7 +7,6 @@ export interface RoomDraft {
   name: string
   topic: string
   categoryId: string | null
-  closed: boolean
   encrypted: boolean
 }
 
@@ -16,8 +15,7 @@ export function roomRequest(draft: RoomDraft): ClientMessage {
   const encrypted = draft.kind === 'text' && draft.encrypted
   return {
     t: 'channel', op: 'create', name: draft.name, kind: draft.kind, ephemeral: false,
-    ...(draft.closed || encrypted ? { closed: true } : {}),
-    ...(encrypted ? { encrypted: true } : {}),
+    ...(encrypted ? { encrypted: true, closed: true } : {}),
     ...(draft.categoryId ? { categoryId: draft.categoryId } : {}),
   }
 }

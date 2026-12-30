@@ -497,8 +497,8 @@ export function paintRoomStage(room: Channel | undefined): void {
           },
         },
         ...(!canCreate ? [] : [{
-          title: tr('Privé ou Public', 'Private or Public'),
-          desc: tr('Public : ouvert à tous. Privé : uniquement via ton lien.', 'Public: open to everyone. Private: invite link only.'),
+          title: tr('Nouveau salon', 'New room'),
+          desc: tr('Les rôles du serveur déterminent les droits dans le salon.', 'Server roles determine room permissions.'),
           cta: tr('+ Créer un salon →', '+ Create a room →'),
           run: () => {
             reportTelemetry('ux_lobby_guide_action', 'create_room')

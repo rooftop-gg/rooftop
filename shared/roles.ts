@@ -590,7 +590,7 @@ export function canIn(
 ): boolean {
   if (!who) return false
   if (who.platformOwner) return true
-  if (who.bot) return perm === PERM.VIEW_CHANNEL ? accessWho(room) !== 'key' : (DEFAULT_MOD_PERMS & perm) !== 0
+  if (who.bot) return perm === PERM.VIEW_CHANNEL ? accessWho(room) === 'all' : (DEFAULT_MOD_PERMS & perm) !== 0
 
   const isServerAdmin = isPlaceAdmin(who)
   const ownedByOther = Boolean(room?.owner && room.owner !== who.id)

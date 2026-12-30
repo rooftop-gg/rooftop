@@ -1,6 +1,6 @@
 // Cross-platform Web & Mobile layout + regression guardrail E2E suite (Playwright, headless Chromium).
 // Enforces geometric invariants (zero overlap, zero horizontal overflow), Web <-> Native voice-dock parity,
-// What's new modal across every screen & Escape precedence, private rooms visibility, real 2-client chat,
+// What's new modal across every screen & Escape precedence, default room permissions, real 2-client chat,
 // and mobile viewport containment (390x844 & 360x740). Runs strictly against a local throwaway server.
 import { startRooftop, until, wait } from './harness.mjs'
 import { headerClustered, textContained } from './geometry.mjs'
@@ -119,19 +119,16 @@ try {
   await wait(250)
   check('Desktop Home -> Custom room keeps Home and quick-launch form open', await ayk.page.isVisible('#homeview') && await ayk.page.isVisible('#homeview .hv-launch'))
 
-  // 3. Private Room creation + outsider invisibility + Voice Dock parity order + Invite Banner non-overlap
-  await ayk.page.fill('#homeview .hv-launch input', 'Guardrail Secret')
-  await ayk.page.click('#homeview .hv-launch-vis button:nth-child(2)') // Privé
+  // 3. Room creation with default permissions + Voice Dock parity order + Invite Banner non-overlap
+  await ayk.page.fill('#homeview .hv-launch-input', 'Guardrail Room')
   await ayk.page.click('#homeview .hv-launch button[type="submit"]')
   await until(() => ayk.page.evaluate(() => !!window.__rooftop.voice.channel))
   await wait(300)
 
-  const privState = await ayk.page.evaluate(() => {
-    const ch = window.__rooftop.net.channels.find((c) => c.name === 'Guardrail Secret')
-    return { closed: !!ch?.closed, hasCode: !!ch?.inviteCode }
-  })
-  const outsiderSees = await stranger.page.evaluate(() => window.__rooftop.net.channels.some((c) => c.name === 'Guardrail Secret'))
-  check('Private Hub room is created closed with invite code and hidden from outsiders', privState.closed && privState.hasCode && !outsiderSees, JSON.stringify({ privState, outsiderSees }))
+  check('Quick launch uses normal server access', await ayk.page.evaluate(() => {
+    const ch = window.__rooftop.net.channels.find((c) => c.name === 'Guardrail Room')
+    return !!ch && !ch.closed && !ch.inviteCode
+  }))
 
   // The voice dock is the user dock at the bottom of the column on both apps (785018e0, clients/desktop/src/ui/sidebar/dock.rs render_user_dock):
   // leave at the top of the voice card, then share -> soundbox -> tools on one row, then mic -> head in the bar under it.

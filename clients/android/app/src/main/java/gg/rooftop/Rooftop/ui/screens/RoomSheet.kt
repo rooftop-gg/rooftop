@@ -7,32 +7,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,7 +63,6 @@ internal fun roomAsked(
     name: String,
     topic: String,
     categoryId: String?,
-    closed: Boolean,
     renamed: Category?,
     channels: List<Channel>,
     categories: List<Category>,
@@ -82,7 +73,7 @@ internal fun roomAsked(
         renamed != null -> ServerChange.RenameCategory(renamed.id, said).takeIf { said != renamed.name }
         kind == NEW_CATEGORY -> ServerChange.NewCategory(said, categories.mapTo(HashSet()) { it.id })
         // A category taken away meanwhile: the room goes under none.
-        else -> ServerChange.NewRoom(kind, said, oneLine(topic, ROOM_TOPIC_MAX), categoryId?.takeIf { id -> categories.any { it.id == id } }, closed, channels.mapTo(HashSet()) { it.id })
+        else -> ServerChange.NewRoom(kind, said, oneLine(topic, ROOM_TOPIC_MAX), categoryId?.takeIf { id -> categories.any { it.id == id } }, false, channels.mapTo(HashSet()) { it.id })
     }
 }
 
@@ -104,11 +95,10 @@ internal fun RoomSheet(
     var name by rememberSaveable { mutableStateOf(renamed?.name.orEmpty()) }
     var topic by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
-    var closed by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var why by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
-    val asked = roomAsked(kind, name, topic, categoryId, closed, renamed, channels, categories)
+    val asked = roomAsked(kind, name, topic, categoryId, renamed, channels, categories)
     val room = kind != NEW_CATEGORY
     fun send() {
         if (busy || asked == null) return
@@ -150,22 +140,6 @@ internal fun RoomSheet(
                         categories.forEach { one -> CategoryChip(one.name, categoryId == one.id) { categoryId = one.id } }
                     }
                 }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(closed, role = Role.Switch) { closed = it }.padding(vertical = 4.dp),
-            ) {
-                Icon(Icons.Rounded.Lock, contentDescription = null, tint = p.t2, modifier = Modifier.padding(start = 8.dp).size(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(words.privateRoom, color = p.t1, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(words.privateAbout, color = p.t3, fontSize = 13.sp)
-                }
-                Switch(
-                    checked = closed,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.accentInk, uncheckedTrackColor = p.s3, uncheckedThumbColor = p.t1, uncheckedBorderColor = p.s3),
-                )
             }
         } else if (renamed == null) {
             Text(words.categoryAbout, color = p.t2, fontSize = 14.sp, lineHeight = 20.sp)

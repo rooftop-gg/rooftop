@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Crée un salon sans choisir Public ou Privé. Règle ensuite les accès par rôle dans les paramètres du salon.",
+      "en": "Create a room without choosing public or private. Manage access by role in room settings.",
+      "es": "Crea una sala sin elegir entre pública o privada. Gestiona el acceso por rol en sus ajustes.",
+      "es-419": "Crea una sala sin elegir entre pública o privada. Administra el acceso por rol en la configuración.",
+      "pt": "Crie uma sala sem escolher entre pública ou privada. Gerencie o acesso por cargo nos ajustes da sala.",
+      "pt-PT": "Cria uma sala sem escolher entre pública ou privada. Gere o acesso por função nas definições da sala.",
+      "de": "Erstelle Räume ohne die Wahl zwischen öffentlich und privat. Verwalte den Zugriff über Rollen.",
+      "ja": "ルーム作成時に公開か非公開かを選ぶ必要がなくなりました。ルーム設定でロールごとにアクセスを管理できます。",
+      "zh-CN": "创建房间时无需选择公开或私密。可在房间设置中按角色管理访问权限。",
+      "zh-TW": "建立房間時無須選擇公開或私密。可在房間設定中依角色管理存取權限。",
+      "ar": "أنشئ غرفة دون اختيار عامة أو خاصة. يمكنك إدارة الوصول حسب الدور في إعدادات الغرفة."
+    }
+  ]
+}

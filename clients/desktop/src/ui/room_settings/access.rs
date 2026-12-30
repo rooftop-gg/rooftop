@@ -1,8 +1,7 @@
 //! Who may come in, and what each role does there.
 use super::*;
 
-/// The same as the site's: who comes in (the whole server, the roles ticked in « Voir », or whoever has its
-/// key), then one line per role of the server, four boxes each.
+/// Visibility and permissions by role.
 pub(super) fn render_access(app: &mut RooftopApp, ch: &Channel, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> gpui::AnyElement {
     let w = Words::new(app.store.lang);
     let who = roles::access_who(ch);
@@ -11,9 +10,9 @@ pub(super) fn render_access(app: &mut RooftopApp, ch: &Channel, t: ThemeTokens, 
     let mut col = div().flex_none().flex().flex_col().gap_3();
 
     let mut seg = seg_row(t);
-    for (id, ico, fr, en) in [("all", "users", "Tout le serveur", "The whole server"), ("roles", "shield", "Rôles choisis", "Chosen roles"), ("key", "lock", "Sur clé", "On a key")] {
+    for (id, ico, fr, en) in [("all", "users", "Tout le serveur", "The whole server"), ("roles", "shield", "Rôles choisis", "Chosen roles")] {
         let on = who == id;
-        let disabled = if id == "key" { !ch_caps.lock_with_key } else { !sets_who };
+        let disabled = !sets_who || (id == "all" && ch.encrypted == Some(true));
         let cid = ch.id.clone();
         seg = seg.child(
             seg_btn(format!("rs-access-{id}"), on, t)
@@ -23,7 +22,7 @@ pub(super) fn render_access(app: &mut RooftopApp, ch: &Channel, t: ThemeTokens, 
                         if !on {
                             if let Some(local_ch) = this.channels.iter_mut().find(|c| c.id == cid) {
                                 local_ch.access = Some(id.to_string());
-                                local_ch.closed = Some(id == "key");
+                                local_ch.closed = None;
                             }
                             this.send_server_raw(ClientMessage::role_access(cid.clone(), id));
                         }
@@ -35,13 +34,9 @@ pub(super) fn render_access(app: &mut RooftopApp, ch: &Channel, t: ThemeTokens, 
         );
     }
     let who_hint = match who {
-        "roles" => w.t(
+        "roles" | "key" => w.t(
             "Privé : seuls les rôles cochés dans Voir (et le staff) voient ce salon.",
             "Private: only roles checked under See (and staff) can see this channel.",
-        ),
-        "key" => w.t(
-            "Privé : accessible uniquement avec le lien clé ou un rôle coché dans Voir.",
-            "Private: only reachable with the key link or a role checked under See.",
         ),
         _ => w.t(
             "Ouvert à tout le serveur, sauf les rôles décochés dans Voir.",
@@ -57,103 +52,6 @@ pub(super) fn render_access(app: &mut RooftopApp, ch: &Channel, t: ThemeTokens, 
             .child(seg)
             .child(div().text_xs().text_color(t.c(t.t3)).child(who_hint)),
     );
-
-    // On a key: who has it (one click takes it back), and a new link when the old one went too far.
-    if who == "key" && sets_who {
-        let mut chips = div().flex_1().min_w_0().flex().flex_wrap().gap(px(5.));
-        let mut any = false;
-        let mut gifts = div().flex().flex_wrap().gap_2();
-        let mut can_give = false;
-        let trusted = app.is_trusted_rooftop_server();
-        let friends: std::collections::HashSet<_> = app.friends.iter().map(|f| f.name.to_lowercase()).collect();
-        for (mid, m) in &app.members {
-            if ch.owner.as_deref() == Some(mid.as_str()) { continue; }
-            let held = ch.keys.as_ref().is_some_and(|ids| ids.contains(mid));
-            let label = if held {
-                any = true;
-                format!("{} ×", m.name)
-            } else {
-                let Some(handle) = crate::ui::modals::verified_member_handle(m, trusted) else { continue };
-                if !friends.contains(&handle.to_lowercase()) || m.banned == Some(true) || m.left == Some(true)
-                    || ch.bans.as_ref().is_some_and(|ids| ids.contains(mid)) || app.me.as_ref() == Some(mid) {
-                    continue;
-                }
-                can_give = true;
-                format!("+ @{handle}")
-            };
-            let (cid, target) = (ch.id.clone(), mid.clone());
-            let chip = div()
-                    .id(SharedString::from(format!("rs-key-{mid}")))
-                    .role(gpui::Role::Button).aria_label(label.clone())
-                    .px(px(9.))
-                    .py(px(3.))
-                    .rounded_full()
-                    .bg(t.c(t.s3))
-                    .border_1()
-                    .border_color(t.hairline_strong())
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(t.c(t.t1))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.send_server_raw(ClientMessage::Roomcfg {
-                            channel: cid.clone(),
-                            closed: None,
-                            grant: (!held).then(|| target.clone()),
-                            revoke: held.then(|| target.clone()),
-                            rotate_key: None,
-                            readonly: None,
-                            no_invite: None,
-                            mute_on_join: None,
-                            mic_locked: None,
-                            mod_kick_only: None,
-                            bitrate: None,
-                            pin: None,
-                            unpin: None,
-                            image: None,
-                            bg: None,
-                            banner: None,
-                        });
-                        cx.notify();
-                    }))
-                    .child(label);
-            if held { chips = chips.child(chip); } else { gifts = gifts.child(chip); }
-        }
-        if can_give {
-            col = col.child(heading(w.t("Offrir une clé", "Give a key"), t)).child(gifts);
-        }
-        if !any {
-            chips = chips.child(div().text_xs().text_color(t.c(t.t3)).child(w.t("Personne n'a encore la clé.", "Nobody has the key yet.")));
-        }
-        let cid_rot = ch.id.clone();
-        col = col.child(
-            div().flex().items_center().gap_3().child(chips).child(
-                soft_btn("rs-rotate-key", t)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.send_server_raw(ClientMessage::Roomcfg {
-                            channel: cid_rot.clone(),
-                            closed: None,
-                            grant: None,
-                            revoke: None,
-                            rotate_key: Some(true),
-                            readonly: None,
-                            no_invite: None,
-                            mute_on_join: None,
-                            mic_locked: None,
-                            mod_kick_only: None,
-                            bitrate: None,
-                            pin: None,
-                            unpin: None,
-                            image: None,
-                            bg: None,
-                            banner: None,
-                        });
-                        cx.notify();
-                    }))
-                    .child(w.t("Nouveau lien", "New link")),
-            ),
-        );
-    }
 
     // « Qui peut », and the way to the server's roles, where one is made.
     let manage_roles = app.place_caps().manage_roles;

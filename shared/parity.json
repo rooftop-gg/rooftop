@@ -39,18 +39,6 @@
       }
     },
     {
-      "id": "home.quick_launch_visibility",
-      "group": "home",
-      "web": true,
-      "native": true,
-      "ios": true,
-      "android": true,
-      "proof": {
-        "ios": { "seen": "Views/Servers/NewRoomSheet.swift#Toggle(isOn: $draft.closed)", "sent": "State/ServerChange.swift#placeSocket.sendNow(change.message" },
-        "android": { "seen": "ui/screens/RoomSheet.kt#.toggleable(closed", "sent": "ui/RooftopViewModel.kt#viewPlaceSocket.send(change.message)" }
-      }
-    },
-    {
       "id": "dock.mic",
       "group": "voice_dock",
       "web": true,

@@ -48,10 +48,6 @@ export function openPlace(given: Given): Live {
   }
   Object.assign(place, parts)
   const { store } = place
-  // Once (atomic inside separateVoiceText): strictly separate voice rooms and text channels.
-  if (store.setting('voice_text_separated_v1') !== '1') {
-    store.separateVoiceText(!!given.open)
-  }
   for (const one of store.pauses()) place.moderation.timePause(one.room, one.member, one.until)
   place.voice.restore()
   for (const ch of store.channels()) if (ch.kind === 'voice' && ch.ephemeral) place.rooms.expireIfEmpty(ch.id)

@@ -180,7 +180,7 @@ try {
   await page.click('#homeview .hv-hero-launch .b-main.hv-starter')
   await page.fill('#homeview .hv-launch-input', 'Soiree ranked')
   await page.fill('#homeview .hv-launch-topic', 'Duo ou trio')
-  await page.click('#homeview .hv-launch-vis button:nth-child(2)')
+  check('no visibility choice on Home', !await page.locator('.hv-launch-vis').count())
   await page.focus('#homeview .hv-launch-input')
   await page.evaluate(() => document.querySelector('#homeview .hv-launch-input').setSelectionRange(3, 3))
   await friends.Lya.page.evaluate(() => window.__rooftop.home.setMood('Dispo pour une game'))
@@ -189,9 +189,9 @@ try {
   const typing = await page.evaluate(() => {
     const name = document.querySelector('#homeview .hv-launch-input')
     return { name: name?.value, topic: document.querySelector('#homeview .hv-launch-topic')?.value, at: name?.selectionStart,
-      focused: document.activeElement === name, secret: document.querySelector('#homeview .hv-launch-vis button:nth-child(2)')?.classList.contains('on') }
+      focused: document.activeElement === name }
   })
-  check('A friend changing state keeps the room being named: the words, the cursor, Private', typing.name === 'Soiree ranked' && typing.topic === 'Duo ou trio' && typing.at === 3 && typing.focused && typing.secret === true, JSON.stringify(typing))
+  check('A friend changing state keeps the room being named: the words, the cursor and focus', typing.name === 'Soiree ranked' && typing.topic === 'Duo ou trio' && typing.at === 3 && typing.focused, JSON.stringify(typing))
   await page.locator('#homeview .hv-launch button.b-quiet').last().click()
   await page.click('#homeview .hv-hero-launch .b-main.hv-starter')
   check('Cancelled then opened again, the form is blank', (await page.inputValue('#homeview .hv-launch-input')) === '' && (await page.inputValue('#homeview .hv-launch-topic')) === '')

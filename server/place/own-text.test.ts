@@ -126,7 +126,7 @@ test('voice_text_separated_v1 clears text_id, removes empty uncategorized ghosts
 
   // Run startup twice to verify idempotency.
   for (let run = 0; run < 2; run += 1) {
-    const server = start({ port: 0, data: dir, quiet: true, media: false, accountKey: passKey })
+    const server = start({ legacyRoomKeys: true, port: 0, data: dir, quiet: true, media: false, accountKey: passKey })
     const all = server.store.channels()
 
     // Every voice channel has textId cleared.
@@ -388,7 +388,7 @@ test('voice_text_separated_v1 hardens pre-text_ids backups, owner-safe pairing, 
   raw.query("DELETE FROM settings WHERE key = 'text_ids'").run()
   raw.close()
 
-  const server = start({ port: 0, data: dir, quiet: true, media: false, open: true })
+  const server = start({ legacyRoomKeys: true, port: 0, data: dir, quiet: true, media: false, open: true })
   try {
     // Pre-text_ids private room text upgraded from roles -> key, inherited keys, no_invite, and deny-wins override.
     const tPre = server.store.channel(preIdsText)!

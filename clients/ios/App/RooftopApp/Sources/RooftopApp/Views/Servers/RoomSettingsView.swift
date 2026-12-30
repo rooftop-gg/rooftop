@@ -30,7 +30,7 @@ struct RoomSettingsView: View {
                 if rights.link { link(room) }
                 if rights.access {
                     access(room, rights)
-                    RoomAccessSections(room: room, keys: rights.changeWho, busy: busy) { ask($0) }
+                    RoomAccessSections(room: room, busy: busy) { ask($0) }
                 }
                 if rights.bans { banned(room) }
                 if rights.elsewhere {
@@ -137,16 +137,14 @@ struct RoomSettingsView: View {
     private func whoSaid(_ who: RoomWho) -> String {
         switch who {
         case .all: return app.l10n.t("Tout le serveur", "The whole server")
-        case .roles: return app.l10n.t("Rôles choisis", "Chosen roles")
-        case .key: return app.l10n.t("Sur clé", "On a key")
+        case .roles, .key: return app.l10n.t("Rôles choisis", "Chosen roles")
         }
     }
 
     private func whoAbout(_ who: RoomWho) -> String {
         switch who {
         case .all: return app.l10n.t("Ouvert à tout le serveur, sauf les rôles décochés dans Voir.", "Open to the whole server, except roles unchecked under See.")
-        case .roles: return app.l10n.t("Privé : seuls les rôles cochés dans Voir (et le staff) voient ce salon.", "Private: only roles checked under See (and staff) can see this channel.")
-        case .key: return app.l10n.t("Privé : accessible uniquement avec le lien clé ou un rôle coché dans Voir.", "Private: only reachable with the key link or a role checked under See.")
+        case .roles, .key: return app.l10n.t("Privé : seuls les rôles cochés dans Voir (et le staff) voient ce salon.", "Private: only roles checked under See (and staff) can see this channel.")
         }
     }
 
@@ -179,7 +177,7 @@ struct RoomSettingsView: View {
     private func access(_ room: Channel, _ rights: RoomRights) -> some View {
         Section {
             choice(app.l10n.t("Qui entre ici", "Who comes in"), "person.2", whoSaid(room.who), Binding(get: { room.who }, set: { if $0 != room.who { ask(.roomWho(id: room.id, $0)) } })) {
-                ForEach(RoomWho.allCases.filter { $0 != .key || rights.lock || room.who == .key }, id: \.self) { Text(whoSaid($0)).tag($0) }
+                ForEach(RoomWho.allCases.filter { $0 != .key }, id: \.self) { Text(whoSaid($0)).tag($0) }
             }
             .disabled(busy || !rights.changeWho)
         } header: {

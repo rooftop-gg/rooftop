@@ -7,8 +7,8 @@ import { start } from '../host/start'
 import { folder, hubWithSquad, pass, passKey, person } from '../tests/testkit'
 
 /** A server of its own: Ayk owns it, Nora is its Moderator, Liam a member. */
-async function staffServer() {
-  const server = start({ data: folder(), port: 0, quiet: true })
+async function staffServer({ legacyRoomKeys = false } = {}) {
+  const server = start({ legacyRoomKeys, data: folder(), port: 0, quiet: true })
   server.store.setSetting('admin_key', 'k')
   const join = async (name: string, extra: { admin?: string } = {}) => {
     const who = await person(server.port, name, extra)
@@ -27,7 +27,7 @@ async function staffServer() {
 }
 
 test('on a key, as before « Accès »: its key or a line ticked opens it; someone unticked stays out, key or not', async () => {
-  const { server, owner, member, lounge } = await staffServer()
+  const { server, owner, member, lounge } = await staffServer({ legacyRoomKeys: true })
   member.inbox.length = 0
   owner.send({ t: 'role', op: 'access', channel: lounge.id, who: 'key' })
   await member.next('channels', (m) => !m.channels.some((c) => c.id === lounge.id))
@@ -52,7 +52,7 @@ test('on a key, as before « Accès »: its key or a line ticked opens it; someo
 })
 
 test('a key is given by one\'s real rank: never to someone level with oneself, never to oneself but by the owner or an admin', async () => {
-  const { server, owner, mod, member, lounge } = await staffServer()
+  const { server, owner, mod, member, lounge } = await staffServer({ legacyRoomKeys: true })
   owner.send({ t: 'role', op: 'access', channel: lounge.id, who: 'key' })
   mod.send({ t: 'roomcfg', channel: lounge.id, grant: mod.id })
   expect(await mod.refused()).toBe('forbidden')
@@ -67,7 +67,7 @@ test('a key is given by one\'s real rank: never to someone level with oneself, n
 })
 
 test('an app from before « Accès »: its profiles and « no guests » still work for the owner and the admins, said in the new terms', async () => {
-  const { server, owner, mod, member, general } = await staffServer()
+  const { server, owner, mod, member, general } = await staffServer({ legacyRoomKeys: true })
   const old = (who: typeof owner, message: Record<string, unknown>) => who.send(message as unknown as ClientMessage)
   const lines = () => server.store.channelOverrides(general.id)
   const until = async (ok: () => boolean) => { for (let i = 0; i < 60 && !ok(); i += 1) await Bun.sleep(50); expect(ok()).toBe(true) }
@@ -147,7 +147,7 @@ test('an announcement room: ticking a custom role\'s « Écrire » lets that rol
 })
 
 test('a Moderator no longer one leaves the call of a room on a key at once', async () => {
-  const { server, owner, mod, lounge } = await staffServer()
+  const { server, owner, mod, lounge } = await staffServer({ legacyRoomKeys: true })
   owner.send({ t: 'role', op: 'access', channel: lounge.id, who: 'key' })
   await mod.next('channels', (m) => !!m.channels.find((c) => c.id === lounge.id)?.closed)
   mod.send({ t: 'voice', state: { channel: lounge.id, muted: false, deafened: false } })
@@ -212,7 +212,7 @@ test('M1: back from « Rôles choisis » to everyone, the guests come back by th
 })
 
 test('M1: its key opens a room that was on « Rôles choisis » before', async () => {
-  const { server, heri, liam, room } = await hubWithSquad()
+  const { server, heri, liam, room } = await hubWithSquad({ legacyRoomKeys: true })
   heri.send({ t: 'role', op: 'access', channel: room.id, who: 'roles' })
   expect((await liam.next('room_kicked')).channel).toBe(room.id)
   heri.send({ t: 'role', op: 'access', channel: room.id, who: 'key' })
@@ -225,7 +225,7 @@ test('M1: its key opens a room that was on « Rôles choisis » before', async (
 })
 
 test('M3: a key is taken back by whoever leads the room, never from someone level with them', async () => {
-  const { server, owner, mod, member, lounge } = await staffServer()
+  const { server, owner, mod, member, lounge } = await staffServer({ legacyRoomKeys: true })
   owner.send({ t: 'moderate', op: 'mod', member: member.id })
   await owner.next('member', (m) => m.member.id === member.id && m.member.mod === true)
   owner.send({ t: 'role', op: 'access', channel: lounge.id, who: 'key' })
@@ -329,7 +329,7 @@ test('a role taken off oneself brings nothing either: the whole set after the ch
 })
 
 test('a key does not open a room to someone unticked by name: no « unlocked », nobody inside told', async () => {
-  const { server, owner, member, lounge } = await staffServer()
+  const { server, owner, member, lounge } = await staffServer({ legacyRoomKeys: true })
   owner.send({ t: 'role', op: 'access', channel: lounge.id, who: 'key' })
   await member.next('channels', (m) => !m.channels.some((c) => c.id === lounge.id))
   server.store.setChannelOverride(lounge.id, 'member', member.id, 0, PERM.VIEW_CHANNEL)
