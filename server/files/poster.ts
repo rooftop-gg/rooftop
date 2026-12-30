@@ -7,7 +7,7 @@
  * their standard pure-Rust / browser image decoder so incoming chat videos never invoke a local
  * C video decoder 0-click on members' machines.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createWriteStream, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripImageMetadata } from '../../shared/image-meta'
@@ -209,6 +209,21 @@ async function runFfmpegFrame(
   }
 }
 
+async function extractVideoPosterFromFile(
+  inputPath: string,
+  dir: string,
+  demuxerArgs: string[],
+  tools: { ffmpeg: string; prlimit: string | null },
+): Promise<VideoPoster | null> {
+  const run = (seek: string) => runFfmpegFrame(tools, demuxerArgs, inputPath, dir, seek)
+  const raw = (await run('00:00:00.5')) ?? (await run('0'))
+  if (!raw || pictureType(raw) !== 'image/jpeg') return null
+  const cleaned = stripImageMetadata(raw, 'image/jpeg')
+  if (pictureType(cleaned) !== 'image/jpeg' || cleaned.byteLength === 0 || cleaned.byteLength > MAX_POSTER_BYTES) return null
+  const { width, height } = readJpegDimensions(cleaned)
+  return { bytes: cleaned, type: 'image/jpeg', width, height }
+}
+
 /**
  * Best-effort server-side JPEG poster extraction for an uploaded video.
  * Always returns `null` (never throws) when disabled, unsupported, `ffmpeg` is missing,
@@ -228,13 +243,74 @@ export async function extractVideoPoster(bytes: Uint8Array, mime: string): Promi
     dir = mkdtempSync(join(tmpdir(), 'rooftop-vposter-'))
     const inputPath = join(dir, 'input.bin')
     writeFileSync(inputPath, bytes)
-    const run = (seek: string) => runFfmpegFrame({ ffmpeg: tools.ffmpeg!, prlimit: tools.prlimit }, demuxerArgs, inputPath, dir!, seek)
-    const raw = (await run('00:00:00.5')) ?? (await run('0'))
-    if (!raw || pictureType(raw) !== 'image/jpeg') return null
-    const cleaned = stripImageMetadata(raw, 'image/jpeg')
-    if (pictureType(cleaned) !== 'image/jpeg' || cleaned.byteLength === 0 || cleaned.byteLength > MAX_POSTER_BYTES) return null
-    const { width, height } = readJpegDimensions(cleaned)
-    return { bytes: cleaned, type: 'image/jpeg', width, height }
+    return await extractVideoPosterFromFile(inputPath, dir, demuxerArgs, { ffmpeg: tools.ffmpeg, prlimit: tools.prlimit })
+  } catch {
+    return null
+  } finally {
+    if (dir) {
+      try { rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
+    }
+    release()
+  }
+}
+
+/**
+ * Stream a bounded video upload to a temporary file and extract a hardened offline JPEG poster
+ * without buffering large direct-to-R2 clips into Node/Bun heap memory.
+ */
+export async function extractVideoPosterFromStream(
+  stream: ReadableStream<Uint8Array>,
+  mime: string,
+  maxBytes: number,
+): Promise<VideoPoster | null> {
+  if (process.env.ROOFTOP_VIDEO_POSTER === '0') {
+    await stream.cancel().catch(() => undefined)
+    return null
+  }
+  const demuxerArgs = demuxerArgsForMime(mime)
+  if (!demuxerArgs || maxBytes <= 0) {
+    await stream.cancel().catch(() => undefined)
+    return null
+  }
+  const tools = resolveTools()
+  if (!tools.ffmpeg) {
+    await stream.cancel().catch(() => undefined)
+    return null
+  }
+  const release = await acquireSlot()
+  if (!release) {
+    await stream.cancel().catch(() => undefined)
+    return null
+  }
+
+  let dir: string | null = null
+  try {
+    dir = mkdtempSync(join(tmpdir(), 'rooftop-vposter-'))
+    const inputPath = join(dir, 'input.bin')
+    const out = createWriteStream(inputPath, { mode: 0o600 })
+    const reader = stream.getReader()
+    let written = 0
+    try {
+      while (written < maxBytes) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value?.byteLength) continue
+        const slice = written + value.byteLength > maxBytes ? value.subarray(0, maxBytes - written) : value
+        if (!out.write(slice)) {
+          await new Promise<void>((resolve, reject) => {
+            out.once('drain', resolve)
+            out.once('error', reject)
+          })
+        }
+        written += slice.byteLength
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined)
+      reader.releaseLock()
+      await new Promise<void>((resolve) => out.end(resolve))
+    }
+    if (written === 0) return null
+    return await extractVideoPosterFromFile(inputPath, dir, demuxerArgs, { ffmpeg: tools.ffmpeg, prlimit: tools.prlimit })
   } catch {
     return null
   } finally {

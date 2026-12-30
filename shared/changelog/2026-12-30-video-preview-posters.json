@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les vidéos envoyées dans le chat affichent désormais toujours une miniature d'aperçu, même sur les gros fichiers.",
+      "en": "Videos shared in chat now always display a preview thumbnail frame, including larger direct uploads.",
+      "es": "Los videos enviados en el chat ahora muestran siempre una miniatura de vista previa, incluso en archivos grandes.",
+      "es-419": "Los videos enviados en el chat ahora muestran siempre una miniatura de vista previa, incluso en archivos grandes.",
+      "pt": "Vídeos enviados no chat agora sempre mostram uma miniatura de prévia, inclusive em arquivos maiores.",
+      "pt-PT": "Os vídeos enviados no chat mostram agora sempre uma miniatura de pré-visualização, mesmo em ficheiros grandes.",
+      "de": "Im Chat geteilte Videos zeigen jetzt immer ein Vorschaubild an, auch bei größeren Direkt-Uploads.",
+      "ja": "チャットに送信した動画で、大容量の直接アップロードでも常にプレビューサムネイルが表示されるようになりました。",
+      "zh-CN": "聊天中发送的视频现在始终显示预览缩略图，包括较大的直传视频。",
+      "zh-TW": "聊天中傳送的影片現在一律顯示預覽縮圖，包括較大的直傳影片。",
+      "ar": "أصبحت مقاطع الفيديو المرسلة في الدردشة تعرض دائمًا صورة مصغرة للمعاينة، حتى للملفات الكبيرة."
+    }
+  ]
+}

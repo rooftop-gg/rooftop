@@ -656,3 +656,74 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
     clamdServer.close()
   }
 })
+
+test('direct-to-R2 video confirm extracts a server-side JPEG poster via readStream when client sends no poster', async () => {
+  if (!Bun.which('ffmpeg')) return
+  const prevClamd = process.env.ROOFTOP_CLAMD
+  delete process.env.ROOFTOP_CLAMD
+  const { mkdtempSync, readFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const tmp = mkdtempSync(join(tmpdir(), 'rooftop-direct-poster-'))
+  try {
+    const outPath = join(tmp, 'clip.mp4')
+    const synth = Bun.spawnSync(
+      ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=24:d=0.8', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outPath],
+      { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' },
+    )
+    expect(synth.exitCode).toBe(0)
+    const mp4 = new Uint8Array(readFileSync(outPath))
+
+    const { store, objects } = memoryBlobStore(true)
+    let readStreamCalls = 0
+    store.readStream = async (ns, file) => {
+      readStreamCalls += 1
+      const found = objects.get(store.keyOf(ns, file))
+      if (!found) return null
+      return new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          ctrl.enqueue(found)
+          ctrl.close()
+        },
+      })
+    }
+    const committed: FileRef[] = []
+    const ctx = makeCtx(store, committed)
+
+    const preUrl = new URL('http://local/api/files?presign=1')
+    const grant = await (await handleDirectUpload(new Request(preUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({ size: mp4.length, name: 'clip.mp4', contentType: 'video/mp4', width: 0, height: 0 }),
+    }), preUrl, ctx))!.json() as { id: string; contentType: string; expiresAt: number; confirmToken: string }
+
+    objects.set(`_staging/places/jp-guild/${grant.id}.mp4`, mp4)
+
+    const confUrl = new URL('http://local/api/files?confirm=1')
+    const confRes = await handleDirectUpload(new Request(confUrl.toString(), {
+      method: 'POST',
+      body: JSON.stringify({
+        id: grant.id,
+        size: mp4.length,
+        contentType: grant.contentType,
+        name: 'clip.mp4',
+        width: 0,
+        height: 0,
+        expiresAt: grant.expiresAt,
+        confirmToken: grant.confirmToken,
+      }),
+    }), confUrl, ctx)
+    expect(confRes?.status).toBe(200)
+    const ref = await confRes!.json() as FileRef
+    expect(readStreamCalls).toBe(1)
+    expect(ref.poster).toMatch(/^[a-f0-9]{32}$/)
+    expect(ref.width).toBe(640)
+    expect(ref.height).toBe(360)
+    const posterBytes = objects.get(`places/jp-guild/${ref.poster}.jpg`)
+    expect(posterBytes).toBeDefined()
+    expect(posterBytes![0]).toBe(0xff)
+    expect(posterBytes![1]).toBe(0xd8)
+    expect(committed.map((c) => c.id)).toContain(ref.poster!)
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+    if (prevClamd === undefined) delete process.env.ROOFTOP_CLAMD; else process.env.ROOFTOP_CLAMD = prevClamd
+  }
+})

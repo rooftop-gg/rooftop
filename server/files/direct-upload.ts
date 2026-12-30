@@ -7,7 +7,7 @@ import {
 } from '../../shared/protocol'
 import { mediaExtension, type BlobStore, type CompletedPart } from './blob'
 import { attachmentType, pictureType } from './kinds'
-import { extractVideoPoster } from './poster'
+import { extractVideoPoster, extractVideoPosterFromStream } from './poster'
 import { probeVideoDimensions } from './range'
 import { scanUpload, scanUploadStream, verifyLargeVideoContainer } from './scan'
 import type { StorageCapGuard, UploadQuotaReservation, UploadQuotaTracker } from './upload-quota'
@@ -817,9 +817,22 @@ export async function handleDirectUpload(
           }
         } catch { /* best-effort client poster */ }
       }
-    } else if (isVid && fullBytes) {
-      const poster = await extractVideoPoster(fullBytes, detectedType)
+    } else if (isVid) {
+      const POSTER_STREAM_MAX = 64 * 1024 * 1024
+      const POSTER_RANGE_BYTES = 4 * 1024 * 1024
+      let poster = fullBytes ? await extractVideoPoster(fullBytes, detectedType) : null
+      if (!poster && !fullBytes) {
+        if (size <= POSTER_STREAM_MAX && ctx.blob.readStream) {
+          const stream = await ctx.blob.readStream(stagingNs, fileStub, stagingLocalPath, pinnedEtag).catch(() => null)
+          if (stream) poster = await extractVideoPosterFromStream(stream, detectedType, size)
+        } else if (ctx.blob.readRange) {
+          const prefix = await ctx.blob.readRange(stagingNs, fileStub, stagingLocalPath, 0, Math.min(size - 1, POSTER_RANGE_BYTES - 1), pinnedEtag).catch(() => null)
+          if (prefix?.length) poster = await extractVideoPoster(prefix, detectedType)
+        }
+      }
       if (poster && ctx.storageCap.check(size + poster.bytes.length).ok) {
+        if (!finalWidth && poster.width > 0) finalWidth = poster.width
+        if (!finalHeight && poster.height > 0) finalHeight = poster.height
         const pReserved = ctx.quota.reserve(ctx.member, poster.bytes.length)
         if (pReserved.ok) {
           posterLease = pReserved.lease
