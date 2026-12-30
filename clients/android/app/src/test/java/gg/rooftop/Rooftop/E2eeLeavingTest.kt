@@ -133,6 +133,18 @@ class E2eeLeavingTest {
         assertEquals(setOf("ben"), keys.keys)
     }
 
+    /** Its recovery key is in clear. */
+    @Test
+    fun aStateOfNoKeyGoesWithTheAccountItNames() {
+        adaAndBen()
+        val hers = File(states, "e2ee-old.unsealed-1.json").apply { writeText("""{"v":1,"origin":"$HOME","owner_id":"ada"}""") }
+        val his = File(states, "e2ee-old.unsealed-2.json").apply { writeText("""{"v":1,"origin":"$HOME","owner_id":"ben"}""") }
+        leave("ada")
+        assertFalse(hers.exists())
+        assertTrue(his.exists())
+        assertEquals(setOf("ben"), keys.keys)
+    }
+
     private companion object {
         const val HOME = "https://home.test"
         const val HUB = "https://hub.test"

@@ -4,8 +4,10 @@ import gg.rooftop.Rooftop.core.crypto.diagnoseE2eeOpenFailure
 import gg.rooftop.Rooftop.core.crypto.e2eeStateFileName
 import gg.rooftop.Rooftop.core.crypto.normalizeKtOrigin
 import gg.rooftop.Rooftop.core.crypto.openPlaceE2eeWithKeyFallback
+import gg.rooftop.Rooftop.core.crypto.setUnsealedStateAside
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -76,6 +78,39 @@ class E2eeInitRecoveryTest {
         stateFile.writeText(sealV2Envelope(origin, owner, goodKey))
         assertEquals("wrong_storage_key", diagnoseE2eeOpenFailure(dir.absolutePath, origin, owner, wrongKey))
         assertEquals("inner_state_or_mls_error", diagnoseE2eeOpenFailure(dir.absolutePath, origin, owner, goodKey))
+    }
+
+    /** The engine refuses one for good: the app stayed without encryption at every start. */
+    @Test
+    fun aStateFromBeforeTheSealsIsSetAsideWhole() {
+        val origin = "https://hub.rooftop.gg"
+        val stateFile = File(dir, e2eeStateFileName(origin, "acc-1"))
+        fun old(key: String) = """{"v":1,"origin":"$origin","owner_id":"acc-1","device_id":"android-1","amk_b64":"AA==","recovery_key":$key,"vault_version":1,"sealed_client":null}"""
+
+        stateFile.writeText(old("\"KEY-1\""))
+        assertTrue(setUnsealedStateAside(dir.absolutePath, "$origin/", "acc-1"))
+        assertFalse(stateFile.exists())
+        assertFalse("Nothing left to set aside", setUnsealedStateAside(dir.absolutePath, origin, "acc-1"))
+
+        // One already set aside is never written over.
+        stateFile.writeText(old("null"))
+        assertTrue(setUnsealedStateAside(dir.absolutePath, origin, "acc-1"))
+        assertEquals(setOf(old("\"KEY-1\""), old("null")), dir.listFiles().orEmpty().map { it.readText() }.toSet())
+    }
+
+    @Test
+    fun anyOtherStateStaysWhereItIs() {
+        val origin = "https://hub.rooftop.gg"
+        val stateFile = File(dir, e2eeStateFileName(origin, "acc-1"))
+        val sealed = sealV2Envelope(origin, "acc-1", keyB64(1))
+        for (text in listOf(
+            sealed, sealed.replace("\"v\":2", "\"v\":1"), "{not-json", "",
+            """{"v":1,"origin":"https://other.test","owner_id":"acc-1"}""", """{"v":1,"origin":"$origin","owner_id":"acc-2"}""", """{"v":3,"origin":"$origin","owner_id":"acc-1"}""",
+        )) {
+            stateFile.writeText(text)
+            assertFalse(text, setUnsealedStateAside(dir.absolutePath, origin, "acc-1"))
+            assertEquals(text, stateFile.readText())
+        }
     }
 
     @Test

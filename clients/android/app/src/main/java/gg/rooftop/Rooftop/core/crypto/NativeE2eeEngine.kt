@@ -275,7 +275,11 @@ fun wipeE2eeFiles(filesDir: File, leaving: String, keyOwners: Set<String>, their
         }
         // A broken state opens with no key, and one from before the keys with any.
         val state = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
-        if ("sealed" !in state) continue
+        if ("sealed" !in state) {
+            // Its keys are in clear: the private messages' one bears the account's name, and goes with it.
+            if (state["owner_id"]?.jsonPrimitive?.content == leaving && !file.delete()) keyGoes = false
+            continue
+        }
         when (theirs(state)) {
             true -> if (!file.delete()) keyGoes = false
             false -> Unit
@@ -351,6 +355,28 @@ fun e2eeStateFileName(origin: String, ownerId: String): String {
         for (i in 0 until 16) append("%02x".format(digest[i].toInt() and 0xff))
     }
     return "e2ee-$hex.json"
+}
+
+private const val UNSEALED = ".unsealed"
+
+private fun unsealedState(file: File, origin: String, ownerId: String): JsonObject? = runCatching {
+    Json.parseToJsonElement(file.readText()).jsonObject.takeIf {
+        it["v"]?.jsonPrimitive?.content == "1" && "sealed" !in it &&
+            it["origin"]?.jsonPrimitive?.content == normalizeKtOrigin(origin) && it["owner_id"]?.jsonPrimitive?.content == ownerId
+    }
+}.getOrNull()
+
+/**
+ * Versions 2842 to 2998 wrote their state unsealed. The engine no longer takes one, since anybody able to write the file
+ * could have made it, and would stay closed at every start. It is set aside whole: never erased, and nothing in it is
+ * used, its keys no more than the rest. The engine then starts as on a new phone, just what it does when the file is not
+ * there. Any other state that does not open stays where it is.
+ */
+fun setUnsealedStateAside(storageDir: String, origin: String, ownerId: String): Boolean {
+    val file = File(storageDir, e2eeStateFileName(origin, ownerId))
+    if (!file.isFile || unsealedState(file, origin, ownerId) == null) return false
+    val aside = generateSequence(1) { it + 1 }.map { File(storageDir, "${file.nameWithoutExtension}$UNSEALED-$it.json") }.first { !it.exists() }
+    return file.renameTo(aside)
 }
 
 /**
@@ -439,6 +465,7 @@ class E2eeEngineHandle(
     init {
         check(NativeE2eeEngine.isLoaded) { "librooftop_crypto.so not loaded" }
         handle = if (!storageKeyB64.isNullOrBlank()) {
+            setUnsealedStateAside(storageDir, origin, ownerId)
             NativeE2eeEngine.nativeOpenSealed(origin, ownerId, storageDir, devicePrefix, withVault, storageKeyB64)
         } else {
             NativeE2eeEngine.nativeOpen(origin, ownerId, storageDir, devicePrefix, withVault)

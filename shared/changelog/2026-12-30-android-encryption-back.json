@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Le chiffrement remarche sur les téléphones bloqués par une ancienne version (clé de récupération parfois demandée).",
+      "en": "Encryption starts again on phones stuck since an old version. Your recovery key may be asked for.",
+      "es": "El cifrado vuelve a funcionar en los teléfonos bloqueados desde una versión antigua. Puede pedirse la clave de recuperación.",
+      "es-419": "El cifrado vuelve a funcionar en los teléfonos bloqueados desde una versión antigua. Puede pedirse la clave de recuperación.",
+      "pt": "A criptografia volta a funcionar nos celulares travados desde uma versão antiga. A chave de recuperação pode ser pedida.",
+      "pt-PT": "A encriptação volta a funcionar nos telemóveis bloqueados desde uma versão antiga. A chave de recuperação pode ser pedida.",
+      "de": "Die Verschlüsselung startet wieder auf Handys, die seit einer alten Version feststeckten. Eventuell wird der Wiederherstellungsschlüssel verlangt.",
+      "ja": "古いバージョン以降、暗号化が起動しなくなっていたスマートフォンで再び使えるようになりました。復旧キーの入力を求められる場合があります。",
+      "zh-CN": "修复了部分手机自旧版本以来加密功能无法启动的问题。可能需要输入恢复密钥。",
+      "zh-TW": "修正了部分手機自舊版本以來加密功能無法啟動的問題。可能需要輸入復原金鑰。",
+      "ar": "عاد التشفير للعمل على الهواتف التي توقف فيها منذ إصدار قديم. قد يُطلب منك مفتاح الاسترداد."
+    }
+  ]
+}
