@@ -1,6 +1,8 @@
 import type { RemoteParticipant, RemoteTrack, RemoteTrackPublication, Room } from 'livekit-client'
 import type { Call, Peer } from './types'
 
+const SCREEN_HELD_MS = 5_000
+
 /** The others in the call: what starts to arrive from them, and what stops. */
 export const openPeople = (call: Call) => {
   const { peers, livePeers, viewers, changed } = call
@@ -18,6 +20,10 @@ export const openPeople = (call: Call) => {
     element.remove()
   }
 
+  /** Their screen is about to be asked again: the same video takes it back, so that full screen and picture-in-picture stay. */
+  const holdScreen = (id: string): void => { const peer = peers.get(id); if (peer?.screen) peer.screenHeld ??= {} }
+  const releaseScreen = (peer: Peer): void => { clearTimeout(peer.screenHeld?.until); delete peer.screenHeld }
+
   const closePeer = (id: string): void => {
     viewers.delete(id)
     const removedLive = livePeers.delete(id)
@@ -27,6 +33,7 @@ export const openPeople = (call: Call) => {
       return
     }
     peers.delete(id)
+    releaseScreen(peer)
     call.hearing.dropBoost(peer.audioBoost)
     call.hearing.dropBoost(peer.screenBoost)
     for (const element of [peer.audio, peer.screenAudio, peer.cam, peer.screen]) drop(element)
@@ -58,7 +65,10 @@ export const openPeople = (call: Call) => {
       call.hearing.applyListen(peer)
       call.hearing.play(element)
     } else {
-      const element = document.createElement('video')
+      const isScreen = publication.source === Track.Source.ScreenShare
+      const held = isScreen && peer.screenHeld ? peer.screen : null
+      if (isScreen) releaseScreen(peer)
+      const element = held ?? document.createElement('video')
       element.muted = true
       element.defaultMuted = true
       element.volume = 0
@@ -67,8 +77,8 @@ export const openPeople = (call: Call) => {
       track.attach(element)
       call.watching.tileObserver?.observe(element)
       // Its first picture: « connecting » goes away.
-      if (publication.source === Track.Source.ScreenShare) element.addEventListener('loadeddata', changed, { once: true })
-      if (publication.source === Track.Source.ScreenShare) { drop(peer.screen); peer.screen = element; call.watching.askView(publication, call.watching.views.get(who.identity) ?? 'auto', element, call.watching.ranks.get(who.identity), who.identity) } else { drop(peer.cam); peer.cam = element; call.watching.askCam(publication, element) }
+      if (isScreen) element.addEventListener('loadeddata', changed, { once: true })
+      if (isScreen) { if (!held) drop(peer.screen); peer.screen = element; call.watching.askView(publication, call.watching.views.get(who.identity) ?? 'auto', element, call.watching.ranks.get(who.identity), who.identity) } else { drop(peer.cam); peer.cam = element; call.watching.askCam(publication, element) }
       void element.play().catch(() => undefined)
     }
     changed()
@@ -81,7 +91,12 @@ export const openPeople = (call: Call) => {
     if (!peer) return
     for (const element of track.detach()) drop(element)
     if (publication.source === Track.Source.ScreenShareAudio) { call.hearing.dropBoost(peer.screenBoost); peer.screenBoost = null; peer.screenAudio = null; peer.screenAudioTrack = null }
-    else if (publication.source === Track.Source.ScreenShare) peer.screen = null
+    else if (publication.source === Track.Source.ScreenShare) {
+      const held = peer.screenHeld
+      if (!held) peer.screen = null
+      // It may never come back: the share ended meanwhile.
+      else held.until ??= setTimeout(() => { releaseScreen(peer); drop(peer.screen); peer.screen = null; changed() }, SCREEN_HELD_MS)
+    }
     else if (publication.source === Track.Source.Camera) peer.cam = null
     // A mic swapped (a setting changed mid-call) can arrive before the old one leaves: only the track still theirs goes.
     else if (peer.voice === track || !peer.voice) { call.hearing.dropBoost(peer.audioBoost); peer.audioBoost = null; peer.audio = null; peer.voice = null; peer.level = null }
@@ -99,5 +114,5 @@ export const openPeople = (call: Call) => {
     return out
   }
 
-  return { drop, closePeer, syncLivePeers, arrived, left, shown }
+  return { drop, holdScreen, closePeer, syncLivePeers, arrived, left, shown }
 }

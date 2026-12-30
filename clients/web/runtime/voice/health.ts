@@ -219,6 +219,7 @@ export const openHealth = (call: Call) => {
   /** Left and taken again: a new way in, and a whole picture to start from. */
   const askScreenAgain = (id: string, publication: RemoteTrackPublication): void => {
     const room = call.room
+    call.people.holdScreen(id)
     publication.setSubscribed(false)
     setTimeout(() => {
       const who = call.on && call.room === room ? room?.remoteParticipants.get(id) : undefined
