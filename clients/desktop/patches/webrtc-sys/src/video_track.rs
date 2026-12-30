@@ -193,9 +193,11 @@ mod tests {
             fn passthrough_chain_guard_for_test(frames: &[u8]) -> Vec<u8>;
 
             include!("livekit/h264_e2ee.h");
+            include!("livekit/resting_encoder.h");
             include!("livekit/keyframe_request.h");
 
             fn h264_for_e2ee_for_test(picture: &[u8], is_baseline: bool) -> Vec<u8>;
+            fn resting_encoder_for_test(on_the_card: bool, idle_ms: i32) -> Vec<i32>;
             fn keyframe_request_for_test(ignored: i32, delay: i32, pictures: i32) -> Vec<i32>;
 
             include!("livekit/video_track.h");
@@ -270,6 +272,28 @@ mod tests {
         );
         assert_eq!(sent(&[0, 0, 1, 0x41, 0x88, 0x84]), [0, 0, 0, 1, 0x41, 0x88, 0x84]);
         assert_eq!(sent(&[0, 0, 1, 0x65, 0xb8, 0x41]), [0, 0, 0, 1, 0x65, 0xb8, 0x41]);
+    }
+
+    /// After four shares in one call, an NVIDIA card refused every other one: those that had stopped still held
+    /// its eight places.
+    #[test]
+    fn an_idle_encoder_gives_its_place_back_and_takes_one_again() {
+        // Opened, closed, pictures, kbps, pictures received.
+        assert_eq!(ffi_tests::resting_encoder_for_test(true, 0), [2, 1, 2, 500, 2]);
+        // Not for an encoder that was at work a moment ago, nor for one of the processor.
+        assert_eq!(ffi_tests::resting_encoder_for_test(true, 60_000), [1, 0, 2, 500, 2]);
+        assert_eq!(ffi_tests::resting_encoder_for_test(false, 0), [1, 0, 2, 500, 2]);
+    }
+
+    /// Intel's encoder was let go without being told to stop, and stayed in memory for good.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_closed_encoder_is_gone() {
+        extern "C" {
+            fn rooftop_closed_encoder_is_gone_for_test() -> bool;
+        }
+        // SAFETY: takes nothing and keeps nothing.
+        assert!(unsafe { rooftop_closed_encoder_is_gone_for_test() });
     }
 
     /// A whole picture asked of an encoder that takes three pictures to answer: told once, given once.

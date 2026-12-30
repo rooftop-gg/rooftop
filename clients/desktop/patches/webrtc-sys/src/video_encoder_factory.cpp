@@ -37,6 +37,7 @@
 #include "livekit/encoded_video_frame_buffer.h"
 #include "livekit/objc_video_factory.h"
 #include "livekit/passthrough_video_encoder.h"
+#include "livekit/resting_encoder.h"
 #include "livekit/webrtc.h"
 #include "media/base/media_constants.h"
 #include "media/engine/simulcast_encoder_adapter.h"
@@ -894,7 +895,8 @@ std::unique_ptr<webrtc::VideoEncoder> VideoEncoderFactory::Create(
   }
 
   if (encoder && BackendFromFormat(format) != VideoEncoderBackend::PreEncoded) {
-    encoder = std::make_unique<VideoEncoderWrapper>(std::move(encoder));
+    encoder = std::make_unique<VideoEncoderWrapper>(
+        MakeRestingEncoder(std::move(encoder)));
   }
 
   return encoder;
@@ -931,6 +933,8 @@ bool VideoEncoderFactory::HardwareOpens(const std::string& codec,
   const webrtc::VideoCodecType type = webrtc::PayloadStringToCodecType(codec);
   const webrtc::Environment env = webrtc::CreateEnvironment();
   const InternalFactory factory;
+  // The places of shares that stopped are free for this one.
+  RestIdleEncoders(nullptr, kEncoderIdleMs);
   // All held until the end: a card limits how many it runs at the same time.
   std::vector<std::unique_ptr<webrtc::VideoEncoder>> open;
   bool all = count > 0;
