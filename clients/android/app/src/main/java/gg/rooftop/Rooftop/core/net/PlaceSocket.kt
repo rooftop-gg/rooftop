@@ -499,7 +499,7 @@ class PlaceSocket(
         val t = runCatching { payload["t"]?.jsonPrimitive?.content }.getOrNull()?.take(24).orEmpty()
         if (t.isNotEmpty() && t != "ping") {
             val op = runCatching { payload["op"]?.jsonPrimitive?.content }.getOrNull()?.take(24).orEmpty()
-            lastSentOp = if (op.isNotEmpty()) "$t/$op" else t
+            lastSentOp = sentTrail(lastSentOp, t, op)
         }
         return runCatching { ws.send(payload.toString()) }.getOrDefault(false)
     }
@@ -846,4 +846,14 @@ class PlaceSocket(
         val arr = el as? JsonArray ?: return emptyList()
         return arr.mapNotNull { runCatching { http.json.decodeFromJsonElement(serializer, it) }.getOrNull() }
     }
+}
+
+/**
+ * What was sent last, for a report on the server's refusal. The encryption asks its questions by itself, right after
+ * what the person did, and is answered apart: what they did stays named before it.
+ */
+internal fun sentTrail(before: String, type: String, op: String): String {
+    val sent = if (op.isNotEmpty()) "$type/$op" else type
+    val done = before.substringBefore("+e2ee").takeIf { type == "e2ee" && it.isNotEmpty() && !it.startsWith("e2ee") }
+    return if (done == null) sent else "$done+$sent"
 }
