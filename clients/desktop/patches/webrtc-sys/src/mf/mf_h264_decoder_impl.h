@@ -29,6 +29,7 @@ class MfH264DecoderImpl final : public VideoDecoder {
   DecoderInfo GetDecoderInfo() const override;
 
  private:
+  int32_t DecodeInternal(const EncodedImage& input_image, bool allow_sw_retry);
   bool ConfigureInternal(const Settings& settings, bool software_only);
   int32_t FallbackToSoftwareOrError(const char* reason);
   bool NegotiateOutputType();

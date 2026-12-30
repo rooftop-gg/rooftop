@@ -1,6 +1,7 @@
 package gg.rooftop.Rooftop
 
 import gg.rooftop.Rooftop.core.crypto.E2eeStepOutcomeDto
+import gg.rooftop.Rooftop.ui.shouldToastKtAlert
 import gg.rooftop.Rooftop.ui.i18n.APP_LANGUAGES
 import gg.rooftop.Rooftop.ui.i18n.ktAlert
 import gg.rooftop.Rooftop.ui.i18n.localizeServerError
@@ -33,6 +34,15 @@ class ServerSettingsAndToastI18nTest {
         assertEquals("Un nouvel appareil s'est connecté à ton compte. Si ce n'est pas toi, vérifie tes appareils.", stringsFor("fr").ktAlert("new_device"))
         // A code we do not know yet is the one that must not be missed.
         assertEquals(stringsFor("en").ktMismatch, stringsFor("en").ktAlert("something_new"))
+    }
+
+    @Test
+    fun placeNewDeviceSuppressedWhenHomeIsAuthoritativeButTamperAlertsAlwaysShow() {
+        assertFalse(shouldToastKtAlert("new_device", isPlace = true, hasHomeE2ee = true))
+        assertTrue(shouldToastKtAlert("new_device", isPlace = false, hasHomeE2ee = true))
+        assertTrue(shouldToastKtAlert("new_device", isPlace = true, hasHomeE2ee = false))
+        assertTrue(shouldToastKtAlert("mismatch", isPlace = true, hasHomeE2ee = true))
+        assertTrue(shouldToastKtAlert("proof_refused", isPlace = true, hasHomeE2ee = true))
     }
 
     @Test

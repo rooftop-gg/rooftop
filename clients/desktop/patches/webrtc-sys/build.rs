@@ -87,6 +87,8 @@ fn main() {
         "src/encoded_video_frame_buffer.cpp",
         "src/video_encoder_factory.cpp",
         "src/passthrough_video_encoder.cpp",
+        "src/h264_e2ee.cpp",
+        "src/resting_encoder.cpp",
         "src/keyframe_request.cpp",
         "src/video_decoder_factory.cpp",
         "src/synthetic_audio_device.cpp",

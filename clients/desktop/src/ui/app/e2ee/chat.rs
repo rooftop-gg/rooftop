@@ -19,13 +19,72 @@ pub(in crate::ui) fn dm_send_allows_plaintext(has_attachments: bool, is_pinned_e
 }
 
 impl RooftopApp {
+    /// True when the active Place actually needs E2EE (at least one encrypted channel, a locally
+    /// pinned encrypted channel for anti-downgrade, an encrypted message, or a sealed outbox item).
+    pub(in crate::ui) fn place_needs_e2ee(&self, server_url: &str, me: &str) -> bool {
+        if server_url.trim().is_empty() || me.trim().is_empty() {
+            return false;
+        }
+        self.channels.iter().any(|c| c.encrypted == Some(true))
+            || self.messages.values().any(|list| list.iter().any(|m| m.e2ee.is_some()))
+            || self.outbox.has_sealed_for_place(server_url)
+            || NativeE2eeManager::has_pinned_encrypted_channels(server_url, me)
+    }
+
+    /// Release any `place_e2ee` bound to a different server when switching onto a plain server.
+    fn close_place_e2ee_if_other_server(&mut self, server_url: &str, me: &str) {
+        let same = self
+            .place_e2ee
+            .as_ref()
+            .is_some_and(|m| crate::store::same_server_url(m.origin(), server_url) && m.owner_id() == me);
+        if same {
+            return;
+        }
+        if let Some(mut prev) = self.place_e2ee.take() {
+            let pending = prev.pending_send_count();
+            let mut refused_any = false;
+            for nonce in prev.drain_pending_nonces() {
+                refused_any |= self.outbox.refuse(&nonce, None, None);
+            }
+            if refused_any {
+                self.persist_outbox();
+            }
+            if pending > 0 {
+                let w = Words::new(self.store.lang);
+                self.push_toast(w.t(
+                    "Envoi chiffré annulé suite au changement de serveur.",
+                    "Encrypted send cancelled due to server switch.",
+                ));
+            }
+        }
+        self.place_e2ee_failed = false;
+        self.channel_e2ee_failed.clear();
+    }
+
     /// Offline-safe initialization of the Place E2EE manager: opens the local SQLite key store
-    /// and re-decrypts cached E2EE messages on cache hydration / server switch without sending WS ops.
-    pub(in crate::ui) fn init_place_e2ee_offline(&mut self, server_url: &str, me: &str) {
+    /// only when the Place has encrypted channels or local pins, and clears stale stores otherwise.
+    pub(in crate::ui) fn init_place_e2ee_offline_if_needed(&mut self, server_url: &str, me: &str) {
         if server_url.trim().is_empty() || me.trim().is_empty() {
             return;
         }
+        if !self.place_needs_e2ee(server_url, me) {
+            self.close_place_e2ee_if_other_server(server_url, me);
+            return;
+        }
         self.open_place_e2ee_inner(server_url, me, false);
+    }
+
+    /// Initialize Place E2EE lazily on connect/channel update: skips plain servers with zero
+    /// encrypted channels and zero local pins so they never publish spurious KT device entries.
+    pub(in crate::ui) fn init_place_e2ee_if_needed(&mut self, server_url: &str, me: &str) {
+        if server_url.trim().is_empty() || me.trim().is_empty() {
+            return;
+        }
+        if !self.place_needs_e2ee(server_url, me) {
+            self.close_place_e2ee_if_other_server(server_url, me);
+            return;
+        }
+        self.init_place_e2ee(server_url, me);
     }
 
     /// Initialize (or re-bind on space switch/reconnect) the Place E2EE manager for encrypted channels.
@@ -163,7 +222,16 @@ impl RooftopApp {
     }
 
     pub fn ensure_channel_e2ee_synced(&mut self, channel_id: &str) {
-        if !self.is_channel_encrypted(channel_id) || !self.place_e2ee_matches_active() {
+        if !self.is_channel_encrypted(channel_id) {
+            return;
+        }
+        if !self.place_e2ee_matches_active() {
+            if let Some(me) = self.me.clone() {
+                let url = self.active_server_url.clone();
+                self.init_place_e2ee(&url, &me);
+            }
+        }
+        if !self.place_e2ee_matches_active() {
             return;
         }
         self.channel_e2ee_failed.remove(channel_id);
@@ -177,6 +245,12 @@ impl RooftopApp {
 
     /// Process an inbound `NetEvent::E2ee` Delivery Service operation for encrypted Place channels.
     pub(in crate::ui) fn on_place_e2ee(&mut self, op: E2eeServerOp, cx: &mut Context<Self>) {
+        if !self.place_e2ee_matches_active() {
+            if let Some(me) = self.me.clone() {
+                let url = self.active_server_url.clone();
+                self.init_place_e2ee(&url, &me);
+            }
+        }
         if !self.place_e2ee_matches_active() {
             return;
         }
@@ -271,7 +345,7 @@ impl RooftopApp {
             }
             self.push_toast(super::blocked_send_text(err, Words::new(self.store.lang)));
         }
-        self.tell_kt_alerts(outcome.kt_alerts);
+        self.tell_kt_alerts_scoped(outcome.kt_alerts, true);
     }
 
     /// Classify an undecrypted Place channel message's E2EE status for honest UI rendering.

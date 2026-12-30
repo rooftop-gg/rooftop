@@ -22,6 +22,7 @@ fn the_share_window_keeps_room_for_its_pictures() {
             refresh_hz: (!is_window).then_some(144),
             x,
             y: 0,
+            minimized: false,
         };
         let mut failures = Vec::new();
         for (win_w, win_h) in [(1280f32, 720f32), (1366., 768.), (1920., 1080.)] {
@@ -56,6 +57,98 @@ fn the_share_window_keeps_room_for_its_pictures() {
         }
         assert!(failures.is_empty(), "pictures squeezed:\n{}", failures.join("\n"));
     });
+}
+
+/// Dec. 2026: Counter-Strike in exclusive fullscreen goes down to the taskbar as soon as Rooftop is
+/// clicked. It is still there to share, the window says when its picture starts, and one's own tile
+/// says how to get it moving again.
+#[test]
+fn a_minimized_game_can_be_shared_and_says_when_its_picture_starts() {
+    on_big_stack(|| {
+        for lang in [Lang::Fr, Lang::En] {
+            share_window_with_a_minimized_game(lang);
+        }
+    });
+}
+
+/// The same in the nine other languages. Alone: the language is the whole process's.
+/// `cargo test a_minimized_game_in_every_language -- --ignored`
+#[test]
+#[ignore]
+fn a_minimized_game_in_every_language() {
+    on_big_stack(|| {
+        for (code, _) in crate::i18n::EXTRA_LANGS {
+            crate::i18n::set_extra(Some(code));
+            assert_ne!(Lang::En.t("", "MINIMIZED"), "MINIMIZED", "{code} has its words");
+            share_window_with_a_minimized_game(Lang::En);
+        }
+        crate::i18n::set_extra(None);
+    });
+}
+
+fn share_window_with_a_minimized_game(lang: Lang) {
+    let mut b = open_room_sized(1, 1280., 720.);
+    let _rt_guard = b._rt.enter();
+    let window = Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(720.)));
+    b.frame(|this| {
+        this.store.lang = lang;
+        this.capture_targets = vec![crate::video::CaptureTarget {
+            id: 11,
+            name: "Counter-Strike 2".into(),
+            is_window: true,
+            width: 1280,
+            height: 960,
+            pixel_height: 960,
+            thumbnail: None,
+            pid: Some(111),
+            app_name: "Counter-Strike 2".into(),
+            is_game: true,
+            is_primary: false,
+            refresh_hz: None,
+            x: 0,
+            y: 0,
+            minimized: true,
+        }];
+        this.screen_picker_tab = crate::ui::share_source::PickerTab::Games;
+        this.active_modal = Some(ModalKind::ScreenPicker);
+    });
+    let card = labelled_bounds(&mut b, "Counter-Strike 2");
+    assert_eq!(card.len(), 1, "the game is in the list");
+    let line = lang.t("L'image démarre quand tu reviens dans le jeu.", "The picture starts when you go back into the game.");
+    let said = labelled_bounds(&mut b, line);
+    assert_eq!(said.len(), 1, "{line}");
+    assert!(inside(said[0].1, card[0].1), "{line}: {said:?} inside {card:?}");
+
+    // Gone down while shared: how to get the picture moving again, on one's own tile.
+    let image = crate::video::bgra_to_render_image(1280, 960, vec![0; 1280 * 960 * 4]).expect("test frame");
+    b.frame(|this| {
+        this.active_modal = None;
+        if let Some(ch) = this.channels.first_mut() {
+            ch.kind = "voice".into();
+        }
+        this.active_voice_channel = Some(ROOM.into());
+        this.active_view = ActiveView::Room { channel_id: ROOM.into(), read_only: false };
+        this.sharing_screen = true;
+        this.watched_videos.insert(
+            "self".into(),
+            crate::video::DecodedVideoFrame {
+                peer_id: "me".into(),
+                peer_name: "Ayk".into(),
+                height: 960,
+                fps: 60,
+                image,
+                is_local: true,
+                is_camera: false,
+            },
+        );
+        this.watching_streams.insert("self".into());
+    });
+    let note = lang.t("En pause pour tes amis : reviens dans le jeu.", "Paused for your friends: go back into the game.");
+    assert!(labelled_bounds(&mut b, note).is_empty(), "{note}: nothing while the game is up");
+    b.frame(|this| this.video_stats.source_away.store(true, std::sync::atomic::Ordering::Relaxed));
+    let tile = labelled_bounds(&mut b, note);
+    assert_eq!(tile.len(), 1, "{note}");
+    assert!(inside(tile[0].1, window), "{note}: {tile:?}");
 }
 
 /// A watched screen is always shown whole (never cropped): its picture stays inside its tile and the tile

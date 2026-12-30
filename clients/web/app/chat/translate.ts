@@ -13,7 +13,7 @@ import { $, addresses, kept, make, net, rooftop } from '../core'
 import '../shell'
 import { type DraftPlace, sendDraft } from './draft-stay'
 import {
-  closeMenu, conversation, frontTranslateAvailable, home, inviteScope, isEncryptedChannel, menu, paint, paintLines, searchState,
+  closeMenu, conversation, frontTranslateAvailable, home, inviteScope, isEncryptedChannel, menu, paint, paintDmDock, paintLines, searchState,
   showNoticeToast, sizeSayInput, syncSendButton, tr,
 } from '../index'
 
@@ -441,8 +441,8 @@ export function getMsgTranslationState(scope: string, messageId: number, rawText
   return { key, entry, loading }
 }
 
-export function findMessageTextForTranslate(id: number): { scope: string; text: string; e2ee?: boolean } | null {
-  const other = conversation()
+export function findMessageTextForTranslate(id: number, dmId?: string): { scope: string; text: string; e2ee?: boolean } | null {
+  const other = dmId ?? conversation()
   if (other) {
     const note = home.talk(other).notes.find((n) => n.id === id)
     if (!note) return null
@@ -477,6 +477,7 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
           saveTranslatedMsgsCache()
           translateState.translateUiRev += 1
           paintLines()
+          paintDmDock()
         }
       }
       return
@@ -488,6 +489,7 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
   translatingKeys.add(key)
   translateState.translateUiRev += 1
   paintLines()
+  paintDmDock()
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     try {
@@ -557,6 +559,7 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
       translatingKeys.delete(key)
       translateState.translateUiRev += 1
       paintLines()
+      paintDmDock()
     }
   }
 }
@@ -599,6 +602,7 @@ export function toggleRoomTranslate(scope: string): void {
   translateState.translateUiRev += 1
   paint()
   paintLines()
+  paintDmDock()
 }
 
 translateState.feedbackVoiceRestore = null

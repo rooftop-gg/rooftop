@@ -74,6 +74,8 @@ pub struct VideoStats {
     pub last_height: AtomicU32,
     /// Raw pre-scale pixel height of our active screen share source (0 when not sharing or before frame 1).
     pub source_height: AtomicU32,
+    /// The shared window is down in the taskbar: its last picture stays until it comes back.
+    pub source_away: AtomicBool,
     pub preview_mode: AtomicU8,
     pub local_preview_pending: AtomicU8,
     pub capture_gate: Arc<CaptureGate>,
@@ -100,6 +102,7 @@ impl VideoStats {
             last_width: AtomicU32::new(0),
             last_height: AtomicU32::new(0),
             source_height: AtomicU32::new(0),
+            source_away: AtomicBool::new(false),
             preview_mode: AtomicU8::new(PREVIEW_MODE_ACTIVE),
             local_preview_pending: AtomicU8::new(0),
             capture_gate: CaptureGate::new(true),

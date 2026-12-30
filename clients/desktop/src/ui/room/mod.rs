@@ -556,8 +556,6 @@ struct ChatCtx {
     selection_scope: crate::ui::MsgSelectionScope,
     /// Prefix for GPUI hover group names so rows in main chat and mini-chat never share a group.
     group_prefix: &'static str,
-    /// True inside a 340 px floating DM dock window (compact bubble geometry; omits main-composer Reply/Edit).
-    compact_dock: bool,
 }
 
 /// One row of the thread. The list (`gpui::list`) draws only the rows on screen (C18).

@@ -21,7 +21,7 @@ import { addresses, fileKind, kept, make, net, norm, rooftop, saveAttachment, vi
 import '../shell'
 import {
   canPreviewFile, customEmojiByName, customEmojiImg, downloadUrl, face, followLink, friendNamed, friendState, holdTheEnd,
-  home, inVoiceHere, iconButton, linesBox, online, openLarge, pauseOtherMedia, presenceOf, type Reacting, readDoor,
+  home, inVoiceHere, iconButton, online, openLarge, pauseOtherMedia, presenceOf, type Reacting, readDoor,
   readLink, resolveAvatarUrl, servers, shared, showNoticeToast, tr,
 } from '../index'
 
@@ -506,8 +506,8 @@ export function inviteCard(invite: InviteRef): HTMLElement {
   return card
 }
 
-export function refreshInviteCards(): void {
-  const cards = linesBox.querySelectorAll<HTMLElement>('.invitecard[data-invite]')
+export function refreshInviteCards(root: ParentNode = document): void {
+  const cards = root.querySelectorAll<HTMLElement>('.lines .invitecard[data-invite]')
   if (!cards.length) return
   for (const card of cards) {
     try { renderInviteCard(card, JSON.parse(card.dataset.invite!) as InviteRef) } catch { /* ignore */ }
@@ -548,8 +548,8 @@ export function linkCard(hint: LinkHint, linkKey: string): HTMLElement {
   if (hint.layout !== 'image') linkPreviewer.ensure(hint.href)
   return card
 }
-export function refreshLinkCards(onlyHref?: string): void {
-  const cards = linesBox.querySelectorAll<HTMLElement>('.linkcard[data-link-href]')
+export function refreshLinkCards(onlyHref?: string, root: ParentNode = document): void {
+  const cards = root.querySelectorAll<HTMLElement>('.lines .linkcard[data-link-href]')
   if (!cards.length) return
   let changed = false
   for (const card of cards) {

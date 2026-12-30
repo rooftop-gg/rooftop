@@ -29,8 +29,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/shots/desktop-windows.webp" alt="Rooftop native Rust and GPUI desktop app on Windows 11 in a live end-to-end encrypted voice room with screen sharing" width="100%" /><br />
-  <sub><b>Windows 11</b> &middot; Native Rust + GPUI &middot; Live E2EE Voice &amp; 1440p 60 fps Screen Sharing</sub>
+  <img src="docs/rooftop-preview.webp" alt="Rooftop live chat, end-to-end encrypted voice room, and Counter-Strike 2 screen sharing" width="100%" /><br />
+  <sub>Chat, E2EE voice, and live screen sharing in one self-hosted server &middot; Gameplay from our own session (not affiliated with Valve)</sub>
 </p>
 
 ## Download
@@ -76,11 +76,15 @@ See [docs/self-hosting.md](docs/self-hosting.md) for Windows (Docker Desktop + W
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" width="33.3%">
+      <img src="docs/shots/desktop-windows.webp" alt="Rooftop native Rust and GPUI desktop app on Windows 11 in a live end-to-end encrypted voice room with screen sharing" width="100%" /><br />
+      <sub><b>Windows 11</b> &middot; Native Rust + GPUI</sub>
+    </td>
+    <td align="center" width="33.3%">
       <img src="docs/shots/desktop-macos.webp" alt="Rooftop native Rust desktop app on macOS in a live E2EE voice room with screen sharing" width="100%" /><br />
       <sub><b>macOS</b> &middot; Native Rust + GPUI</sub>
     </td>
-    <td align="center" width="50%">
+    <td align="center" width="33.3%">
       <img src="docs/shots/desktop-ubuntu.webp" alt="Rooftop native Rust desktop app on Ubuntu Linux in a live E2EE voice room with screen sharing" width="100%" /><br />
       <sub><b>Ubuntu Linux</b> &middot; Native Rust + GPUI</sub>
     </td>

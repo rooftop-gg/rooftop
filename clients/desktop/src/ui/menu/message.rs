@@ -1,6 +1,6 @@
 //! A message's menu: react, edit, answer, forward, copy, translate, keep, pin, delete, report.
 
-use gpui::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, Focusable, SharedString, div, prelude::*, px};
 
 use crate::{
     assets::icon,
@@ -218,7 +218,10 @@ fn edit(l: &Line, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Any
         t,
         move |this, _, cx| {
             this.close_menu();
-            if is_dm && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target) {
+            if is_dm
+                && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target)
+                && !this.dm_dock.is_open(&target)
+            {
                 this.dm_dock_grow(&target);
                 this.commit_thread_view_switch(cx);
             }
@@ -234,14 +237,25 @@ fn reply(l: &Line, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> An
     menu_row(
         RowSpec::new("mmsg-reply", w.t("Répondre", "Reply")).ico("reply"),
         t,
-        move |this, _, cx| {
-            if is_dm && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target) {
-                this.dm_dock_grow(&target);
-                this.commit_thread_view_switch(cx);
+        move |this, window, cx| {
+            let in_dock = is_dm
+                && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target)
+                && this.dm_dock.is_open(&target);
+            if in_dock {
+                this.dm_dock_replies
+                    .insert(target.clone(), (rep_id, rep_name.clone(), rep_snip.clone()));
+                if let Some(input) = this.dm_dock_inputs.get(&target) {
+                    window.focus(&input.focus_handle(cx), cx);
+                }
+            } else {
+                if is_dm && !matches!(&this.active_view, ActiveView::Dm { with } if with == &target) {
+                    this.dm_dock_grow(&target);
+                    this.commit_thread_view_switch(cx);
+                }
+                this.reply_to = Some((rep_id, rep_name.clone(), rep_snip.clone()));
+                this.reply_quiet = (!is_dm && !is_mine).then_some(false);
+                this.auto_focus_chat = true;
             }
-            this.reply_to = Some((rep_id, rep_name.clone(), rep_snip.clone()));
-            this.reply_quiet = (!is_dm && !is_mine).then_some(false);
-            this.auto_focus_chat = true;
             this.close_menu();
         },
         cx,

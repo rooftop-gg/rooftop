@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "better",
+      "fr": "Les bulles de messages privés reprennent le rendu, les réactions, l'édition et les réponses du menu Messages.",
+      "en": "Private message bubbles now match Messages with the same layout, reactions, inline edit, and replies.",
+      "es": "Las burbujas de mensajes privados ahora igualan a Mensajes con el mismo diseño, reacciones, edición y respuestas.",
+      "es-419": "Las burbujas de mensajes privados ahora igualan a Mensajes con el mismo diseño, reacciones, edición y respuestas.",
+      "pt": "As bolhas de mensagens privadas agora seguem o menu Mensagens com o mesmo visual, reações, edição e respostas.",
+      "pt-PT": "As bolhas de mensagens privadas seguem agora o menu Mensagens com o mesmo visual, reações, edição e respostas.",
+      "de": "Private Nachrichtenblasen entsprechen jetzt Nachrichten mit gleichem Stil, Reaktionen, Bearbeitung und Antworten.",
+      "ja": "プライベートメッセージのバブルがメッセージ画面と同じ表示、リアクション、編集、返信に対応しました。",
+      "zh-CN": "私信气泡现已与消息页完全一致，支持相同的样式、表情回应、行内编辑和回复。",
+      "zh-TW": "私訊氣泡現已與訊息頁完全一致，支援相同的樣式、表情回應、行內編輯和回覆。",
+      "ar": "أصبحت فقاعات الرسائل الخاصة مطابقة لقائمة الرسائل بنفس العرض والتفاعلات والتعديل المباشر والردود."
+    }
+  ]
+}

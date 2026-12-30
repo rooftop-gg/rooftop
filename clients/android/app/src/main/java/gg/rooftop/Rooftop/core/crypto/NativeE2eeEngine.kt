@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.Closeable
 import java.io.File
+import java.security.MessageDigest
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.Mac
@@ -310,6 +311,118 @@ fun sealedWith(storageKeyB64: String, state: JsonObject): Boolean? = runCatching
     }
 }.getOrNull()
 
+
+/** Canonical origin normalization matching `rooftop_crypto::kt::normalize_kt_origin`. */
+fun normalizeKtOrigin(origin: String): String {
+    val trimmed = origin.trim()
+    if (trimmed.isEmpty()) return ""
+    val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+    val splitIdx = withScheme.indexOf("://")
+    if (splitIdx < 0) return ""
+    val scheme = withScheme.substring(0, splitIdx).lowercase()
+    val rest = withScheme.substring(splitIdx + 3)
+    val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+    val hostPort = authority.substringAfterLast('@').lowercase()
+    if (hostPort.isEmpty()) return ""
+    val clean = when (scheme) {
+        "https" -> hostPort.removeSuffix(":443")
+        "http" -> hostPort.removeSuffix(":80")
+        else -> hostPort
+    }
+    return "$scheme://$clean"
+}
+
+/** Exact per-origin/owner state filename matching `rooftop_crypto::mobile_engine::partition_hash`. */
+fun e2eeStateFileName(origin: String, ownerId: String): String {
+    val cleanOrigin = normalizeKtOrigin(origin)
+    val originBytes = cleanOrigin.toByteArray(Charsets.UTF_8)
+    val ownerBytes = ownerId.toByteArray(Charsets.UTF_8)
+    val digest = MessageDigest.getInstance("SHA-256").apply {
+        update("rooftop-mobile-e2ee-v1:".toByteArray(Charsets.UTF_8))
+        update(originBytes.size.toString().toByteArray(Charsets.UTF_8))
+        update(':'.code.toByte())
+        update(originBytes)
+        update(':'.code.toByte())
+        update(ownerBytes.size.toString().toByteArray(Charsets.UTF_8))
+        update(':'.code.toByte())
+        update(ownerBytes)
+    }.digest()
+    val hex = buildString(32) {
+        for (i in 0 until 16) append("%02x".format(digest[i].toInt() and 0xff))
+    }
+    return "e2ee-$hex.json"
+}
+
+/**
+ * Privacy-safe, read-only diagnosis when native `MobileE2eeEngine::open_with_storage_key` returns 0.
+ * Never mutates files or keys; mirrors `mobile_engine.rs` validation order so Zenhook alerts pinpoint the cause.
+ */
+fun diagnoseE2eeOpenFailure(
+    storageDir: String,
+    origin: String,
+    ownerId: String,
+    storageKeyB64: String?,
+): String {
+    if (origin.isBlank() || ownerId.isBlank()) return "empty_origin_or_owner"
+    if (storageKeyB64.isNullOrBlank()) return "missing_storage_key"
+    val decodedKey = runCatching { java.util.Base64.getDecoder().decode(storageKeyB64.trim()) }.getOrNull()
+    if (decodedKey == null || decodedKey.size != 32) return "invalid_storage_key"
+    val dir = File(storageDir)
+    if (!dir.exists() && !dir.mkdirs()) return "storage_dir_unwritable"
+    if (!dir.isDirectory || !dir.canWrite()) return "storage_dir_unwritable"
+    val stateFile = File(dir, e2eeStateFileName(origin, ownerId))
+    if (!stateFile.exists()) return "state_missing_native_error"
+    val raw = runCatching { stateFile.readText(Charsets.UTF_8) }.getOrNull() ?: return "state_unreadable"
+    if (raw.isBlank()) return "state_empty_native_error"
+    val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return "corrupt_json"
+    val version = obj["v"]?.jsonPrimitive?.content
+    if (version != "2" || "sealed" !in obj) return "unsealed_or_legacy_v1"
+    val cleanOrigin = normalizeKtOrigin(origin)
+    val fileOrigin = obj["origin"]?.jsonPrimitive?.content
+    val fileOwner = obj["owner_id"]?.jsonPrimitive?.content
+    if (fileOrigin != cleanOrigin || fileOwner != ownerId) return "metadata_mismatch"
+    return when (sealedWith(storageKeyB64.trim(), obj)) {
+        false -> "wrong_storage_key"
+        true -> "inner_state_or_mls_error"
+        null -> "corrupt_sealed_envelope"
+    }
+}
+
+/**
+ * Opens a Place E2EE engine under [primaryOwner]'s sealing key first. If an earlier cold boot sealed
+ * this place's state under `memberId` before `meAccountId` arrived (or under another stored account key),
+ * tries every other existing Keystore sealing key read-only so we recover the identity without ever
+ * creating new keys or overwriting state (matches iOS `AppModel.initPlaceE2ee`).
+ */
+fun <T> openPlaceE2eeWithKeyFallback(
+    primaryOwner: String,
+    primaryKey: String,
+    memberId: String,
+    accountOwner: String,
+    existingKeyOwners: Set<String>,
+    readExistingKey: (ownerId: String) -> String?,
+    openEngine: (storageKeyB64: String) -> T,
+): T {
+    val primaryAttempt = runCatching { openEngine(primaryKey) }
+    primaryAttempt.getOrNull()?.let { return it }
+    val primaryError = primaryAttempt.exceptionOrNull()!!
+
+    val candidates = LinkedHashSet<String>()
+    if (memberId.isNotBlank() && memberId != primaryOwner) candidates.add(memberId)
+    if (accountOwner.isNotBlank() && accountOwner != primaryOwner) candidates.add(accountOwner)
+    for (owner in existingKeyOwners) {
+        if (owner.isNotBlank() && owner != primaryOwner) candidates.add(owner)
+    }
+
+    for (fallbackOwner in candidates) {
+        val fallbackKey = readExistingKey(fallbackOwner)
+        if (fallbackKey.isNullOrBlank() || fallbackKey == primaryKey) continue
+        val recovered = runCatching { openEngine(fallbackKey) }.getOrNull()
+        if (recovered != null) return recovered
+    }
+    throw primaryError
+}
+
 /** Thread-safe Kotlin wrapper around one Rust `MobileE2eeEngine` instance. */
 class E2eeEngineHandle(
     val origin: String,
@@ -330,7 +443,10 @@ class E2eeEngineHandle(
         } else {
             NativeE2eeEngine.nativeOpen(origin, ownerId, storageDir, devicePrefix, withVault)
         }
-        check(handle != 0L) { "Failed to open MobileE2eeEngine" }
+        if (handle == 0L) {
+            val reason = diagnoseE2eeOpenFailure(storageDir, origin, ownerId, storageKeyB64)
+            throw IllegalStateException("Failed to open MobileE2eeEngine ($reason)")
+        }
     }
 
     private inline fun <reified T> unwrap(raw: String): T {

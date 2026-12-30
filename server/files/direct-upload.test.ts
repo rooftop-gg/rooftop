@@ -593,9 +593,21 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
   expect(qIp.reserve('u2', 400, '203.0.113.9').ok).toBe(false) // different account, same IP -> blocked
 
   // 7. Streamed ClamAV INSTREAM + concurrency-1 serialization proof over local mock TCP clamd.
+  // Track in-flight mock scans (accept -> reply flush) rather than kernel TCP FIN close so loaded
+  // CI kernels delivering FIN after client #2 connects cannot false-fail the concurrency check.
   let active = 0
   let maxConcurrent = 0
+  let scanSeq = 0
+  const order: string[] = []
   const clamdServer = createServer({ allowHalfOpen: true }, (socket) => {
+    const id = ++scanSeq
+    let released = false
+    const release = (): void => {
+      if (released) return
+      released = true
+      active -= 1
+      order.push(`server-end:${id}`)
+    }
     active += 1
     maxConcurrent = Math.max(maxConcurrent, active)
     let buf = Buffer.alloc(0)
@@ -613,6 +625,7 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
         const len = buf.readUInt32BE(0)
         if (len === 0) {
           setTimeout(() => {
+            release()
             socket.end(receivedBytes > 0 ? 'stream: OK\0' : 'stream: Empty FOUND\0')
           }, 25)
           return
@@ -622,7 +635,7 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
         buf = buf.subarray(4 + len)
       }
     })
-    socket.on('close', () => { active -= 1 })
+    socket.on('close', release)
   })
   await new Promise<void>((resolve) => clamdServer.listen(0, '127.0.0.1', resolve))
   const clamdPort = (clamdServer.address() as { port: number }).port
@@ -632,12 +645,13 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
       yield new Uint8Array(40_000).fill(0x42)
     }
     const [s1, s2] = await Promise.all([
-      scanStreamWithClamd(async () => makeStream(), `127.0.0.1:${clamdPort}`, 5000),
-      scanStreamWithClamd(async () => makeStream(), `127.0.0.1:${clamdPort}`, 5000),
+      scanStreamWithClamd(async () => { order.push('open:1'); return makeStream() }, `127.0.0.1:${clamdPort}`, 5000),
+      scanStreamWithClamd(async () => { order.push('open:2'); return makeStream() }, `127.0.0.1:${clamdPort}`, 5000),
     ])
     expect(s1.ok).toBe(true)
     expect(s2.ok).toBe(true)
     expect(maxConcurrent).toBe(1)
+    expect(order).toEqual(['open:1', 'server-end:1', 'open:2', 'server-end:2'])
   } finally {
     clamdServer.close()
   }

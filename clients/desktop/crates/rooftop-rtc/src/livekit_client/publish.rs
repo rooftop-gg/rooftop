@@ -213,6 +213,22 @@ pub(super) async fn hardware_ready_for_camera(size: VideoResolution, av1_opt_in:
     }
 }
 
+/// A share or a camera that stopped leaves its encoders open until the call ends: once idle for three seconds,
+/// they give their places on the graphics card back.
+pub(super) fn free_idle_encoders() {
+    tokio::spawn(async {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let _ = tokio::task::spawn_blocking(|| {
+            unsafe extern "C" {
+                fn rooftop_rest_idle_encoders();
+            }
+            // SAFETY: takes nothing and keeps nothing.
+            unsafe { rooftop_rest_idle_encoders() }
+        })
+        .await;
+    });
+}
+
 async fn open_hardware(av1: bool, layers: &[HardwareLayer]) -> bool {
     let codec = if av1 { c"AV1" } else { c"H264" };
     let began = Instant::now();

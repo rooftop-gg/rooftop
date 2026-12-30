@@ -481,6 +481,13 @@ bool IsLikelySoftwareMftName(const std::string& name) {
 }  // namespace
 
 void ActivatedMft::Shutdown() {
+  if (transform) {
+    // Rooftop: an asynchronous MFT must be told to stop by whoever used it. Without it Intel's keeps
+    // itself alive through the event it still owes us (BeginGetEvent), and is never freed: ShutdownObject
+    // does not undo that.
+    MfComPtr<IMFShutdown> shutdown;
+    if (SUCCEEDED(transform.As(&shutdown)) && shutdown) shutdown->Shutdown();
+  }
   transform.Reset();
   if (activate) {
     activate->ShutdownObject();
@@ -488,6 +495,87 @@ void ActivatedMft::Shutdown() {
   }
   friendly_name.clear();
 }
+
+#ifdef LIVEKIT_TEST
+namespace {
+
+// An encoder as Intel's behaves: it holds itself until told to stop.
+class StubbornMft final : public IMFTransform, public IMFShutdown {
+ public:
+  explicit StubbornMft(bool* gone) : gone_(gone) { AddRef(); }
+  ~StubbornMft() { *gone_ = true; }
+
+  STDMETHODIMP QueryInterface(REFIID riid, void** out) override {
+    if (riid == __uuidof(IMFShutdown)) {
+      *out = static_cast<IMFShutdown*>(this);
+    } else if (riid == __uuidof(IUnknown) || riid == __uuidof(IMFTransform)) {
+      *out = static_cast<IMFTransform*>(this);
+    } else {
+      *out = nullptr;
+      return E_NOINTERFACE;
+    }
+    AddRef();
+    return S_OK;
+  }
+  STDMETHODIMP_(ULONG) AddRef() override { return ++refs_; }
+  STDMETHODIMP_(ULONG) Release() override {
+    const ULONG left = --refs_;
+    if (left == 0) delete this;
+    return left;
+  }
+
+  STDMETHODIMP Shutdown() override {
+    if (!stopped_) {
+      stopped_ = true;
+      Release();
+    }
+    return S_OK;
+  }
+  STDMETHODIMP GetShutdownStatus(MFSHUTDOWN_STATUS*) override { return E_NOTIMPL; }
+
+  STDMETHODIMP GetStreamLimits(DWORD*, DWORD*, DWORD*, DWORD*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetStreamCount(DWORD*, DWORD*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetStreamIDs(DWORD, DWORD*, DWORD, DWORD*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetInputStreamInfo(DWORD, MFT_INPUT_STREAM_INFO*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetOutputStreamInfo(DWORD, MFT_OUTPUT_STREAM_INFO*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetAttributes(IMFAttributes**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetInputStreamAttributes(DWORD, IMFAttributes**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetOutputStreamAttributes(DWORD, IMFAttributes**) override { return E_NOTIMPL; }
+  STDMETHODIMP DeleteInputStream(DWORD) override { return E_NOTIMPL; }
+  STDMETHODIMP AddInputStreams(DWORD, DWORD*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetInputAvailableType(DWORD, DWORD, IMFMediaType**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetOutputAvailableType(DWORD, DWORD, IMFMediaType**) override { return E_NOTIMPL; }
+  STDMETHODIMP SetInputType(DWORD, IMFMediaType*, DWORD) override { return E_NOTIMPL; }
+  STDMETHODIMP SetOutputType(DWORD, IMFMediaType*, DWORD) override { return E_NOTIMPL; }
+  STDMETHODIMP GetInputCurrentType(DWORD, IMFMediaType**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetOutputCurrentType(DWORD, IMFMediaType**) override { return E_NOTIMPL; }
+  STDMETHODIMP GetInputStatus(DWORD, DWORD*) override { return E_NOTIMPL; }
+  STDMETHODIMP GetOutputStatus(DWORD*) override { return E_NOTIMPL; }
+  STDMETHODIMP SetOutputBounds(LONGLONG, LONGLONG) override { return E_NOTIMPL; }
+  STDMETHODIMP ProcessEvent(DWORD, IMFMediaEvent*) override { return E_NOTIMPL; }
+  STDMETHODIMP ProcessMessage(MFT_MESSAGE_TYPE, ULONG_PTR) override { return E_NOTIMPL; }
+  STDMETHODIMP ProcessInput(DWORD, IMFSample*, DWORD) override { return E_NOTIMPL; }
+  STDMETHODIMP ProcessOutput(DWORD, DWORD, MFT_OUTPUT_DATA_BUFFER*, DWORD*) override {
+    return E_NOTIMPL;
+  }
+
+ private:
+  std::atomic<ULONG> refs_{1};
+  bool stopped_ = false;
+  bool* gone_;
+};
+
+}  // namespace
+
+// True when nothing of an encoder is left once it is closed.
+extern "C" bool rooftop_closed_encoder_is_gone_for_test() {
+  bool gone = false;
+  ActivatedMft mft;
+  mft.transform = MfComPtr<IMFTransform>(new StubbornMft(&gone));
+  mft.Shutdown();
+  return gone;
+}
+#endif
 
 namespace {
 

@@ -7,7 +7,7 @@ import { t, lang, locale } from '../../words'
 import { copyPicture, net, rooftop, savePicture, voice } from '../core'
 import '../shell'
 import {
-  askedMenu, askMenu, callSeatMenu, canEditRoomImage, changeRoomPicture, channelCaps, closeMenu, dockCamMenu, dockHeadMenu, dockMicMenu,
+  askedMenu, askMenu, callSeatMenu, canEditRoomImage, changeRoomPicture, channelCaps, closeMenu, dmDockReply, dockCamMenu, dockHeadMenu, dockMicMenu,
   dockToolsMenu, friendMenu, groupDisplayName, home, isAfk, isSelfGuest, leadsRoom,
   leaveRoomVoice, listedRooms, menu, messageMenu, online, openDm, openGroupModal, openRoomChat,
   openRoomModal, openSpaceMenu, paint, personMenu, placeCaps, readTags, requestJoinRoom, roomCutUntil,
@@ -74,7 +74,16 @@ export function menuFor(target: Element, x: number, y: number, anchor?: Element 
   const hitLink = target.closest<HTMLElement>('.msglink[data-href], .linkcard[data-link-href]')
   const clickedHref = hitLink?.dataset.href ?? hitLink?.dataset.linkHref
   const clickedFileId = target.closest<HTMLElement>('.pic[data-file-id]')?.dataset.fileId
-  if (said) return messageMenu(Number(said.dataset.message), x, y, anchor ?? said, clickedHref, clickedFileId)
+  if (said) {
+    const container = said.closest<HTMLElement>('.lines') ?? undefined
+    const dmId = container?.dataset.dmTarget || undefined
+    const inDock = Boolean(dmId && container?.closest('#dmdock'))
+    return messageMenu(Number(said.dataset.message), x, y, anchor ?? said, clickedHref, clickedFileId, {
+      dmId,
+      container,
+      onReply: inDock && dmId ? (mid) => dmDockReply(dmId, mid) : undefined,
+    })
+  }
 
   const person = target.closest<HTMLElement>('.p[data-id], .stage-seat[data-id], .mp-row[data-id], .cb-room-person[data-cb-person]')
   const personId = person?.dataset.id ?? person?.dataset.cbPerson

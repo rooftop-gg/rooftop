@@ -246,7 +246,6 @@ pub(super) fn render_chat_line(
                 hover_scope.clone(),
                 react_target_id,
                 &c.quick_reacts,
-                c.compact_dock,
                 cx,
             )
         });
@@ -330,11 +329,18 @@ pub(super) fn render_chat_line(
         built_row.into_any_element()
 }
 
-/// Row `ix` of the thread, called by the list for the rows it shows.
-pub(super) fn render_chat_row(app: &mut RooftopApp, c: &ChatCtx, ix: usize, cx: &mut Context<RooftopApp>) -> AnyElement {
+/// Canonical single-row renderer shared by both the main Messages/Room `gpui::list` and floating DM dock windows.
+pub(super) fn render_row_content(
+    app: &mut RooftopApp,
+    c: &ChatCtx,
+    row: &ChatRow,
+    first: bool,
+    cx: &mut Context<RooftopApp>,
+) -> AnyElement {
     let (t, w) = (c.t, c.w);
-    let row = match c.rows.get(ix) {
-        Some(ChatRow::Older) => div()
+    let narrow = c.is_dm && c.dm_bubble_max_w < 340.0;
+    match row {
+        ChatRow::Older => div()
             .id("chat-load-older")
             .role(gpui::Role::Button)
             .aria_label(w.t("Charger plus anciens", "Load older"))
@@ -345,28 +351,29 @@ pub(super) fn render_chat_row(app: &mut RooftopApp, c: &ChatCtx, ix: usize, cx: 
             .text_color(t.c(t.t3))
             .child(w.t("Messages plus anciens…", "Older messages…"))
             .into_any_element(),
-        Some(ChatRow::Day(day)) => div()
+        ChatRow::Day(day) => div()
             .flex_shrink_0()
             .w_full()
-            .my(px(12.))
+            .when(first && narrow, |d| d.mt_0().mb(px(4.)))
+            .when(!(first && narrow), |d| d.my(if narrow { px(6.) } else { px(12.) }))
             .flex()
             .items_center()
             .justify_center()
             .child(
                 div()
-                    .px(px(12.))
-                    .py(px(3.))
+                    .px(if narrow { px(10.) } else { px(12.) })
+                    .py(if narrow { px(2.) } else { px(3.) })
                     .rounded_full()
                     .bg(t.c(t.s2))
                     .border_1()
                     .border_color(t.c(t.border_subtle))
-                    .text_size(crate::theme::fsz(11.5))
+                    .text_size(crate::theme::fsz(if narrow { 11. } else { 11.5 }))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(t.c(t.t2))
                     .child(format_day_divider(*day, w)),
             )
             .into_any_element(),
-        Some(ChatRow::Fresh) => div()
+        ChatRow::Fresh => div()
             .flex_shrink_0()
             .w_full()
             .my(px(8.))
@@ -383,13 +390,13 @@ pub(super) fn render_chat_row(app: &mut RooftopApp, c: &ChatCtx, ix: usize, cx: 
             )
             .child(div().flex_1().h(px(2.)).bg(t.c(t.red)))
             .into_any_element(),
-        Some(ChatRow::Line { ix, follows, hhmm }) => {
+        ChatRow::Line { ix, follows, hhmm } => {
             let unified = c.unified.clone();
             let going = app.unsaying.as_ref().is_some_and(|u| u.is_dm == c.is_dm && u.id == unified[*ix].id);
             let line = render_chat_line(app, c, &unified[*ix], *follows, hhmm.clone(), cx);
-            if going { div().w_full().opacity(0.35).child(line).into_any_element() } else { line }
+            if going { div().flex_shrink_0().w_full().opacity(0.35).child(line).into_any_element() } else { line }
         }
-        Some(ChatRow::Pending(pi)) => {
+        ChatRow::Pending(pi) => {
             let my_av = if c.is_dm {
                 let prof = app.active_profile_for(true);
                 app.profile_avatar_state(&prof)
@@ -399,6 +406,13 @@ pub(super) fn render_chat_row(app: &mut RooftopApp, c: &ChatCtx, ix: usize, cx: 
             let head = if c.is_dm { None } else { pending_head(app, &c.pending, *pi, &c.unified, t) };
             render_pending_line(&c.pending[*pi], head, c.is_dm, c.dm_bubble_max_w, c.chat_media_max_w, my_av, t, w, cx)
         }
+    }
+}
+
+/// Row `ix` of the thread, called by the list for the rows it shows.
+pub(super) fn render_chat_row(app: &mut RooftopApp, c: &ChatCtx, ix: usize, cx: &mut Context<RooftopApp>) -> AnyElement {
+    let row = match c.rows.get(ix) {
+        Some(r) => render_row_content(app, c, r, ix == 0, cx),
         None => div().into_any_element(),
     };
     // The list lays each row out alone: the margins of the old scroll box are on the rows. Not on

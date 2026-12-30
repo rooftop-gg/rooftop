@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Fini les notifications répétées de « nouvel appareil connecté » lors des changements de serveur.",
+      "en": "Fixed repeated \"new device signed in\" alerts when switching between servers.",
+      "es": "Se corrigieron las alertas repetidas de «nuevo dispositivo conectado» al cambiar de servidor.",
+      "es-419": "Se corrigieron las alertas repetidas de \"nuevo dispositivo conectado\" al cambiar de servidor.",
+      "pt": "Corrigidos os alertas repetidos de \"novo dispositivo conectado\" ao trocar de servidor.",
+      "pt-PT": "Corrigidos os alertas repetidos de \"novo dispositivo ligado\" ao mudar de servidor.",
+      "de": "Wiederholte Meldungen über ein „neues angemeldetes Gerät“ beim Serverwechsel wurden behoben.",
+      "ja": "サーバーを切り替えた際に「新しいデバイスが接続しました」の通知が繰り返し表示される問題を修正しました。",
+      "zh-CN": "修复了切换服务器时反复弹出“新设备已登录”提示的问题。",
+      "zh-TW": "修正了切換伺服器時反覆彈出「新裝置已登入」提示的問題。",
+      "ar": "تم إصلاح تنبيهات «تم تسجيل دخول جهاز جديد» المتكررة عند التبديل بين الخوادم."
+    }
+  ]
+}

@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockReduce, emptyDock } from './dm-dock-state'
+
+const root = resolve(import.meta.dir, '../../../..')
+const read = (rel: string): string => readFileSync(resolve(root, rel), 'utf8')
 
 test('a message gives its conversation one bubble, the newest nearest the corner, and opens nothing', () => {
   const dock = dockArrive(dockArrive(dockArrive(emptyDock, 'ludus'), 'patrick'), 'ludus')
@@ -35,4 +40,33 @@ test('a phone has one panel: the newest conversation stays in it', () => {
   dock = dockFit(dock, 1)
   expect(dock.open).toEqual(['b'])
   expect(dockOpen(dock, 'a', 1).open).toEqual(['a'])
+})
+
+test('DM dock reuses the canonical ThreadView component on Web and shared row pipeline on Desktop (zero duplicate message renderers)', () => {
+  const dmDockTs = read('clients/web/app/chat/dm-dock.ts')
+  expect(dmDockTs).toContain('createThreadView(')
+  expect(dmDockTs).toContain('bindThreadInteractions(')
+  expect(dmDockTs).not.toContain('function paintNotes')
+  expect(dmDockTs).not.toContain('function noteWords')
+  expect(dmDockTs).not.toContain('function authorOf')
+
+  const dmDockCss = read('clients/web/app/chat/dm-dock.css')
+  expect(dmDockCss).toContain('container: chat-thread / inline-size')
+  for (const dead of [/\.dmd-msg\b/, /\.dmd-line\b/, /\.dmd-out\b/, /\.dmd-av\b/, /\.dmd-col\b/, /\.dmd-meta\b/, /\.dmd-who\b/, /\.dmd-time\b/, /\.dmd-event\b/]) {
+    expect(dmDockCss).not.toMatch(dead)
+  }
+
+  const dmsCss = read('clients/web/app/chat/dms.css')
+  expect(dmsCss).toContain('@container chat-thread (max-width: 480px)')
+  expect(dmsCss).not.toContain('#talk.dm-bubbles #lines')
+
+  const desktopMod = read('clients/desktop/src/ui/room/mod.rs')
+  const desktopBubble = read('clients/desktop/src/ui/room/chat_line/dm_bubble.rs')
+  const desktopActions = read('clients/desktop/src/ui/room/chat_line/actions.rs')
+  const desktopCol = read('clients/desktop/src/ui/room/chat_column/mod.rs')
+  expect(desktopMod).not.toContain('compact_dock:')
+  expect(desktopBubble).not.toContain('compact_dock')
+  expect(desktopActions).not.toContain('compact_dock')
+  expect(desktopCol).toContain('build_chat_rows(')
+  expect(desktopCol).toContain('render_row_content(')
 })

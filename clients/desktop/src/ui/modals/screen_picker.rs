@@ -287,6 +287,8 @@ fn source_grid(
         grid = grid.child(
             div()
                 .id(gpui::SharedString::from(format!("pick-{is_win}-{tid}")))
+                .role(gpui::Role::Button)
+                .aria_label(target.name.clone())
                 .relative()
                 .w(px(220.))
                 .rounded(px(12.))
@@ -326,7 +328,31 @@ fn source_grid(
                         .when_some(target.thumbnail.clone(), |el, im| {
                             el.child(img(im).size_full().rounded_t(px(11.)).object_fit(ObjectFit::Contain))
                         })
-                        .when(target.thumbnail.is_none(), |el| el.child(icon("monitor", 26., t.c(t.t3))))
+                        .when(target.thumbnail.is_none() && !target.minimized, |el| el.child(icon("monitor", 26., t.c(t.t3))))
+                        .when(target.minimized, |el| {
+                            el.child(
+                                div()
+                                    .w_full()
+                                    .px_3()
+                                    .pt(px(18.))
+                                    .flex()
+                                    .flex_col()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(icon("gamepad-2", 26., rgb(0xB9B9C3))) // design-ok: on the picture's black, on every theme
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("pick-down-{tid}")))
+                                            .role(gpui::Role::Label)
+                                            .aria_label(minimized_game_line(w))
+                                            .w_full()
+                                            .text_size(crate::theme::fsz(10.5))
+                                            .text_center()
+                                            .text_color(rgb(0xD6D6DE)) // design-ok: on the picture's black, on every theme
+                                            .child(minimized_game_line(w)),
+                                    ),
+                            )
+                        })
                         .when(is_live_src || target.is_game, |el| {
                             el.child(
                                 div()
@@ -336,12 +362,20 @@ fn source_grid(
                                     .px(px(6.))
                                     .py(px(1.))
                                     .rounded_full()
-                                    .bg(if is_live_src { t.c(t.red) } else { t.c(t.green) })
+                                    .bg(if is_live_src {
+                                        t.c(t.red)
+                                    } else if target.minimized {
+                                        rgb(0xD6D6DE) // design-ok: on the picture's black, on every theme
+                                    } else {
+                                        t.c(t.green)
+                                    })
                                     .text_size(crate::theme::fsz(9.5))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(if is_live_src { rgb(0xFFFFFF) } else { rgb(0x06140C) })
                                     .child(if is_live_src {
                                         "LIVE"
+                                    } else if target.minimized {
+                                        w.t("RÉDUIT", "MINIMIZED")
                                     } else {
                                         w.t("EN COURS", "RUNNING")
                                     }),
@@ -530,6 +564,11 @@ fn monitor_map(
     }
 }
 
+/// What sharing a game that is down in the taskbar does, said before and after the click.
+fn minimized_game_line(w: Words) -> &'static str {
+    w.t("L'image démarre quand tu reviens dans le jeu.", "The picture starts when you go back into the game.")
+}
+
 /// The game that runs, one click away from being shared.
 fn game_card(
     app: &RooftopApp,
@@ -580,12 +619,17 @@ fn game_card(
                                 .text_color(t.c(t.t1))
                                 .child(if en { format!("{} is open", g.name) } else { format!("{} est ouvert", g.name) }),
                         )
-                        .child(div().text_size(crate::theme::fsz(11.)).text_color(t.c(t.t2)).child(g_line)),
+                        .child(div().text_size(crate::theme::fsz(11.)).text_color(t.c(t.t2)).child(g_line))
+                        .when(g.minimized, |el| {
+                            el.child(div().text_size(crate::theme::fsz(11.)).text_color(t.c(t.t2)).child(minimized_game_line(w)))
+                        }),
                 ),
         )
         .child(
             div()
                 .id("pick-share-game")
+                .role(gpui::Role::Button)
+                .aria_label(if en { format!("Share {}", g.name) } else { format!("Partager {}", g.name) })
                 .flex_shrink_0()
                 .max_w(px(240.))
                 .px(px(12.))

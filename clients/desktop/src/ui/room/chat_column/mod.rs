@@ -992,9 +992,10 @@ pub(super) fn dm_unified_messages(
         .collect()
 }
 
-/// Renders a floating DM dock window's message thread using the exact same `render_chat_line` /
-/// `render_rich_text` / `render_pending_line` pipeline as the main Messages view (custom fonts,
-/// persona styles, markdown, code blocks, GIFs, reactions, replies, E2EE notices, invites, embeds).
+/// Renders a floating DM dock window's message thread using the exact same `build_chat_rows` +
+/// `render_row_content` pipeline as the main Messages view (day dividers, 7-minute grouping,
+/// custom fonts, persona styles, markdown, code blocks, GIFs, reactions, replies, inline edit,
+/// E2EE notices, invites, embeds, pending outbox).
 pub(in crate::ui) fn render_dm_dock_thread(
     app: &mut RooftopApp,
     target_id: &str,
@@ -1020,6 +1021,30 @@ pub(in crate::ui) fn render_dm_dock_thread(
         1 => "dk1-",
         _ => "dkx-",
     };
+    let editing_id = app
+        .editing_msg
+        .as_ref()
+        .filter(|e| e.is_dm && e.target == target_id)
+        .map(|e| e.id);
+    let zone = chrono::Local::now().offset().local_minus_utc();
+    let mut fresh_painted = false;
+    let mut fresh_first = None;
+    let mut fresh_tag = None;
+    let rows = Rc::new(build_chat_rows(
+        app,
+        true,
+        zone,
+        None,
+        None,
+        &mut fresh_painted,
+        &mut fresh_first,
+        &mut fresh_tag,
+        &unified,
+        &known_mention_names,
+        false,
+        &pending,
+        false,
+    ));
     let ctx = ChatCtx {
         t,
         w,
@@ -1034,18 +1059,17 @@ pub(in crate::ui) fn render_dm_dock_thread(
         allow_broad: true,
         known_mention_names,
         may_delete_others: false,
-        may_edit_mine: false,
-        editing_id: None,
+        may_edit_mine: true,
+        editing_id,
         flash_id: None,
-        unified: unified.clone(),
-        rows: Rc::new(Vec::new()),
-        pending: pending.clone(),
+        unified,
+        rows: rows.clone(),
+        pending,
         style_view,
         text_surfaces: Rc::new(room_text_surfaces(t, true, &None)),
         quick_reacts: app.frequent_emojis_for_context(3, true),
         selection_scope: crate::ui::MsgSelectionScope::DmDock(crate::ui::dm_dock_scope_id(target_id)),
         group_prefix,
-        compact_dock: true,
     };
 
     let mut stack = div()
@@ -1055,102 +1079,8 @@ pub(in crate::ui) fn render_dm_dock_thread(
         .flex()
         .flex_col()
         .gap(px(2.));
-    let mut prev_day: Option<chrono::NaiveDate> = None;
-    let mut prev_author: Option<String> = None;
-    let mut prev_at: u64 = 0;
-    let mut first_item = true;
-    let zone = chrono::Local::now().offset().local_minus_utc();
-    if app.chat_clock.0 != zone || app.chat_clock.1.len() > 50_000 {
-        app.chat_clock = (zone, std::collections::HashMap::new());
-    }
-    for m in unified.iter() {
-        let clock = (m.at > 0)
-            .then(|| {
-                app.chat_clock
-                    .1
-                    .entry(m.at / 60_000)
-                    .or_insert_with(|| local_date_and_hhmm(m.at))
-                    .clone()
-            })
-            .flatten();
-        let (day_opt, hhmm) = match clock {
-            Some((d, s)) => (Some(d), s),
-            None => (None, String::new()),
-        };
-        if let Some(day) = day_opt
-            && prev_day != Some(day)
-        {
-            prev_day = Some(day);
-            prev_author = None;
-            stack = stack.child(
-                div()
-                    .flex_shrink_0()
-                    .w_full()
-                    .when(first_item, |d| d.mt_0().mb(px(4.)))
-                    .when(!first_item, |d| d.my(px(6.)))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .px(px(10.))
-                            .py(px(2.))
-                            .rounded_full()
-                            .bg(t.c(t.s2))
-                            .border_1()
-                            .border_color(t.c(t.border_subtle))
-                            .text_size(crate::theme::fsz(11.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.c(t.t2))
-                            .child(format_day_divider(day, w)),
-                    ),
-            );
-        }
-        let follows = if m.wizz || m.sound.is_some() || m.call_event || m.system_event.is_some() {
-            prev_author = None;
-            false
-        } else {
-            let group_key = format!(
-                "{}|{}|{}|{}",
-                m.author_id,
-                m.persona.as_ref().and_then(|p| p.id.as_deref()).unwrap_or(""),
-                m.author_name,
-                m.persona.as_ref().and_then(|p| p.avatar.as_deref()).unwrap_or(""),
-            );
-            let follows = m.reply.is_none()
-                && prev_author.as_deref() == Some(group_key.as_str())
-                && m.at >= prev_at
-                && (m.at - prev_at) <= GROUP_GAP_MS;
-            prev_author = Some(group_key);
-            prev_at = m.at;
-            follows
-        };
-        let going = app.unsaying.as_ref().is_some_and(|u| u.is_dm && u.id == m.id);
-        let line = render_chat_line(app, &ctx, m, follows, hhmm, cx);
-        let el = if going {
-            div().flex_shrink_0().w_full().opacity(0.35).child(line).into_any_element()
-        } else {
-            line
-        };
-        stack = stack.child(el);
-        first_item = false;
-    }
-    if !pending.is_empty() {
-        let prof = app.active_profile_for(true);
-        let my_av = app.profile_avatar_state(&prof);
-        for one in &pending {
-            stack = stack.child(render_pending_line(
-                one,
-                None,
-                true,
-                bubble_max_w,
-                media_max_w,
-                my_av.clone(),
-                t,
-                w,
-                cx,
-            ));
-        }
+    for (ix, row) in rows.iter().enumerate() {
+        stack = stack.child(render_row_content(app, &ctx, row, ix == 0, cx));
     }
     stack
 }
