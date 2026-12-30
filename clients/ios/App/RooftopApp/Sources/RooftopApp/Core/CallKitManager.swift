@@ -154,17 +154,19 @@ public final class CallKitManager: NSObject, ObservableObject {
     }
 
     /// Never abandon CallKit ownership while backgrounded: iOS forbids direct `AVAudioSession.setActive(true)`
-    /// outside CallKit in background (`NSOSStatusErrorDomain` 561017449 / `!pla`).
+    /// outside CallKit in background (`NSOSStatusErrorDomain` 561015905 / `!pla`, or 561017449 / `!pri`).
     public nonisolated static func shouldAbandonCallKitWatchdog(isBackground: Bool) -> Bool {
         !isBackground
     }
 
     /// True when `AVAudioSession.setActive(true)` failed strictly because iOS forbids background audio activation
-    /// (`AVAudioSession.ErrorCode.cannotStartPlaying` = 561017449 / `'!pla'`) and we should retry once active.
+    /// (`cannotStartPlaying` = 561015905 / `'!pla'`, `insufficientPriority` = 561017449 / `'!pri'` when the phone or another
+    /// app holds the sound) and we should retry once active.
     public nonisolated static func isBackgroundAudioActivationBlocked(_ error: Error, isBackground: Bool) -> Bool {
         guard isBackground else { return false }
         let nsErr = error as NSError
         return nsErr.code == AVAudioSession.ErrorCode.cannotStartPlaying.rawValue
+            || nsErr.code == AVAudioSession.ErrorCode.insufficientPriority.rawValue
     }
 
     /// True when CallKit's `didDeactivate` should pause LiveKit's audio engine (only when CallKit still owns
@@ -341,12 +343,14 @@ public final class CallKitManager: NSObject, ObservableObject {
         incomingCalls[uuid] = (key: callKey, callerName: cleanName)
         scheduleIncomingRingTimeout(for: uuid)
 
+        // CallKit's « unknown » says nothing by itself: what was going on is told with it.
+        let context = "report_incoming push=\(fromVoipPush) bg=\(isBackgroundRestricted) in_call=\(isCallActive) other_call=\(hasOtherActiveCall(excluding: activeCallUUID))"
         cx.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
             Task { @MainActor in
                 if let error {
                     _ = self?.removeIncomingTracking(for: uuid)
                     if Self.classifyIncomingCallReportError(error, isDuplicateAttempt: false) == .reportFailure {
-                        self?.onReportError?("ios_callkit", RooftopErrorScrubber.describeError(error, context: "report_incoming"))
+                        self?.onReportError?("ios_callkit", RooftopErrorScrubber.describeError(error, context: context))
                         self?.onIncomingCallReportFailed?(callKey, cleanName)
                     }
                 }
@@ -651,7 +655,7 @@ public final class CallKitManager: NSObject, ObservableObject {
                     }
                     return
                 } else {
-                    onReportError?("ios_audio_session", RooftopErrorScrubber.describeError(error, context: "voip_active"))
+                    onReportError?("ios_audio_session", RooftopErrorScrubber.describeError(error, context: "voip_active bg=\(isBg) other_call=\(hasOtherActiveCall(excluding: activeCallUUID))"))
                 }
             }
             try? session.overrideOutputAudioPort(Self.voipOutputPortOverride(wantSpeaker: wantSpeaker, isPad: isPad))
