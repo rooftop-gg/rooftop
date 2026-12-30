@@ -2686,6 +2686,7 @@ files:
             .args([&stage, &dir.join(POST_QUIT_INSTALL_ERR_FILE), &from])
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env("DIR", &dir)
+            .env("TMPDIR", &dir)
             .env("MOVES", if is_moved { "yes" } else { "no" })
             .status()
             .unwrap();
