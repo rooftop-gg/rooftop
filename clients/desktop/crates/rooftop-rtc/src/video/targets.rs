@@ -114,8 +114,8 @@ fn minimized_window_size(window_id: u32) -> Option<(u32, u32, bool)> {
     Some((w, h, known && mw > 0 && w + 2 >= mw && h + 2 >= mh))
 }
 
-/// True while the shared window is down in the taskbar: Windows then has no picture of it.
-/// Elsewhere a minimized window keeps the behaviour of its own capture.
+/// True while the shared window is down in the taskbar: Windows and X11 then have no picture of it
+/// (X11 neither for a window on another workspace). macOS keeps the behaviour of its own capture.
 pub(super) fn is_target_window_minimized(window_id: u32) -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -123,11 +123,31 @@ pub(super) fn is_target_window_minimized(window_id: u32) -> bool {
         use windows::Win32::UI::WindowsAndMessaging::IsIconic;
         window_id != 0 && unsafe { IsIconic(HWND(window_id as usize as *mut core::ffi::c_void)) }.as_bool()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        window_id != 0 && !is_wayland_session() && !is_x11_window_in_view(window_id)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         let _ = window_id;
         false
     }
+}
+
+/// Whether the X server draws this window. True when it cannot say. Asked for every picture: the
+/// thread keeps its connection.
+#[cfg(target_os = "linux")]
+fn is_x11_window_in_view(window_id: u32) -> bool {
+    use x11rb::protocol::xproto::{ConnectionExt, MapState};
+    thread_local! {
+        static X11: Option<x11rb::rust_connection::RustConnection> =
+            x11rb::connect(None).ok().map(|(connection, _)| connection);
+    }
+    X11.with(|x11| {
+        x11.as_ref()
+            .and_then(|c| c.get_window_attributes(window_id).ok()?.reply().ok())
+            .is_none_or(|window| window.map_state == MapState::VIEWABLE)
+    })
 }
 
 fn should_include_window(title: &str, minimized: bool, width: u32, height: u32) -> bool {

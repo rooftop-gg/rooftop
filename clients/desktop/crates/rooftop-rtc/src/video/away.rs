@@ -1,4 +1,5 @@
-//! A shared window that is down in the taskbar, seen on Windows with games in exclusive fullscreen:
+//! A shared window that is down in the taskbar, seen on Windows with games in exclusive fullscreen
+//! (and on X11, with any window):
 //! they go down as soon as the player clicks elsewhere. The share waits for the window instead of
 //! ending: the last picture of the game stays, with a pause sign.
 

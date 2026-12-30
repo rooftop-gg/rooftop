@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "linux",
+      "kind": "fixed",
+      "fr": "Réduire la fenêtre que tu partages ne ferme plus Rooftop, et tes amis gardent la dernière image.",
+      "en": "Minimizing the window you share no longer closes Rooftop, and your friends keep its last picture.",
+      "es": "Minimizar la ventana que compartes ya no cierra Rooftop, y tus amigos conservan la última imagen.",
+      "es-419": "Minimizar la ventana que compartes ya no cierra Rooftop, y tus amigos conservan la última imagen.",
+      "pt": "Minimizar a janela que você compartilha não fecha mais o Rooftop, e seus amigos mantêm a última imagem.",
+      "pt-PT": "Minimizar a janela que partilhas já não fecha o Rooftop, e os teus amigos mantêm a última imagem.",
+      "de": "Rooftop schließt sich nicht mehr, wenn du das geteilte Fenster minimierst; das letzte Bild bleibt.",
+      "ja": "共有中のウィンドウを最小化しても Rooftop が終了しなくなり、友だちには最後の画面が残ります。",
+      "zh-CN": "最小化正在共享的窗口不再导致 Rooftop 关闭，好友仍能看到最后的画面。",
+      "zh-TW": "將正在分享的視窗最小化不再導致 Rooftop 關閉，好友仍能看到最後的畫面。",
+      "ar": "لم يعد تصغير النافذة التي تشاركها يغلق Rooftop، ويحتفظ أصدقاؤك بآخر صورة."
+    }
+  ]
+}
