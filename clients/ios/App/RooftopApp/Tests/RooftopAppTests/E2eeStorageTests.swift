@@ -41,4 +41,11 @@ final class E2eeStorageTests: XCTestCase {
         XCTAssertNil(account("{corrupt"))
         XCTAssertNil(E2eeStorage.stateFile(name: "f", data: nil, frontURL: "https://new.rooftop.gg").account)
     }
+
+    func testTheFormsOfTheStatesAreCountedWithoutWhatTheyHold() {
+        let sealed = Data(#"{"v":2,"origin":"https://a","owner_id":"zoe","sealed":{"v":1}}"#.utf8)
+        let open = Data(#"{"v":1,"origin":"https://a","owner_id":"zoe","device_id":"d"}"#.utf8)
+        XCTAssertEqual(E2eeStorage.forms(of: [sealed, open, open, Data("{cut".utf8), Data(), nil]), "sealed=1 open=2 damaged=2 unread=1")
+        XCTAssertEqual(E2eeStorage.forms(of: []), "sealed=0 open=0 damaged=0 unread=0")
+    }
 }

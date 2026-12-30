@@ -19,6 +19,16 @@ final class E2eeKeychainTests: XCTestCase {
         )
     }
 
+    func testAKeyIsMadeOnlyWhenTheKeychainSaysThereIsNone() {
+        let key = Data(repeating: 7, count: 32)
+        XCTAssertNil(AppModel.classifyE2eeKeychainRead(nil, status: errSecItemNotFound))
+        XCTAssertEqual(AppModel.classifyE2eeKeychainRead(key, status: errSecSuccess), .ready(key.base64EncodedString()))
+        XCTAssertEqual(AppModel.classifyE2eeKeychainRead(nil, status: errSecInteractionNotAllowed), .locked)
+        XCTAssertEqual(AppModel.classifyE2eeKeychainRead(nil, status: errSecNotAvailable), .unavailable(errSecNotAvailable))
+        XCTAssertEqual(AppModel.classifyE2eeKeychainRead(nil, status: errSecMissingEntitlement), .unavailable(errSecMissingEntitlement))
+        XCTAssertEqual(AppModel.classifyE2eeKeychainRead(Data([1]), status: errSecSuccess), .unavailable(errSecDecode))
+    }
+
     func testDisabledKeychainStoreReturnsDisabledInsteadOfUnavailable() {
         let suite = "gg.rooftop.tests.e2ee.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

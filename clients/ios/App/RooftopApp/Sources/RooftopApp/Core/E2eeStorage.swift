@@ -18,6 +18,18 @@ enum E2eeStorage {
         return (files.filter { $0.account == account }.map(\.name), files.allSatisfy { $0.account != nil })
     }
 
+    /// How many states are in each form: sealed with the phone's key, kept open as the first versions did, not readable as
+    /// anything (cut or damaged), or not given by the system.
+    static func forms(of files: [Data?]) -> String {
+        var sealed = 0, clear = 0, damaged = 0, unread = 0
+        for file in files {
+            guard let file else { unread += 1; continue }
+            guard let frame = (try? JSONSerialization.jsonObject(with: file)) as? [String: Any] else { damaged += 1; continue }
+            if frame["sealed"] != nil { sealed += 1 } else { clear += 1 }
+        }
+        return "sealed=\(sealed) open=\(clear) damaged=\(damaged) unread=\(unread)"
+    }
+
     /// The server and the person are written in clear around what is sealed.
     static func stateFile(name: String, data: Data?, frontURL: String) -> StateFile {
         let frame = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
