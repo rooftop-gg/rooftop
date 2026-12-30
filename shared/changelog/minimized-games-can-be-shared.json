@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Un jeu réduit par Alt+Tab reste dans la liste du partage, et l'image reprend quand tu y reviens.",
+      "en": "A game minimized with Alt+Tab stays in the share list, and its picture resumes when you go back to it.",
+      "es": "Un juego minimizado con Alt+Tab sigue en la lista para compartir y la imagen vuelve al regresar a él.",
+      "es-419": "Un juego minimizado con Alt+Tab sigue en la lista para compartir y la imagen vuelve al regresar a él.",
+      "pt": "Um jogo minimizado com Alt+Tab continua na lista para compartilhar, e a imagem volta quando você retorna a ele.",
+      "pt-PT": "Um jogo minimizado com Alt+Tab continua na lista de partilha, e a imagem volta quando regressas a ele.",
+      "de": "Ein mit Alt+Tab minimiertes Spiel bleibt in der Liste, und das Bild läuft weiter, wenn du zurückkehrst.",
+      "ja": "Alt+Tab で最小化したゲームも共有の一覧に残り、ゲームに戻ると映像が再開します。",
+      "zh-CN": "用 Alt+Tab 最小化的游戏仍会留在共享列表中，返回游戏后画面会继续。",
+      "zh-TW": "用 Alt+Tab 最小化的遊戲仍會留在分享清單中，返回遊戲後畫面會繼續。",
+      "ar": "تبقى اللعبة المصغّرة بـ Alt+Tab في قائمة المشاركة، وتعود الصورة عند رجوعك إليها."
+    },
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Avec deux écrans et un jeu en plein écran, le partage n'envoie plus l'autre écran.",
+      "en": "With two screens and a game in fullscreen, sharing no longer sends the other screen.",
+      "es": "Con dos pantallas y un juego en pantalla completa, ya no se comparte la otra pantalla.",
+      "es-419": "Con dos pantallas y un juego en pantalla completa, ya no se comparte la otra pantalla.",
+      "pt": "Com duas telas e um jogo em tela cheia, a outra tela não é mais compartilhada.",
+      "pt-PT": "Com dois ecrãs e um jogo em ecrã inteiro, o outro ecrã já não é partilhado.",
+      "de": "Mit zwei Bildschirmen und einem Spiel im Vollbild wird nicht mehr der andere Bildschirm geteilt.",
+      "ja": "画面が 2 つあり、ゲームが全画面のときに、もう一方の画面が共有されることはなくなりました。",
+      "zh-CN": "使用两个屏幕并全屏玩游戏时，不会再共享另一个屏幕。",
+      "zh-TW": "使用兩個螢幕並全螢幕玩遊戲時，不會再分享另一個螢幕。",
+      "ar": "عند استخدام شاشتين ولعبة بملء الشاشة، لم تعد المشاركة ترسل الشاشة الأخرى."
+    }
+  ]
+}

@@ -260,6 +260,7 @@ mod tests {
             refresh_hz: if !is_window { Some(144) } else { None },
             x: 0,
             y: 0,
+            minimized: false,
         }
     }
 

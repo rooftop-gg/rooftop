@@ -189,6 +189,11 @@ pub(super) fn packed4_to_scaled_i420(
     is_bgra: bool,
     scratch_scaled: &mut Vec<u8>,
 ) -> Option<I420Buffer> {
+    // libwebrtc gives a picture of one pixel for a window it cannot see (minimized, on another
+    // workspace), and stops the whole app on a picture without any.
+    if w < 2 || h < 2 {
+        return None;
+    }
     let (tw, th) = fit_aspect_even(w, h, max_w, max_h);
     if (tw < w || th < h) && scale_argb_into(raw, src_stride, w, h, tw, th, scratch_scaled) {
         if is_bgra {
@@ -347,6 +352,15 @@ pub fn flip_rgba_horizontal_in_place(buf: &mut [u8], w: u32, h: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_single_pixel_of_a_window_out_of_sight_is_no_picture() {
+        let mut scratch = Vec::new();
+        for (w, h) in [(1, 1), (1, 40), (40, 1), (0, 0)] {
+            let raw = vec![0u8; 40 * 40 * 4];
+            assert!(packed4_to_scaled_i420(&raw, 160, w, h, 1280, 720, true, &mut scratch).is_none());
+        }
+    }
 
     #[test]
     fn a_strided_bgra_frame_converts_without_its_padding() {

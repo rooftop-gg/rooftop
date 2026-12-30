@@ -810,6 +810,7 @@ fn the_share_window_fits_the_window() {
                         refresh_hz: None,
                         x: 0,
                         y: 0,
+                        minimized: false,
                     })
                     .collect();
                 this.screen_picker_tab = crate::ui::share_source::PickerTab::Windows;

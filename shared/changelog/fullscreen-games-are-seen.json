@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Un jeu en plein écran ne donne plus une image noire à tes amis quand tu le partages.",
+      "en": "A game in fullscreen no longer gives your friends a black picture when you share it.",
+      "es": "Un juego en pantalla completa ya no se ve en negro para tus amigos cuando lo compartes.",
+      "es-419": "Un juego en pantalla completa ya no se ve en negro para tus amigos cuando lo compartes.",
+      "pt": "Um jogo em tela cheia não aparece mais preto para seus amigos quando você o compartilha.",
+      "pt-PT": "Um jogo em ecrã inteiro já não aparece a preto para os teus amigos quando o partilhas.",
+      "de": "Ein Spiel im Vollbild ist für deine Freunde nicht mehr schwarz, wenn du es teilst.",
+      "ja": "全画面のゲームを共有しても、友だちに黒い画面が表示されなくなりました。",
+      "zh-CN": "共享全屏游戏时，好友看到的不再是黑屏。",
+      "zh-TW": "分享全螢幕遊戲時，好友看到的不再是黑畫面。",
+      "ar": "لم تعد اللعبة بملء الشاشة تظهر سوداء لأصدقائك عند مشاركتها."
+    }
+  ]
+}

@@ -1,10 +1,13 @@
 //! The picture of a call: the screen one shares, the camera, and what comes from the others.
 
 mod aac;
+mod away;
 mod blur;
 mod camera;
 mod clip;
 mod desktop_capture;
+#[cfg(target_os = "windows")]
+mod duplication;
 mod games;
 mod mjpeg;
 mod mp4;
