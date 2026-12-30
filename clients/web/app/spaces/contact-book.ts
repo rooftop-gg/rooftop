@@ -7,7 +7,7 @@ import { isEventUpcomingOrLive } from '../../../../shared/protocol'
 import { outranks } from '../../../../shared/roles'
 import { icon } from '../../icons'
 import { glyphButton, iconTextButton } from '../../buttons'
-import { setEmojiText } from '../../runtime/emoji-sprites'
+import { rooftopEmojiNode, setEmojiText } from '../../runtime/emoji-sprites'
 import { t, lang } from '../../words'
 import { win } from '../../scene'
 import { $, addresses, kept, make, net, voice, voiceNet } from '../core'
@@ -182,7 +182,7 @@ function cbRoomsPart(): HTMLElement {
   eventsBtn.type = 'button'
   eventsBtn.dataset.feature = 'space.events'
   const evIco = make('span', 'cb-events-ico')
-  evIco.innerHTML = icon('clock')
+  evIco.append(rooftopEmojiNode(hasLiveEvent ? '🔴' : '📅', 'cb-events-emoji'))
   eventsBtn.append(evIco, make('span', 'cb-events-label', tr('Événements', 'Events')))
   if (hasLiveEvent) {
     eventsBtn.append(make('span', 'cb-events-badge', tr('En cours', 'Live')))

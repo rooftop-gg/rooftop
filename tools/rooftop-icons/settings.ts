@@ -128,6 +128,23 @@ export const SETTINGS_ICONS: IconMeta[] = [
     evenOdd: true,
   },
   {
+    name: 'calendar',
+    category: 'settings',
+    fr: 'Calendrier / Événement',
+    en: 'Calendar / Event',
+    tags: ['calendar', 'event', 'date', 'schedule', 'agenda', 'evenement'],
+    d: [
+      // Twin top binder posts flush with calendar top edge y=4.8 (zero evenodd overlap)
+      'M6.8 4.8V3.2A1.1 1.1 0 1 1 9.0 3.2V4.8Z',
+      'M15.0 4.8V3.2A1.1 1.1 0 1 1 17.2 3.2V4.8Z',
+      // Solid squircle frame + carved page window + solid highlighted event day tile
+      rrect(2.8, 4.8, 18.4, 16.6, 3.0),
+      rrect(5.0, 9.4, 14.0, 9.8, 1.5),
+      rrect(7.2, 11.6, 3.8, 3.8, 1.0),
+    ].join(''),
+    evenOdd: true,
+  },
+  {
     name: 'info',
     category: 'settings',
     fr: 'Information',

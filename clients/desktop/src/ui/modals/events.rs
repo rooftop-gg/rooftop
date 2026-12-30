@@ -3,24 +3,42 @@
 //! - 3-step creation/edit wizard: 1. Location -> 2. Event info -> 3. Review preview
 //! - Final Share + Personal Calendar screen (Copy invite link + instant Google Calendar, Outlook, Apple/.ics, optional webcal://)
 
-use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use gpui::{Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 use crate::{
-    assets::icon,
+    assets::{brand_svg, icon},
     i18n::Words,
     protocol::{
         ClientMessage, EventRecurrence, ServerEvent, percent_encode_query, webcal_url,
     },
-    theme::{ThemeTokens, fsz},
+    theme::{ThemeTokens, fsz, rooftop_emoji_font},
     ui::{
         ModalKind, RooftopApp,
         pieces::{
-            button::{Kind, icon_button, text_button},
+            button::{Kind, icon_button, on_fill, sign_button, text_button},
             modal::{choice_chip, labelled_field, modal_box},
         },
+        sidebar::hub_gradient,
     },
 };
+
+fn ev_emoji(glyph: &'static str, size: f32) -> impl IntoElement {
+    div().font(rooftop_emoji_font()).text_size(fsz(size)).child(glyph)
+}
+
+fn rooftop_r_badge(size: f32, radius: f32) -> impl IntoElement {
+    div()
+        .w(px(size))
+        .h(px(size))
+        .rounded(px(radius)) // design-ok: scaled Rooftop monogram badge
+        .bg(hub_gradient())
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .child(brand_svg("rooftop-r-glyph", size * 0.72, size * 0.72))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EventsModalView {
@@ -36,28 +54,91 @@ pub enum EventsModalView {
 pub struct EventsModalState {
     pub view: EventsModalView,
     pub editing_id: Option<String>,
-    pub open_menu_event_id: Option<String>,
     pub share_event: Option<ServerEvent>,
     pub pending_match: Option<(String, u64)>,
     pub location_kind: Option<String>,
     pub channel_id: Option<String>,
     pub recurrence_freq: String,
     pub error: Option<String>,
+    pub open_picker: Option<&'static str>,
+    pub cal_year: i32,
+    pub cal_month: u32,
 }
 
 impl Default for EventsModalState {
     fn default() -> Self {
+        let today = Local::now().date_naive();
         Self {
             view: EventsModalView::List,
             editing_id: None,
-            open_menu_event_id: None,
             share_event: None,
             pending_match: None,
             location_kind: None,
             channel_id: None,
             recurrence_freq: "none".to_string(),
             error: None,
+            open_picker: None,
+            cal_year: today.year(),
+            cal_month: today.month(),
         }
+    }
+}
+
+fn month_label(month: u32, w: Words) -> &'static str {
+    match month {
+        1 => w.t("Janvier", "January"),
+        2 => w.t("Février", "February"),
+        3 => w.t("Mars", "March"),
+        4 => w.t("Avril", "April"),
+        5 => w.t("Mai", "May"),
+        6 => w.t("Juin", "June"),
+        7 => w.t("Juillet", "July"),
+        8 => w.t("Août", "August"),
+        9 => w.t("Septembre", "September"),
+        10 => w.t("Octobre", "October"),
+        11 => w.t("Novembre", "November"),
+        _ => w.t("Décembre", "December"),
+    }
+}
+
+fn short_month_label(month: u32, w: Words) -> &'static str {
+    match month {
+        1 => w.t("janv.", "Jan"),
+        2 => w.t("févr.", "Feb"),
+        3 => w.t("mars", "Mar"),
+        4 => w.t("avr.", "Apr"),
+        5 => w.t("mai", "May"),
+        6 => w.t("juin", "Jun"),
+        7 => w.t("juil.", "Jul"),
+        8 => w.t("août", "Aug"),
+        9 => w.t("sept.", "Sep"),
+        10 => w.t("oct.", "Oct"),
+        11 => w.t("nov.", "Nov"),
+        _ => w.t("déc.", "Dec"),
+    }
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+    NaiveDate::from_ymd_opt(ny, nm, 1)
+        .and_then(|d| d.pred_opt())
+        .map(|d| d.day())
+        .unwrap_or(30)
+}
+
+fn is_off_quarter_hour(hm: &str) -> bool {
+    NaiveTime::parse_from_str(hm.trim(), "%H:%M").is_ok_and(|t| t.minute() % 15 != 0)
+}
+
+fn is_past_calendar_day(year: i32, month: u32, day: u32, today: NaiveDate) -> bool {
+    NaiveDate::from_ymd_opt(year, month, day).is_some_and(|d| d < today)
+}
+
+fn format_date_pill(ymd: &str, w: Words) -> String {
+    if let Ok(d) = NaiveDate::parse_from_str(ymd.trim(), "%Y-%m-%d") {
+        format!("{} {} {}", d.day(), short_month_label(d.month(), w), d.year())
+    } else {
+        ymd.to_string()
     }
 }
 
@@ -140,7 +221,6 @@ impl RooftopApp {
 
     pub fn open_events_modal(&mut self, cx: &mut Context<Self>) {
         self.events_ui.view = EventsModalView::List;
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.error = None;
         self.active_modal = Some(ModalKind::Events);
         self.modal_open_seq = self.modal_open_seq.wrapping_add(1);
@@ -154,11 +234,13 @@ impl RooftopApp {
         let time_str = now.format("%H:00").to_string();
         let first_voice = self.channels.iter().find(|c| c.kind == "voice").map(|c| c.id.clone());
         self.events_ui.editing_id = None;
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.location_kind = None;
         self.events_ui.channel_id = first_voice;
         self.events_ui.recurrence_freq = "none".into();
         self.events_ui.error = None;
+        self.events_ui.open_picker = None;
+        self.events_ui.cal_year = now.date_naive().year();
+        self.events_ui.cal_month = now.date_naive().month();
         self.event_title_input.update(cx, |s, cx| s.emplace("", cx));
         self.event_desc_input.update(cx, |s, cx| s.emplace("", cx));
         self.event_date_input.update(cx, |s, cx| s.emplace(&date_str, cx));
@@ -167,14 +249,13 @@ impl RooftopApp {
         self.events_ui.view = EventsModalView::Step1;
     }
 
-    fn start_edit_event_wizard(&mut self, ev: &ServerEvent, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn start_edit_event_wizard(&mut self, ev: &ServerEvent, cx: &mut Context<Self>) {
         let loc_dt = DateTime::<Utc>::from_timestamp_millis(ev.start_at as i64)
             .map(|d| d.with_timezone(&Local))
             .unwrap_or_else(Local::now);
         let date_str = loc_dt.format("%Y-%m-%d").to_string();
         let time_str = loc_dt.format("%H:%M").to_string();
         self.events_ui.editing_id = Some(ev.id.clone());
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.location_kind = Some(ev.location_kind.clone());
         self.events_ui.channel_id = ev
             .channel_id
@@ -186,6 +267,9 @@ impl RooftopApp {
             .map(|r| r.freq.clone())
             .unwrap_or_else(|| "none".into());
         self.events_ui.error = None;
+        self.events_ui.open_picker = None;
+        self.events_ui.cal_year = loc_dt.date_naive().year();
+        self.events_ui.cal_month = loc_dt.date_naive().month();
         let title = ev.title.clone();
         let desc = ev.description.clone();
         let loc = ev.location.clone().unwrap_or_default();
@@ -199,7 +283,6 @@ impl RooftopApp {
 
     fn open_event_share_view(&mut self, ev: ServerEvent) {
         self.events_ui.share_event = Some(ev);
-        self.events_ui.open_menu_event_id = None;
         self.events_ui.view = EventsModalView::Share;
         let has_cal = self
             .events_calendar_urls
@@ -541,7 +624,7 @@ fn render_event_card(
         .items_center()
         .gap_2()
         .flex_wrap()
-        .child(icon("clock", 14., if is_live { t.c(t.green) } else { t.c(t.accent_soft) }))
+        .child(ev_emoji(if is_live { "🔴" } else { "📅" }, 14.))
         .child(
             div()
                 .text_size(fsz(13.))
@@ -613,7 +696,6 @@ fn render_event_card(
         );
     }
 
-    let loc_ico = if ev.location_kind == "voice" { "volume-2" } else { "pin" };
     let voice_ch = ev
         .channel_id
         .as_deref()
@@ -626,19 +708,31 @@ fn render_event_card(
         .unwrap_or_else(|| w.t("Salon vocal", "Voice channel").to_string());
 
     let loc_el: gpui::AnyElement = if let (Some((cid, cname)), true) = (voice_ch, interactive) {
-        text_button(SharedString::from(format!("ev-join-{eid}")), Kind::Quiet, format!("♪ {cname}"), t)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.close_active_modal(cx);
-                this.request_join_voice(&cid);
-                cx.notify();
-            }))
-            .into_any_element()
+        sign_button(
+            SharedString::from(format!("ev-join-{eid}")),
+            Kind::Quiet,
+            rooftop_r_badge(18., 5.),
+            cname,
+            t,
+        )
+        .gap(px(6.))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.close_active_modal(cx);
+            this.request_join_voice(&cid);
+            cx.notify();
+        }))
+        .into_any_element()
     } else {
+        let mark: gpui::AnyElement = if ev.location_kind == "voice" {
+            rooftop_r_badge(18., 5.).into_any_element()
+        } else {
+            ev_emoji("📍", 14.).into_any_element()
+        };
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(icon(loc_ico, 14., t.c(t.t2)))
+            .child(mark)
             .child(div().text_size(fsz(13.)).text_color(t.c(t.t2)).child(loc_label))
             .into_any_element()
     };
@@ -660,82 +754,64 @@ fn render_event_card(
             let eid_m = eid.clone();
             acts = acts.child(
                 icon_button(SharedString::from(format!("ev-more-{eid}")), 28., icon("more", 14., t.c(t.t2)), t.c(t.s3))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.events_ui.open_menu_event_id =
-                            if this.events_ui.open_menu_event_id.as_deref() == Some(eid_m.as_str()) {
-                                None
-                            } else {
-                                Some(eid_m.clone())
-                            };
+                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                        this.open_menu_at(
+                            format!("ev-more-{eid_m}"),
+                            crate::ui::menu::MenuKind::Event(eid_m.clone()),
+                            ev.position(),
+                            false,
+                        );
                         cx.notify();
                     })),
             );
         }
         let ev_share = ev.clone();
         acts = acts.child(
-            text_button(SharedString::from(format!("ev-share-{eid}")), Kind::Soft, w.t("Partager", "Share"), t)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.open_event_share_view(ev_share.clone());
-                    cx.notify();
-                })),
-        );
-        let eid_int = eid.clone();
-        let next_status = if is_interested { "none" } else { "interested" };
-        let int_label = if is_interested {
-            format!("✓ {}", w.t("Intéressé(e)", "Interested"))
-        } else {
-            w.t("Intéressé(e)", "Interested").to_string()
-        };
-        acts = acts.child(
-            text_button(
-                SharedString::from(format!("ev-int-{eid}")),
-                if is_interested { Kind::Primary } else { Kind::Soft },
-                int_label,
+            sign_button(
+                SharedString::from(format!("ev-share-{eid}")),
+                Kind::Soft,
+                icon("external-link", 13., t.c(t.t2)),
+                w.t("Partager", "Share"),
                 t,
             )
+            .gap(px(6.))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.send_server_raw(ClientMessage::EventRsvp {
-                    id: eid_int.clone(),
-                    status: next_status.into(),
-                });
+                this.open_event_share_view(ev_share.clone());
                 cx.notify();
             })),
         );
+        let eid_int = eid.clone();
+        let next_status = if is_interested { "none" } else { "interested" };
+        let mut int_btn = sign_button(
+            SharedString::from(format!("ev-int-{eid}")),
+            if is_interested { Kind::Flat } else { Kind::Soft },
+            icon(
+                if is_interested { "check" } else { "bell" },
+                13.,
+                if is_interested { t.c(t.s0) } else { t.c(t.t2) },
+            ),
+            w.t("Intéressé(e)", "Interested"),
+            t,
+        )
+        .gap(px(6.))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.send_server_raw(ClientMessage::EventRsvp {
+                id: eid_int.clone(),
+                status: next_status.into(),
+            });
+            cx.notify();
+        }));
+        if is_interested {
+            int_btn = int_btn
+                .bg(t.c(t.green))
+                .text_color(t.c(t.s0))
+                .hover(move |s| s.opacity(0.92));
+        }
+        acts = acts.child(int_btn);
         foot = foot.child(acts);
     }
 
-    card = card.child(foot);
-
-    if interactive && can_manage && app.events_ui.open_menu_event_id.as_deref() == Some(eid.as_str()) {
-        let ev_edit = ev.clone();
-        let eid_del = eid.clone();
-        card = card.child(
-            div()
-                .pt_2()
-                .border_t_1()
-                .border_color(t.hairline())
-                .flex()
-                .justify_end()
-                .gap_2()
-                .child(
-                    text_button(SharedString::from(format!("ev-edit-{eid}")), Kind::Quiet, w.t("Modifier", "Edit"), t)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.start_edit_event_wizard(&ev_edit, cx);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    text_button(SharedString::from(format!("ev-del-{eid}")), Kind::Danger, w.t("Supprimer", "Delete"), t)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.send_server_raw(ClientMessage::EventDelete { id: eid_del.clone() });
-                            this.events_ui.open_menu_event_id = None;
-                            cx.notify();
-                        })),
-                ),
-        );
-    }
-
-    card
+    card.child(foot)
 }
 
 fn render_list_modal(
@@ -763,7 +839,7 @@ fn render_list_modal(
         .flex()
         .items_center()
         .gap_3()
-        .child(icon("clock", 18., t.c(t.t2)))
+        .child(ev_emoji("📅", 16.))
         .child(
             div()
                 .text_size(fsz(16.))
@@ -856,7 +932,7 @@ fn render_step1_modal(
         .map(|c| (c.id.clone(), c.name.clone()))
         .collect();
 
-    let radio_card = |id: &'static str, selected: bool, ico: &'static str, title: &'static str, sub: &'static str| {
+    let radio_card = |id: &'static str, selected: bool, mark: gpui::AnyElement, title: &'static str, sub: &'static str| {
         div()
             .id(id)
             .role(gpui::Role::Button)
@@ -895,7 +971,7 @@ fn render_step1_modal(
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icon(ico, 15., t.c(t.t2)))
+                            .child(mark)
                             .child(
                                 div()
                                     .text_size(fsz(14.))
@@ -939,7 +1015,7 @@ fn render_step1_modal(
             radio_card(
                 "ev-loc-voice",
                 voice_selected,
-                "volume-2",
+                rooftop_r_badge(18., 5.).into_any_element(),
                 w.t("Salon vocal", "Voice channel"),
                 w.t(
                     "Rejoins tes ami(e)s en vocal, vidéo, partage d'écran et Go Live.",
@@ -958,7 +1034,7 @@ fn render_step1_modal(
             radio_card(
                 "ev-loc-ext",
                 ext_selected,
-                "pin",
+                ev_emoji("📍", 15.).into_any_element(),
                 w.t("Ailleurs", "Somewhere else"),
                 w.t("Salon textuel, lien externe ou en personne.", "Text channel, external link, or in person."),
             )
@@ -990,11 +1066,18 @@ fn render_step1_modal(
                         .children(voice_chans.into_iter().map(|(cid, cname)| {
                             let on = app.events_ui.channel_id.as_deref() == Some(cid.as_str());
                             let id_c = cid.clone();
-                            choice_chip(SharedString::from(format!("ev-vch-{cid}")), format!("♪ {cname}"), on, t)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.events_ui.channel_id = Some(id_c.clone());
-                                    cx.notify();
-                                }))
+                            sign_button(
+                                SharedString::from(format!("ev-vch-{cid}")),
+                                if on { Kind::Primary } else { Kind::Soft },
+                                rooftop_r_badge(16., 4.),
+                                cname,
+                                t,
+                            )
+                            .gap(px(6.))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.events_ui.channel_id = Some(id_c.clone());
+                                cx.notify();
+                            }))
                         })),
                 ),
         );
@@ -1100,6 +1183,11 @@ fn render_step2_modal(
         );
     }
 
+    let cur_date = app.event_date_input.read(cx).as_str().trim().to_string();
+    let cur_time = app.event_time_input.read(cx).as_str().trim().to_string();
+    let date_open = app.events_ui.open_picker == Some("date");
+    let time_open = app.events_ui.open_picker == Some("time");
+
     body = body
         .child(labelled_field(
             "ev-title",
@@ -1114,25 +1202,311 @@ fn render_step2_modal(
             div()
                 .flex()
                 .gap_2()
-                .child(labelled_field(
-                    "ev-date",
-                    w.t("Date de début *", "Start date *"),
-                    "2026-12-28",
-                    &app.event_date_input,
-                    t,
-                    window,
-                    cx,
-                ))
-                .child(labelled_field(
-                    "ev-time",
-                    w.t("Heure de début *", "Start time *"),
-                    "21:00",
-                    &app.event_time_input,
-                    t,
-                    window,
-                    cx,
-                )),
-        )
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(fsz(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.c(t.t1))
+                                .child(w.t("Date de début *", "Start date *")),
+                        )
+                        .child(
+                            div() // piece-ok: clickable date field trigger
+                                .id("ev-date-btn")
+                                .role(gpui::Role::Button)
+                                .aria_label(w.t("Date de début *", "Start date *"))
+                                .px_3()
+                                .py(px(8.))
+                                .rounded(px(8.))
+                                .bg(t.c(t.s0))
+                                .border_1()
+                                .border_color(if date_open { t.c(t.accent) } else { t.hairline_strong() })
+                                .hover(move |s| s.bg(t.c(t.s2)))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if this.events_ui.open_picker == Some("date") {
+                                        this.events_ui.open_picker = None;
+                                    } else {
+                                        let raw = this.event_date_input.read(cx).as_str().trim().to_string();
+                                        if let Ok(d) = NaiveDate::parse_from_str(&raw, "%Y-%m-%d") {
+                                            this.events_ui.cal_year = d.year();
+                                            this.events_ui.cal_month = d.month();
+                                        }
+                                        this.events_ui.open_picker = Some("date");
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .text_size(fsz(13.))
+                                        .text_color(t.c(t.t1))
+                                        .child(format_date_pill(&cur_date, w)),
+                                )
+                                .child(icon("calendar", 14., t.c(t.t2))),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(fsz(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.c(t.t1))
+                                .child(w.t("Heure de début *", "Start time *")),
+                        )
+                        .child(
+                            div() // piece-ok: clickable time field trigger
+                                .id("ev-time-btn")
+                                .role(gpui::Role::Button)
+                                .aria_label(w.t("Heure de début *", "Start time *"))
+                                .px_3()
+                                .py(px(8.))
+                                .rounded(px(8.))
+                                .bg(t.c(t.s0))
+                                .border_1()
+                                .border_color(if time_open { t.c(t.accent) } else { t.hairline_strong() })
+                                .hover(move |s| s.bg(t.c(t.s2)))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.events_ui.open_picker = if this.events_ui.open_picker == Some("time") {
+                                        None
+                                    } else {
+                                        Some("time")
+                                    };
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .text_size(fsz(13.))
+                                        .text_color(t.c(t.t1))
+                                        .child(if cur_time.is_empty() { "21:00".to_string() } else { cur_time.clone() }),
+                                )
+                                .child(icon("chevron-down", 14., t.c(t.t2))),
+                        ),
+                ),
+        );
+
+    if date_open {
+        let yr = app.events_ui.cal_year;
+        let mo = app.events_ui.cal_month;
+        let today = Local::now().date_naive();
+        let selected = NaiveDate::parse_from_str(&cur_date, "%Y-%m-%d").ok();
+        let first_dow = NaiveDate::from_ymd_opt(yr, mo, 1)
+            .map(|d| d.weekday().num_days_from_monday())
+            .unwrap_or(0);
+        let total_days = days_in_month(yr, mo);
+        let wk_labels = [
+            w.t("Lun", "Mon"),
+            w.t("Mar", "Tue"),
+            w.t("Mer", "Wed"),
+            w.t("Jeu", "Thu"),
+            w.t("Ven", "Fri"),
+            w.t("Sam", "Sat"),
+            w.t("Dim", "Sun"),
+        ];
+        let mut cal_box = div()
+            .p_2()
+            .rounded(px(10.))
+            .bg(t.c(t.s0))
+            .border_1()
+            .border_color(t.hairline_strong())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        icon_button("ev-cal-prev", 26., icon("chevron-left", 14., t.c(t.t2)), t.c(t.s3))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.events_ui.cal_month <= 1 {
+                                    this.events_ui.cal_month = 12;
+                                    this.events_ui.cal_year -= 1;
+                                } else {
+                                    this.events_ui.cal_month -= 1;
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(fsz(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(t.c(t.t1))
+                            .child(format!("{} {yr}", month_label(mo, w))),
+                    )
+                    .child(
+                        icon_button("ev-cal-next", 26., icon("chevron-right", 14., t.c(t.t2)), t.c(t.s3))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if this.events_ui.cal_month >= 12 {
+                                    this.events_ui.cal_month = 1;
+                                    this.events_ui.cal_year += 1;
+                                } else {
+                                    this.events_ui.cal_month += 1;
+                                }
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_1()
+                    .children(wk_labels.into_iter().map(|lbl| {
+                        div()
+                            .flex_1()
+                            .flex()
+                            .justify_center()
+                            .text_size(fsz(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(t.c(t.t3))
+                            .child(lbl)
+                    })),
+            );
+
+        let mut cells: Vec<Option<u32>> = vec![None; first_dow as usize];
+        for d in 1..=total_days {
+            cells.push(Some(d));
+        }
+        while cells.len() % 7 != 0 {
+            cells.push(None);
+        }
+        for row_chunk in cells.chunks(7) {
+            let mut row = div().flex().gap_1();
+            for &cell in row_chunk {
+                if let Some(day) = cell {
+                    let dt = NaiveDate::from_ymd_opt(yr, mo, day);
+                    let is_past = is_past_calendar_day(yr, mo, day, today);
+                    let is_today = dt == Some(today);
+                    let is_sel = dt.is_some() && dt == selected;
+                    let ymd = format!("{yr:04}-{mo:02}-{day:02}");
+                    let mut btn = div() // piece-ok: calendar day cell
+                        .id(SharedString::from(format!("ev-day-{ymd}")))
+                        .flex_1()
+                        .h(px(28.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(if is_sel || is_today { t.c(t.accent) } else { t.c(t.s0) })
+                        .when(is_sel, |el| el.bg(t.c(t.accent)))
+                        .when(!is_sel && !is_past, |el| el.hover(move |s| s.bg(t.c(t.s3))))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(fsz(12.5))
+                        .font_weight(if is_sel { FontWeight::BOLD } else { FontWeight::NORMAL })
+                        .text_color(if is_sel { on_fill() } else { t.c(t.t1) })
+                        .when(is_past, |el| el.opacity(0.32))
+                        .when(!is_past, |el| el.cursor_pointer())
+                        .child(day.to_string());
+                    if !is_past {
+                        btn = btn.on_click(cx.listener(move |this, _, _, cx| {
+                            this.event_date_input.update(cx, |s, cx| s.emplace(&ymd, cx));
+                            this.events_ui.open_picker = None;
+                            cx.notify();
+                        }));
+                    }
+                    row = row.child(btn);
+                } else {
+                    row = row.child(div().flex_1().h(px(28.)));
+                }
+            }
+            cal_box = cal_box.child(row);
+        }
+        body = body.child(cal_box);
+    } else if time_open {
+        let mut slots_box = div()
+            .id("ev-time-slots")
+            .max_h(px(180.))
+            .overflow_y_scroll()
+            .p_2()
+            .rounded(px(10.))
+            .bg(t.c(t.s0))
+            .border_1()
+            .border_color(t.hairline_strong())
+            .flex()
+            .flex_col()
+            .gap_1();
+        if is_off_quarter_hour(&cur_time) {
+            let v_keep = cur_time.clone();
+            slots_box = slots_box.child(
+                div() // piece-ok: custom off-boundary time slot cell
+                    .id("ev-ts-custom")
+                    .py(px(6.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(t.c(t.accent))
+                    .bg(t.c(t.accent))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(fsz(12.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(on_fill())
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.event_time_input.update(cx, |s, cx| s.emplace(&v_keep, cx));
+                        this.events_ui.open_picker = None;
+                        cx.notify();
+                    }))
+                    .child(cur_time.clone()),
+            );
+        }
+        for hour in 0u32..24 {
+            let mut row = div().flex().gap_1();
+            for min in [0u32, 15, 30, 45] {
+                let val = format!("{hour:02}:{min:02}");
+                let is_sel = val == cur_time;
+                let v_click = val.clone();
+                row = row.child(
+                    div() // piece-ok: time slot cell
+                        .id(SharedString::from(format!("ev-ts-{val}")))
+                        .flex_1()
+                        .py(px(6.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(if is_sel { t.c(t.accent) } else { t.hairline() })
+                        .bg(if is_sel { t.c(t.accent) } else { t.c(t.s2) })
+                        .when(!is_sel, |el| el.hover(move |s| s.bg(t.c(t.s3))))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(fsz(12.5))
+                        .font_weight(if is_sel { FontWeight::BOLD } else { FontWeight::NORMAL })
+                        .text_color(if is_sel { on_fill() } else { t.c(t.t1) })
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.event_time_input.update(cx, |s, cx| s.emplace(&v_click, cx));
+                            this.events_ui.open_picker = None;
+                            cx.notify();
+                        }))
+                        .child(val),
+                );
+            }
+            slots_box = slots_box.child(row);
+        }
+        body = body.child(slots_box);
+    }
+
+    body = body
         .child(
             div()
                 .flex()
@@ -1342,15 +1716,18 @@ fn render_share_modal(
         .gap_2()
         .flex_wrap()
         .child(
-            text_button("ev-sh-gcal", Kind::Soft, "Google Agenda", t)
+            sign_button("ev-sh-gcal", Kind::Soft, ev_emoji("📅", 13.5), "Google Agenda", t)
+                .gap(px(6.))
                 .on_click(move |_, _, _| { let _ = open::that(&gcal_url); }),
         )
         .child(
-            text_button("ev-sh-outlook", Kind::Soft, "Outlook", t)
+            sign_button("ev-sh-outlook", Kind::Soft, ev_emoji("📆", 13.5), "Outlook", t)
+                .gap(px(6.))
                 .on_click(move |_, _, _| { let _ = open::that(&outlook_url); }),
         )
         .child(
-            text_button("ev-sh-ics", Kind::Soft, w.t("Apple / .ics", "Apple / .ics"), t)
+            sign_button("ev-sh-ics", Kind::Soft, ev_emoji("🗓️", 13.5), w.t("Apple / .ics", "Apple / .ics"), t)
+                .gap(px(6.))
                 .on_click(cx.listener(move |this, _, _, _| {
                     this.open_event_ics_locally(&ev_for_ics);
                 })),
@@ -1358,7 +1735,8 @@ fn render_share_modal(
     if let Some(u) = feed_url {
         let wcal = webcal_url(&u);
         cal_btns = cal_btns.child(
-            text_button("ev-sh-sub", Kind::Quiet, w.t("Abonner mon agenda", "Subscribe feed"), t)
+            sign_button("ev-sh-sub", Kind::Soft, ev_emoji("🔗", 13.5), w.t("Abonner mon agenda", "Subscribe feed"), t)
+                .gap(px(6.))
                 .on_click(move |_, _, _| { let _ = open::that(&wcal); }),
         );
     }
@@ -1381,16 +1759,13 @@ fn render_share_modal(
                 .gap_2()
                 .child(
                     div()
-                        .w(px(52.))
-                        .h(px(52.))
-                        .rounded_full()
-                        .bg(t.c(t.s0))
-                        .border_1()
-                        .border_color(t.hairline_strong())
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icon("clock", 22., t.c(t.t1))),
+                        .gap_3()
+                        .child(ev_emoji("✨", 18.))
+                        .child(rooftop_r_badge(52., 14.))
+                        .child(ev_emoji("✨", 18.)),
                 )
                 .child(
                     div()
@@ -1457,4 +1832,54 @@ fn render_share_modal(
                 )
                 .child(cal_btns),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{days_in_month, is_off_quarter_hour, is_past_calendar_day};
+    use chrono::{Datelike, NaiveDate};
+
+    #[test]
+    fn off_quarter_hour_preserves_custom_times() {
+        assert!(is_off_quarter_hour("21:10"));
+        assert!(is_off_quarter_hour("00:01"));
+        assert!(is_off_quarter_hour("23:59"));
+        assert!(!is_off_quarter_hour("21:00"));
+        assert!(!is_off_quarter_hour("21:15"));
+        assert!(!is_off_quarter_hour("21:30"));
+        assert!(!is_off_quarter_hour("21:45"));
+        assert!(!is_off_quarter_hour(""));
+        assert!(!is_off_quarter_hour("25:10"));
+    }
+
+    #[test]
+    fn past_calendar_day_uses_pure_civil_dates_across_dst_and_boundaries() {
+        // European & US DST transition days (spring forward / fall back)
+        for (y, m, d) in [(2026, 3, 29), (2026, 10, 25), (2026, 3, 8), (2026, 11, 1)] {
+            let today = NaiveDate::from_ymd_opt(y, m, d).unwrap();
+            let yesterday = today.pred_opt().unwrap();
+            let tomorrow = today.succ_opt().unwrap();
+            assert!(is_past_calendar_day(yesterday.year(), yesterday.month(), yesterday.day(), today));
+            assert!(!is_past_calendar_day(y, m, d, today));
+            assert!(!is_past_calendar_day(tomorrow.year(), tomorrow.month(), tomorrow.day(), today));
+        }
+
+        // Year rollover and leap day
+        let jan1 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        assert!(is_past_calendar_day(2026, 12, 31, jan1));
+        assert!(!is_past_calendar_day(2027, 1, 1, jan1));
+
+        let leap = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
+        assert!(is_past_calendar_day(2028, 2, 28, leap));
+        assert!(!is_past_calendar_day(2028, 2, 29, leap));
+        assert!(!is_past_calendar_day(2028, 3, 1, leap));
+    }
+
+    #[test]
+    fn days_in_month_handles_leap_years_and_year_end() {
+        assert_eq!(days_in_month(2026, 2), 28);
+        assert_eq!(days_in_month(2028, 2), 29);
+        assert_eq!(days_in_month(2026, 4), 30);
+        assert_eq!(days_in_month(2026, 12), 31);
+    }
 }

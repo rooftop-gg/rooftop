@@ -6,6 +6,7 @@ mod chat_style;
 mod composer;
 mod connection;
 mod dock;
+mod event;
 mod friend;
 mod invite;
 mod language;
@@ -108,6 +109,8 @@ pub enum MenuKind {
     RoomNotify(String),
     /// The pinned messages of a room or a conversation, under the pin of its head.
     Pins { is_dm: bool, target: String },
+    /// Floating actions popup for a scheduled server event card (`···` button).
+    Event(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,6 +224,7 @@ pub fn render_open_menu(
         MenuKind::AppLang => 240.0,
         MenuKind::RoomNotify(_) => 252.0,
         MenuKind::Pins { .. } => 420.0,
+        MenuKind::Event(_) => 212.0,
         _ => 256.0,
     };
     let max_w = (vp_w - 2.0 * MENU_MARGIN).max(180.0);
@@ -412,6 +416,7 @@ fn fill_root(
         MenuKind::AppLang => language::app_language(app, card, w, t, cx),
         MenuKind::RoomNotify(id) => room::room_notify(app, card, id, w, t, cx),
         MenuKind::Pins { is_dm, target } => pins::pins(app, card, *is_dm, target, w, t, cx),
+        MenuKind::Event(id) => event::event(app, card, id, w, t, cx),
     }
 }
 

@@ -84,6 +84,7 @@ pub const SVG_ASSETS: &[(&str, &[u8])] = &[
     ("icons/smartphone.svg", include_bytes!("../../../assets/icons/smartphone.svg")),
     ("icons/globe.svg", include_bytes!("../../../assets/icons/globe.svg")),
     ("icons/clock.svg", include_bytes!("../../../assets/icons/clock.svg")),
+    ("icons/calendar.svg", include_bytes!("../../../assets/icons/calendar.svg")),
     ("icons/info.svg", include_bytes!("../../../assets/icons/info.svg")),
     ("icons/refresh-cw.svg", include_bytes!("../../../assets/icons/refresh-cw.svg")),
     ("icons/square.svg", include_bytes!("../../../assets/icons/square.svg")),
