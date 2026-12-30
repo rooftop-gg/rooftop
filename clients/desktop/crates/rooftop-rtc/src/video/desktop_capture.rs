@@ -64,7 +64,15 @@ pub struct ScreenEntry {
     not(any(target_os = "windows", target_os = "macos", target_os = "linux")),
     allow(dead_code)
 )]
-pub fn pick_source(screens: &[ScreenEntry], wanted: &Wanted) -> Option<Pick> {
+///
+/// `screens_on_system` is what Windows, macOS or X11 count themselves: the capturer leaves out a
+/// screen it cannot open (a game in exclusive fullscreen on it), and the only one left in its list
+/// is then the wrong one.
+pub fn pick_source(
+    screens: &[ScreenEntry],
+    screens_on_system: usize,
+    wanted: &Wanted,
+) -> Option<Pick> {
     match wanted {
         Wanted::Window(id) => Some(Pick::Source(*id)),
         Wanted::Screen(ScreenKey::OnlyScreen { screens_on_system }) => {
@@ -77,7 +85,7 @@ pub fn pick_source(screens: &[ScreenEntry], wanted: &Wanted) -> Option<Pick> {
                 }
             }
             match screens {
-                [only] => Some(Pick::Source(only.id)),
+                [only] if screens_on_system == 1 => Some(Pick::Source(only.id)),
                 _ => None,
             }
         }
@@ -129,6 +137,22 @@ impl ContinuousCapture {
     pub fn grab(&mut self) -> Grab {
         Grab::Permanent
     }
+
+    pub fn is_on_wanted_screen(&self) -> bool {
+        true
+    }
+}
+
+/// The names of the capturer's screens from Windows' own list, both counted by display device.
+/// Nothing when one of them is not there: they are not counted alike, and any guess could be the
+/// wrong screen.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn name_by_device_index(source_ids: &[u64], devices: &[ScreenEntry]) -> Vec<ScreenEntry> {
+    source_ids
+        .iter()
+        .map(|id| devices.iter().find(|d| d.id == *id).cloned())
+        .collect::<Option<Vec<_>>>()
+        .unwrap_or_default()
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -154,6 +178,8 @@ mod imp {
     pub struct ContinuousCapture {
         capturer: DesktopCapturer,
         slot: Arc<parking_lot::Mutex<Slot>>,
+        wanted: Wanted,
+        pick: Pick,
         /// Name for the capture bench line (`capture-bench <backend> …`).
         pub backend: &'static str,
     }
@@ -177,7 +203,7 @@ mod imp {
                 Wanted::Screen(ScreenKey::Name(_)) => os::screens(&capturer),
                 _ => Vec::new(),
             };
-            let pick = pick_source(&screens, wanted)?;
+            let pick = pick_source(&screens, os::screens_on_system(), wanted)?;
             let slot = Arc::new(parking_lot::Mutex::new(Slot::default()));
             let cb_slot = slot.clone();
             let mut scratch: Vec<u8> = Vec::new();
@@ -226,8 +252,20 @@ mod imp {
             Some(Self {
                 capturer,
                 slot,
+                wanted: wanted.clone(),
+                pick,
                 backend,
             })
+        }
+
+        /// Whether the chosen screen still is the one this capture gives. Only Windows renumbers
+        /// its screens under a running capture.
+        pub fn is_on_wanted_screen(&self) -> bool {
+            if !cfg!(target_os = "windows") || !matches!(self.wanted, Wanted::Screen(ScreenKey::Name(_))) {
+                return true;
+            }
+            let screens = os::screens(&self.capturer);
+            pick_source(&screens, os::screens_on_system(), &self.wanted) == Some(self.pick)
         }
 
         /// Ask for the newest picture (the callback runs during `capture_frame`).
@@ -316,10 +354,9 @@ mod imp {
         }
 
         /// Resolve each libwebrtc screen source to its Windows GDI device name (`\\.\DISPLAY1`).
-        /// Prefer authoritative `display_id` (HMONITOR) or `title` from libwebrtc's own source list;
-        /// on multi-monitor setups where libwebrtc returns opaque indices without HMONITOR/title,
-        /// only map by `EnumDisplayDevicesW` when every attached non-mirror display matches 1:1,
-        /// otherwise return empty so `pick_source` safely stays on HMONITOR-pinned xcap (never the wrong screen).
+        /// Its own `display_id` (HMONITOR) or title when it gives one, else the number of the display
+        /// device. A screen it leaves out is simply not in the list, and `pick_source` then stays on
+        /// xcap, pinned to the chosen HMONITOR (never the wrong screen).
         pub fn screens(capturer: &DesktopCapturer) -> Vec<ScreenEntry> {
             use windows::Win32::Graphics::Gdi::{
                 DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP,
@@ -350,16 +387,12 @@ mod imp {
             if direct.len() == sources.len() {
                 return direct;
             }
-            // Single-monitor system: unambiguous regardless of opaque index.
-            if sources.len() == 1 {
-                let only_name = hmon_names.values().next().cloned().unwrap_or_default();
-                return vec![ScreenEntry {
-                    id: sources[0].id(),
-                    name: only_name,
-                }];
+            // A single screen on the system: no need of its number.
+            if let ([only], 1) = (sources.as_slice(), screens_on_system()) {
+                let name = hmon_names.values().next().cloned().unwrap_or_default();
+                return vec![ScreenEntry { id: only.id(), name }];
             }
-            // Multi-monitor fallback: map via EnumDisplayDevicesW ONLY when every active desktop
-            // display's GDI index matches libwebrtc's source IDs 1:1 (zero gaps / swapped DXGI order).
+            // Else by the number of the display device, which libwebrtc's DirectX capture uses too.
             let mut gdi = Vec::new();
             for index in 0u32..64 {
                 let mut device = DISPLAY_DEVICEW {
@@ -388,18 +421,13 @@ mod imp {
                     name: String::from_utf16_lossy(&device.DeviceName[..len]),
                 });
             }
-            let ids_match = gdi.len() == sources.len()
-                && gdi.iter().all(|g| sources.iter().any(|s| s.id() == g.id));
-            if ids_match {
-                gdi
-            } else {
-                rooftop_core::diag::log(format!(
-                    "desktop capture win: ambiguous multi-monitor mapping (libwebrtc={} gdi={}), keeping HMONITOR-pinned xcap",
-                    sources.len(),
-                    gdi.len()
-                ));
-                Vec::new()
-            }
+            let ids: Vec<u64> = sources.iter().map(|s| s.id()).collect();
+            super::super::name_by_device_index(&ids, &gdi)
+        }
+
+        pub fn screens_on_system() -> usize {
+            use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CMONITORS};
+            unsafe { GetSystemMetrics(SM_CMONITORS) }.max(0) as usize
         }
     }
 
@@ -419,6 +447,11 @@ mod imp {
         /// Screens are never looked up by name on macOS (`ScreenKey::OnlyScreen`).
         pub fn screens(_capturer: &DesktopCapturer) -> Vec<ScreenEntry> {
             Vec::new()
+        }
+
+        /// Not read either: `ScreenKey::OnlyScreen` carries it.
+        pub fn screens_on_system() -> usize {
+            0
         }
     }
 
@@ -449,6 +482,10 @@ mod imp {
             b"_NET_WM_WINDOW_TYPE",
             b"_NET_WM_WINDOW_TYPE_NORMAL",
         ];
+
+        pub fn screens_on_system() -> usize {
+            xcap::Monitor::all().map_or(0, |all| all.len())
+        }
 
         fn window_atoms_exist() -> bool {
             use x11rb::protocol::xproto::ConnectionExt;
@@ -502,7 +539,7 @@ mod tests {
     #[test]
     fn a_window_keeps_its_id() {
         assert_eq!(
-            pick_source(&[], &Wanted::Window(0x0004_0a2c)),
+            pick_source(&[], 2, &Wanted::Window(0x0004_0a2c)),
             Some(Pick::Source(0x0004_0a2c))
         );
     }
@@ -514,13 +551,13 @@ mod tests {
                 screens_on_system: n,
             })
         };
-        assert_eq!(pick_source(&[], &only(1)), Some(Pick::Default));
+        assert_eq!(pick_source(&[], 1, &only(1)), Some(Pick::Default));
         assert_eq!(
-            pick_source(&[], &only(2)),
+            pick_source(&[], 2, &only(2)),
             None,
             "two screens: xcap, never the wrong one"
         );
-        assert_eq!(pick_source(&[], &only(0)), None);
+        assert_eq!(pick_source(&[], 0, &only(0)), None);
     }
 
     #[test]
@@ -529,6 +566,7 @@ mod tests {
         assert_eq!(
             pick_source(
                 &screens,
+                2,
                 &Wanted::Screen(ScreenKey::Name(r"\\.\DISPLAY3".into()))
             ),
             Some(Pick::Source(2)),
@@ -537,6 +575,7 @@ mod tests {
         assert_eq!(
             pick_source(
                 &screens,
+                2,
                 &Wanted::Screen(ScreenKey::Name(r"\\.\DISPLAY2".into()))
             ),
             None,
@@ -548,13 +587,59 @@ mod tests {
     fn the_only_screen_is_taken_when_names_differ() {
         let screens = [entry(u64::MAX, "")];
         assert_eq!(
-            pick_source(&screens, &Wanted::Screen(ScreenKey::Name("DP-1".into()))),
+            pick_source(&screens, 1, &Wanted::Screen(ScreenKey::Name("DP-1".into()))),
             Some(Pick::Source(u64::MAX))
         );
         assert_eq!(
-            pick_source(&[], &Wanted::Screen(ScreenKey::Name("DP-1".into()))),
+            pick_source(&[], 1, &Wanted::Screen(ScreenKey::Name("DP-1".into()))),
             None
         );
+    }
+
+    /// Dec. 2026, Counter-Strike in exclusive fullscreen on the first of two screens: the capturer
+    /// could not open that screen and left it out, so its list held the second one alone, and the
+    /// second screen went out in the call instead of the first.
+    #[test]
+    fn the_other_screen_never_stands_for_one_the_capturer_left_out() {
+        let devices = [entry(0, r"\\.\DISPLAY1"), entry(4, r"\\.\DISPLAY5")];
+        let first = Wanted::Screen(ScreenKey::Name(r"\\.\DISPLAY1".into()));
+        let all = name_by_device_index(&[0, 4], &devices);
+        assert_eq!(pick_source(&all, 2, &first), Some(Pick::Source(0)));
+        let left = name_by_device_index(&[4], &devices);
+        assert_eq!(left, [entry(4, r"\\.\DISPLAY5")]);
+        assert_eq!(pick_source(&left, 2, &first), None, "xcap, never the other screen");
+        assert_eq!(pick_source(&[entry(0, "")], 2, &first), None, "nor one without a name");
+        // Counted differently on both sides: no guess.
+        assert!(name_by_device_index(&[0, 1], &devices).is_empty());
+    }
+
+    /// Real run on this Windows computer's screens, best with two of different sizes. Nothing shows,
+    /// nothing is kept: `cargo test every_screen_gives_its_own_picture -- --ignored --nocapture`
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore]
+    fn every_screen_gives_its_own_picture() {
+        use livekit::webrtc::video_frame::VideoBuffer;
+        use std::time::Instant;
+        for screen in xcap::Monitor::all().expect("screens") {
+            let (name, w, h) = (screen.name().unwrap(), screen.width().unwrap(), screen.height().unwrap());
+            let wanted = Wanted::Screen(ScreenKey::Name(name.clone()));
+            let mut cap = ContinuousCapture::open(&wanted, 3840, 2160).expect("a capture");
+            let mut seen = None;
+            for _ in 0..60 {
+                if let Grab::Frame { i420, source_height, .. } = cap.grab() {
+                    seen = Some((i420.width(), i420.height(), source_height));
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            let asked = Instant::now();
+            for _ in 0..50 {
+                assert!(cap.is_on_wanted_screen(), "{name}");
+            }
+            println!("{name} {w}x{h}: picture {seen:?}, right-screen check {:?} each", asked.elapsed() / 50);
+            assert_eq!(seen, Some((w, h, h)), "{name}");
+        }
     }
 
     /// Real X11 run, under Xvfb only (never on a desktop session):

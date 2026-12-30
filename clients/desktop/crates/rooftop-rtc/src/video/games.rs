@@ -8,7 +8,7 @@ const NOT_GAMES: &[&str] = &[
     "kitty", "alacritty", "wezterm", "ghostty", "explorer", "finder", "nautilus", "dolphin",
     "nemo", "thunar", "libreoffice", "powerpnt", "powerpoint", "keynote", "winword", "excel",
     "acrobat", "obs", "discord", "slack", "teams", "zoom", "spotify", "blender", "gimp", "krita",
-    "photoshop",
+    "photoshop", "claude",
 ];
 
 /// Launchers and helpers living in game folders that are not the game itself.
