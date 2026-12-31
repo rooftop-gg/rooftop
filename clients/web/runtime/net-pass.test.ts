@@ -19,6 +19,7 @@ class Line {
   send(text: string): void {
     const message = JSON.parse(text) as { t: string; account?: string }
     this.said.push(message)
+    if (message.t === 'ping') { queueMicrotask(() => this.hears({ t: 'pong' })); return }
     if (message.t === 'hello' && Line.answers) this.hears(Line.answers(message.account))
   }
   close(): void { this.readyState = 3; this.onclose?.() }
