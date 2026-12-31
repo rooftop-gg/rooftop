@@ -136,10 +136,10 @@ try {
   await desk.click({ id: `room-row-${inAtelier?.id}` })
   check('the desktop talks in Atelier', !!(await desk.until((s) => s.voice === inAtelier?.id)))
   const atelierSlug = new URL(String(atelier)).hostname.split('.')[0]
-  check('Atelier is a recent server on the desktop', !!(await desk.until((s) => s.spaces.find((sp) => sp.slug === atelierSlug && sp.kind === 'recent'), 15_000)))
+  check('Atelier, a public server come into, is on the desktop list', !!(await desk.until((s) => s.spaces.find((sp) => sp.slug === atelierSlug), 15_000)))
   await desk.click({ id: 'space-srv-head' })
-  const recent = await desk.find({ id: 'ms-leave' })
-  check('its menu says « Quitter le serveur » too', recent?.label === 'Quitter le serveur', recent?.label)
+  const leave = await desk.find({ id: 'ms-leave' })
+  check('its menu says « Quitter le serveur » too', leave?.label === 'Quitter le serveur', leave?.label)
   desk.key('Escape')
 } catch (error) {
   check('the run went to its end', false, error.stack)

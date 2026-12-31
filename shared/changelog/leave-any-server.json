@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "new",
+      "fr": "Tu peux quitter n'importe quel serveur, même Rooftop, depuis son menu ou Découvrir, sauf si tu en es propriétaire.",
+      "en": "You can now leave any server, even Rooftop, from its menu or Discover, unless you own it.",
+      "es": "Ya puedes salir de cualquier servidor, incluso Rooftop, desde su menú o Descubrir, salvo si eres el propietario.",
+      "es-419": "Ya puedes salir de cualquier servidor, incluso Rooftop, desde su menú o Descubrir, salvo si eres el propietario.",
+      "pt": "Agora você pode sair de qualquer servidor, até do Rooftop, pelo menu dele ou em Descobrir, exceto se for o dono.",
+      "pt-PT": "Já podes sair de qualquer servidor, até do Rooftop, no menu dele ou em Descobrir, exceto se fores o dono.",
+      "de": "Du kannst jetzt jeden Server verlassen, auch Rooftop, über sein Menü oder Entdecken, außer er gehört dir.",
+      "ja": "自分が所有していないサーバーなら、Rooftop も含めて、メニューや「見つける」から退出できるようになりました。",
+      "zh-CN": "现在你可以从服务器菜单或“发现”页退出任何服务器，包括 Rooftop，你自己拥有的除外。",
+      "zh-TW": "現在你可以從伺服器選單或「探索」頁退出任何伺服器，包括 Rooftop，你自己擁有的除外。",
+      "ar": "يمكنك الآن مغادرة أي خادم، حتى Rooftop، من قائمته أو من صفحة الاستكشاف، إلا إذا كنت مالكه."
+    },
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Un serveur public que tu rejoins apparaît toujours dans ta liste : plus de notifications d'un serveur introuvable.",
+      "en": "A public server you join always shows in your list, so no more notifications from a server you can't find.",
+      "es": "Un servidor público al que te unes siempre aparece en tu lista: no más avisos de un servidor que no encuentras.",
+      "es-419": "Un servidor público al que te unes siempre aparece en tu lista: no más avisos de un servidor que no encuentras.",
+      "pt": "Um servidor público em que você entra sempre aparece na sua lista: chega de avisos de um servidor que você não acha.",
+      "pt-PT": "Um servidor público a que te juntas aparece sempre na tua lista: acabaram os avisos de um servidor que não encontras.",
+      "de": "Ein öffentlicher Server, dem du beitrittst, steht immer in deiner Liste: keine Meldungen mehr von unauffindbaren Servern.",
+      "ja": "参加した公開サーバーが必ず一覧に表示されます。見つからないサーバーから通知が届くことはなくなりました。",
+      "zh-CN": "你加入的公开服务器会始终显示在列表中，不会再收到找不到的服务器发来的通知。",
+      "zh-TW": "你加入的公開伺服器會一直顯示在清單中，不會再收到找不到的伺服器傳來的通知。",
+      "ar": "أي خادم عام تنضم إليه يظهر دائمًا في قائمتك، فلا إشعارات بعد الآن من خادم لا تجده."
+    }
+  ]
+}
