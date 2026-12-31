@@ -852,7 +852,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             // Without an active confirmed seat on this exact target, the server refuses MLS frames (`bad`).
             when {
                 voiceSeat.waiting -> false
-                isDm -> if (activeVoiceInHome && voiceTargetChannel == targetId) { homeSocket.sendMls(targetId, op); true } else false
+                isDm -> if (activeVoiceInHome && voiceTargetChannel == targetId) homeSocket.sendMls(targetId, op) else false
                 else -> if (!activeVoiceInHome && voiceTargetChannel == targetId) voicePlaceSocket.sendMls(targetId, op) else false
             }
         },

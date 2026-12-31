@@ -824,12 +824,14 @@ class HomeSocket(
         put("with", kotlinx.serialization.json.JsonNull)
     })
 
-    fun requestMedia(withId: String) = send(buildJsonObject {
+    /** Of the seat held on this connection: the next one has its own, and would refuse it said before. */
+    fun requestMedia(withId: String): Boolean = sendLive(buildJsonObject {
         put("t", "media")
         put("with", withId)
     })
 
-    fun sendMls(withId: String, op: JsonObject) = send(buildJsonObject {
+    /** Never kept for later, like [requestMedia]: false tells the keys of the call to start over. */
+    fun sendMls(withId: String, op: JsonObject): Boolean = sendLive(buildJsonObject {
         put("t", "mls")
         put("with", withId)
         for ((k, v) in op) put(k, v)

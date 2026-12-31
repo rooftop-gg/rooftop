@@ -25,13 +25,41 @@ import kotlin.concurrent.thread
 
 private const val COOKIE = "rooftop.session_token=one"
 
+/** A phone whose preferences are [kept]. */
+@Suppress("UNCHECKED_CAST")
+internal fun phoneKeeping(kept: MutableMap<String, Any?>): Context {
+    lateinit var editor: SharedPreferences.Editor
+    editor = Proxy.newProxyInstance(AppPrefs::class.java.classLoader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
+        when {
+            method.name.startsWith("put") -> editor.also { kept[args[0] as String] = args[1] }
+            method.name == "remove" -> editor.also { kept.remove(args[0]) }
+            method.name == "commit" -> true
+            method.name == "apply" -> null
+            else -> editor
+        }
+    } as SharedPreferences.Editor
+    val prefs = Proxy.newProxyInstance(AppPrefs::class.java.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+        when (method.name) {
+            "edit" -> editor
+            "contains" -> args[0] in kept
+            "getAll" -> kept
+            else -> if (method.name.startsWith("get")) kept[args[0]] ?: args[1] else null
+        }
+    } as SharedPreferences
+    val folder = File(System.getProperty("java.io.tmpdir")!!)
+    return object : ContextWrapper(null) {
+        override fun getSharedPreferences(name: String?, mode: Int) = prefs
+        override fun getFilesDir() = folder
+    }
+}
+
 /** The account service answering for real, on this machine. */
 class AccountDeletionTest {
     private val door = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val asked = CopyOnWriteArrayList<String>()
     private var answer: (String) -> Pair<Int, String> = { 200 to "{}" }
     private val kept = HashMap<String, Any?>()
-    private val http = RooftopHttp(AppPrefs(phone()), siteUrl = "http://127.0.0.1:${door.localPort}").apply { restoreSession(COOKIE) }
+    private val http = RooftopHttp(AppPrefs(phoneKeeping(kept)), siteUrl = "http://127.0.0.1:${door.localPort}").apply { restoreSession(COOKIE) }
 
     init {
         thread(isDaemon = true) { while (!door.isClosed) runCatching { door.accept() }.getOrNull()?.let { thread(isDaemon = true) { it.use(::serve) } } }
@@ -49,33 +77,6 @@ class AccountDeletionTest {
         asked += "$path $body".trim()
         val (code, said) = answer(path)
         socket.getOutputStream().write("HTTP/1.1 $code x\r\nSet-Cookie: rooftop.session_token=again; Path=/\r\nContent-Length: ${said.length}\r\nConnection: close\r\n\r\n$said".toByteArray())
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun phone(): Context {
-        lateinit var editor: SharedPreferences.Editor
-        editor = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
-            when {
-                method.name.startsWith("put") -> editor.also { kept[args[0] as String] = args[1] }
-                method.name == "remove" -> editor.also { kept.remove(args[0]) }
-                method.name == "commit" -> true
-                method.name == "apply" -> null
-                else -> editor
-            }
-        } as SharedPreferences.Editor
-        val prefs = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
-            when (method.name) {
-                "edit" -> editor
-                "contains" -> args[0] in kept
-                "getAll" -> kept
-                else -> if (method.name.startsWith("get")) kept[args[0]] ?: args[1] else null
-            }
-        } as SharedPreferences
-        val folder = File(System.getProperty("java.io.tmpdir")!!)
-        return object : ContextWrapper(null) {
-            override fun getSharedPreferences(name: String?, mode: Int) = prefs
-            override fun getFilesDir() = folder
-        }
     }
 
     @Test
