@@ -65,10 +65,23 @@ async function android(desk, site) {
     if (/mWakefulness=Awake/.test(power) && !/isKeyguardShowing=true/.test(lock)) throw new Error('someone is using this phone: nothing was done')
   } else if (!await up().catch(() => false)) {
     // `-read-only` lets the test AVD boot cleanly on port 5584 even if another session already opened the same AVD on 5554.
-    emulator = spawn(join(sdk, 'emulator', 'emulator'), ['-avd', process.env.ROOFTOP_AVD ?? 'Rooftop_Pixel', '-port', '5584', '-read-only', '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-no-snapshot'], { stdio: 'ignore' })
-    if (!await until(up, 120_000)) {
+    emulator = spawn(join(sdk, 'emulator', 'emulator'), ['-avd', process.env.ROOFTOP_AVD ?? 'Rooftop_Pixel', '-port', '5584', '-read-only', '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-no-snapshot'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let emuLog = ''
+    let emuClosed = ''
+    const keepEmu = (chunk) => { emuLog = (emuLog + chunk.toString()).slice(-1500) }
+    emulator.stdout?.on('data', keepEmu)
+    emulator.stderr?.on('data', keepEmu)
+    emulator.once('close', (code, signal) => { emuClosed = `exit=${code ?? 'null'} signal=${signal ?? 'none'}` })
+    // Poll adb once per second (not every 150ms) and allow up to 240s for cold Android 16 boot under host load.
+    let booted = false
+    for (const end = Date.now() + 240_000; Date.now() < end && !emuClosed;) {
+      if (await up().catch(() => false)) { booted = true; break }
+      await wait(1000)
+    }
+    if (!booted) {
       emulator.kill('SIGKILL')
-      throw new Error('the emulator did not start')
+      const tail = emuLog.trim().split('\n').slice(-6).join(' | ')
+      throw new Error(`the emulator did not start${emuClosed ? ` (${emuClosed})` : ''}${tail ? `: ${tail}` : ''}`)
     }
     // Started is not ready: its own system still loads, and draws nothing meanwhile.
     await until(async () => Number((await shell('cat /proc/loadavg')).split(' ')[0]) < 4, 45_000)
