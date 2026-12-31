@@ -116,6 +116,59 @@ describe('webhook payload & cryptographic hardening', () => {
 
     const draft = parseGithubWebhookPayload('release', { action: 'created', release: { tag_name: 'v1129' } })
     expect(draft.ok && draft.skipped).toBe(true)
+
+    const changesReq = parseGithubWebhookPayload('pull_request_review', {
+      action: 'submitted',
+      repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+      sender: { login: 'alexfrih' },
+      pull_request: { number: 11, title: 'fix(calls): light the green ring', html_url: 'https://github.com/rooftop-gg/rooftop/pull/11' },
+      review: {
+        state: 'changes_requested',
+        body: 'Ping @everyone please tweak min_percentile.',
+        html_url: 'https://github.com/rooftop-gg/rooftop/pull/11#pullrequestreview-1',
+        user: { login: 'alexfrih' },
+        submitted_at: '2026-12-31T09:23:00Z',
+      },
+    })
+    expect(changesReq.ok).toBe(true)
+    if (changesReq.ok) {
+      expect(changesReq.skipped).toBeUndefined()
+      expect(changesReq.data.embeds[0]!.title).toBe('rooftop-gg/rooftop · PR #11 Modifications demandées')
+      expect(changesReq.data.embeds[0]!.description).toContain('fix(calls): light the green ring')
+      expect(changesReq.data.embeds[0]!.description).toContain('@\u200Beveryone')
+      expect(changesReq.data.embeds[0]!.url).toBe('https://github.com/rooftop-gg/rooftop/pull/11#pullrequestreview-1')
+      expect(changesReq.data.embeds[0]!.footer).toBe('Par alexfrih')
+    }
+
+    const approved = parseGithubWebhookPayload('pull_request_review', {
+      action: 'submitted',
+      repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+      pull_request: { number: 11, title: 'fix(calls): light the green ring', html_url: 'https://github.com/rooftop-gg/rooftop/pull/11' },
+      review: { state: 'approved', body: '', user: { login: 'alexfrih' } },
+    })
+    expect(approved.ok).toBe(true)
+    if (approved.ok) {
+      expect(approved.skipped).toBeUndefined()
+      expect(approved.data.embeds[0]!.title).toBe('rooftop-gg/rooftop · PR #11 Approuvée')
+      expect(approved.data.embeds[0]!.description).toBe('fix(calls): light the green ring')
+    }
+
+    const emptyComment = parseGithubWebhookPayload('pull_request_review', {
+      action: 'submitted',
+      pull_request: { number: 11, title: 'fix' },
+      review: { state: 'commented', body: '   ' },
+    })
+    expect(emptyComment.ok && emptyComment.skipped).toBe(true)
+
+    const editedReview = parseGithubWebhookPayload('pull_request_review', {
+      action: 'edited',
+      pull_request: { number: 11, title: 'fix' },
+      review: { state: 'approved', body: 'ok' },
+    })
+    expect(editedReview.ok && editedReview.skipped).toBe(true)
+
+    const missingReview = parseGithubWebhookPayload('pull_request_review', { action: 'submitted', pull_request: { number: 11 } })
+    expect(missingReview.ok).toBe(false)
   })
 
   test('WebhookRateLimiter enforces burst, sustained, and failed-auth IP lockouts', () => {

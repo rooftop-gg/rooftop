@@ -551,6 +551,37 @@ export function parseGithubWebhookPayload(
     })
   }
 
+  if (ev === 'pull_request_review') {
+    const action = typeof rec.action === 'string' ? rec.action : ''
+    const review = rec.review && typeof rec.review === 'object' ? (rec.review as Record<string, unknown>) : null
+    const pr = rec.pull_request && typeof rec.pull_request === 'object' ? (rec.pull_request as Record<string, unknown>) : null
+    if (!review || !pr) return { ok: false, error: 'Missing pull_request_review objects' }
+    if (action !== 'submitted') {
+      return { ok: true, data: { text: '', embeds: [] }, skipped: true }
+    }
+    const state = typeof review.state === 'string' ? review.state.trim().toLowerCase() : ''
+    const body = cleanBlockText(review.body, 400)
+    if (!['approved', 'changes_requested', 'commented'].includes(state) || (state === 'commented' && !body)) {
+      return { ok: true, data: { text: '', embeds: [] }, skipped: true }
+    }
+    const num = typeof pr.number === 'number' ? `#${pr.number}` : 'PR'
+    const prTitle = cleanBlockText(pr.title, 120)
+    const url = safeWebhookUrl(review.html_url) ?? safeWebhookUrl(pr.html_url) ?? repoUrl
+    const status = state === 'approved' ? 'Approuvée' : state === 'changes_requested' ? 'Modifications demandées' : 'Commentée'
+    const color = state === 'approved' ? LEVEL_COLORS.success : state === 'changes_requested' ? LEVEL_COLORS.warning : LEVEL_COLORS.info
+    const description = prTitle && body ? `${prTitle}\n\n${body}` : body || prTitle
+    const authorObj = review.user && typeof review.user === 'object' ? (review.user as Record<string, unknown>) : null
+    const reviewer = cleanBlockText(authorObj?.login, 60) || sender
+    return finish({
+      title: `${repoName} · PR ${num} ${status}`,
+      ...(description ? { description } : {}),
+      ...(url ? { url } : {}),
+      color,
+      ...(reviewer ? { footer: `Par ${reviewer}` } : {}),
+      ...(parseTimestamp(review.submitted_at) ? { timestamp: parseTimestamp(review.submitted_at) } : {}),
+    })
+  }
+
   if (ev === 'workflow_run') {
     const action = typeof rec.action === 'string' ? rec.action : ''
     const run = rec.workflow_run && typeof rec.workflow_run === 'object' ? (rec.workflow_run as Record<string, unknown>) : null
