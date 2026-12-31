@@ -179,6 +179,9 @@ describe('iOS WebRTC audio pipeline safeguards', () => {
     expect(micLostWords({ ...lost, mics: 0 })).toBeNull()
     expect(micLostWords({ ...lost, allowed: 'denied' })).toBeNull()
     expect(micLostWords({ ...lost, why: 'NotAllowedError', allowed: 'unknown' })).toBeNull()
+    // Asked again by the browser, and not answered yet; allowed and no answer, something is wrong.
+    expect(micLostWords({ ...lost, why: 'TimeoutError', allowed: 'prompt' })).toBeNull()
+    expect(micLostWords({ ...lost, why: 'TimeoutError' })).toContain('why=Timeout ')
     // The browser's own word would have the report dropped as noise.
     expect(prepareClientErrorReport('voice_web', new Error(micLostWords({ ...lost, why: 'AbortError' })!), undefined, '')).toContain('why=Abort ')
   })
