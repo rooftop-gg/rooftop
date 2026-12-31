@@ -113,6 +113,9 @@ pub fn low_score_report(score: u8, reasons: &[String], has_text: bool, call: Opt
         Some(CallKind::Room) => "room",
         None => "unknown",
     };
+    // In one order, whatever the one of the clicks: the same reasons are the same report.
+    let mut reasons: Vec<&str> = reasons.iter().map(String::as_str).collect();
+    reasons.sort_unstable();
     let reasons = if reasons.is_empty() { "none".to_string() } else { reasons.join(",") };
     let mut said = format!("call={kind} score={score} reasons={reasons} more: text={}", yes_no(has_text));
     if let Some(call) = call {
@@ -379,7 +382,7 @@ mod tests {
         let reasons = ["sound".to_string(), "crash".to_string()];
         assert_eq!(
             low_score_report(0, &reasons, true, Some(&call)),
-            "call=room score=0 reasons=sound,crash more: text=yes lasted=42min people_max=4 connected=yes \
+            "call=room score=0 reasons=crash,sound more: text=yes lasted=42min people_max=4 connected=yes \
              reconnections=2 muted=no errors: none"
         );
         assert_eq!(low_score_report(1, &[], false, None), "call=unknown score=1 reasons=none more: text=no");
