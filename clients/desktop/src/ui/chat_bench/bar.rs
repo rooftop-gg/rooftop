@@ -292,8 +292,8 @@ fn plus_has_three_things_and_they_open_from_it() {
     });
 }
 
-/// The style and the language that are on show in the bar; their cross takes them off, and the keyboard goes back to the
-/// field.
+/// The translate language pill shows in the bar while active; writing style stays out of the bar so it never clutters
+/// or resets by accident, and clearing the language pill returns keyboard focus to the field.
 #[test]
 fn the_pills_say_what_is_on_and_take_it_off() {
     on_big_stack(|| {
@@ -306,7 +306,7 @@ fn the_pills_say_what_is_on_and_take_it_off() {
                 b.frame(|this| in_dm(this, "f0"));
             }
             b.frame(|_| {});
-            assert!(labelled_bounds(&mut b, "Réinitialiser").is_empty() && labelled_bounds(&mut b, "Effacer").is_empty(), "nothing on");
+            assert!(labelled_bounds(&mut b, "Effacer").is_empty(), "nothing on");
             let scope = b.window.read(|this, _| this.thread_key_at(&at).expect("one may write here"));
             b.frame(|this| {
                 this.home_live = true;
@@ -317,25 +317,23 @@ fn the_pills_say_what_is_on_and_take_it_off() {
             b.frame(|_| {});
             let part = if bubble { labelled_bounds(&mut b, "Conversation avec Ami 0")[0].1 } else { whole(&mut b) };
             let there = |b: &mut Bench, label: &str| labelled_bounds(b, label).into_iter().map(|(_, r)| r).filter(|r| inside(*r, part)).collect::<Vec<_>>();
-            assert_eq!(there(&mut b, "Traduire en English").len(), 1);
-            let style = there(&mut b, "Style d'écriture");
-            assert_eq!(style.len(), 1, "bubble: {bubble}");
-            let row = style[0];
+            let lang = there(&mut b, "Traduire en English");
+            assert_eq!(lang.len(), 1, "bubble: {bubble}");
+            assert!(there(&mut b, "Style d'écriture").is_empty(), "writing style stays out of the composer bar, bubble: {bubble}");
+            let row = lang[0];
             let field = bar_in(&mut b, part).1;
             assert_eq!(row.bottom() <= field.top(), bubble, "above the words in a small bar, beside them in a wide one");
 
-            for cross in ["Effacer", "Réinitialiser"] {
-                let at = there(&mut b, cross)[0].center();
-                b.window.simulate_click(at, MouseButton::Left);
-                b.frame(|_| {});
-            }
+            let at_cross = there(&mut b, "Effacer")[0].center();
+            b.window.simulate_click(at_cross, MouseButton::Left);
+            b.frame(|_| {});
             b.window.update(|this, window, cx| {
                 assert_eq!(this.draft_translate_lang_for(&scope), None);
-                assert!(!this.effective_composer_style().is_some_and(|s| s.is_expressive()));
+                assert!(this.effective_composer_style().is_some_and(|s| s.is_expressive()), "style stays active");
                 assert_eq!(this.focused_at(window, cx), Some(at.clone()));
             });
             b.frame(|_| {});
-            assert!(labelled_bounds(&mut b, "Style d'écriture").is_empty(), "gone");
+            assert!(labelled_bounds(&mut b, "Traduire en English").is_empty(), "gone");
         }
     });
 }

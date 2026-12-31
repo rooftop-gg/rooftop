@@ -27,8 +27,12 @@ function makeValidItem(overrides: Record<string, string> = {}) {
 
 function initTempRepo() {
   const dir = mkdtempSync(join(tmpdir(), 'rooftop-cl-'))
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
-  const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env }).trim()
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  }
+  const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   git('init', '-q')
   git('config', 'core.hooksPath', '/dev/null')
   git('config', 'user.email', 'dev@example.com')
