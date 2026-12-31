@@ -58,6 +58,8 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 static UI_TURNS: AtomicU64 = AtomicU64::new(0);
 static UI_MISSED: AtomicU32 = AtomicU32::new(0);
 static PANIC_NOTED_SECS: AtomicU64 = AtomicU64::new(0);
+/// `UI_TURNS` at the last panic.
+static PANIC_AT_TURN: AtomicU64 = AtomicU64::new(0);
 /// Held to write the sentinel or to remove it, so that a late write never brings it back.
 static SENTINEL: Mutex<()> = Mutex::new(());
 /// How often the window's loop is looked at, and how often the sentinel is written when nothing changes.
@@ -197,8 +199,7 @@ pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: 
 /// Writes the sentinel of the running session; nothing once it ended cleanly.
 fn write_active_sentinel(now: u64) {
     let _held = SENTINEL.lock().unwrap_or_else(PoisonError::into_inner);
-    // A panic took the sentinel away: it comes back once it is sure that the app outlived it.
-    if !SESSION_ACTIVE.load(Ordering::Acquire) || is_end_of_panic(true, now) {
+    if !SESSION_ACTIVE.load(Ordering::Acquire) || !has_outlived_panic(now) {
         return;
     }
     SENTINEL_LATE.store(false, Ordering::Relaxed);
@@ -208,6 +209,12 @@ fn write_active_sentinel(now: u64) {
     {
         write_sentinel_in(dir, ver, sys, now);
     }
+}
+
+/// A panic took the sentinel away: it comes back once it is sure that the app outlived it, its window included.
+fn has_outlived_panic(now: u64) -> bool {
+    PANIC_NOTED_SECS.load(Ordering::Acquire) == 0
+        || (!is_end_of_panic(true, now) && UI_TURNS.load(Ordering::Relaxed) != PANIC_AT_TURN.load(Ordering::Relaxed))
 }
 
 /// The window is there; its loop has not gone round yet.
@@ -445,6 +452,7 @@ pub fn persist_panic_in(dir: &Path, version: &str, system: &str, message: &str, 
     };
     if let Ok(payload) = serde_json::to_string(&pending) {
         let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
+        PANIC_AT_TURN.store(UI_TURNS.load(Ordering::Relaxed), Ordering::Relaxed);
         PANIC_NOTED_SECS.store(now_secs, Ordering::Release);
     }
     let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
@@ -1137,6 +1145,21 @@ mod tests {
         SESSION_ACTIVE.store(false, Ordering::Release);
         SENTINEL_LATE.store(false, Ordering::Relaxed);
         assert!(is_due);
+    }
+
+    #[test]
+    fn after_a_panic_the_sentinel_waits_for_the_window_to_go_round() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("outlived");
+        let now = 1_800_000_000;
+        persist_panic_in(&dir, "3910", "rust-windows-x86_64", "said by the panic", now);
+        assert!(!has_outlived_panic(now + 60), "the window does not turn any more");
+        set_context("home", false, false, false);
+        assert!(!has_outlived_panic(now + 5), "it may still be ending");
+        assert!(has_outlived_panic(now + 60));
+        PANIC_NOTED_SECS.store(0, Ordering::Release);
+        assert!(has_outlived_panic(now), "no panic");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
