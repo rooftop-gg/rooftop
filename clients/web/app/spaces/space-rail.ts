@@ -33,6 +33,7 @@ const voiceBadge = (mine: boolean, count: number): HTMLElement => {
 }
 
 const STANDALONE_SLUG = '__standalone__'
+let lastSpaceRailStructureSig = ''
 
 export function paintSpaceRail(visible: boolean): void {
   const host = $('#spacerail')
@@ -106,21 +107,47 @@ export function paintSpaceRail(visible: boolean): void {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([slug, v]) => [slug, v.count, v.names.slice(0, 2).join(',')])
   const hubOptedOut = home.hubLeft || kept.get('rooftop.hubLeft') === '1'
-  const sig = JSON.stringify([lang, standalone, inDiscover, inLoot, unopenedLoot, showLootIcon, inHome, inDm, curSlug, connectedSlug, connectedUnread, connectedMentions, voiceSlug, dmUnread, activeInfoIcon, activeInfoName, activeInfoAccess, marksOn(), flat, loadSpaceOrder(), loadSpaceFolders(), openFoldersSig(), liveVoiceSig, hubOptedOut, home.spaces.map((s) => [s.slug, s.name, s.access, s.icon ?? '', s.unread ?? 0, s.mentions ?? 0, isSpaceMuted(s.slug)]), isSpaceMuted('hub')])
+  const activeKey = inHome ? 'home' : inDm ? 'dm' : inDiscover ? 'discover' : inLoot ? 'loot' : curSlug ? `space:${curSlug}` : ''
+  const spaceBadgesSig = home.spaces.map((s) => {
+    const active = curSlug === s.slug
+    const isConnected = connectedSlug === s.slug
+    const muted = isSpaceMuted(s.slug)
+    const u = active || muted || !marksOn() ? 0 : isConnected ? connectedUnread : (s.unread ?? 0)
+    const m = active || muted || !marksOn() ? 0 : isConnected ? connectedMentions : (s.mentions ?? 0)
+    return [s.slug, s.name, s.access, s.icon ?? '', u, m, muted]
+  })
+  const structureSig = JSON.stringify([lang, standalone, unopenedLoot, showLootIcon, connectedSlug, voiceSlug, dmUnread, activeInfoIcon, activeInfoName, activeInfoAccess, marksOn(), flat, loadSpaceOrder(), loadSpaceFolders(), openFoldersSig(), liveVoiceSig, hubOptedOut, spaceBadgesSig, isSpaceMuted('hub')])
+  const sig = `${structureSig}|${activeKey}`
   // Drawn again, it would drop what is being dragged: once let go.
   if (sig === roomModalState.spaceRailSig || (roomModalState.draggedSpace && document.querySelector('#spacerail .dragging'))) return
+  // Fast path: when only the active selection changed (no badge/order/folder/icon change), toggle `.on` in-place
+  // so server icon <img> tiles are never torn down or reloaded on tab/server switches.
+  if (structureSig === lastSpaceRailStructureSig && host.childElementCount > 0 && !host.querySelector('.sr-folder:not(.open)')) {
+    roomModalState.spaceRailSig = sig
+    host.querySelectorAll<HTMLElement>('[data-rail-key]').forEach((item) => {
+      const isOn = item.dataset.railKey === activeKey
+      item.classList.toggle('on', isOn)
+      const btn = item.firstElementChild
+      if (btn instanceof HTMLElement) btn.classList.toggle('on', isOn)
+    })
+    return
+  }
   roomModalState.spaceRailSig = sig
+  lastSpaceRailStructureSig = structureSig
   const nodes: HTMLElement[] = []
   const homeWrap = make('div', `sr-item${inHome ? ' on' : ''}`)
+  homeWrap.dataset.railKey = 'home'
   const homeBtn = glyphButton(`go sr-btn sr-home${inHome ? ' on' : ''}`, 'house', tr('Accueil', 'Home'), () => { clearPendingSpaceAction(); discoverPanel.close(); lootPanel.close(); if (settingsControlsState.prefs) setPrefs(false); shell.openHome(false); paint() })
   homeWrap.append(homeBtn)
   nodes.push(homeWrap)
   const dmWrap = make('div', `sr-item${inDm ? ' on' : dmUnread > 0 ? ' unread' : ''}`)
+  dmWrap.dataset.railKey = 'dm'
   const dmBtn = glyphButton(`go sr-btn sr-dm${inDm ? ' on' : ''}`, 'message-square', tr('Messages', 'Messages'))
   if (dmUnread > 0) dmBtn.append(make('span', 'sr-badge', dmUnread > 99 ? '99+' : String(dmUnread)))
   dmBtn.addEventListener('click', () => { clearPendingSpaceAction(); discoverPanel.close(); lootPanel.close(); shell.closeHome(); if (inboxState.tab !== 'friends') setTab('friends'); paint() })
   dmWrap.append(dmBtn)
   const discoverWrap = make('div', `sr-item${inDiscover ? ' on' : ''}`)
+  discoverWrap.dataset.railKey = 'discover'
   const discoverLabel = `${tr('Découvrir les serveurs', 'Discover servers')} (/list)`
   const discoverBtn = glyphButton(`go sr-btn sr-discover${inDiscover ? ' on' : ''}`, 'globe', discoverLabel, () => {
     clearPendingSpaceAction()
@@ -133,6 +160,7 @@ export function paintSpaceRail(visible: boolean): void {
   discoverBtn.dataset.feature = 'rail.discover'
   discoverWrap.append(discoverBtn)
   const lootWrap = make('div', `sr-item${inLoot ? ' on' : unopenedLoot > 0 ? ' unread' : ''}`)
+  lootWrap.dataset.railKey = 'loot'
   const lootBtn = make('button', `go sr-btn sr-loot${inLoot ? ' on' : ''}${unopenedLoot > 0 ? ' has-loot' : ''}`) as HTMLButtonElement
   lootBtn.type = 'button'
   lootBtn.dataset.feature = 'rail.loot'
@@ -183,6 +211,7 @@ export function paintSpaceRail(visible: boolean): void {
     const unread = active || muted || !marksOn() ? 0 : isConnected ? connectedUnread : (sp.unread ?? 0)
     const mentions = active || muted || !marksOn() ? 0 : isConnected ? connectedMentions : (sp.mentions ?? 0)
     const wrap = make('div', `sr-item${active ? ' on' : unread > 0 || mentions > 0 ? ' unread' : ''}`)
+    wrap.dataset.railKey = `space:${sp.slug}`
     const btn = make('button', `go sr-btn${active ? ' on' : ''}${muted ? ' is-muted' : ''}`) as HTMLButtonElement
     btn.type = 'button'
     btn.dataset.spaceSlug = sp.slug

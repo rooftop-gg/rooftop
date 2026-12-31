@@ -246,12 +246,16 @@ export function paint(): void {
     const chCaps = channelCaps(activeRoom)
     const canManageRoom = chCaps.edit || canEditRoomImage(activeRoom) || chCaps.moderate || chCaps.manageWebhooks || chCaps.delete
     roomSettingsBtn.classList.toggle('is-admin', canManageRoom)
-    iconButton(
-      roomSettingsBtn,
-      'sliders',
-      canManageRoom ? tr('Gérer le salon (modération, webhooks)', 'Manage room (moderation, webhooks)') : tr('Réglages du salon', 'Room settings'),
-      canManageRoom ? tr('Gérer', 'Manage') : '',
-    )
+    const rsSig = `${lang}|${canManageRoom ? 1 : 0}`
+    if (roomSettingsBtn.dataset.shown !== rsSig) {
+      roomSettingsBtn.dataset.shown = rsSig
+      iconButton(
+        roomSettingsBtn,
+        'sliders',
+        canManageRoom ? tr('Gérer le salon (modération, webhooks)', 'Manage room (moderation, webhooks)') : tr('Réglages du salon', 'Room settings'),
+        canManageRoom ? tr('Gérer', 'Manage') : '',
+      )
+    }
   }
   if (!joinVoiceBtn.hidden && activeRoom) {
     const vcCount = roomMembers(activeRoom.id).length

@@ -25,7 +25,7 @@ import {
   closeSpaces, conversationsState, desk, discoverPanel, drafts, DRAFTS, enter, feedbackUi, friendNamed, heldHere, home, inboxState, isStandaloneServer, lootPanel,
   joiningState, joinRoom, knownRoomTopics, leaveLinkAddress, leaveRevoked, navigationState, notesOpen, online, roomToOpen,
   openDm, openNotificationKey, otpSendError, paint, paintSettings, PHOTO, PHOTO_DIRTY, PHOTO_HOME, PHOTO_ID, recordRecentRoom, reportError, resolvePendingFriendLink,
-  forgetVoiceNote, resetTranslationSession, roomActionsState, roomIsNew, roomPeopleState, rooms, runMeters, searchState, setLogin, setNotes, setPrefs,
+  forgetVoiceNote, resetThreadDomCache, resetTranslationSession, roomActionsState, roomIsNew, roomPeopleState, rooms, runMeters, searchState, setLogin, setNotes, setPrefs,
   setTab, settingsControlsState, setWatching, shared, showNoticeToast, sidebarState, stillThem, SPACE_FOLDERS_KEY, SPACE_FOLDERS_OPEN_KEY, SPACE_ORDER_KEY, SPACE_SYNC_KEY, startPairReview, tagCount,
   takePendingOpenLobby, talksHere, textOf, thumb, toHome, tr, voiceAway, voiceRoom, WEB_ONBOARD_CHOICE_DONE_KEY,
   WEB_ONBOARDED_KEY,
@@ -524,6 +524,7 @@ export async function switchAccount(): Promise<void> {
 export function leaveNothing(after = 0): void {
   forgetVoiceNote()
   resetAllViewportScrolls()
+  resetThreadDomCache()
   feedbackUi.reset()
   resetTranslationSession()
   accountState.mailing = ''

@@ -106,6 +106,8 @@
   html.sober #win.login .oneself { display: none }
   html.sober .b[hidden] { display: none }
   html.sober * { text-shadow: none !important }
+  /* Root screen containers swap at 0ms crisp: never inherit legacy 500ms layout transitions. */
+  html.sober .ui > *, html.sober .col > *, html.sober .bar, html.sober .col { transition: none }
   html.sober .bar { left: calc(var(--inset) + 2px); right: var(--inset); top: 6px }
   /* Fixed full-width top bar once signed in: slim 40px on desktop web, 52px on mobile/compact. */
   html.sober #win:not(.login) .bar {

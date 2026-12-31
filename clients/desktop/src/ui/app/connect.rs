@@ -296,25 +296,68 @@ impl RooftopApp {
                 return true;
             }
         }
-        // Synchronous disk cache fallback for cold starts, unvisited-this-session servers, and offline switches.
+        // Off-UI-thread disk cache fallback: never block the GPUI frame reading/parsing disk cache on tap.
         if !self.store.ephemeral && self.audit_scene.is_none() {
-            if let Some(cookie) = self.store.account_cookie.as_deref() {
-                if let Some(disk) = crate::startup_cache::load_space(cookie, url, unix_now_ms()) {
-                    if !disk.channels.is_empty() {
-                        let snap = CachedSpace::from_disk(disk);
-                        let pri = snap
-                            .last_room
-                            .as_deref()
-                            .and_then(|rid| room_text_in(&snap.channels, rid))
-                            .or_else(|| snap.last_room.clone());
-                        self.space_cache.insert(url, snap.clone(), pri.as_deref());
-                        self.apply_cached_space_snapshot(snap, url);
-                        return true;
+            if let Some(cookie) = self.store.account_cookie.clone() {
+                let target_url = url.to_string();
+                let conn_id = self.active_conn_id;
+                let tx = self.account_tx();
+                self.rt_handle.spawn_blocking(move || {
+                    if !tx.still_signed_in() {
+                        return;
                     }
-                }
+                    if let Some(disk) = crate::startup_cache::load_space(&cookie, &target_url, unix_now_ms()) {
+                        if !disk.channels.is_empty() {
+                            let snap = CachedSpace::from_disk(disk);
+                            let _ = tx.send(AsyncResult::SpaceDiskCacheLoaded {
+                                url: target_url,
+                                conn_id,
+                                snap: Box::new(snap),
+                            });
+                        }
+                    }
+                });
             }
         }
         false
+    }
+
+    /// Background-prewarms up to 6 recent spaces from disk into RAM `space_cache` so server switches
+    /// hit RAM on Frame 0 with zero UI-thread disk I/O.
+    pub(in crate::ui) fn prewarm_space_disk_caches(&mut self, urls: Vec<String>) {
+        if self.store.ephemeral || self.audit_scene.is_some() {
+            return;
+        }
+        let Some(cookie) = self.store.account_cookie.clone() else {
+            return;
+        };
+        let missing: Vec<String> = urls
+            .into_iter()
+            .filter(|u| !u.trim().is_empty() && self.space_cache.get(u).is_none())
+            .take(6)
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let tx = self.account_tx();
+        self.rt_handle.spawn_blocking(move || {
+            let now_ms = unix_now_ms();
+            for url in missing {
+                if !tx.still_signed_in() {
+                    break;
+                }
+                if let Some(disk) = crate::startup_cache::load_space(&cookie, &url, now_ms) {
+                    if !disk.channels.is_empty() {
+                        let snap = CachedSpace::from_disk(disk);
+                        let _ = tx.send(AsyncResult::SpaceDiskCacheLoaded {
+                            url,
+                            conn_id: 0,
+                            snap: Box::new(snap),
+                        });
+                    }
+                }
+            }
+        });
     }
 
     #[allow(clippy::too_many_arguments)]

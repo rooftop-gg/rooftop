@@ -499,6 +499,7 @@ impl RooftopApp {
         self.room_history_queue.clear();
         self.room_history_pending.clear();
         self.space_cache.clear();
+        self.clear_chat_list_lru();
         self.clear_viewer();
         self.inline_video.stop();
         self.inline_video_embed_url = None;

@@ -426,7 +426,7 @@ final class LocalCacheTests: XCTestCase {
 
     // MARK: - 5. Cold Relaunch Hydration, Server Switch, Scoped Drafts & Sign-Out Wipe
 
-    func testColdRelaunchHydrationServerSwitchScopedDraftsAndSignOutWipe() throws {
+    func testColdRelaunchHydrationServerSwitchScopedDraftsAndSignOutWipe() async throws {
         let base = makeTempCacheBase()
         defer { cleanup(base) }
         let key = SymmetricKey(size: .bits256)
@@ -519,20 +519,23 @@ final class LocalCacheTests: XCTestCase {
         XCTAssertEqual(app2.draft(for: hubDest), "draft for hub")
         XCTAssertEqual(app2.draft(for: guildDest), "draft for guild")
 
-        // Open guild/#general offline -> zero loading skeleton, guild messages present
+        // Open guild/#general offline -> hydrates asynchronously off MainActor without blocking UI thread
         app2.openChat(guildDest)
+        await app2.waitForPendingHydrationForTesting()
         XCTAssertFalse(app2.isLoadingHistory(for: guildDest))
         XCTAssertEqual(app2.messages(for: guildDest).map(\.text), ["from-guild"])
 
-        // Switch to hub offline -> hydrated synchronously from disk, zero collision with guild/#general
+        // Switch to hub offline -> hydrates asynchronously off MainActor, zero collision with guild/#general
         app2.switchDisplayedServerForTesting(serverURL: hubURL, slug: "hub")
+        await app2.waitForPendingHydrationForTesting()
         XCTAssertEqual(app2.serverInfo.name, "Hub")
         XCTAssertEqual(app2.channels.map(\.id), ["general"])
         app2.openChat(hubDest)
+        await app2.waitForPendingHydrationForTesting()
         XCTAssertFalse(app2.isLoadingHistory(for: hubDest))
         XCTAssertEqual(app2.messages(for: hubDest).map(\.text), ["from-hub"])
 
-        // Switch back to guild -> RAM-scoped messages & loadedChannels preserved immediately
+        // Switch back to guild -> RAM-scoped messages & loadedChannels preserved immediately (0ms RAM hit)
         app2.switchDisplayedServerForTesting(serverURL: guildURL, slug: "guild")
         XCTAssertFalse(app2.isLoadingHistory(for: guildDest))
         XCTAssertEqual(app2.messages(for: guildDest).map(\.text), ["from-guild"])

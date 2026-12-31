@@ -650,30 +650,18 @@ impl RooftopApp {
             .into_any_element()
     }
 
-    /// Wraps the main view in its box, fading it in on a view switch except for rooms and DMs.
-    fn wrap_view_fade(&self, workspace: gpui::AnyElement, show_rooms_sidebar: bool) -> gpui::AnyElement {
-        let snap_view = matches!(self.active_view, ActiveView::Room { .. } | ActiveView::Dm { .. })
-            || (matches!(self.active_view, ActiveView::Place) && show_rooms_sidebar);
-        let workspace_box = div()
-            .id(("view-fade", self.view_switch_seq))
+    /// Wraps the main view in a persistent 0ms workspace stage (no view-switch ID teardown or fade).
+    fn wrap_view_fade(&self, workspace: gpui::AnyElement, _show_rooms_sidebar: bool) -> gpui::AnyElement {
+        div()
+            .id("workspace-stage")
             .flex_1()
             .min_w_0()
             .min_h_0()
             .size_full()
             .relative()
             .flex()
-            .child(workspace);
-        if snap_view {
-            workspace_box.into_any_element()
-        } else {
-            workspace_box
-                .with_animation(
-                    ("view-fade", self.view_switch_seq),
-                    motion::anim_view_fade(),
-                    |el, delta| el.opacity(0.4 + 0.6 * delta),
-                )
-                .into_any_element()
-        }
+            .child(workspace)
+            .into_any_element()
     }
 
     /// Forgets a file drag that ended outside the window, or keeps the dragged file count current.

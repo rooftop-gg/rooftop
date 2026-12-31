@@ -344,6 +344,61 @@ final class LocalCacheStore {
         return result.0
     }
 
+    // MARK: - Non-Blocking Async Loads (Off MainActor for 0ms Screen & Chat Switches)
+
+    func loadSpaceAsync(serverURL: String) async -> SpaceSnapshot? {
+        let norm = Self.normalizeServerURL(serverURL)
+        if case .space(_, let snapshot, _) = pendingWrites[.space(norm)] {
+            return snapshot
+        }
+        let backend = self.backend
+        let queue = self.ioQueue
+        let result: (SpaceSnapshot?, Bool) = await withCheckedContinuation { continuation in
+            let work = DispatchWorkItem(qos: .userInitiated) {
+                let snap = backend.loadSpace(serverURL: serverURL)
+                continuation.resume(returning: (snap, backend.storageLocked))
+            }
+            queue.async(execute: work)
+        }
+        storageLocked = result.1
+        return result.0
+    }
+
+    func loadChannelMessagesAsync(serverURL: String, channelID: String) async -> CachedMessageSlice? {
+        let norm = Self.normalizeServerURL(serverURL)
+        if case .channel(_, _, let slice) = pendingWrites[.channel(norm, channelID)] {
+            return slice
+        }
+        let backend = self.backend
+        let queue = self.ioQueue
+        let result: (CachedMessageSlice?, Bool) = await withCheckedContinuation { continuation in
+            let work = DispatchWorkItem(qos: .userInitiated) {
+                let slice = backend.loadChannelMessages(serverURL: serverURL, channelID: channelID)
+                continuation.resume(returning: (slice, backend.storageLocked))
+            }
+            queue.async(execute: work)
+        }
+        storageLocked = result.1
+        return result.0
+    }
+
+    func loadDMMessagesAsync(targetID: String) async -> CachedMessageSlice? {
+        if case .dm(_, let slice) = pendingWrites[.dm(targetID)] {
+            return slice
+        }
+        let backend = self.backend
+        let queue = self.ioQueue
+        let result: (CachedMessageSlice?, Bool) = await withCheckedContinuation { continuation in
+            let work = DispatchWorkItem(qos: .userInitiated) {
+                let slice = backend.loadDMMessages(targetID: targetID)
+                continuation.resume(returning: (slice, backend.storageLocked))
+            }
+            queue.async(execute: work)
+        }
+        storageLocked = result.1
+        return result.0
+    }
+
     func loadDrafts() -> [String: String]? {
         if case .drafts(let pendingEntries) = pendingWrites[.drafts] {
             return pendingEntries.mapValues(\.text)

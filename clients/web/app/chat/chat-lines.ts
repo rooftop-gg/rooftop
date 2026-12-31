@@ -24,16 +24,16 @@ import {
 } from '../shell/viewport-scroll'
 import type { TalkView } from './talk-view'
 import {
-  autoTranslateVisible, awayFromPresent, BLOCK, boardMode, boardView, callIn, cancelSmoothJump,
-  canEditRoomImage as mayEditRoomImage, changeRoomPicture, closeBoard, closeDm, closeMenu, conversation, dayName, decryptChannelMessageForUi, distFromBottom, dmInfoOpenNow,
+  accountState, autoTranslateVisible, awayFromPresent, BLOCK, boardMode, boardView, callIn, cancelSmoothJump,
+  canEditRoomImage as mayEditRoomImage, changeRoomPicture, closeBoard, closeDm, closeMenu, conversation, dayName, decryptChannelMessageForUi, discoverPanel, distFromBottom, dmInfoOpenNow,
   e2eeUiRev, e2eeUnreadableReasonFor, followJump, friendState, friendWhat, getMsgTranslationState, groupAvatarEl, groupDisplayName,
   home, iconButton, inboxState, inviteScope, isAfk, isBlocked, isEncryptedChannel, isEncryptedDmTarget, isLightTheme, isRoomTranslateOn, isTrustedRooftopServer,
-  lineOf, linesBox, localFileUrl, marksOn, me, messageTextState, myName, myPhoto, myRoom,
+  lineOf, linesBox, localFileUrl, lootPanel, marksOn, me, messageTextState, myName, myPhoto, myRoom,
   jumpInView, mainView, navigationState, noteAsMessage, paintBubbles, whereKey, online, openChannelE2eePopover, openGroupModal, paint, paintCallStrip, paintDmInfo,
   notifyOfChannel, paintInviteBanner, paintNewBanner, paintNoConversation, syncPins, paintRoomStage, paintTalkTopic, pausedIn,
   pendingHere, pendingLine, personOf, placeChildren, placeNames, presenceOf, rankIn, type Reacting,
   readerStyleView, readTags, refreshInviteCards, refreshLinkCards, resolveAttachmentUrl, resolveAvatarUrl,
-  roomPicture, rooms, roomStageState, scrollToEnd, searchState, serverMark,
+  roomPicture, rooms, roomStageState, scrollToEnd, searchState, serverMark, settingsControlsState,
   soundEmoji, soundName, stamp, swapDraft, syncJumpBottom, syncVoiceNote,
   hasActiveJumpForView, isJumpSettling, syncTopNewRoom, tagsAway, textOf, thumb, told, togglePins, tr, translateEnabledByUser, jumpToDm, openMessage,
   translateScopeKey, translateState, translateTargetLang, typingDots, typingSentence, withOwnText, wordsWaiting, paintBar,
@@ -76,6 +76,56 @@ function pinSysLine(id: number, at: number, who: string, inConversation: boolean
   line.dataset.sys = String(id)
   line.title = stamp(at)
   return line
+}
+
+/** Bounded LRU cache of detached thread DOM fragments so A->B->A switches reuse live nodes & images in <1ms. */
+const MAX_CACHED_THREADS = 8
+interface ParkedThreadDom {
+  fragment: DocumentFragment
+  cache: Map<string, { sig: string; el: HTMLElement }>
+  cacheSig: string
+  marks: string
+  lastLine: number
+  newSince: number | null | undefined
+  newBanner: typeof searchState.newBanner
+  openedAtNew: boolean
+}
+const threadDomLru = new Map<string, ParkedThreadDom>()
+let mountedMainScope = ''
+
+function parkCurrentMainThread(scope: string): void {
+  if (!scope || !linesBox.childElementCount) return
+  const fragment = document.createDocumentFragment()
+  while (linesBox.firstChild) fragment.appendChild(linesBox.firstChild)
+  threadDomLru.delete(scope)
+  threadDomLru.set(scope, {
+    fragment,
+    cache: new Map(mainView.cache),
+    cacheSig: mainView.cacheSig,
+    marks: linesBox.dataset.marks ?? '',
+    lastLine: searchState.lastLine,
+    newSince: searchState.newSince,
+    newBanner: searchState.newBanner,
+    openedAtNew: messageTextState.openedAtNew,
+  })
+  while (threadDomLru.size > MAX_CACHED_THREADS) {
+    const oldest = threadDomLru.keys().next().value
+    if (oldest !== undefined) threadDomLru.delete(oldest)
+    else break
+  }
+}
+
+function takeParkedMainThread(scope: string): ParkedThreadDom | undefined {
+  const hit = threadDomLru.get(scope)
+  if (!hit) return undefined
+  threadDomLru.delete(scope)
+  return hit
+}
+
+/** Clear all parked thread DOM trees on sign-out or account switch (zero cross-account leaks). */
+export function resetThreadDomCache(): void {
+  threadDomLru.clear()
+  mountedMainScope = ''
 }
 
 export function paintLines(): void {
@@ -252,35 +302,67 @@ function paintMain(): void {
   }
   // Nothing to read yet: the big window says what fills this place.
   $('#talk').classList.toggle('empty', !showing)
-  if (showing !== roomStageState.shownLines) {
-    if (roomStageState.shownLines && linesBox.clientHeight > 0) {
-      const prevRaw = roomStageState.shownLines
-      const prevScope = prevRaw.startsWith('@')
-        ? chatScrollScope(true, '', prevRaw.slice(1))
-        : chatScrollScope(false, net.base, prevRaw)
+  const talkCovered = shell.isHomeOpen() || settingsControlsState.prefs || discoverPanel.isOpen() || lootPanel.isOpen()
+  if (!accountState.inside) {
+    resetThreadDomCache()
+  }
+  if (showing !== roomStageState.shownLines || canonicalScope !== mountedMainScope) {
+    const prevScope = mountedMainScope || (
+      roomStageState.shownLines
+        ? (roomStageState.shownLines.startsWith('@')
+          ? chatScrollScope(true, '', roomStageState.shownLines.slice(1))
+          : chatScrollScope(false, net.base, roomStageState.shownLines))
+        : ''
+    )
+    if (prevScope && linesBox.clientHeight > 0) {
       captureVisibleChatScroll(linesBox, prevScope, searchState.atTheEnd)
     }
     if (boardMode && boardView.main) closeBoard()
     if (mainView.say.bar.plus.getAttribute('aria-expanded') === 'true') closeMenu()
+    if (prevScope && accountState.inside && !searchState.editing) {
+      parkCurrentMainThread(prevScope)
+    }
     roomStageState.shownLines = showing
-    mainView.cache.clear()
+    mountedMainScope = canonicalScope
     mainView.scroll.settle.cancel()
     cancelAnimationFrame(searchState.holdFrame)
     searchState.holdingEnd = false
-    delete linesBox.dataset.marks
-    searchState.newSince = undefined
-    searchState.newBanner = null
     searchState.manualUnreadChannel = null
-    messageTextState.openedAtNew = false
-    searchState.lastLine = 0
     const entered = canonicalScope ? enterChatScrollScope(canonicalScope) : null
     searchState.atTheEnd = !entered || entered.mode === 'pinned_bottom'
     searchState.unreadBelow = 0
     cancelSmoothJump()
-    withProgrammaticScroll(linesBox, () => {
-      linesBox.replaceChildren()
-      linesBox.scrollTop = 0
-    })
+    const parked = canonicalScope && accountState.inside ? takeParkedMainThread(canonicalScope) : undefined
+    if (parked) {
+      mainView.cache.clear()
+      for (const [k, v] of parked.cache) mainView.cache.set(k, v)
+      mainView.cacheSig = parked.cacheSig
+      linesBox.dataset.marks = parked.marks
+      searchState.lastLine = parked.lastLine
+      searchState.newSince = parked.newSince
+      searchState.newBanner = parked.newBanner
+      messageTextState.openedAtNew = parked.openedAtNew
+      withProgrammaticScroll(linesBox, () => {
+        linesBox.replaceChildren(parked.fragment)
+        if (linesBox.clientHeight > 0) {
+          const res = restoreChatScrollPosition(linesBox, canonicalScope)
+          if (res === 'restored_up') searchState.atTheEnd = false
+          else if (res === 'pinned_bottom') searchState.atTheEnd = true
+        }
+      })
+    } else {
+      mainView.cache.clear()
+      mainView.cacheSig = ''
+      delete linesBox.dataset.marks
+      searchState.newSince = undefined
+      searchState.newBanner = null
+      messageTextState.openedAtNew = false
+      searchState.lastLine = 0
+      withProgrammaticScroll(linesBox, () => {
+        linesBox.replaceChildren()
+        linesBox.scrollTop = 0
+      })
+    }
     syncJumpBottom()
   }
   // A conversation: joining their live voice room, calling, inviting into active voice room, from its head.
@@ -380,18 +462,23 @@ function paintMain(): void {
   $('#call').hidden = !friend || isOfficialDm || !!request
   const dmSearchBtn = $<HTMLButtonElement>('#dmsearchbtn')
   dmSearchBtn.hidden = !friend || !!request?.mode
-  if (friend) {
+  if (friend && dmSearchBtn.dataset.shown !== lang) {
+    dmSearchBtn.dataset.shown = lang
     iconButton(dmSearchBtn, 'search', tr('Rechercher dans la conversation (Ctrl+F)', 'Search conversation (Ctrl+F)'))
   }
   const dmPinsBtn = $<HTMLButtonElement>('#dmpinsbtn')
   dmPinsBtn.hidden = !friend || !!request?.mode
   if (friend) {
     const pinCnt = home.pinnedNotes(friend).length
-    const pinLabel = pinCnt > 0
-      ? tr(`Messages épinglés (${pinCnt})`, `Pinned messages (${pinCnt})`)
-      : tr('Messages épinglés', 'Pinned messages')
+    const pinSig = `${lang}|${pinCnt}`
     dmPinsBtn.classList.toggle('on', pinCnt > 0)
-    iconButton(dmPinsBtn, 'pin', pinLabel, pinCnt > 0 ? String(pinCnt) : '')
+    if (dmPinsBtn.dataset.shown !== pinSig) {
+      dmPinsBtn.dataset.shown = pinSig
+      const pinLabel = pinCnt > 0
+        ? tr(`Messages épinglés (${pinCnt})`, `Pinned messages (${pinCnt})`)
+        : tr('Messages épinglés', 'Pinned messages')
+      iconButton(dmPinsBtn, 'pin', pinLabel, pinCnt > 0 ? String(pinCnt) : '')
+    }
   }
   // Group DM "+ Ajouter un ami" button in the header (created lazily right before #call).
   let grpAddBtn = document.getElementById('dmgroupadd') as HTMLButtonElement | null
@@ -417,7 +504,11 @@ function paintMain(): void {
   dmInfoBtn.hidden = !dmInfoEligible
   if (dmInfoEligible) {
     dmInfoBtn.classList.toggle('on', dmInfoOpen)
-    iconButton(dmInfoBtn, dmInfoOpen ? 'panel-right-close' : 'panel-right-open', dmInfoOpen ? t.dmInfoHide : t.dmInfoShow)
+    const infoSig = `${lang}|${dmInfoOpen ? 1 : 0}`
+    if (dmInfoBtn.dataset.shown !== infoSig) {
+      dmInfoBtn.dataset.shown = infoSig
+      iconButton(dmInfoBtn, dmInfoOpen ? 'panel-right-close' : 'panel-right-open', dmInfoOpen ? t.dmInfoHide : t.dmInfoShow)
+    }
   }
   talkEl.classList.toggle('dm-info-open', dmInfoDocked)
   talkEl.classList.toggle('dm-info-overlay', dmInfoOpen && !dmInfoDocked)
@@ -428,12 +519,21 @@ function paintMain(): void {
     const compact = win.classList.contains('compact')
     const callBtn = $<HTMLButtonElement>('#call')
     const iconOnly = compact || thumb
-    const callIco = inIt ? 'hang-up' : 'phone'
-    const callLabel = inIt ? t.hangUp : t.call
+    const callSig = `${lang}|${inIt ? 1 : 0}|${iconOnly ? 1 : 0}`
     callBtn.classList.toggle('on', inIt)
     callBtn.classList.toggle('b-icon', iconOnly)
-    iconButton(callBtn, callIco, callLabel, iconOnly ? '' : callLabel)
-    iconButton($('#dmclose'), compact ? 'arrow-left' : 'x', compact ? t.back : t.close)
+    if (callBtn.dataset.shown !== callSig) {
+      callBtn.dataset.shown = callSig
+      const callIco = inIt ? 'hang-up' : 'phone'
+      const callLabel = inIt ? t.hangUp : t.call
+      iconButton(callBtn, callIco, callLabel, iconOnly ? '' : callLabel)
+    }
+    const closeBtn = $('#dmclose')
+    const closeSig = `${lang}|${compact ? 1 : 0}`
+    if (closeBtn.dataset.shown !== closeSig) {
+      closeBtn.dataset.shown = closeSig
+      iconButton(closeBtn, compact ? 'arrow-left' : 'x', compact ? t.back : t.close)
+    }
   }
   paintCallStrip()
   const hasRooms = rooms().length > 0
@@ -456,6 +556,9 @@ function paintMain(): void {
   syncVoiceNote()
   swapDraft()
   if (!showing) { searchState.unreadBelow = 0; cancelSmoothJump(); syncJumpBottom(); return }
+  // When a full-screen overlay covers #talk (Home, Settings, Discover, Loot), skip rebuilding
+  // hidden chat DOM and never mark messages read while out of sight.
+  if (talkCovered) return
   if (friend && person?.unread && document.hasFocus() && searchState.manualUnreadChannel !== `dm:${friend}`) home.read(friend)
   if (friend && document.hasFocus()) void rooftop.unnotify(`dm:${friend}`)
   paintThread(mainView, friend ? undefined : room)

@@ -272,3 +272,61 @@ fn overlay_scrollbar_ignores_programmatic_resets_and_layout_clamps_and_clears_in
         });
     });
 }
+
+#[test]
+fn screen_switch_reuses_lru_chat_list_without_full_measure_all_stall() {
+    use crate::ui::app::chat::scroll::{CHAT_LIST_LRU_CAP, CHAT_MEASURE_ALL_CAP};
+    assert!(
+        CHAT_MEASURE_ALL_CAP <= 24,
+        "CHAT_MEASURE_ALL_CAP must stay <= 24 so opening long rooms never stalls UI thread shaping hundreds of off-screen rows (got {CHAT_MEASURE_ALL_CAP})"
+    );
+    assert!(CHAT_LIST_LRU_CAP >= 4, "CHAT_LIST_LRU_CAP must keep recent conversations warm");
+
+    on_big_stack(|| {
+        let mut b = open_room(120);
+        b.frame(|this| {
+            this.channels.push(
+                serde_json::from_value(serde_json::json!({ "id": "room-fast", "name": "Fast", "kind": "text" }))
+                    .expect("second room"),
+            );
+            let start = 1_765_000_000_000u64;
+            this.messages.insert(
+                "room-fast".into(),
+                (1..=60).map(|id| {
+                    let mut m = line(id, 2, start + id * 60_000);
+                    m.channel = "room-fast".into();
+                    m
+                }).collect(),
+            );
+            this.room_history_synced.insert("room-fast".into());
+        });
+        b.frame(|_| {});
+
+        // Switch Room A -> Room B: Room A's measured ListState must be parked in the bounded LRU cache.
+        let conv_a = b.window.read(|this, _| this.chat_list_conv.clone());
+        b.frame(|this| {
+            this.active_view = ActiveView::Room { channel_id: "room-fast".into(), read_only: false };
+        });
+        b.frame(|_| {});
+        let parked_a = b.window.read(|this, _| this.chat_list_lru.contains_key(&conv_a));
+        assert!(parked_a, "leaving Room A must park its measured ListState in chat_list_lru");
+
+        // Switch Room B -> Room A: Room A must pop from LRU while Room B is parked in LRU.
+        let conv_b = b.window.read(|this, _| this.chat_list_conv.clone());
+        b.frame(|this| {
+            this.active_view = ActiveView::Room { channel_id: ROOM.into(), read_only: false };
+        });
+        b.frame(|_| {});
+        let (a_restored_from_lru, b_parked) = b.window.read(|this, _| {
+            (!this.chat_list_lru.contains_key(&conv_a), this.chat_list_lru.contains_key(&conv_b))
+        });
+        assert!(a_restored_from_lru, "returning to Room A must reuse its parked ListState from LRU");
+        assert!(b_parked, "leaving Room B must park its ListState in LRU");
+
+        // Sign-out / account reset clears LRU cleanly.
+        b.window.update(|this, _, _| {
+            this.clear_chat_list_lru();
+            assert!(this.chat_list_lru.is_empty(), "clear_chat_list_lru must empty cached ListStates");
+        });
+    });
+}

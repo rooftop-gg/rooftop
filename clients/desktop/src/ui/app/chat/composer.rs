@@ -189,7 +189,6 @@ impl RooftopApp {
             }
             self.last_view_key = view_key;
             self.touched = At::Main;
-            self.view_switch_seq = self.view_switch_seq.wrapping_add(1);
             // Older lines asked for the thread left are no matter for this one.
             self.older_asked = None;
             self.older_anchor = None;

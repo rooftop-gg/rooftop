@@ -43,6 +43,13 @@ export function createHome(deps: ShellDeps): HomeScreen {
   /** Where one stood when it opened. */
   let standing: string | null = null
   let shownSig = ''
+  let topSig = ''
+  let heroSig = ''
+  let catchupSig = ''
+  let feedWrap: HTMLElement | null = null
+  let topEl: HTMLElement | null = null
+  let heroEls: HTMLElement[] = []
+  let catchupEl: HTMLElement | null = null
   let feedToldAs = ''
   let savedScrollTop = 0
   /** « + Salon »: one form from its opening to its closing, so a drawing does not wipe what is being typed. */
@@ -104,11 +111,18 @@ export function createHome(deps: ShellDeps): HomeScreen {
       else if (state.open && standing !== now) home.close()
       show()
     },
-    redraw() { shownSig = ''; paint() },
+    redraw() { shownSig = ''; topSig = ''; heroSig = ''; catchupSig = ''; paint() },
     paint,
     reset() {
       feedToldAs = ''
       shownSig = ''
+      topSig = ''
+      heroSig = ''
+      catchupSig = ''
+      feedWrap = null
+      topEl = null
+      heroEls = []
+      catchupEl = null
       deps.onResetHome()
       home.close()
       savedScrollTop = 0
@@ -124,70 +138,89 @@ export function createHome(deps: ShellDeps): HomeScreen {
     const inVoice = deps.inRoomVoice()
     const spot = deps.activeVoiceSpot()
     const canCreate = deps.canCreateRoom()
-
-    const sig = JSON.stringify([
-      state.launchOpen,
-      state.quickVoiceBusy,
-      canCreate,
-      deps.isSelfGuest(),
+    const download = deps.downloadApp()
+    const friendsSig = friends.map((f) => [f.id, f.name, f.online, f.avatar, f.unread ?? 0, f.where?.room, f.mood])
+    const roomsSig = rooms.map((r) => [r.id, r.name, r.topic, r.image, r.hasStream, r.inThisRoom, r.closed, r.pinned, r.mentions, r.canManage, r.members])
+    const nextTopSig = JSON.stringify([friendsSig, download?.url ?? '', download?.label ?? ''])
+    const nextHeroSig = JSON.stringify([state.quickVoiceBusy, canCreate, deps.isSelfGuest(), Date.now() < state.copiedUntil, inVoice, spot?.slug ?? '', spot?.channelId ?? '', friendsSig, roomsSig])
+    const nextCatchupSig = JSON.stringify([
       deps.catchupStatus(),
       deps.feedSelectedServer(),
       deps.catchupUnreadOnly(),
       [...deps.catchupHiddenServers()].sort().join(','),
       deps.feedServers().map((s) => [s.slug, s.name, s.iconSrc, s.unread, s.mentions, s.liveCount]),
-      Date.now() < state.copiedUntil,
-      inVoice,
-      spot?.slug ?? '',
-      spot?.channelId ?? '',
       catchup.map((it) => [it.serverSlug, it.channelId, it.channelName, it.channelKind, it.unread, it.mentions, it.muted, it.lastAt, it.lastAuthor, it.lastAuthorAvatar ?? '', it.lastAuthorIsWebhook ? 1 : 0, it.lastAuthorColor ?? '', it.lastSnippet, it.lastMediaKind, it.lastMediaUrl, it.lastMediaCount, it.unreadAuthors, it.liveCount, (it.liveMembers ?? []).map((m) => m.name).join(',')]),
-      friends.map((f) => [f.id, f.name, f.online, f.avatar, f.unread ?? 0, f.where?.room, f.mood]),
-      rooms.map((r) => [r.id, r.name, r.topic, r.image, r.hasStream, r.inThisRoom, r.closed, r.pinned, r.mentions, r.canManage, r.members]),
     ])
+    const sig = `${state.launchOpen ? '1' : '0'}|${nextTopSig}|${nextHeroSig}|${nextCatchupSig}`
     if (sig === shownSig) return
     shownSig = sig
 
-    const friendNames = new Set(friends.map((f) => f.name.toLowerCase()))
-    const { hero } = splitHeroAndDiscover(rooms, friendNames)
-    const freeFriends = onlineAndOffline(friends).online
-    const catchupBlock = catchupSection(home)
-    const putCursorBack = keepCursor(view)
-
-    const wrap = make('div', 'hv-feed')
-    form = state.launchOpen ? form ?? launchForm(home) : null
-    if (form) wrap.append(form)
-    const top = make('div', 'hv-top')
-    top.append(presenceRail(home, friends))
-    wrap.append(top)
-    const download = deps.downloadApp()
-    if (download) {
-      const link = make('a', 'b b-soft hv-download', download.label) as HTMLAnchorElement
-      link.href = download.url
-      link.target = '_blank'
-      link.rel = 'noopener noreferrer'
-      top.append(link)
-    }
-    if (hero) {
-      wrap.append(heroLive(home, hero, friendNames))
-      if (canCreate && !inVoice && freeFriends.length) wrap.append(freeFriendsBar(home, freeFriends))
-    } else if (!friends.length && !deps.isSelfGuest()) {
-      wrap.append(heroZeroFriendVoice(home))
-    } else if (canCreate || freeFriends.length) { // nothing to press for whoever may not make a room and has no friend around
-      wrap.append(heroLaunch(home, freeFriends))
-    }
-    wrap.append(catchupBlock)
-
     const prevScroll = view.clientHeight > 0 ? view.scrollTop : Math.max(savedScrollTop, enterSurfaceScroll('home', 'main'))
-    const prevRailLeft = view.querySelector<HTMLElement>('.hv-rail')?.scrollLeft ?? 0
-    const prevFiltersLeft = view.querySelector<HTMLElement>('.hv-feed-filters')?.scrollLeft ?? 0
-    view.replaceChildren(wrap)
-    if (prevScroll > 0) applySurfaceScroll(view, prevScroll)
-    if (prevRailLeft > 0) {
-      const nextRail = view.querySelector<HTMLElement>('.hv-rail')
-      if (nextRail) nextRail.scrollLeft = prevRailLeft
+    const putCursorBack = keepCursor(view)
+    form = state.launchOpen ? form ?? launchForm(home) : null
+
+    if (nextTopSig !== topSig || !topEl) {
+      const prevRailLeft = topEl?.querySelector<HTMLElement>('.hv-rail')?.scrollLeft ?? 0
+      topSig = nextTopSig
+      const nextTop = make('div', 'hv-top')
+      nextTop.append(presenceRail(home, friends))
+      if (download) {
+        const link = make('a', 'b b-soft hv-download', download.label) as HTMLAnchorElement
+        link.href = download.url
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+        nextTop.append(link)
+      }
+      topEl = nextTop
+      if (prevRailLeft > 0) {
+        const nextRail = topEl.querySelector<HTMLElement>('.hv-rail')
+        if (nextRail) nextRail.scrollLeft = prevRailLeft
+      }
     }
-    if (prevFiltersLeft > 0) {
-      const nextFilters = view.querySelector<HTMLElement>('.hv-feed-filters')
-      if (nextFilters) nextFilters.scrollLeft = prevFiltersLeft
+
+    if (nextHeroSig !== heroSig) {
+      heroSig = nextHeroSig
+      const friendNames = new Set(friends.map((f) => f.name.toLowerCase()))
+      const { hero } = splitHeroAndDiscover(rooms, friendNames)
+      const freeFriends = onlineAndOffline(friends).online
+      const nextHero: HTMLElement[] = []
+      if (hero) {
+        nextHero.push(heroLive(home, hero, friendNames))
+        if (canCreate && !inVoice && freeFriends.length) nextHero.push(freeFriendsBar(home, freeFriends))
+      } else if (!friends.length && !deps.isSelfGuest()) {
+        nextHero.push(heroZeroFriendVoice(home))
+      } else if (canCreate || freeFriends.length) {
+        nextHero.push(heroLaunch(home, freeFriends))
+      }
+      heroEls = nextHero
+    }
+
+    let nextFiltersLeft = 0
+    if (nextCatchupSig !== catchupSig || !catchupEl) {
+      nextFiltersLeft = catchupEl?.querySelector<HTMLElement>('.hv-feed-filters')?.scrollLeft ?? 0
+      catchupSig = nextCatchupSig
+      catchupEl = catchupSection(home)
+    }
+
+    if (!feedWrap || feedWrap.parentElement !== view) {
+      feedWrap = make('div', 'hv-feed')
+      view.replaceChildren(feedWrap)
+    }
+    const desired: HTMLElement[] = []
+    if (form) desired.push(form)
+    desired.push(topEl, ...heroEls, catchupEl)
+    // Reconcile only changed section nodes inside persistent `.hv-feed` so unchanged avatars/media stay mounted.
+    for (let i = 0; i < desired.length; i++) {
+      const node = desired[i]!
+      const cur = feedWrap.children[i]
+      if (cur !== node) feedWrap.insertBefore(node, cur ?? null)
+    }
+    while (feedWrap.children.length > desired.length) feedWrap.lastElementChild?.remove()
+
+    if (prevScroll > 0 && view.scrollTop !== prevScroll) applySurfaceScroll(view, prevScroll)
+    if (nextFiltersLeft > 0) {
+      const nextFilters = catchupEl.querySelector<HTMLElement>('.hv-feed-filters')
+      if (nextFilters) nextFilters.scrollLeft = nextFiltersLeft
     }
     putCursorBack()
 

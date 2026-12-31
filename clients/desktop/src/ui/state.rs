@@ -54,6 +54,10 @@ pub struct RooftopApp {
     pub(super) chat_list_style: (u32, bool),
     /// An image or a link card came: rows off screen are measured again.
     pub(super) chat_list_remeasure: bool,
+    /// Bounded LRU cache of already-measured `gpui::ListState` instances so A->B->A switches
+    /// reuse row measurements in <1ms without re-measuring the thread.
+    pub(super) chat_list_lru: HashMap<String, app::chat::scroll::CachedChatList>,
+    pub(super) chat_list_lru_seq: u64,
     pub chat_msg_indices: HashMap<u64, usize>,
     /// Per-frame memoization caches for hot render paths (members panel, mention name tables, chat column).
     pub members_panel_cache: Option<sidebar::MembersPanelCache>,
@@ -115,7 +119,6 @@ pub struct RooftopApp {
     pub video_page_big: Option<(bool, bool)>,
     pub viewer_save: Option<ViewerSaveState>,
     pub pdf_viewer: crate::pdf_viewer::PdfViewerState,
-    pub view_switch_seq: u64,
     pub(super) last_view_key: String,
     pub pending_focus: Option<FocusHandle>,
     /// The field to put the keyboard in as soon as nothing lies over it.
