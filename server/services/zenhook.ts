@@ -16,6 +16,19 @@ interface Line {
   linkUrl?: string
   linkText?: string
   source?: string
+  collapseKey?: string
+}
+
+function prettyPlatform(system: string): string {
+  const s = String(system ?? '').trim().toLowerCase()
+  if (!s) return 'App'
+  if (s.includes('ios') || s.includes('iphone') || s.includes('ipad')) return 'iOS'
+  if (s.includes('android')) return 'Android'
+  if (s.includes('windows') || s.includes('win32')) return 'Windows'
+  if (s.includes('macos') || s.includes('darwin')) return 'macOS'
+  if (s.includes('linux')) return 'Linux'
+  if (s.includes('web') || s.includes('browser') || s.includes('chrome') || s.includes('safari') || s.includes('firefox')) return 'Web'
+  return system
 }
 
 const LIVE_ZENHOOK_RE = /^https?:\/\/(?:[^/]+\.)?zenhook\.dev\b/i
@@ -565,8 +578,20 @@ export const appError = (
   const dedupKey = isRegression ? `reg ${fp} ${report.version}` : appErrorDedupKey(report.where, message)
   if (budget.count >= cap || !fresh(dedupKey)) return false
   budget.count += 1
+  const plat = prettyPlatform(report.system)
+  const verShort = reportedMajor !== null ? `v${reportedMajor}` : report.version
+  const devPart = typeof meta?.uniqueDevices === 'number' && meta.uniqueDevices > 0
+    ? ` · ${meta.uniqueDevices} ${meta.uniqueDevices === 1 ? 'appareil' : 'appareils'}`
+    : ''
+  const impactLabel = isRegression
+    ? `Régression prod · ${plat} ${verShort}${devPart}`
+    : reportedMajor !== null && liveMajor !== null && reportedMajor > liveMajor
+      ? `Pré-version · ${plat} ${verShort}${devPart}`
+      : `Prod live · ${plat} ${verShort}${devPart}`
   const fields: Record<string, string> = {
+    Impact: impactLabel,
     Product: 'Rooftop',
+    Platform: plat,
     Where: report.where,
     Version: report.version,
     System: report.system,
@@ -589,6 +614,7 @@ export const appError = (
       title: isRegression ? 'Rooftop · Regression' : 'Rooftop · App error',
       emoji: isRegression ? '🚨' : '🔴',
       level: 'error',
+      collapseKey: `err:${fp}`,
       message,
       fields,
       linkUrl: adminLinkUrl(),
@@ -620,6 +646,7 @@ export const incidentResolved = (info: {
   const platform = info.platform || 'unknown'
   const message = `Fixed in v${info.resolvedVersion}: ${info.where} (${platform})${note ? ` · ${note}` : ''}`.slice(0, 400)
   const fields: Record<string, string> = {
+    Impact: `Corrigé en v${info.resolvedVersion} · ${prettyPlatform(platform)}`,
     Product: 'Rooftop',
     Where: info.where,
     Platform: platform,
@@ -634,6 +661,7 @@ export const incidentResolved = (info: {
       title: 'Rooftop · App error resolved',
       emoji: '✅',
       level: 'success',
+      collapseKey: `err:${info.fingerprint}`,
       message,
       fields,
       linkUrl: adminLinkUrl(),

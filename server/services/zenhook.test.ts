@@ -385,19 +385,22 @@ test('appError mutes resolved incidents and outdated builds, tags live/pre-relea
 
   const fieldMap = (a: (typeof sent)[number]) => Object.fromEntries((a.fields ?? []).map((f) => [f.label, f.value]))
   expect(sent[0]!.title).toBe('Rooftop · App error')
-  expect(fieldMap(sent[0]!)).toMatchObject({ Version: '3587.0.0', Live: '3587', Status: 'live' })
+  expect(fieldMap(sent[0]!)).toMatchObject({ Impact: 'Prod live · Windows v3587', Platform: 'Windows', Version: '3587.0.0', Live: '3587', Status: 'live' })
+  expect((sent[0] as { collapseKey?: string }).collapseKey).toMatch(/^err:/)
 
   expect(sent[1]!.title).toBe('Rooftop · App error')
-  expect(fieldMap(sent[1]!)).toMatchObject({ Version: '3553', Live: '3493', Status: 'pre-release' })
+  expect(fieldMap(sent[1]!)).toMatchObject({ Impact: 'Pré-version · iOS v3553', Platform: 'iOS', Version: '3553', Live: '3493', Status: 'pre-release' })
 
   expect(sent[2]!.title).toBe('Rooftop · Regression')
-  expect(fieldMap(sent[2]!)).toMatchObject({ Version: '3588', Live: '3588', ResolvedIn: '3588', Status: 'regressed (fixed in 3588)' })
+  expect(fieldMap(sent[2]!)).toMatchObject({ Impact: 'Régression prod · Windows v3588', Platform: 'Windows', Version: '3588', Live: '3588', ResolvedIn: '3588', Status: 'regressed (fixed in 3588)' })
+  expect((sent[2] as { collapseKey?: string }).collapseKey).toBe('err:01467f00895f1298')
 
   expect(sent[3]!.title).toBe('Rooftop · App error resolved')
   expect(sent[3]!.level).toBe('success')
+  expect((sent[3] as { collapseKey?: string }).collapseKey).toBe('err:01467f00895f1298')
   expect(sent[3]!.message).toContain('Fixed in v3588: dirty_exit (rust-windows-x86_64)')
   expect(sent[3]!.message).not.toContain('secret123')
-  expect(fieldMap(sent[3]!)).toMatchObject({ Fingerprint: '01467f00895f1298', 'Resolved in': '3588', Status: 'resolved' })
+  expect(fieldMap(sent[3]!)).toMatchObject({ Impact: 'Corrigé en v3588 · Windows', Fingerprint: '01467f00895f1298', 'Resolved in': '3588', Status: 'resolved' })
 })
 
 test('appErrorDedupKey collapses varying stream resolutions and Android PSS/RSS memory sizes into one incident family', () => {
