@@ -303,11 +303,14 @@ export const openNotes = (home: Home) => {
     if (!markUnread && !left && prevUnread > 0) home.push.clearOnPhones(me, [`dm:${other}`])
     tellAll(me, { t: 'read', with: other, unread: left, upTo: target })
   }
+  /** Still `bad`, which the apps already installed know how to say; the newer ones take the message off the screen. */
+  const goneNote = (ws: ServerWebSocket<HomeSession>, other: string, id: number): void => tell(ws, { t: 'error', code: 'bad', ...(Number.isInteger(id) ? { gone: { with: other, id } } : {}) })
   /** An emoji under a message of a conversation between friends, or taken back: both of them see it at once. */
   function react(ws: ServerWebSocket<HomeSession>, me: string, other: string, id: number, emoji: unknown): void {
     if (!home.rights.othersIn(me, other)) return tell(ws, { t: 'error', code: 'friends' })
     const [one, two] = keyOf(me, other)
-    if (!isEmoji(emoji) || !db.query('SELECT 1 FROM notes WHERE id = ? AND one = ? AND other = ?').get(id, one, two)) return tell(ws, { t: 'error', code: 'bad' })
+    if (!isEmoji(emoji)) return tell(ws, { t: 'error', code: 'bad' })
+    if (!db.query('SELECT 1 FROM notes WHERE id = ? AND one = ? AND other = ?').get(id, one, two)) return goneNote(ws, other, id)
     const under = reactionsOf([id]).get(id) ?? []
     if (!under.some((item) => item.emoji === emoji) && under.length >= REACTIONS_MAX) return tell(ws, { t: 'error', code: 'bad' })
     const gone = db.query('DELETE FROM reactions WHERE note = ? AND who = ? AND emoji = ?').run(id, me, emoji)
@@ -324,7 +327,7 @@ export const openNotes = (home: Home) => {
     if (!home.rights.mayRead(me, other)) { tell(ws, { t: 'error', code: 'friends' }); return null }
     const [one, two] = keyOf(me, other)
     const raw = Number.isInteger(id) ? db.query(`SELECT ${NOTE_COLS} FROM notes WHERE id = ? AND one = ? AND other = ?`).get(id, one, two) as Parameters<typeof noteOf>[0] | null : null
-    if (!raw) { tell(ws, { t: 'error', code: 'bad' }); return null }
+    if (!raw) { goneNote(ws, other, id); return null }
     if (raw.author !== me) { tell(ws, { t: 'error', code: 'forbidden' }); return null }
     return raw
   }
@@ -374,7 +377,8 @@ export const openNotes = (home: Home) => {
     if (!home.rights.othersIn(me, other)) return tell(ws, { t: 'error', code: 'friends' })
     const [one, two] = keyOf(me, other)
     const row = Number.isInteger(id) ? db.query('SELECT kind, pinned FROM notes WHERE id = ? AND one = ? AND other = ?').get(id, one, two) as { kind: string | null; pinned: number | null } | null : null
-    if (!row || row.kind === 'system' || row.kind === 'pin') return tell(ws, { t: 'error', code: 'bad' })
+    if (!row) return goneNote(ws, other, id)
+    if (row.kind === 'system' || row.kind === 'pin') return tell(ws, { t: 'error', code: 'bad' })
     const pinned = on ? 1 : 0
     db.query('UPDATE notes SET pinned = ?, pinned_by = ?, pinned_at = ? WHERE id = ?').run(
       pinned,

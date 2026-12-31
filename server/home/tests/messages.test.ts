@@ -418,3 +418,27 @@ test('a refusal says which kind of request it answers, and nothing of what was a
   expect(await ada.next('error')).not.toHaveProperty('about')
   await server.stop()
 })
+
+test('a message deleted meanwhile is named by the refusal, still « bad » for the apps already installed', async () => {
+  const server = hosting()
+  const [ada, mat] = await friends(server.port)
+  ada.send({ t: 'say', to: 'mat-id', text: 'oops' })
+  const id = (await mat.next('note')).note.id
+  // An emoji nobody can put is no reason to take the message away.
+  mat.send({ t: 'react', with: 'ada-id', note: id, emoji: 'nope' })
+  expect(await mat.next('error')).toEqual({ t: 'error', code: 'bad', about: 'react' })
+  ada.send({ t: 'unsay', with: 'mat-id', note: id })
+  await mat.next('unnoted')
+  mat.send({ t: 'react', with: 'ada-id', note: id, emoji: '👍' })
+  expect(await mat.next('error')).toEqual({ t: 'error', code: 'bad', about: 'react', gone: { with: 'ada-id', id } })
+  mat.send({ t: 'pin_dm', with: 'ada-id', id, on: true })
+  expect(await mat.next('error')).toEqual({ t: 'error', code: 'bad', about: 'pin_dm', gone: { with: 'ada-id', id } })
+  ada.send({ t: 'edit', with: 'mat-id', note: id, text: 'x' })
+  expect(await ada.next('error')).toEqual({ t: 'error', code: 'bad', about: 'edit', gone: { with: 'mat-id', id } })
+  ada.send({ t: 'unsay', with: 'mat-id', note: id })
+  expect(await ada.next('error')).toEqual({ t: 'error', code: 'bad', about: 'unsay', gone: { with: 'mat-id', id } })
+  // Outside of the conversation, nothing is said of its messages.
+  ada.send({ t: 'react', with: 'nobody-id', note: id, emoji: '👍' })
+  expect(await ada.next('error')).toEqual({ t: 'error', code: 'friends' })
+  await server.stop()
+})
