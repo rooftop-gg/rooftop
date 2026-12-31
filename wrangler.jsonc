@@ -11,7 +11,7 @@
     { "pattern": "rooftop.gg/app/*", "zone_name": "rooftop.gg" },
     { "pattern": "rooftop.gg/i/*", "zone_name": "rooftop.gg" },
     { "pattern": "rooftop.gg/u/*", "zone_name": "rooftop.gg" },
-    { "pattern": "rooftop.gg/version.json", "zone_name": "rooftop.gg" },
+    { "pattern": "rooftop.gg/version.json*", "zone_name": "rooftop.gg" },
     { "pattern": "rooftop.gg/admin", "zone_name": "rooftop.gg" },
     { "pattern": "rooftop.gg/admin/*", "zone_name": "rooftop.gg" },
     { "pattern": "rooftop.gg/api/admin/*", "zone_name": "rooftop.gg" }

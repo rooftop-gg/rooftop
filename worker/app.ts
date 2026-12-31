@@ -142,9 +142,9 @@ async function fetchStoreTextCached(cacheKey: string, url: string, headers: Reco
  * - `?v=2`: SOTA native mobile payload (`{ ios, android }`, 10-min cached store lookups, `releasedAt`, clamped `minSupported`).
  * - bare `/version.json`: legacy compatibility for pre-2792 Capacitor phone builds (`{ ios }` / `{ android }`).
  */
-async function storeVersion(request: Request, env: Env): Promise<Response> {
+async function storeVersion(request: Request, env: Env, forceV2 = false): Promise<Response> {
   const url = new URL(request.url)
-  if (url.searchParams.get('v') === '2') {
+  if (forceV2 || url.searchParams.get('v') === '2') {
     const bucket = Math.floor(Date.now() / (STORE_CACHE_TTL_SECS * 1000))
     const [iosText, androidText] = await Promise.all([
       fetchStoreTextCached(
@@ -257,6 +257,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         redirect: 'manual',
       }))
     }
+    if (url.pathname === '/app/store-versions.json') return storeVersion(request, env, true)
     if (url.pathname === '/version.json') return storeVersion(request, env)
     if (url.pathname === '/patch-notes') return patchNotesRedirect(url)
     // An old address of a server in the browser app is a link people copy too: it leads to that server's invitation,

@@ -179,7 +179,7 @@ public enum AppUpdatePolicy {
         session: URLSession = .shared
     ) async -> StoreVersionInfo? {
         let base = siteURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let url = URL(string: "\(base)/version.json?v=2") else { return nil }
+        guard let url = URL(string: "\(base)/app/store-versions.json") else { return nil }
         var req = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 8)
         req.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await session.data(for: req),

@@ -103,7 +103,7 @@ private fun openPlayStoreListing(context: Context): Boolean {
 private suspend fun fetchRemoteAndroidVersion(siteUrl: String): RemoteAndroidVersion? = withContext(Dispatchers.IO) {
     runCatching {
         val base = siteUrl.trimEnd('/')
-        val conn = (URL("$base/version.json?v=2").openConnection() as HttpURLConnection).apply {
+        val conn = (URL("$base/app/store-versions.json").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8_000
             readTimeout = 8_000

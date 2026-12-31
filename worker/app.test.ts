@@ -163,11 +163,12 @@ describe('/version.json, asked by the phone apps from before 2786', () => {
   })
 })
 
-describe('/version.json?v=2, SOTA native mobile store metadata & emergency floor', () => {
+describe('/app/store-versions.json (and /version.json?v=2), SOTA native mobile store metadata & emergency floor', () => {
   const baseEnv = { ASSETS: { fetch: async () => new Response('not found', { status: 404 }) } }
   const askV2 = async (
     handler: (url: string) => Response,
     extraEnv: Record<string, string> = {},
+    reqUrl = 'https://rooftop.gg/app/store-versions.json',
   ): Promise<Response> => {
     const real = globalThis.fetch
     globalThis.fetch = (async (input: string | URL | Request) => {
@@ -175,11 +176,26 @@ describe('/version.json?v=2, SOTA native mobile store metadata & emergency floor
       return handler(u)
     }) as unknown as typeof fetch
     try {
-      return await worker.fetch(new Request('https://rooftop.gg/version.json?v=2'), { ...baseEnv, ...extraEnv } as never)
+      return await worker.fetch(new Request(reqUrl), { ...baseEnv, ...extraEnv } as never)
     } finally {
       globalThis.fetch = real
     }
   }
+
+  test('wrangler.jsonc route patterns match /app/store-versions.json, /version.json, and /version.json?v=2', () => {
+    const raw = readFileSync(join(import.meta.dir, '../wrangler.jsonc'), 'utf8')
+    const patterns = [...raw.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map((m) => m[1]!)
+    const matchesCloudflareRoute = (urlStr: string): boolean => {
+      const stripped = urlStr.replace(/^https?:\/\//, '')
+      return patterns.some((p) => {
+        const re = new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$')
+        return re.test(stripped)
+      })
+    }
+    expect(matchesCloudflareRoute('https://rooftop.gg/app/store-versions.json')).toBe(true)
+    expect(matchesCloudflareRoute('https://rooftop.gg/version.json')).toBe(true)
+    expect(matchesCloudflareRoute('https://rooftop.gg/version.json?v=2')).toBe(true)
+  })
 
   test('returns latest versions, iOS currentVersionReleaseDate, and zero minSupported by default with 10-min cache', async () => {
     const res = await askV2((u) => {
@@ -195,6 +211,15 @@ describe('/version.json?v=2, SOTA native mobile store metadata & emergency floor
       ios: { latest: 3948, releasedAt: '2026-12-24T05:23:42.000Z', minSupported: 0 },
       android: { latest: 3950, releasedAt: null, minSupported: 0 },
     })
+
+    const alias = await askV2(
+      (u) => u.includes('itunes.apple.com')
+        ? Response.json({ results: [{ version: '3948', currentVersionReleaseDate: '2026-12-24T05:23:42Z' }] })
+        : new Response('"141":[[["3950"]]]'),
+      {},
+      'https://rooftop.gg/version.json?v=2',
+    )
+    expect(alias.status).toBe(200)
   })
 
   test('honors emergency minSupported <= latest and clamps any misconfigured minSupported > latest to 0', async () => {
