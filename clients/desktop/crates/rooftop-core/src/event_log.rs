@@ -4,7 +4,7 @@
 /// What the log says of one end of the app: no path, no name of anyone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Noted {
-    /// The exception, and the file name of the module it came from.
+    /// The exception, and the library it came from: « app » for our own file, « other » for what is not a plain name.
     Crash { code: u32, module: String },
     Hung,
     /// The log was read, and says nothing: the app was ended from outside.
@@ -40,10 +40,20 @@ fn noted_in(xml: &str, exe: &str) -> Option<Noted> {
         // App, its version, its date, module, its version, its date, exception, place, process, paths…
         CRASH_EVENT => {
             let code = data.get(6)?.to_ascii_lowercase();
-            let module = data[3].rsplit(['\\', '/']).next()?;
+            let module = data[3].rsplit(['\\', '/']).next()?.to_ascii_lowercase();
+            let is_library = [".dll", ".drv"].iter().any(|end| module.ends_with(end))
+                && module.len() <= 40
+                && module.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
             Some(Noted::Crash {
                 code: u32::from_str_radix(code.trim_start_matches("0x"), 16).ok()?,
-                module: module.chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).take(40).collect(),
+                // Our own file may have been renamed by its user: only the plain name of a library is told.
+                module: if module.eq_ignore_ascii_case(exe) {
+                    "app".to_string()
+                } else if is_library {
+                    module
+                } else {
+                    "other".to_string()
+                },
             })
         }
         _ => None,
@@ -154,9 +164,17 @@ mod tests {
             .replace("<Data>Rooftop.exe</Data><Data>3910.0.0.0</Data>", "<Data Name='AppName'>Rooftop.exe</Data><Data Name='AppVersion'/>")
             .replace("<Data>c0000409</Data>", "<Data Name='ExceptionCode'>0xC0000005</Data>");
         assert_eq!(noted_in(&named, "Rooftop.exe"), ntdll(0xC000_0005));
-        let with_path = CRASH.replace("<Data>ntdll.dll</Data>", "<Data>C:\\Users\\Alice\\a b&amp;.dll</Data>");
-        let Some(Noted::Crash { module, .. }) = noted_in(&with_path, "Rooftop.exe") else { panic!("a crash") };
-        assert_eq!(module, "abamp.dll");
+        let module_of = |module: &str, exe: &str| {
+            let xml = CRASH.replace("<Data>ntdll.dll</Data>", &format!("<Data>{module}</Data>"));
+            match noted_in(&xml.replace("<Data>Rooftop.exe</Data>", &format!("<Data>{exe}</Data>")), exe) {
+                Some(Noted::Crash { module, .. }) => module,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(module_of("Rooftop Alice.exe", "Rooftop Alice.exe"), "app");
+        assert_eq!(module_of("C:\\Users\\Alice\\NvPresent64.DLL", "Rooftop.exe"), "nvpresent64.dll");
+        assert_eq!(module_of("d'Alice.dll", "Rooftop.exe"), "other");
+        assert_eq!(module_of("unknown", "Rooftop.exe"), "other");
     }
 
     #[test]
