@@ -37,7 +37,11 @@ export const openState = (options: Options) => {
   const agentHits = new Map<string, number[]>()
   const mcpAnonHits = new Map<string, number[]>()
   const agentObs = openAgentObs(db)
-  const tell = (ws: ServerWebSocket<HomeSession>, message: HomeServer): void => { ws.send(JSON.stringify(message)) }
+  const tell = (ws: ServerWebSocket<HomeSession>, message: HomeServer): void => {
+    // `bad` alone says nothing of what was refused: the kind of request goes with it, never what it held.
+    const about = message.t === 'error' && message.code === 'bad' ? ws.data.asking : undefined
+    ws.send(JSON.stringify(about ? { ...message, about } : message))
+  }
   const tellAll = (account: string, message: HomeServer): void => { for (const ws of sockets.get(account) ?? []) tell(ws, message) }
   const roomPushAt = new Map<string, number>()
   /** Pushes held while one is at a computer, by account and key: a newer one of the same key takes the older's place. */

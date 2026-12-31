@@ -23,7 +23,7 @@ export const messagesOf = (home: Home) => {
     inventoryOf, openLoot, setBadgeEquipped,
   } = home.given
 
-  return {
+  const handlers = {
     message(ws: ServerWebSocket<HomeSession>, raw: string | Buffer): void {
       let message: HomeClient
       try { message = JSON.parse(String(raw)) as HomeClient } catch { return }
@@ -38,6 +38,10 @@ export const messagesOf = (home: Home) => {
       if (message.t === 'hello') { if (!session.account) void home.door.hello(ws, message.pass, message.device, message.silent === true); else void home.door.refreshHello(ws, message.pass); return }
       const me = session.account
       if (!me) return
+      session.asking = message.t
+      try { handlers.answer(ws, session, me, message) } finally { session.asking = undefined }
+    },
+    answer(ws: ServerWebSocket<HomeSession>, session: HomeSession, me: string, message: HomeClient): void {
       switch (message.t) {
         case 'rate_check':
         case 'rate':
@@ -572,4 +576,5 @@ export const messagesOf = (home: Home) => {
       }
     },
   }
+  return { message: handlers.message }
 }

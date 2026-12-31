@@ -405,3 +405,16 @@ test('open with around returns a centered DM slice in one round-trip and empty s
   ada.close(); mat.close()
   await server.stop()
 })
+
+test('a refusal says which kind of request it answers, and nothing of what was asked', async () => {
+  const server = hosting()
+  const [ada] = await friends(server.port)
+  ada.send({ t: 'group', with: 'mat-id', add: [], name: 'secret' })
+  expect(await ada.next('error')).toEqual({ t: 'error', code: 'bad', about: 'group' })
+  ada.send({ t: 'say', to: 'mat-id', text: '', files: ['0'.repeat(32)], nonce: 'n-abcdefgh' })
+  expect(await ada.next('error')).toEqual({ t: 'error', code: 'bad', nonce: 'n-abcdefgh', about: 'say' })
+  // The other refusals speak for themselves.
+  ada.send({ t: 'say', to: 'nobody-id', text: 'x', nonce: 'n-ijklmnop' })
+  expect(await ada.next('error')).not.toHaveProperty('about')
+  await server.stop()
+})

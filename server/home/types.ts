@@ -4,7 +4,7 @@ import type { ServerWebSocket } from 'bun'
 import type { AccountVerifyKey } from '../../shared/account'
 import type { InventorySnapshot, LootCrate, OwnedBadge } from '../../shared/badges'
 import type { DeskState } from '../../shared/desk'
-import type { DesktopEngine, DeviceKind, InCall, RoomNotifyMode, Where } from '../../shared/home'
+import type { DesktopEngine, DeviceKind, HomeClient, InCall, RoomNotifyMode, Where } from '../../shared/home'
 import type { MessagePersona } from '../../shared/profiles'
 import type { AdminInspectInfo, Category, FileRef, WebhookEmbed, WebhookSummary } from '../../shared/protocol'
 import type { SearchSort } from '../../shared/search'
@@ -52,6 +52,8 @@ export interface HomeSession {
   upload: string
   stamp: number
   tokens: number
+  /** The kind of request being answered right now: a `bad` told meanwhile says it (`about`). */
+  asking?: HomeClient['t']
   looking: boolean
   autoAway: boolean
   /** Set when this socket registered a mobile push token (marks it as a phone session even without a device hint). */
