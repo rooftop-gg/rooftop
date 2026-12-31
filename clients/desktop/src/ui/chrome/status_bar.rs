@@ -240,9 +240,15 @@ pub fn render_status_bar(
             _ => div().into_any_element(),
         }
     } else {
-        let offline = !matches!(app.conn_status, ConnStatus::Online);
+        let has_cached_view = !app.channels.is_empty();
+        let connecting_grace = has_cached_view
+            && app.conn_connecting_since.is_some_and(|at| {
+                at.elapsed() < std::time::Duration::from_millis(super::super::CONNECTING_UI_GRACE_MS)
+            });
+        let offline = !matches!(app.conn_status, ConnStatus::Online) && !connecting_grace;
         let initial_sync = !app.rooms_synced
-            && matches!(app.conn_status, ConnStatus::Idle | ConnStatus::Connecting);
+            && matches!(app.conn_status, ConnStatus::Idle | ConnStatus::Connecting)
+            && !connecting_grace;
         let (dot_col, dot_pulse, label_txt) = if is_looking {
             (t.amber, true, w.t("Recherche…", "Checking…"))
         } else if initial_sync {

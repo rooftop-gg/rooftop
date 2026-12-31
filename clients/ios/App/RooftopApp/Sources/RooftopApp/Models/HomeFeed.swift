@@ -143,7 +143,7 @@ extension HomeFeed {
         let url = bare(base)
         if let own = kept.first(where: { bare($0.url) == url }) { return own.slug }
         if let space = spaces.first(where: { bare($0.baseURL(frontURL: frontURL)) == url }) { return space.slug }
-        guard let slug = URL(string: url)?.host?.split(separator: ".").first.map(String.init),
+        guard let slug = RooftopConfig.spaceSlug(from: url, frontURL: frontURL),
               bare(RooftopConfig.spaceBaseURL(slug: slug, frontURL: frontURL)) == url else { return nil }
         return slug
     }

@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les serveurs créés en Asie et sur les hôtes régionaux s'ouvrent maintenant correctement sur tous les appareils.",
+      "en": "Servers created on Asia and regional hosts now open reliably across every device.",
+      "es": "Los servidores creados en Asia y en nodos regionales ahora se abren correctamente en todos los dispositivos.",
+      "es-419": "Los servidores creados en Asia y en nodos regionales ahora se abren bien en todos los dispositivos.",
+      "pt": "Servidores criados na Ásia e em hosts regionais agora abrem corretamente em todos os dispositivos.",
+      "pt-PT": "Os servidores criados na Ásia e em anfitriões regionais abrem agora corretamente em todos os dispositivos.",
+      "de": "Server auf asiatischen und regionalen Hosts lassen sich jetzt auf allen Geräten zuverlässig öffnen.",
+      "ja": "アジアや各地域のホストで作成したサーバーが、すべての端末で正しく開けるようになりました。",
+      "zh-CN": "在亚洲及区域节点创建的服务器现在可在所有设备上正常打开。",
+      "zh-TW": "在亞洲與區域節點建立的伺服器現在可在所有裝置上正常開啟。",
+      "ar": "أصبحت الخوادم المنشأة في آسيا والمضيفين الإقليميين تفتح الآن بشكل موثوق على جميع الأجهزة."
+    },
+    {
+      "on": "desktop web",
+      "kind": "better",
+      "fr": "Changer de serveur est désormais instantané grâce au préchauffage et à la mise en veille de vos serveurs récents.",
+      "en": "Switching servers is now instant by keeping your recent servers ready in the background.",
+      "es": "Cambiar de servidor ahora es instantáneo al mantener listos tus servidores recientes en segundo plano.",
+      "es-419": "Cambiar de servidor ahora es instantáneo al mantener listos tus servidores recientes en segundo plano.",
+      "pt": "Trocar de servidor agora é instantâneo mantendo seus servidores recentes prontos em segundo plano.",
+      "pt-PT": "Mudar de servidor é agora instantâneo ao manter os seus servidores recentes prontos em segundo plano.",
+      "de": "Der Wechsel zwischen Servern ist jetzt sofort möglich, da deine letzten Server im Hintergrund bereitbleiben.",
+      "ja": "最近使ったサーバーを裏側で待機させることで、サーバー切り替えが瞬時に行えるようになりました。",
+      "zh-CN": "通过在后台保持常用服务器就绪，现在切换服务器更加顺滑即时。",
+      "zh-TW": "透過在背景保持常用伺服器就緒，現在切換伺服器更加即時流暢。",
+      "ar": "أصبح التبديل بين الخوادم فوريا الآن عبر إبقاء خوادمك الأخيرة جاهزة في الخلفية."
+    }
+  ]
+}

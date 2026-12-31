@@ -429,6 +429,8 @@ impl RooftopApp {
             }
             if switching_server || self.conn_status != ConnStatus::Online {
                 self.conn_status = ConnStatus::Connecting;
+                self.conn_connecting_since = Some(Instant::now());
+                self.conn_connecting_grace_elapsed = false;
             }
             let http = self.http.clone();
             let lang = self.store.lang.code().to_string();
@@ -470,6 +472,8 @@ impl RooftopApp {
             }
             if switching_server || self.conn_status != ConnStatus::Online {
                 self.conn_status = ConnStatus::Connecting;
+                self.conn_connecting_since = Some(Instant::now());
+                self.conn_connecting_grace_elapsed = false;
             }
             let g = self.server_connect_gen.lock();
             if *g == connect_gen {

@@ -117,7 +117,7 @@ private fun parseLinkFragment(rawFragment: String): ParsedLinkFragment {
     return ParsedLinkFragment(inviteCode = invite, channelId = channelId, roomKey = roomKey, messageId = messageId)
 }
 
-private val SLUG_REGEX = Regex("^[a-z0-9][a-z0-9-]{0,62}$")
+private val BARE_SLUG_REGEX = Regex("^[a-z0-9][a-z0-9-]{0,62}$")
 
 /** The radio playing in the voice room [channelId], if any. */
 fun roomRadioUrl(channels: List<Channel>, channelId: String?): String? =
@@ -160,11 +160,11 @@ fun parseInviteLinkOrCode(raw: String, siteUrl: String = "https://rooftop.gg"): 
     val input = raw.trim()
     if (input.isEmpty()) return null
 
-    // Plain `slug` or `slug#code` / `slug#i=code&r=room&rk=key`
+    // Plain single-label `slug` or `slug#code` (never dotted domains like `paul.fr`, which are self-hosted servers).
     if (!input.contains("://") && !input.contains('/')) {
         val slugPart = input.substringBefore('#').trim().lowercase(Locale.ROOT)
         val frag = parseLinkFragment(input.substringAfter('#', ""))
-        return if (SLUG_REGEX.matches(slugPart)) {
+        return if (BARE_SLUG_REGEX.matches(slugPart)) {
             ParsedServerInvite(
                 slug = slugPart,
                 inviteCode = frag.inviteCode,
@@ -199,11 +199,11 @@ fun parseInviteLinkOrCode(raw: String, siteUrl: String = "https://rooftop.gg"): 
     if (scheme == "rooftop") {
         return when (host) {
             "i" -> {
-                val slug = segments.getOrNull(0)?.lowercase(Locale.ROOT)?.takeIf { !it.startsWith("@") && SLUG_REGEX.matches(it) } ?: return null
+                val slug = segments.getOrNull(0)?.lowercase(Locale.ROOT)?.takeIf { !it.startsWith("@") && isValidSpaceSlug(it) } ?: return null
                 ParsedServerInvite(slug = slug, inviteCode = inviteFromFrag, channelId = frag.channelId, roomKey = frag.roomKey, messageId = frag.messageId)
             }
             "r" -> {
-                val slug = segments.getOrNull(0)?.lowercase(Locale.ROOT)?.takeIf { SLUG_REGEX.matches(it) } ?: return null
+                val slug = segments.getOrNull(0)?.lowercase(Locale.ROOT)?.takeIf { isValidSpaceSlug(it) } ?: return null
                 val ch = segments.getOrNull(1)?.let(::decodeLinkParam) ?: frag.channelId
                 ParsedServerInvite(slug = slug, inviteCode = inviteFromFrag, channelId = ch, roomKey = frag.roomKey, messageId = frag.messageId)
             }
@@ -216,17 +216,17 @@ fun parseInviteLinkOrCode(raw: String, siteUrl: String = "https://rooftop.gg"): 
 
     val first = segments.getOrNull(0)?.lowercase(Locale.ROOT)
     if (first == "i") {
-        val slug = segments.getOrNull(1)?.lowercase(Locale.ROOT)?.takeIf { !it.startsWith("@") && SLUG_REGEX.matches(it) } ?: return null
+        val slug = segments.getOrNull(1)?.lowercase(Locale.ROOT)?.takeIf { !it.startsWith("@") && isValidSpaceSlug(it) } ?: return null
         return ParsedServerInvite(slug = slug, inviteCode = inviteFromFrag, channelId = frag.channelId, roomKey = frag.roomKey, messageId = frag.messageId)
     }
     if (first == "r") {
-        val slug = segments.getOrNull(1)?.lowercase(Locale.ROOT)?.takeIf { SLUG_REGEX.matches(it) } ?: return null
+        val slug = segments.getOrNull(1)?.lowercase(Locale.ROOT)?.takeIf { isValidSpaceSlug(it) } ?: return null
         val ch = segments.getOrNull(2)?.let(::decodeLinkParam) ?: frag.channelId
         return ParsedServerInvite(slug = slug, inviteCode = inviteFromFrag, channelId = ch, roomKey = frag.roomKey, messageId = frag.messageId)
     }
     if (first == "join" || segments.isEmpty()) {
         val sub = host.removeSuffix(site).trimEnd('.')
-        if (sub != "www" && sub != "new" && SLUG_REGEX.matches(sub)) {
+        if (sub != "www" && sub != "new" && isValidSpaceSlug(sub)) {
             return ParsedServerInvite(slug = sub, inviteCode = inviteFromFrag, channelId = frag.channelId, roomKey = frag.roomKey, messageId = frag.messageId)
         }
     }

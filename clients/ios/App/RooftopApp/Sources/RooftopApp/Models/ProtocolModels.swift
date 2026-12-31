@@ -43,11 +43,36 @@ public enum RooftopConfig {
 
     public static func isValidSpaceSlug(_ raw: String) -> Bool {
         let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !clean.isEmpty, clean.count <= 63 else { return false }
-        guard let first = clean.first, let last = clean.last,
-              (first.isASCII && (first.isLetter || first.isNumber)),
-              (last.isASCII && (last.isLetter || last.isNumber)) else { return false }
-        return clean.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        guard !clean.isEmpty else { return false }
+        let parts = clean.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 1 || parts.count == 2 else { return false }
+        func validLabel(_ label: Substring, maxLen: Int) -> Bool {
+            guard !label.isEmpty, label.count <= maxLen,
+                  let first = label.first, let last = label.last,
+                  first.isASCII && (first.isLetter || first.isNumber),
+                  last.isASCII && (last.isLetter || last.isNumber) else { return false }
+            return label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        }
+        guard validLabel(parts[0], maxLen: 63) else { return false }
+        if parts.count == 2 {
+            return validLabel(parts[1], maxLen: 31)
+        }
+        return true
+    }
+
+    /// Extracts the composite first-party space slug relative to `frontURL`'s root domain
+    /// (e.g. `https://guild.ap.rooftop.gg` -> `guild.ap`, `https://guild.rooftop.gg` -> `guild`).
+    public static func spaceSlug(from rawAddress: String, frontURL: String = RooftopConfig.frontURL) -> String? {
+        guard let url = URL(string: rawAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")),
+              !host.isEmpty else { return nil }
+        let frontHost = URL(string: frontURL)?.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) ?? "new.rooftop.gg"
+        let rootDomain = frontHost.hasPrefix("new.") ? String(frontHost.dropFirst(4)) : frontHost
+        guard !rootDomain.isEmpty, host != "new.\(rootDomain)" else { return nil }
+        let suffix = ".\(rootDomain)"
+        guard host.hasSuffix(suffix) else { return nil }
+        let candidate = String(host.dropLast(suffix.count))
+        return isValidSpaceSlug(candidate) ? candidate : nil
     }
 
     public static func isTrustedRooftopHost(_ rawURL: String, frontURL: String = RooftopConfig.frontURL) -> Bool {

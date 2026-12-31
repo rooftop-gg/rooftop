@@ -615,6 +615,7 @@ impl RooftopApp {
                 self.connect_server(hub, name, None);
             }
         }
+        self.prewarm_startup_spaces();
         self.refresh_home_feed();
         self.maybe_open_first_launch_choice(onboarded_at.is_some(), cx);
     }

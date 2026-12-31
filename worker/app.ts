@@ -84,8 +84,11 @@ export function buildOgMetaTags(opts: { title: string; description: string; url:
 
 const quoted = (text: string): string => text.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)
 
+/** First-party space slug supporting optional regional subdomain suffix (e.g. `guild` or `guild.ap`). */
+const SPACE_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?)?$/
+
 async function placeAt(name: string): Promise<{ name?: string; about?: string } | null> {
-  if (!/^[a-z0-9-]{1,63}$/.test(name)) return null
+  if (!SPACE_SLUG_RE.test(name)) return null
   try {
     const answer = await fetch(`https://${name}.rooftop.gg/api/info`, { signal: AbortSignal.timeout(2000) })
     return answer.ok ? await answer.json() as { name?: string; about?: string } : null
@@ -309,7 +312,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (url.pathname === '/patch-notes') return patchNotesRedirect(url)
     // An old address of a server in the browser app is a link people copy too: it leads to that server's invitation,
     // which says it (its name, its picture) and opens it. The app itself no longer reads that address.
-    const server = /^\/app\/s\/([a-z0-9-]{1,63})(?:\/[^/]*)?\/?$/i.exec(url.pathname)
+    const server = /^\/app\/s\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?)?)(?:\/[^/]*)?\/?$/i.exec(url.pathname)
     if (server && (request.method === 'GET' || request.method === 'HEAD') && !/^g-[a-f0-9]{16}$/i.test(server[1]!)) {
       return Response.redirect(`${url.origin}/i/${server[1]!.toLowerCase()}${url.search}`, 302)
     }

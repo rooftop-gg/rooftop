@@ -63,6 +63,16 @@ test('extractInvites turns Rooftop room, server, and friend links into clean nat
   const external = 'Voici la liste :\n\n  • 1. Decision : https://huggingface.co/LiquidAI/d1-2B\n  • 2. Runtime : https://github.com/ggml-org/llama.cpp'
   expect(extractInvites(external)).toEqual({ text: external, invites: [] })
   expect(inviteInLink('https://example.com/i/not-rooftop#r=123')).toBeNull()
+
+  const regional = extractInvites('https://rooftop.gg/i/central-legend.ap#secretKey')
+  expect(regional.text).toBe('')
+  expect(regional.invites).toEqual([{
+    kind: 'server',
+    href: 'https://rooftop.gg/i/central-legend.ap#secretKey',
+    place: 'central-legend.ap',
+    key: 'secretKey',
+  }])
+  expect(inviteInLink('https://rooftop.gg/i/a.b.c#secretKey')).toBeNull()
 })
 
 test('VoiceState supports optional noClips and recording flags', () => {

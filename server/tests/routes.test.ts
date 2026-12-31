@@ -28,6 +28,8 @@ describe('app routes', () => {
 
     expect(parseRoute('/app/s/squad')).toEqual({ kind: 'server', slug: 'squad', base: 'https://squad.rooftop.gg' })
     expect(parseRoute('/app/s/squad/lobby')).toEqual({ kind: 'server', slug: 'squad', base: 'https://squad.rooftop.gg', roomId: 'lobby' })
+    expect(parseRoute('/app/s/central-legend.ap')).toEqual({ kind: 'server', slug: 'central-legend.ap', base: 'https://central-legend.ap.rooftop.gg' })
+    expect(parseRoute('/app/s/central-legend.ap/lobby')).toEqual({ kind: 'server', slug: 'central-legend.ap', base: 'https://central-legend.ap.rooftop.gg', roomId: 'lobby' })
     expect(formatRoute({ kind: 'server', slug: 'squad', base: 'https://squad.rooftop.gg', roomId: 'lobby' })).toBe('/app/s/squad/lobby')
   })
 
@@ -46,5 +48,7 @@ describe('app routes', () => {
     expect(isAppSpaPath('/app/messages/@alex.dev')).toBe(true)
     expect(isAppSpaPath('/app/messages/group/g1')).toBe(true)
     expect(isAppSpaPath('/app/s/hub/room1')).toBe(true)
+    expect(isAppSpaPath('/app/s/central-legend.ap')).toBe(true)
+    expect(isAppSpaPath('/app/s/central-legend.ap/room1')).toBe(true)
   })
 })

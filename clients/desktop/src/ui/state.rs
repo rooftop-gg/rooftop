@@ -653,6 +653,10 @@ pub struct RooftopApp {
     pub place_url: Arc<Mutex<String>>,
     pub active_server_url: String,
     pub conn_status: ConnStatus,
+    /// When the viewed space entered `ConnStatus::Connecting` (used to avoid flashing "Connecting…" on fast cached switches).
+    pub(super) conn_connecting_since: Option<Instant>,
+    /// Flips true once `conn_connecting_since` exceeds `CONNECTING_UI_GRACE_MS` so `pump_events` repaints the status bar once.
+    pub(super) conn_connecting_grace_elapsed: bool,
     pub server_info: Option<ServerInfo>,
     pub front_translate_available: bool,
     /// What the front said of its GIFs; `None` until it answers.

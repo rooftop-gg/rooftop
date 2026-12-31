@@ -2397,7 +2397,10 @@ public final class AppModel: ObservableObject {
     private func makeServer(_ name: String, isPrivate: Bool, reportAs: String) async -> Result<String, NotCreated> {
         do {
             let address = try await api.createPlace(name: name, isPrivate: isPrivate)
-            return .success(URL(string: address)?.host?.split(separator: ".").first.map(String.init) ?? address)
+            let slug = RooftopConfig.spaceSlug(from: address, frontURL: api.frontURL)
+                ?? URL(string: address)?.host?.split(separator: ".").first.map(String.init)
+                ?? address
+            return .success(slug)
         } catch {
             let refusal = CreateRefusal(error)
             if let made = refusal.madeAnyway(name, spaces) { return .success(made.slug) }
@@ -5261,10 +5264,16 @@ public final class AppModel: ObservableObject {
         }) {
             return (hit.slug, RooftopConfig.spaceBaseURL(slug: hit.slug, frontURL: api.frontURL))
         }
-        if clean.contains("://"), let host = URL(string: clean)?.host?.lowercased() {
-            let sub = host.split(separator: ".").first.map(String.init) ?? ""
-            if !sub.isEmpty && sub != "www" && sub != "new" {
-                return (sub, clean)
+        if clean.contains("://") {
+            if let regional = RooftopConfig.spaceSlug(from: clean, frontURL: api.frontURL),
+               regional != "www", regional != "new" {
+                return (regional, clean)
+            }
+            if let host = URL(string: clean)?.host?.lowercased() {
+                let sub = host.split(separator: ".").first.map(String.init) ?? ""
+                if !sub.isEmpty && sub != "www" && sub != "new" {
+                    return (sub, clean)
+                }
             }
         }
         let slug = clean.contains("/") ? shownOrDefaultSlug : clean.lowercased()

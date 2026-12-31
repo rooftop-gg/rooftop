@@ -28,8 +28,10 @@ fn the_hub_s_spaces_open_and_other_servers_stay_refused() {
     assert!(is_hub_space("https://hub.rooftop.gg/", hub));
     assert!(is_hub_space("https://squad.rooftop.gg", hub));
     assert!(is_hub_space("https://Raid-du-jeudi.rooftop.gg/", hub));
+    assert!(is_hub_space("https://central-legend.ap.rooftop.gg", hub));
     assert!(!is_hub_space("https://new.rooftop.gg", hub));
-    assert!(!is_hub_space("https://a.b.rooftop.gg", hub));
+    assert!(!is_hub_space("https://new.ap.rooftop.gg", hub));
+    assert!(!is_hub_space("https://a.b.c.rooftop.gg", hub));
     assert!(!is_hub_space("https://rooftop.gg", hub));
     assert!(!is_hub_space("http://squad.rooftop.gg", hub));
     assert!(!is_hub_space("https://squad.rooftop.gg:8443", hub));

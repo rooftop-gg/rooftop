@@ -137,7 +137,7 @@ fun slugAt(base: String, frontUrl: String, spaces: List<SpaceEntry>, kept: List<
     kept.firstOrNull { at(it.url) }?.let { return it.slug }
     spaces.firstOrNull { at(it.baseUrl(frontUrl)) || it.slug.equals(url, ignoreCase = true) }?.let { return it.slug }
     if ("://" !in url) return url.lowercase().takeIf { '.' !in it && '/' !in it }
-    val slug = url.substringAfter("://").substringBefore('.').lowercase()
+    val slug = spaceSlugFromAddress(url, frontUrl) ?: return null
     return slug.takeIf { it.isNotEmpty() && it !in NOT_SERVERS && at(SpaceEntry(slug = it, name = it).baseUrl(frontUrl)) }
 }
 

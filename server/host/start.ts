@@ -94,9 +94,16 @@ export function start(options: Options = {}) {
     ...(extensionHost ? [`https://${extensionHost}`] : []),
   ])
   const envAccountKey = process.env.ROOFTOP_ACCOUNT_KEY ? JSON.parse(process.env.ROOFTOP_ACCOUNT_KEY) as AccountVerifyKey : null
-  // Only hosted rooftop.gg (or explicit opt-in ROOFTOP_TRUST_ROOFTOP_GG=1) trusts the production rooftop.gg keyring by default.
+  const placeHostSecret = (options.placeHostSecret ?? process.env.ROOFTOP_PLACE_HOST_SECRET ?? '').trim()
+  const isFirstPartyRooftopDomain = domain === 'rooftop.gg' || domain.endsWith('.rooftop.gg')
+  const hasRemotePlaceHosts = Boolean(options.placeHosts ?? process.env.ROOFTOP_PLACE_HOSTS)
+  // Autonomous regional place hosts accept S2S place provisioning from a primary front desk and verify
+  // the primary's account passes asymmetrically; they must never auto-generate a conflicting local key.
+  const isRegionalPlaceHost = Boolean(domain && placeHostSecret && !hasRemotePlaceHosts)
+  // Only hosted rooftop.gg (including first-party regional subdomains like ap.rooftop.gg, or explicit
+  // ROOFTOP_TRUST_ROOFTOP_GG=1) trusts the production rooftop.gg keyring by default.
   // Self-hosted servers with ROOFTOP_ACCOUNTS=0 and no ROOFTOP_ACCOUNT_KEY fail closed (empty verify keyring).
-  const trustHostedKeys = domain === 'rooftop.gg' || process.env.ROOFTOP_TRUST_ROOFTOP_GG === '1'
+  const trustHostedKeys = isFirstPartyRooftopDomain || process.env.ROOFTOP_TRUST_ROOFTOP_GG === '1'
   const baseKeys: PublicKeyJwk[] = options.accountKey
     ? (Array.isArray(options.accountKey) ? [...options.accountKey] : [options.accountKey as PublicKeyJwk])
     : envAccountKey
@@ -115,7 +122,7 @@ export function start(options: Options = {}) {
     : openAccountService({
         dataDir,
         signingKey: typeof acctOpt === 'object' ? (acctOpt.signingKey ?? process.env.ROOFTOP_ACCOUNT_SIGNING_KEY) : process.env.ROOFTOP_ACCOUNT_SIGNING_KEY,
-        autoGenerateKey: acctOpt === true || typeof acctOpt === 'object' || (acctOpt === undefined && (process.env.ROOFTOP_ACCOUNTS === '1' || (!externalAccounts && process.env.ROOFTOP_ACCOUNTS !== '0'))),
+        autoGenerateKey: acctOpt === true || typeof acctOpt === 'object' || (acctOpt === undefined && (process.env.ROOFTOP_ACCOUNTS === '1' || (!externalAccounts && !isRegionalPlaceHost && process.env.ROOFTOP_ACCOUNTS !== '0'))),
         proxySecret: typeof acctOpt === 'object' ? acctOpt.proxySecret : process.env.ROOFTOP_ACCOUNT_PROXY_SECRET,
         domain,
         appOrigin,
@@ -171,14 +178,16 @@ export function start(options: Options = {}) {
     // (preventing third-party hosted passes from impersonating local handles). Hosted `rooftop.gg` retains the
     // legacy cutover key alongside the new signing key unless an explicit `options.accountKey` / `ROOFTOP_ACCOUNT_KEY` overrides it.
     const explicitKeyConfigured = Boolean(options.accountKey || envAccountKey)
-    if (!explicitKeyConfigured && domain !== 'rooftop.gg') {
+    if (!explicitKeyConfigured && !isFirstPartyRooftopDomain) {
       host.accountKey = [accountService.publicKey]
     } else if (!baseKeys.some((k) => k.x === accountService.publicKey.x && k.y === accountService.publicKey.y)) {
       host.accountKey = [accountService.publicKey, ...baseKeys]
     }
+  } else if (isRegionalPlaceHost && baseKeys.length === 0 && !options.quiet) {
+    console.warn(`[rooftop] regional place host (${domain}) has no ROOFTOP_ACCOUNT_KEY configured; incoming account passes will be refused.`)
   }
   host.safety = openSafety({ ...options.safety, onLlmError: (err) => { void serverError('safety_llm', err) } })
-  host.placeHostSecret = (options.placeHostSecret ?? process.env.ROOFTOP_PLACE_HOST_SECRET ?? '').trim()
+  host.placeHostSecret = placeHostSecret
   host.placeHosts = domain
     ? openPlaceHostRouter({
         primary: {

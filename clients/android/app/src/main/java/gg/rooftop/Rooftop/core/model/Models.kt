@@ -121,12 +121,29 @@ data class FrontInfo(
     val translate: Boolean = false,
 )
 
-private val VALID_SPACE_SLUG_RE = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+private val VALID_SPACE_SLUG_RE = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?)?$")
 
-/** Strict DNS label validation for first-party Rooftop server slugs (rejects URL/path/host injection). */
+/** Strict DNS label validation for first-party Rooftop server slugs, including regional suffixes (`guild.ap`). */
 fun isValidSpaceSlug(raw: String?): Boolean {
     val clean = raw?.trim()?.lowercase().orEmpty()
     return clean.isNotEmpty() && VALID_SPACE_SLUG_RE.matches(clean)
+}
+
+/**
+ * Extracts the composite first-party space slug relative to [frontUrl]'s root domain
+ * (e.g. `https://guild.ap.rooftop.gg` -> `guild.ap`, `https://guild.rooftop.gg` -> `guild`).
+ */
+fun spaceSlugFromAddress(rawUrl: String, frontUrl: String): String? {
+    val host = runCatching { java.net.URI(rawUrl.trim()).host?.lowercase()?.trimEnd('.') }.getOrNull().orEmpty()
+    if (host.isEmpty()) return null
+    val frontHost = runCatching { java.net.URI(frontUrl.trim()).host?.lowercase()?.trimEnd('.') }.getOrNull()
+        ?.takeIf { it.isNotEmpty() } ?: "new.rooftop.gg"
+    val rootDomain = frontHost.removePrefix("new.")
+    if (rootDomain.isEmpty() || host == "new.$rootDomain") return null
+    val suffix = ".$rootDomain"
+    if (!host.endsWith(suffix)) return null
+    val candidate = host.removeSuffix(suffix)
+    return candidate.takeIf { isValidSpaceSlug(it) }
 }
 
 /**

@@ -97,7 +97,7 @@ enum DmTogether {
         if let mine = own.first(where: { plain($0.url) == asked }) { return mine.slug }
         if let known = spaces.first(where: { plain($0.baseURL(frontURL: frontURL)) == asked || $0.slug.lowercased() == asked }) { return known.slug }
         guard asked.contains("://") else { return asked.contains(".") || asked.contains("/") ? nil : asked }
-        guard let host = URL(string: asked)?.host, let slug = host.split(separator: ".").first.map(String.init),
+        guard let slug = RooftopConfig.spaceSlug(from: asked, frontURL: frontURL),
               plain(RooftopConfig.spaceBaseURL(slug: slug, frontURL: frontURL)) == asked else { return nil }
         return slug
     }

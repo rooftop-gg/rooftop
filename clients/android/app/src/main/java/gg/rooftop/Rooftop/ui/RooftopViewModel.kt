@@ -71,6 +71,7 @@ import gg.rooftop.Rooftop.core.model.fontScaleToPx
 import gg.rooftop.Rooftop.core.model.fontSizePxToScale
 import gg.rooftop.Rooftop.core.model.isTrustedRooftopHost
 import gg.rooftop.Rooftop.core.model.isValidSpaceSlug
+import gg.rooftop.Rooftop.core.model.spaceSlugFromAddress
 import gg.rooftop.Rooftop.core.model.CatchupChannelItem
 import gg.rooftop.Rooftop.core.model.CatchupServerSummary
 import gg.rooftop.Rooftop.core.model.Category
@@ -2534,7 +2535,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
 
     /** Its slug: the one just made, or the one whose answer was lost on the way. */
     private suspend fun makeServer(name: String, isPrivate: Boolean, reportAs: String): Result<String> {
-        val asked = http.createPlace(name, isPrivate, prefs.language).map { RooftopHttp.audienceOf(it).substringBefore('.') }
+        val asked = http.createPlace(name, isPrivate, prefs.language).map {
+            spaceSlugFromAddress(it, http.frontUrl) ?: RooftopHttp.audienceOf(it).substringBefore('.')
+        }
         val refusal = createRefusal(asked.exceptionOrNull() ?: return asked)
         madeAnyway(refusal.trouble, name, _ui.value.spaces)?.let { return Result.success(it.slug) }
         countChoice("error")

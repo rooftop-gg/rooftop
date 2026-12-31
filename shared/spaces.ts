@@ -71,6 +71,15 @@ export function applyCustomSpaceOrder(slugs: readonly string[], savedOrder: read
   return out
 }
 
+/** Strict 1- or 2-label DNS slug for first-party hosted spaces (e.g. `guild` or regional `guild.ap`), matching `server/host/place-hosts.ts`. */
+const SPACE_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?)?$/
+
+/** True when `raw` is a valid first-party Rooftop space slug (single-label or regional `guild.<region>`). */
+export function isValidSpaceSlug(raw: string): boolean {
+  const clean = raw.trim().toLowerCase()
+  return clean.length > 0 && SPACE_SLUG_RE.test(clean)
+}
+
 /** A space's address, from the front desk's (`https://new.rooftop.gg` → `https://guild.rooftop.gg`). */
 export const spaceBase = (front: string, slug: string): string => {
   try {

@@ -5,6 +5,7 @@ import {
   classifyInviteCopyLink,
   createInviteFunnelTracker,
   INVITE_FUNNEL_TTL_MS,
+  inviteTargetKey,
   type InviteFunnelStorage,
 } from './invite-funnel'
 
@@ -28,6 +29,8 @@ describe('invite funnel classification & session attribution (2A)', () => {
     expect(classifyInviteCopyLink('rooftop://rooftop.gg/i/t4#i=abc&r=voice1&rk=secret')).toBe('copied_room')
     expect(classifyInviteCopyLink('https://rooftop.gg/i/t4#abc')).toBe('copied_server')
     expect(classifyInviteCopyLink('https://rooftop.gg/i/t4')).toBe('copied_server')
+    expect(classifyInviteCopyLink('https://rooftop.gg/i/central-legend.ap#secret')).toBe('copied_server')
+    expect(inviteTargetKey('https://rooftop.gg/i/central-legend.ap#secret')).toBe('server:central-legend.ap')
     expect(classifyInviteCopyLink('https://chat.example.org/join?lang=fr#i=key123')).toBe('copied_server')
     expect(classifyInviteCopyLink('')).toBe('copied_server')
   })

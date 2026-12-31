@@ -1,3 +1,6 @@
+/// Silent grace period before showing "Connecting…" in the status bar while a cached server switch syncs.
+pub(in crate::ui) const CONNECTING_UI_GRACE_MS: u64 = 1200;
+
 pub mod a11y;
 pub mod ambiance;
 pub mod chrome;

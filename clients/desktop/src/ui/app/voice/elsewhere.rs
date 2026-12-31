@@ -472,6 +472,97 @@ impl RooftopApp {
         }
     }
 
+    /// Pre-warms a first-party hosted server directly inside `warm_spaces` (startup or rail hover)
+    /// so clicking it promotes an already-connected socket with zero "Connecting…" delay.
+    pub(in crate::ui) fn prewarm_space(&mut self, server_url: String, evict_if_full: bool) {
+        let trimmed = server_url.trim();
+        if trimmed.is_empty()
+            || self.store.ephemeral
+            || self.audit_scene.is_some()
+            || self.http.current_cookie().is_none()
+            || !self.is_place_server(trimmed)
+        {
+            return;
+        }
+        if !self.active_server_url.trim().is_empty()
+            && crate::store::same_server_url(&self.active_server_url, trimmed)
+        {
+            return;
+        }
+        if self
+            .voice_space
+            .as_ref()
+            .is_some_and(|v| crate::store::same_server_url(&v.url, trimmed))
+        {
+            return;
+        }
+        if self
+            .warm_spaces
+            .iter()
+            .any(|w| crate::store::same_server_url(&w.url, trimmed))
+        {
+            return;
+        }
+        let fixed = usize::from(!self.active_server_url.trim().is_empty())
+            + usize::from(self.voice_space.is_some());
+        let max_warm = WARM_SPACE_POOL_MAX.saturating_sub(fixed);
+        if max_warm == 0 || (!evict_if_full && self.warm_spaces.len() >= max_warm) {
+            return;
+        }
+        let conn_id = {
+            let mut g = self.server_connect_gen.lock();
+            next_server_conn_id(&mut g)
+        };
+        let url = trimmed.to_string();
+        let name = self.display_name();
+        let mut entry = VoiceSpace::default();
+        entry.url = url.clone();
+        entry.conn_id = conn_id;
+        entry.status = Some(ConnStatus::Connecting);
+        self.warm_spaces.push(entry);
+        let _ = self.net_cmd_tx.send(NetCommand::Prewarm {
+            conn_id,
+            server_url: url,
+            name,
+            password: None,
+            invite: None,
+            account_pass: None,
+            use_account_pass: true,
+            local_cookie: None,
+        });
+        self.trim_warm_spaces(!self.active_server_url.trim().is_empty());
+    }
+
+    /// Pre-warms the user's joined hosted servers right after Home `Welcome` so switching between
+    /// servers on the rail is instant even on the very first click of a session.
+    pub(in crate::ui) fn prewarm_startup_spaces(&mut self) {
+        if self.store.ephemeral
+            || self.audit_scene.is_some()
+            || self.http.current_cookie().is_none()
+        {
+            return;
+        }
+        let mut visible: Vec<String> = self
+            .spaces
+            .iter()
+            .filter(|s| !(self.store.hub_left && s.slug == "hub"))
+            .map(|s| s.slug.clone())
+            .collect();
+        if !self.store.hub_left && !visible.iter().any(|s| s == "hub") {
+            visible.push("hub".to_string());
+        }
+        let ordered = crate::store::space_rail_slugs(&crate::store::space_rail(
+            &visible,
+            &self.store.space_order,
+            &self.store.space_folders,
+        ));
+        for slug in ordered {
+            if let Some(url) = self.space_url(&slug) {
+                self.prewarm_space(url, false);
+            }
+        }
+    }
+
     /// Instant zero-reconnect switch to a warm pooled server at `idx`, parking the outgoing space cleanly.
     pub(in crate::ui) fn activate_warm_space(&mut self, idx: usize) {
         if idx >= self.warm_spaces.len() {
@@ -524,6 +615,17 @@ impl RooftopApp {
 
         self.clear_active_space_view();
         target.swap_with(self);
+        if self.conn_status == ConnStatus::Connecting {
+            self.conn_connecting_since = Some(Instant::now());
+            self.conn_connecting_grace_elapsed = false;
+            if self.channels.is_empty() {
+                let active_url = self.active_server_url.clone();
+                let _ = self.restore_space_snapshot(&active_url);
+            }
+        } else {
+            self.conn_connecting_since = None;
+            self.conn_connecting_grace_elapsed = false;
+        }
         self.finish_activated_space();
     }
 
@@ -601,8 +703,9 @@ impl RooftopApp {
                     cx.notify();
                     return;
                 }
+                let prev_status = self.warm_spaces[idx].status;
                 self.warm_spaces[idx].status = Some(state);
-                if state != ConnStatus::Online {
+                if state == ConnStatus::Offline || (state != ConnStatus::Online && prev_status == Some(ConnStatus::Online)) {
                     // Mark cached message pages stale so post-reconnect live messages never append across a gap (P1 #5).
                     if let Some(key) = SpaceViewCache::key(&warm_url) {
                         self.warm_stale_urls.insert(key.clone());

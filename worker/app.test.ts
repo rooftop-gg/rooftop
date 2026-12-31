@@ -370,3 +370,32 @@ test('/admin, /admin/*, and /api/admin/* proxy directly to new.rooftop.gg so bac
     globalThis.fetch = real
   }
 })
+
+test('regional composite slugs (e.g. guild.ap) resolve invite metadata and legacy /app/s redirects while rejecting deeper subdomains', async () => {
+  const real = globalThis.fetch
+  const requested: string[] = []
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      requested.push(url)
+      return Response.json({ name: 'Tokyo Raid', about: 'Asia squad' })
+    }) as typeof fetch
+
+    const html = '<!doctype html><html><head><title>Rooftop</title></head><body></body></html>'
+    const assetEnv = { ASSETS: { fetch: async () => new Response(html, { headers: { 'content-type': 'text/html' } }) } }
+
+    const redir = await worker.fetch(new Request('https://rooftop.gg/app/s/tokyo-raid.ap/lobby'), assetEnv)
+    expect(redir.status).toBe(302)
+    expect(redir.headers.get('location')).toBe('https://rooftop.gg/i/tokyo-raid.ap')
+
+    const inv = await worker.fetch(new Request('https://rooftop.gg/i/tokyo-raid.ap'), assetEnv)
+    expect(inv.status).toBe(200)
+    expect(requested).toEqual(['https://tokyo-raid.ap.rooftop.gg/api/info'])
+
+    requested.length = 0
+    await worker.fetch(new Request('https://rooftop.gg/i/a.b.c'), assetEnv)
+    expect(requested).toEqual([])
+  } finally {
+    globalThis.fetch = real
+  }
+})

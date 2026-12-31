@@ -133,6 +133,17 @@ pub enum NetCommand {
     Unpark,
     /// The voice's kept connection is let go, once what was queued for it (leaving the call) is sent.
     DropVoice,
+    /// Open a background warm connection directly into `warm_pool` without disturbing the active view or voice slot.
+    Prewarm {
+        conn_id: u64,
+        server_url: String,
+        name: String,
+        password: Option<String>,
+        invite: Option<String>,
+        account_pass: Option<String>,
+        use_account_pass: bool,
+        local_cookie: Option<String>,
+    },
     /// Park the currently viewed server socket into the bounded foreground warm pool (`conn_id`).
     ParkWarm {
         conn_id: u64,
@@ -419,11 +430,12 @@ impl Emitter {
     }
 }
 
-/// One connection to a space: its immutable id, task, and the way to talk to it.
+/// One connection to a space: its immutable id, task, viewing flag, and the way to talk to it.
 struct Conn {
     conn_id: u64,
     task: tokio::task::JoinHandle<()>,
     out: mpsc::UnboundedSender<ClientMessage>,
+    viewing: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Conn {
@@ -558,6 +570,7 @@ fn client_message(cmd: NetCommand) -> Option<ClientMessage> {
         | NetCommand::DisconnectView
         | NetCommand::Unpark
         | NetCommand::DropVoice
+        | NetCommand::Prewarm { .. }
         | NetCommand::ParkWarm { .. }
         | NetCommand::ActivateWarm { .. }
         | NetCommand::DropWarm { .. }
@@ -566,7 +579,7 @@ fn client_message(cmd: NetCommand) -> Option<ClientMessage> {
 }
 
 /// Maximum simultaneous open server sockets kept warm in the foreground (view + voice + warm pool).
-pub const MAX_NET_POOL_CONNS: usize = 4;
+pub const MAX_NET_POOL_CONNS: usize = 12;
 
 fn trim_warm_pool(warm_pool: &mut Vec<(u64, Conn)>, has_view: bool, has_voice: bool) {
     let fixed = usize::from(has_view) + usize::from(has_voice);
@@ -607,6 +620,7 @@ pub fn spawn_net_task(
                         old.abort();
                     }
                     let (out_tx, out_rx) = mpsc::unbounded_channel();
+                    let viewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
                     let emit = Emitter {
                         tx: evt_tx.clone(),
                         conn_id,
@@ -626,13 +640,64 @@ pub fn spawn_net_task(
                             use_account_pass,
                             local_cookie: if use_account_pass { None } else { local_cookie },
                             rejoin,
+                            viewing: viewing.clone(),
                         },
                     );
                     view = Some(Conn {
                         conn_id,
                         task,
                         out: out_tx,
+                        viewing,
                     });
+                    trim_warm_pool(&mut warm_pool, view.is_some(), voice.is_some());
+                }
+                NetCommand::Prewarm {
+                    conn_id,
+                    server_url,
+                    name,
+                    password,
+                    invite,
+                    account_pass,
+                    use_account_pass,
+                    local_cookie,
+                } => {
+                    if let Some(pos) = warm_pool.iter().position(|(id, _)| *id == conn_id) {
+                        let (_, dup) = warm_pool.remove(pos);
+                        dup.abort();
+                    }
+                    let (out_tx, out_rx) = mpsc::unbounded_channel();
+                    let viewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let emit = Emitter {
+                        tx: evt_tx.clone(),
+                        conn_id,
+                    };
+                    let task = spawn_connection(
+                        identity.clone(),
+                        http.clone(),
+                        out_rx,
+                        emit,
+                        ConnTarget {
+                            server_url,
+                            name,
+                            password,
+                            invite,
+                            admin: None,
+                            account_pass: if use_account_pass || local_cookie.is_some() { account_pass } else { None },
+                            use_account_pass,
+                            local_cookie: if use_account_pass { None } else { local_cookie },
+                            rejoin: false,
+                            viewing: viewing.clone(),
+                        },
+                    );
+                    warm_pool.push((
+                        conn_id,
+                        Conn {
+                            conn_id,
+                            task,
+                            out: out_tx,
+                            viewing,
+                        },
+                    ));
                     trim_warm_pool(&mut warm_pool, view.is_some(), voice.is_some());
                 }
                 NetCommand::Disconnect => {
@@ -658,6 +723,7 @@ pub fn spawn_net_task(
                 }
                 NetCommand::Park => {
                     if let Some(conn) = view.take() {
+                        conn.viewing.store(false, std::sync::atomic::Ordering::Relaxed);
                         let _ = conn.out.send(ClientMessage::Viewing { on: false });
                         if let Some(old) = voice.replace(conn) {
                             old.abort();
@@ -667,6 +733,7 @@ pub fn spawn_net_task(
                 }
                 NetCommand::Unpark => {
                     if let Some(conn) = voice.take() {
+                        conn.viewing.store(true, std::sync::atomic::Ordering::Relaxed);
                         let _ = conn.out.send(ClientMessage::Viewing { on: true });
                         if let Some(old) = view.replace(conn) {
                             old.abort();
@@ -685,6 +752,7 @@ pub fn spawn_net_task(
                             conn.abort();
                             continue;
                         }
+                        conn.viewing.store(false, std::sync::atomic::Ordering::Relaxed);
                         let _ = conn.out.send(ClientMessage::Viewing { on: false });
                         if let Some(pos) = warm_pool.iter().position(|(id, _)| *id == conn_id) {
                             let (_, dup) = warm_pool.remove(pos);
@@ -697,6 +765,7 @@ pub fn spawn_net_task(
                 NetCommand::ActivateWarm { conn_id } => {
                     if let Some(pos) = warm_pool.iter().position(|(id, _)| *id == conn_id) {
                         let (_, conn) = warm_pool.remove(pos);
+                        conn.viewing.store(true, std::sync::atomic::Ordering::Relaxed);
                         let _ = conn.out.send(ClientMessage::Viewing { on: true });
                         if let Some(old) = view.replace(conn) {
                             old.abort();
@@ -742,6 +811,7 @@ struct ConnTarget {
     use_account_pass: bool,
     local_cookie: Option<String>,
     rejoin: bool,
+    viewing: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// When the user is signed in (`has_cookie`), targeting a first-party hosted server (`use_account_pass`),
@@ -773,6 +843,7 @@ fn spawn_connection(
         use_account_pass,
         local_cookie,
         rejoin,
+        viewing,
     } = target;
     let id = identity;
     let http_c = http;
@@ -882,6 +953,7 @@ fn spawn_connection(
                 cur_pass.as_deref(),
                 want_rejoin,
                 &id,
+                &viewing,
                 &mut out_rx,
                 &tx,
                 &mut welcomed,
@@ -971,6 +1043,7 @@ async fn run_connection(
     account_pass: Option<&str>,
     rejoin: bool,
     identity: &Identity,
+    viewing: &std::sync::atomic::AtomicBool,
     out_rx: &mut mpsc::UnboundedReceiver<ClientMessage>,
     evt_tx: &Emitter,
     welcomed: &mut bool,
@@ -1080,6 +1153,9 @@ async fn run_connection(
                                 ping_sent_at = Some(now);
                                 awaiting_pong_since = Some(now);
                                 let _ = sink.send(WsMessage::Text(r#"{"t":"ping"}"#.into())).await;
+                                if !viewing.load(std::sync::atomic::Ordering::Relaxed) {
+                                    let _ = sink.send(WsMessage::Text(r#"{"t":"viewing","on":false}"#.into())).await;
+                                }
                             }
                             ServerMessage::Media { channel, url, token, e2ee_suite } => {
                                 let livekit_url = resolve_media_url(server_base, &url);
@@ -1405,17 +1481,19 @@ mod tests {
         let mk = |id: u64| {
             let (out, _rx) = mpsc::unbounded_channel();
             let task = tokio::spawn(async { tokio::time::sleep(Duration::from_secs(60)).await });
-            (id, Conn { conn_id: id, task, out })
+            let viewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            (id, Conn { conn_id: id, task, out, viewing })
         };
-        let mut pool = vec![mk(1), mk(2), mk(3), mk(4)];
-        // With active view (1) and no voice: cap allows at most MAX_NET_POOL_CONNS - 1 = 3 warm entries; oldest (1) evicted.
+        let total = (MAX_NET_POOL_CONNS as u64) + 1;
+        let mut pool: Vec<(u64, Conn)> = (1..=total).map(mk).collect();
+        // With active view (1) and no voice: cap allows at most MAX_NET_POOL_CONNS - 1 warm entries; oldest (1..=2) evicted.
         trim_warm_pool(&mut pool, true, false);
         let ids: Vec<u64> = pool.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids, vec![2, 3, 4]);
-        // With both view (1) and voice (1): cap allows at most MAX_NET_POOL_CONNS - 2 = 2 warm entries; oldest (2) evicted.
+        assert_eq!(ids, (3..=total).collect::<Vec<u64>>());
+        // With both view (1) and voice (1): cap allows at most MAX_NET_POOL_CONNS - 2 warm entries; oldest (3) evicted.
         trim_warm_pool(&mut pool, true, true);
         let ids: Vec<u64> = pool.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids, vec![3, 4]);
+        assert_eq!(ids, (4..=total).collect::<Vec<u64>>());
         for (_, c) in pool {
             c.abort();
         }

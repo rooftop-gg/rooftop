@@ -5,7 +5,13 @@ final class DeepLinkSecurityTests: XCTestCase {
     func testSpaceSlugValidationRejectsHostInjection() {
         XCTAssertTrue(RooftopConfig.isValidSpaceSlug("hub"))
         XCTAssertTrue(RooftopConfig.isValidSpaceSlug("raid-2026"))
+        XCTAssertTrue(RooftopConfig.isValidSpaceSlug("central-legend.ap"))
+        XCTAssertTrue(RooftopConfig.isValidSpaceSlug("raid-2026.us-east"))
         XCTAssertFalse(RooftopConfig.isValidSpaceSlug(""))
+        XCTAssertFalse(RooftopConfig.isValidSpaceSlug(".ap"))
+        XCTAssertFalse(RooftopConfig.isValidSpaceSlug("guild."))
+        XCTAssertFalse(RooftopConfig.isValidSpaceSlug("a..b"))
+        XCTAssertFalse(RooftopConfig.isValidSpaceSlug("a.b.c"))
         XCTAssertFalse(RooftopConfig.isValidSpaceSlug("https://evil.example"))
         XCTAssertFalse(RooftopConfig.isValidSpaceSlug("evil.example/"))
         XCTAssertFalse(RooftopConfig.isValidSpaceSlug("evil.example?"))
@@ -28,6 +34,25 @@ final class DeepLinkSecurityTests: XCTestCase {
             RooftopConfig.spaceBaseURL(slug: "guild-1", frontURL: "https://new.rooftop.gg"),
             "https://guild-1.rooftop.gg"
         )
+        XCTAssertEqual(
+            RooftopConfig.spaceBaseURL(slug: "central-legend.ap", frontURL: "https://new.rooftop.gg"),
+            "https://central-legend.ap.rooftop.gg"
+        )
+        XCTAssertEqual(
+            RooftopConfig.spaceSlug(from: "https://central-legend.ap.rooftop.gg", frontURL: "https://new.rooftop.gg"),
+            "central-legend.ap"
+        )
+        XCTAssertNil(
+            RooftopConfig.spaceSlug(from: "https://evil.example", frontURL: "https://new.rooftop.gg")
+        )
+        let invitedAp = AddServer.invitation("https://rooftop.gg/i/central-legend.ap#secret")
+        XCTAssertEqual(invitedAp?.slug, "central-legend.ap")
+        XCTAssertEqual(invitedAp?.invite, "secret")
+        let joinAp = AddServer.invitation("https://central-legend.ap.rooftop.gg/join#secret")
+        XCTAssertEqual(joinAp?.slug, "central-legend.ap")
+        XCTAssertEqual(joinAp?.invite, "secret")
+        XCTAssertNil(AddServer.invitation("paul.fr"))
+        XCTAssertNil(AddServer.invitation("https://rooftop.gg/i/a.b.c#secret"))
     }
 
     func testTrustedRooftopHostRejectsAttackerHostsAndCleartext() {

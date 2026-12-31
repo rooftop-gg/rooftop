@@ -1,3 +1,5 @@
+import { isValidSpaceSlug } from './spaces'
+
 /** A part of the settings an address can open. */
 export type SettingsSection = 'profile' | 'voice' | 'notifications' | 'overlay' | 'prefs' | 'agent' | 'account'
 
@@ -69,7 +71,7 @@ function decodePart(raw: string): string {
 
 export function serverBaseFromSlug(slug: string): string | null {
   const clean = slug.trim().toLowerCase()
-  if (!/^[a-z0-9-]{1,63}$/.test(clean)) return null
+  if (!isValidSpaceSlug(clean)) return null
   return `https://${clean}.rooftop.gg`
 }
 
@@ -80,7 +82,9 @@ export function isAppSpaPath(pathname: string): boolean {
   const rest = pathname.slice(APP_BASE.length + 1)
   if (!rest) return false
   if (rest.startsWith('assets/')) return false
-  const last = rest.split('/').filter(Boolean).at(-1) ?? ''
+  const parts = rest.split('/').filter(Boolean)
+  if (parts[0]?.toLowerCase() === 's' && parts[1] && isValidSpaceSlug(parts[1])) return true
+  const last = parts.at(-1) ?? ''
   // Real asset files carry a file extension (except @handles containing dots).
   if (!last.startsWith('@') && /\.[a-z0-9]{1,8}$/i.test(last)) return false
   return true

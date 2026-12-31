@@ -2,10 +2,13 @@
 // Boots two independent rooftop-server instances (Europe primary front desk + Tokyo regional host)
 // and proves Auto geo placement, explicit region placement, merged public directory, S2S secret guard,
 // and full autonomy of a Tokyo-hosted place (text + files + voice) even after Europe shuts down.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from 'bun:test'
 import { spaceBase, spaceSlug } from '../../shared/spaces'
 import type { Media } from '../calls/media'
 import { folder, pass, passKey, person } from '../tests/testkit'
+import { isDirectoryEligible, PUBLIC_SOLO_GRACE_MS } from './front/places'
 import { parsePlaceHosts } from './place-hosts'
 import { start } from './start'
 
@@ -317,4 +320,59 @@ test('primary and regional hosts sharing the exact same LiveKit SFU isolate room
     await euSrv.stop()
     await tokyoSrv.stop()
   }
+})
+
+test('first-party regional host (*.rooftop.gg) with placeHostSecret does not auto-generate a conflicting local signing key or local account service', async () => {
+  const dir = folder()
+  const srv = start({
+    port: 0,
+    data: dir,
+    media: false,
+    quiet: true,
+    reconcileEvery: 0,
+    places: 'ap.rooftop.gg',
+    placeHostSecret: 'regional-s2s-secret-key',
+    appOrigin: 'https://rooftop.gg',
+  })
+  try {
+    expect(existsSync(join(dir, '.account-signing.jwk'))).toBe(false)
+    // Local /account service must NOT be started on a regional place host without explicit ROOFTOP_ACCOUNTS=1
+    const acctRes = await fetch(`http://127.0.0.1:${srv.port}/account`, { headers: { host: 'new.ap.rooftop.gg' }, redirect: 'manual' })
+    expect(acctRes.status).toBe(301)
+    // Provisioning a place via S2S works and refuses passes signed by an untrusted random key
+    const make = await fetch(`http://127.0.0.1:${srv.port}/api/internal/places`, {
+      method: 'POST',
+      headers: { host: 'new.ap.rooftop.gg', authorization: 'Bearer regional-s2s-secret-key', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Tokyo Guard', access: 'private', tags: [], owner: 'acc-1', lang: 'en' }),
+    })
+    expect(make.status).toBe(200)
+    const { slug } = await make.json() as { slug: string }
+    const intruder = await person(srv.port, 'Intruder', { host: `${slug}.ap.rooftop.gg`, account: await pass('acc-1', 'Owner', `${slug}.ap.rooftop.gg`) })
+    const refused = await intruder.next('refused')
+    expect(refused.reason).toBe('identity')
+    intruder.socket.close()
+  } finally {
+    await srv.stop()
+  }
+})
+
+test('public directory hides 0-member ghosts and abandoned solo offline servers while keeping active, multi-member, and fresh places visible', () => {
+  const now = 1_800_000_000_000
+  // Hub is always visible
+  expect(isDirectoryEligible({ shared: true, access: 'public', members: 0, online: 0, voice: 0, created: now - 10 * PUBLIC_SOLO_GRACE_MS }, now)).toBe(true)
+  // Private and locked servers are always hidden
+  expect(isDirectoryEligible({ access: 'private', members: 50, online: 10, voice: 5, created: now }, now)).toBe(false)
+  expect(isDirectoryEligible({ access: 'public', locked: true, members: 50, online: 10, voice: 5, created: now }, now)).toBe(false)
+  // 0-member offline ghost past grace window is hidden
+  expect(isDirectoryEligible({ access: 'public', members: 0, online: 0, voice: 0, created: now - PUBLIC_SOLO_GRACE_MS - 1000 }, now)).toBe(false)
+  // Freshly created public server (before creator joins WS) stays visible during grace window
+  expect(isDirectoryEligible({ access: 'public', members: 0, online: 0, voice: 0, created: now }, now)).toBe(true)
+  // Abandoned solo offline server past grace window is hidden
+  expect(isDirectoryEligible({ access: 'public', members: 1, online: 0, voice: 0, created: now - PUBLIC_SOLO_GRACE_MS - 1000 }, now)).toBe(false)
+  // Fresh solo public server within grace window stays visible
+  expect(isDirectoryEligible({ access: 'public', members: 1, online: 0, voice: 0, created: now - 5 * 60_000 }, now)).toBe(true)
+  // Solo public server whose creator is currently online reappears immediately
+  expect(isDirectoryEligible({ access: 'public', members: 1, online: 1, voice: 0, created: now - 24 * PUBLIC_SOLO_GRACE_MS }, now)).toBe(true)
+  // Multi-member public server stays visible even when nobody is online right now
+  expect(isDirectoryEligible({ access: 'public', members: 2, online: 0, voice: 0, created: now - 24 * PUBLIC_SOLO_GRACE_MS }, now)).toBe(true)
 })

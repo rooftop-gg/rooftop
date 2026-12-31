@@ -26,6 +26,8 @@ export interface InviteFunnelState {
   at: number
 }
 
+import { isValidSpaceSlug } from './spaces'
+
 const STORAGE_KEY = 'rooftop.invite_funnel.v1'
 export const INVITE_FUNNEL_TTL_MS = 30 * 60_000
 
@@ -70,8 +72,8 @@ export function inviteTargetKey(rawLink: string, resolvedBase = ''): string {
     const url = new URL(normalized)
     const friend = /^\/i\/(?:@|%40)([^/]+)\/?$/i.exec(url.pathname)?.[1]
     if (friend) return `friend:${decodeURIComponent(friend).toLowerCase()}`
-    const slug = /^\/i\/([a-z0-9-]+)\/?$/i.exec(url.pathname)?.[1]
-    if (slug) return `server:${slug.toLowerCase()}`
+    const rawSlug = /^\/i\/([^/]+)\/?$/i.exec(url.pathname)?.[1]
+    if (rawSlug && isValidSpaceSlug(rawSlug)) return `server:${rawSlug.toLowerCase()}`
     if (resolvedBase) return `server:${normalizeBase(resolvedBase)}`
     return `server:${url.origin.toLowerCase()}`
   } catch {

@@ -1,5 +1,6 @@
 /** The door: a name, then a server to create or to join, and invite links. */
 import type { ServerInfo } from '../../../shared/protocol'
+import { isValidSpaceSlug } from '../../../shared/spaces'
 import { readInvitedCounts } from '../../../shared/invite-door'
 import { baseKey } from '../spaces'
 import { extractFriendHandleFromHref, isRooftopOwnedInviteHref, normalizeInviteHref } from './door-link'
@@ -421,7 +422,8 @@ export function readLink(typed: string): { base: string; invite?: string } | nul
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
     const invite = keyOf(url.hash)
     // rooftop.gg/i/<server>: the one link, and the server is at its own address. An older link is that address.
-    const name = /^\/i\/([a-z0-9-]+)\/?$/i.exec(url.pathname)?.[1]?.toLowerCase()
+    const rawName = /^\/i\/([^/]+)\/?$/i.exec(url.pathname)?.[1]?.toLowerCase()
+    const name = rawName && isValidSpaceSlug(rawName) ? rawName : undefined
     const front = new URL(addresses.front)
     const base = name ? `${front.protocol}//${name}.${front.host.replace(/^new\./, '')}` : url.origin
     return { base, ...(invite ? { invite } : {}) }

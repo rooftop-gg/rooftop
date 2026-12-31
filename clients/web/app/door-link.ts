@@ -1,7 +1,7 @@
 /** Pure helpers for normalizing and deduplicating Rooftop invite links across web, iOS, and Android. */
 
 const URL_IN_TEXT_RE = /(?:https?|rooftop):\/\/[^\s<>()]+/i
-const BARE_ROOFTOP_INVITE_RE = /(?:^|[\s(])((?:[a-z0-9-]+\.)?rooftop\.gg\/(?:(?:i|u)\/[^\s<>()]+|join(?:[/?#][^\s<>()]*)?))/i
+const BARE_ROOFTOP_INVITE_RE = /(?:^|[\s(])((?:[a-z0-9-]+\.){0,2}rooftop\.gg\/(?:(?:i|u)\/[^\s<>()]+|join(?:[/?#][^\s<>()]*)?))/i
 
 /** Normalize `rooftop://i/...` and `rooftop://u/...` shorthands to `https://rooftop.gg/...` for URL parsing. */
 export function parseableInviteUrl(href: string): URL | null {

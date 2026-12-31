@@ -322,7 +322,7 @@ enum AddServer {
 
     private static func slug(_ raw: String) -> String? {
         let one = raw.lowercased()
-        return one.range(of: "^[a-z0-9][a-z0-9-]{0,62}$", options: .regularExpression) == nil ? nil : one
+        return RooftopConfig.isValidSpaceSlug(one) ? one : nil
     }
 
     /// What follows « # »: the server's key alone, or `i=`, `r=` and `rk=` (`parseInviteHash` in `shared/protocol/invites.ts`).

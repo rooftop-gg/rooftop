@@ -21,6 +21,38 @@ export function isAllowedPlaceOrigin(origin: string, allowedOrigins: ReadonlySet
   return Boolean(origin) && (allowedOrigins.has(origin) || CAPACITOR_ORIGINS.has(origin))
 }
 
+/** Grace window during which a freshly created 1-member offline public server stays visible while its owner sets up. */
+export const PUBLIC_SOLO_GRACE_MS = 60 * 60 * 1000
+
+/**
+ * Pure public directory visibility rule for `/api/places` (`/list`):
+ * - Always hides locked or non-public places (except the shared Hub).
+ * - Keeps active (`online >= 1` or `voice >= 1`) and multi-member (`members >= 2`) public servers visible.
+ * - Keeps a freshly created public server (`members <= 1`) visible for `PUBLIC_SOLO_GRACE_MS`, then hides abandoned solo/empty tests.
+ */
+export function isDirectoryEligible(
+  place: {
+    shared?: boolean
+    access?: string
+    locked?: boolean
+    members: number
+    online: number
+    voice: number
+    created?: number
+  },
+  now = Date.now(),
+): boolean {
+  if (place.locked) return false
+  if (place.shared) return true
+  if (place.access !== 'public') return false
+  if (place.online >= 1 || place.voice >= 1) return true
+  if (place.members >= 2) return true
+  if (place.members <= 1 && typeof place.created === 'number' && place.created > 0 && now - place.created < PUBLIC_SOLO_GRACE_MS) {
+    return true
+  }
+  return false
+}
+
 /** The list of public places, and creating one (locally or on a regional place host). */
 export const placesAnswers = (host: Host, hosted: Hosted) => {
   const { options, accountKey, allowedOrigins, steps, home, placeHosts } = host
@@ -30,11 +62,21 @@ export const placesAnswers = (host: Host, hosted: Hosted) => {
       const tagFilter = (url.searchParams.get('tag') ?? '').trim().replace(/^#+/, '').toLowerCase()
       const multiRegion = Boolean(placeHosts && placeHosts.regions.length > 1)
       const localRegion = placeHosts?.primary.id
+      const now = Date.now()
       // From the index: a place nobody is in is not opened to be listed.
       const localPlaces = hosted.listed()
-        .map(({ name, card, live }) => {
-          if (card.locked) return null
-          if (!card.shared && card.access !== 'public') return null
+        .map(({ name, created, card, live }) => {
+          const online = live?.people().online ?? 0
+          const voice = live?.people().voice ?? 0
+          if (!isDirectoryEligible({
+            shared: card.shared,
+            access: card.access,
+            locked: card.locked,
+            members: card.members,
+            online,
+            voice,
+            created,
+          }, now)) return null
           const about = card.about
           const placeTags = card.tags
           if (tagFilter && !placeTags.some((tg) => tg.toLowerCase() === tagFilter)) return null
@@ -46,8 +88,8 @@ export const placesAnswers = (host: Host, hosted: Hosted) => {
             ...(card.icon ? { icon: card.icon } : {}),
             ...(card.banner ? { banner: card.banner } : {}),
             about,
-            online: live?.people().online ?? 0,
-            voice: live?.people().voice ?? 0,
+            online,
+            voice,
             members: card.members,
             rooms: card.rooms,
             open: card.shared,

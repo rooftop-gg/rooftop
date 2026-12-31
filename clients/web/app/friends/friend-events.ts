@@ -18,7 +18,7 @@ import {
   knownBase, leaveNothing, lineRefused, liveEventsState, lookingChanged, discoverPanel, lootPanel, maybeOpenFirstLaunchChoice,
   myMentionAliases, myName, navigationState, noteAsMessage, notesOpen, NOTIFY_TEXT, notifyCallsOn, notifyDmOn, notifyFriendVoiceOn, notifyFriendsOn,
   notifyMentionsOn, online, ONLINE_COOLDOWN, ONLINE_RECONNECT_QUIET, openDm, openRoomChat, openSettingsAt, paint, paintBoard,
-  paintSettings, pendingSoundAddAt, playSanctionSound, presenceState, PROFILE_BANNER,
+  paintSettings, pendingSoundAddAt, playSanctionSound, presenceState, prewarmRecentSpaces, PROFILE_BANNER,
   receiveCallSound, refreshHomeFeed, reportTelemetry, resolvePendingFriendLink, resolveRouteDm, roomModalState, roomPeopleState, scheduleRefreshHomeFeed,
   serverSettings, setNotes, setPrefs, setTab, settingsControlsState, shared, showFriendVoiceToast, showNoticeToast, showOnlineToast,
   sizeBars, soundboxState, soundEmoji, startRebootCountdown, syncActiveProfileToServer, syncFriendsKnown,
@@ -501,6 +501,7 @@ home.onWelcome(() => {
   syncRoomPrefsFromHome()
   void syncFromHomeAvatar(home.avatarId)
   void refreshHomeFeed()
+  prewarmRecentSpaces()
   // Persisted one-time migration: promote locally chosen card banner color once per device
   const defProf = home.profiles.find((p) => p.id === DEFAULT_PROFILE_ID)
   if (defProf) {

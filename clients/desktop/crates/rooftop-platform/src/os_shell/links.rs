@@ -224,10 +224,7 @@ pub fn parse_invite_url(raw: &str, front_url: &str) -> Option<ParsedInvite> {
         });
     }
     if let Some(after) = path.strip_prefix("/i/") {
-        if !after.is_empty()
-            && !after.contains('/')
-            && after.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        {
+        if !after.contains('/') && rooftop_core::store::is_valid_space_slug(after) {
             let (key, _admin, room_id, room_key) = parsed
                 .fragment()
                 .map(parse_invite_hash)
@@ -374,12 +371,7 @@ pub fn resolve_deep_link(raw: &str, front_url: &str) -> Option<ResolvedDeepLink>
 
     // `rooftop.gg/i/<server>#<key>` resolves to `https://<server>.<domain>`
     if let Some(server_slug) = path.strip_prefix("/i/") {
-        if !server_slug.is_empty()
-            && !server_slug.contains('/')
-            && server_slug
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        {
+        if !server_slug.contains('/') && rooftop_core::store::is_valid_space_slug(server_slug) {
             if let Ok(front) = url::Url::parse(front_url) {
                 if let Some(fhost) = front.host_str() {
                     let domain = fhost.strip_prefix("new.").unwrap_or(fhost);
@@ -568,5 +560,29 @@ mod tests {
         assert_eq!(inv_legacy[0].kind, InviteKind::Room);
         assert_eq!(inv_legacy[0].room_id.as_deref(), Some("3c7101a8"));
         assert_eq!(inv_legacy[0].base.as_deref(), Some("https://hub.rooftop.gg"));
+
+        // Regional composite slugs (`guild.ap`) resolve cleanly via `/i/<slug>` and render as chat invites.
+        assert_eq!(
+            resolve_deep_link(
+                "https://rooftop.gg/i/central-legend.ap#i=secret&r=room1",
+                "https://new.rooftop.gg"
+            ),
+            Some(ResolvedDeepLink::Server {
+                base: "https://central-legend.ap.rooftop.gg".into(),
+                invite: Some("secret".into()),
+                admin: None,
+                room: Some("room1".into()),
+                room_key: None,
+            })
+        );
+        let (clean_ap, inv_ap) = extract_invites(
+            "https://rooftop.gg/i/central-legend.ap#secret",
+            "https://new.rooftop.gg",
+        );
+        assert_eq!(clean_ap, "");
+        assert_eq!(inv_ap.len(), 1);
+        assert_eq!(inv_ap[0].slug.as_deref(), Some("central-legend.ap"));
+        assert_eq!(inv_ap[0].base.as_deref(), Some("https://central-legend.ap.rooftop.gg"));
+        assert!(parse_invite_url("https://rooftop.gg/i/a.b.c#secret", "https://new.rooftop.gg").is_none());
     }
 }

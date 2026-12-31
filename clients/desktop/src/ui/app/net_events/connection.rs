@@ -11,6 +11,15 @@ impl RooftopApp {
         }
         let prev = self.conn_status;
         self.conn_status = state;
+        if state == ConnStatus::Connecting {
+            if prev != ConnStatus::Connecting || self.conn_connecting_since.is_none() {
+                self.conn_connecting_since = Some(Instant::now());
+                self.conn_connecting_grace_elapsed = false;
+            }
+        } else {
+            self.conn_connecting_since = None;
+            self.conn_connecting_grace_elapsed = false;
+        }
         if state != ConnStatus::Online {
             self.pending_role_assign = None;
             self.room_cfg_saving = None;
@@ -306,6 +315,8 @@ impl RooftopApp {
             self.active_server_url = server_url.clone();
         }
         self.hub_connect_gen = None;
+        self.conn_connecting_since = None;
+        self.conn_connecting_grace_elapsed = false;
         let me_for_e2ee = me.clone();
         let e2ee_server_url = self.active_server_url.clone();
         self.me = Some(me);

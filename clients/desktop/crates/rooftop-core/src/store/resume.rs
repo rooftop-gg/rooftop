@@ -86,21 +86,48 @@ pub fn is_hub_space(url: &str, place_url: &str) -> bool {
     let Some(label) = host.strip_suffix(&format!(".{}", domain.to_ascii_lowercase())) else {
         return false;
     };
-    !label.is_empty()
-        && !label.contains('.')
-        && !matches!(label, "new" | "www")
-        && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    let first_label = label.split('.').next().unwrap_or("");
+    !matches!(first_label, "new" | "www") && is_valid_space_slug(label)
 }
 
-/// A space's address from the front desk's (`https://new.rooftop.gg` and `guild` → `https://guild.rooftop.gg`),
-/// as `shared/spaces.ts` `spaceBase`.
+/// Strict DNS label validation for first-party space slugs, supporting optional regional suffix
+/// (e.g. `guild` or `guild.ap`), matching `server/host/place-hosts.ts` `SPACE_SLUG_RE`.
+pub fn is_valid_space_slug(raw: &str) -> bool {
+    let slug = raw.trim().to_ascii_lowercase();
+    if slug.is_empty() {
+        return false;
+    }
+    let valid_label = |label: &str, max_len: usize| -> bool {
+        let bytes = label.as_bytes();
+        !bytes.is_empty()
+            && bytes.len() <= max_len
+            && bytes[0].is_ascii_alphanumeric()
+            && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+            && bytes.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+    };
+    let mut parts = slug.split('.');
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    if !valid_label(first, 63) {
+        return false;
+    }
+    match (parts.next(), parts.next()) {
+        (None, _) => true,
+        (Some(region), None) => valid_label(region, 31),
+        (Some(_), Some(_)) => false,
+    }
+}
+
+/// A space's address from the front desk's (`https://new.rooftop.gg` and `guild` → `https://guild.rooftop.gg`,
+/// or `guild.ap` → `https://guild.ap.rooftop.gg`), as `shared/spaces.ts` `spaceBase`.
 pub fn space_base(front: &str, slug: &str) -> Option<String> {
     let url = url::Url::parse(front.trim()).ok()?;
     let host = url.host_str()?;
     let domain = host.strip_prefix("new.").unwrap_or(host);
     let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
     let slug = slug.trim().to_ascii_lowercase();
-    if slug.is_empty() || !slug.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+    if !is_valid_space_slug(&slug) {
         return None;
     }
     Some(format!("{}://{slug}.{domain}{port}", url.scheme()))
@@ -362,4 +389,32 @@ pub fn apply_custom_space_order(slugs: &[String], saved_order: &[String]) -> Vec
         }
     }
     out
+}
+
+#[cfg(test)]
+mod regional_slug_tests {
+    use super::*;
+
+    #[test]
+    fn regional_composite_slugs_round_trip_and_reject_injection() {
+        assert!(is_valid_space_slug("hub"));
+        assert!(is_valid_space_slug("central-legend.ap"));
+        assert!(is_valid_space_slug("raid-2026.us-east"));
+        assert_eq!(
+            space_base("https://new.rooftop.gg", "central-legend.ap").as_deref(),
+            Some("https://central-legend.ap.rooftop.gg")
+        );
+        assert_eq!(
+            space_slug("https://new.rooftop.gg", "https://central-legend.ap.rooftop.gg").as_deref(),
+            Some("central-legend.ap")
+        );
+        assert!(is_hub_space("https://central-legend.ap.rooftop.gg", "https://hub.rooftop.gg"));
+        assert!(!is_hub_space("https://a.b.c.rooftop.gg", "https://hub.rooftop.gg"));
+        assert!(!is_hub_space("https://new.rooftop.gg", "https://hub.rooftop.gg"));
+        assert!(!is_hub_space("https://evil.example", "https://hub.rooftop.gg"));
+        for bad in ["", ".ap", "guild.", "a..b", "a.b.c", "../evil", "evil.com/", "-bad", "bad-"] {
+            assert!(!is_valid_space_slug(bad), "must reject {bad:?}");
+            assert!(space_base("https://new.rooftop.gg", bad).is_none(), "space_base must reject {bad:?}");
+        }
+    }
 }

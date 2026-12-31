@@ -325,8 +325,8 @@ const identity = await loadIdentity()
  * same connection until one looks at another space; the call stays on its own (E11).
  */
 const firstNet = createNet(identity)
-// The three last spaces looked at stay connected (the one on screen and two more), and the call's: coming back is at once (E12).
-export const spacePool = createPool(() => createNet(identity), 3, firstNet)
+// Up to 8 recent spaces stay connected in the warm pool (plus the active call): switching servers is instant (E12).
+export const spacePool = createPool(() => createNet(identity), 8, firstNet)
 export const net = switchNet(firstNet)
 export const voiceNet = switchNet(net.current)
 export const voice = createVoice(voiceNet)

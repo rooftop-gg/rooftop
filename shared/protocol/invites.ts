@@ -1,5 +1,6 @@
 /** Invitation links: reading one in a message and naming where it leads. */
 
+import { isValidSpaceSlug } from '../spaces'
 import { cleanMessageText } from './text'
 
 /** A Rooftop invite link carried in a message (room, server, or friend profile), parsed for native card rendering. */
@@ -85,7 +86,8 @@ export function inviteInLink(href: string, scope?: InviteHostScope): InviteRef |
       if (!pseudo || pseudo.includes('/') || pseudo.includes('\\')) return null
       return { kind: 'friend', href, pseudo }
     }
-    const place = /^\/i\/([a-z0-9-]+)$/i.exec(path)?.[1]?.toLowerCase()
+    const rawPlace = /^\/i\/([^/]+)$/i.exec(path)?.[1]?.toLowerCase()
+    const place = rawPlace && isValidSpaceSlug(rawPlace) ? rawPlace : undefined
     if (place) {
       const { key, roomId, roomKey, eventId, messageId } = parseInviteHash(url.hash)
       return { kind: eventId ? 'event' : roomId ? 'room' : 'server', href, place, ...(key ? { key } : {}), ...(roomId ? { roomId } : {}), ...(roomKey ? { roomKey } : {}), ...(eventId ? { eventId } : {}), ...(messageId ? { messageId } : {}) }

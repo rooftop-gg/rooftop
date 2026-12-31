@@ -635,6 +635,7 @@ pub fn render_space_rail(
         let drop_after = drop_on(Some(&what), SpaceDrop::After);
         let drop_with = drop_on(Some(&what), SpaceDrop::Into);
         let sp_name = sp.name.clone();
+        let url_hover = url.clone();
         let mini_img = space_img.clone();
         let drag_payload = SpaceRailDrag { what: what.clone(), label: sp.name.clone() };
         let hub_grad = hub_gradient();
@@ -711,6 +712,11 @@ pub fn render_space_rail(
                                         t,
                                     })
                                 })
+                                .on_hover(cx.listener(move |this, hovered: &bool, _, _| {
+                                    if *hovered {
+                                        this.prewarm_space(url_hover.clone(), true);
+                                    }
+                                }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_space(url.clone());
                                     cx.notify();

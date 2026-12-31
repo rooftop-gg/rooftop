@@ -1528,14 +1528,11 @@ fn foreground_multi_server_pool_switches_instantly_bounds_lru_and_isolates_backg
             });
         };
 
-        // Visit 5 distinct servers A -> B -> C -> D -> E (pool cap = 4 total: 1 active + 3 warm).
-        let urls = [
-            ("https://s1.rooftop.gg", "Server A", "ch-a"),
-            ("https://s2.rooftop.gg", "Server B", "ch-b"),
-            ("https://s3.rooftop.gg", "Server C", "ch-c"),
-            ("https://s4.rooftop.gg", "Server D", "ch-d"),
-            ("https://s5.rooftop.gg", "Server E", "ch-e"),
-        ];
+        // Visit MAX_NET_POOL_CONNS + 1 distinct servers (pool cap = MAX_NET_POOL_CONNS: 1 active + MAX_NET_POOL_CONNS - 1 warm).
+        let cap = crate::net::MAX_NET_POOL_CONNS;
+        let urls: Vec<(String, String, String)> = (1..=(cap + 1))
+            .map(|i| (format!("https://s{i}.rooftop.gg"), format!("Server {i}"), format!("ch-{i}")))
+            .collect();
 
         b.window.update(|this, _, _| {
             this.http = RooftopHttp::new(
@@ -1546,12 +1543,12 @@ fn foreground_multi_server_pool_switches_instantly_bounds_lru_and_isolates_backg
             );
             this.active_conn_id = 100;
         });
-        seed_online(&mut b, urls[0].0, urls[0].1, urls[0].2);
+        seed_online(&mut b, &urls[0].0, &urls[0].1, &urls[0].2);
         let _ = drain_cmds(&mut b);
 
         for (url, name, ch_id) in &urls[1..] {
             b.window.update(|this, _, _| {
-                this.connect_server((*url).into(), "Moi".into(), None);
+                this.connect_server(url.clone(), "Moi".into(), None);
             });
             seed_online(&mut b, url, name, ch_id);
         }
@@ -1563,30 +1560,31 @@ fn foreground_multi_server_pool_switches_instantly_bounds_lru_and_isolates_backg
         );
         assert!(
             cmds.iter().any(|c| matches!(c, NetCommand::DropWarm { .. })),
-            "visiting 5th server must evict oldest warm connection via DropWarm"
+            "visiting more servers than MAX_NET_POOL_CONNS must evict oldest warm connection via DropWarm"
         );
         b.window.read(|this, _| {
-            assert_eq!(this.warm_spaces.len(), 3, "pool keeps 3 warm + 1 active = 4 total");
+            assert_eq!(this.warm_spaces.len(), cap - 1, "pool keeps MAX_NET_POOL_CONNS - 1 warm + 1 active");
             let warm_urls: Vec<&str> = this.warm_spaces.iter().map(|w| w.url.as_str()).collect();
+            let expected: Vec<String> = (2..=cap).map(|i| format!("https://s{i}.rooftop.gg")).collect();
             assert_eq!(
                 warm_urls,
-                vec!["https://s2.rooftop.gg", "https://s3.rooftop.gg", "https://s4.rooftop.gg"],
-                "oldest Server A must be evicted first, keeping B, C, D warm"
+                expected.iter().map(String::as_str).collect::<Vec<&str>>(),
+                "oldest Server 1 must be evicted first, keeping 2..=cap warm"
             );
         });
 
-        // Switch back from E -> B: MUST be an instant warm hit with ZERO NetCommand::Connect!
+        // Switch back from last -> Server 2: MUST be an instant warm hit with ZERO NetCommand::Connect!
         b.window.update(|this, _, _| {
             this.connect_server("https://s2.rooftop.gg".into(), "Moi".into(), None);
         });
         let warm_cmds = drain_cmds(&mut b);
         assert!(
             warm_cmds.iter().any(|c| matches!(c, NetCommand::ParkWarm { .. })),
-            "outgoing Server E must be parked into warm pool"
+            "outgoing active server must be parked into warm pool"
         );
         assert!(
             warm_cmds.iter().any(|c| matches!(c, NetCommand::ActivateWarm { .. })),
-            "warm Server B must be promoted via ActivateWarm"
+            "warm Server 2 must be promoted via ActivateWarm"
         );
         assert!(
             !warm_cmds.iter().any(|c| matches!(c, NetCommand::Connect { .. })),
@@ -1596,19 +1594,19 @@ fn foreground_multi_server_pool_switches_instantly_bounds_lru_and_isolates_backg
             assert_eq!(this.active_server_url, "https://s2.rooftop.gg");
             assert_eq!(this.conn_status, ConnStatus::Online);
             assert!(this.rooms_synced);
-            assert_eq!(this.server_info.as_ref().map(|i| i.name.as_str()), Some("Server B"));
+            assert_eq!(this.server_info.as_ref().map(|i| i.name.as_str()), Some("Server 2"));
         });
 
-        // Background message arriving for warm Server C must update C's unread & cache WITHOUT mutating active Server B.
+        // Background message arriving for warm Server 3 must update its unread & cache WITHOUT mutating active Server 2.
         b.window.update(|this, _, cx| {
             let idx_c = this
                 .warm_spaces
                 .iter()
                 .position(|w| w.url == "https://s3.rooftop.gg")
-                .expect("Server C in warm pool");
+                .expect("Server 3 in warm pool");
             let bg_msg: crate::protocol::Message = serde_json::from_value(serde_json::json!({
                 "id": 99,
-                "channel": "ch-c",
+                "channel": "ch-3",
                 "author": "m-other",
                 "name": "Other",
                 "text": "new background msg",
@@ -1616,18 +1614,18 @@ fn foreground_multi_server_pool_switches_instantly_bounds_lru_and_isolates_backg
             }))
             .unwrap();
             this.on_warm_event(idx_c, NetEvent::Message(bg_msg), cx);
-            assert_eq!(this.warm_spaces[idx_c].room_unread.get("ch-c").copied(), Some(1));
-            assert!(!this.messages.contains_key("ch-c"), "background warm message must never pollute active server messages");
+            assert_eq!(this.warm_spaces[idx_c].room_unread.get("ch-3").copied(), Some(1));
+            assert!(!this.messages.contains_key("ch-3"), "background warm message must never pollute active server messages");
             assert_eq!(this.active_server_url, "https://s2.rooftop.gg");
         });
 
-        // Refused status on warm Server D must evict D and send DropWarm without touching active Server B.
+        // Refused status on warm Server 4 must evict it and send DropWarm without touching active Server 2.
         b.window.update(|this, _, cx| {
             let idx_d = this
                 .warm_spaces
                 .iter()
                 .position(|w| w.url == "https://s4.rooftop.gg")
-                .expect("Server D in warm pool");
+                .expect("Server 4 in warm pool");
             this.on_warm_event(
                 idx_d,
                 NetEvent::Status {
@@ -1648,6 +1646,37 @@ fn foreground_multi_server_pool_switches_instantly_bounds_lru_and_isolates_backg
         assert!(
             refused_cmds.iter().any(|c| matches!(c, NetCommand::DropWarm { .. })),
             "refused warm server must send DropWarm"
+        );
+
+        // Prewarm a new regional hosted space (simulating hover/startup) and promote it cleanly without cold Connect.
+        b.window.update(|this, _, _| {
+            this.store.ephemeral = false;
+            this.audit_scene = None;
+            *this.place_url.lock() = "https://hub.rooftop.gg".into();
+            this.http = RooftopHttp::new(
+                "https://new.rooftop.gg".into(),
+                "https://new.rooftop.gg".into(),
+                "https://new.rooftop.gg".into(),
+                Some("rooftop.session_token=test-prewarm".into()),
+            );
+            this.prewarm_space("https://prewarmed.ap.rooftop.gg".into(), true);
+        });
+        let pre_cmds = drain_cmds(&mut b);
+        assert!(
+            pre_cmds.iter().any(|c| matches!(c, NetCommand::Prewarm { server_url, .. } if server_url == "https://prewarmed.ap.rooftop.gg")),
+            "prewarm_space must dispatch NetCommand::Prewarm directly into warm_pool"
+        );
+        b.window.update(|this, _, _| {
+            this.connect_server("https://prewarmed.ap.rooftop.gg".into(), "Moi".into(), None);
+        });
+        let promo_cmds = drain_cmds(&mut b);
+        assert!(
+            promo_cmds.iter().any(|c| matches!(c, NetCommand::ActivateWarm { .. })),
+            "clicking a prewarmed server must promote it via ActivateWarm"
+        );
+        assert!(
+            !promo_cmds.iter().any(|c| matches!(c, NetCommand::Connect { .. })),
+            "clicking a prewarmed server must NOT spawn a duplicate cold Connect"
         );
     });
 }

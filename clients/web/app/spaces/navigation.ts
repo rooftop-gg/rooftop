@@ -941,3 +941,41 @@ export function prepareSpace(base: string): void {
   // Still wanted when the pass comes: signed in, still kept (more hovers may have let it go), and not connected meanwhile.
   connectTo(target, base, {}, () => accountState.inside && spacePool.find(base) === target && (target.status === 'idle' || target.status === 'offline' || target.status === 'refused'))
 }
+
+let prewarmTimer = 0
+/**
+ * Gently pre-warms recent hosted spaces after Home `welcome` so the first click on any rail server
+ * promotes an already-connected socket without flashing « Connexion… ».
+ */
+export function prewarmRecentSpaces(): void {
+  if (!accountState.inside || isStandaloneServer()) return
+  if (prewarmTimer) { clearTimeout(prewarmTimer); prewarmTimer = 0 }
+  const hubHidden = home.hubLeft || kept.get('rooftop.hubLeft') === '1'
+  const candidates: string[] = []
+  const seen = new Set<string>()
+  const add = (base: string): void => {
+    if (!base || elsewhere(base)) return
+    const key = baseKey(base)
+    if (!key || seen.has(key)) return
+    if (baseKey(net.base) === key || baseKey(voiceNet.base) === key) return
+    const existing = spacePool.find(base)
+    if (existing && (existing.status === 'online' || existing.status === 'connecting')) return
+    seen.add(key)
+    candidates.push(base)
+  }
+  for (const sp of home.spaces) {
+    if (hubHidden && sp.slug === 'hub') continue
+    const b = spaceBase(addresses.front, sp.slug)
+    if (b) add(b)
+    if (candidates.length >= 6) break
+  }
+  if (!hubHidden && shared && candidates.length < 6) add(shared)
+  let i = 0
+  const next = (): void => {
+    if (!accountState.inside || i >= candidates.length) { prewarmTimer = 0; return }
+    prepareSpace(candidates[i++]!)
+    if (i < candidates.length) prewarmTimer = window.setTimeout(next, 250)
+    else prewarmTimer = 0
+  }
+  if (candidates.length > 0) prewarmTimer = window.setTimeout(next, 400)
+}

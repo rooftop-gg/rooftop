@@ -56,6 +56,15 @@ impl RooftopApp {
         // `last_unread_badge` starts as `None` so startup always syncs (including `0`) and clears
         // any stale dock badge left by a crash, update restart, or closed test instance.
         self.sync_unread_badge_and_tray(window);
+        // Repaint the status bar once if a cached server switch takes longer than the silent grace window.
+        if let Some(since) = self.conn_connecting_since {
+            if !self.conn_connecting_grace_elapsed
+                && since.elapsed() >= Duration::from_millis(CONNECTING_UI_GRACE_MS)
+            {
+                self.conn_connecting_grace_elapsed = true;
+                dirty = true;
+            }
+        }
         // Expire transient in-game overlay join/leave banner after 3.2s and chat pills after 5s
         dirty |= self.expire_overlay_notices(now, cx);
         // Repeat incoming ring every 2400ms (matching Electron src/main.ts:8664-8674).
