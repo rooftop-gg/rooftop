@@ -489,9 +489,9 @@ function cbRoomsPart(): HTMLElement {
     const nameWrap = make('span', 'cb-room-name-wrap')
     const rName = make('span', 'cb-room-name')
     setEmojiText(rName, room.name)
-    nameWrap.append(rName)
-    if (pic) go.append(typeIco, pic, nameWrap)
-    else go.append(typeIco, nameWrap)
+    if (pic) nameWrap.append(pic, rName)
+    else nameWrap.append(rName)
+    go.append(typeIco, nameWrap)
     if (muted && isText) {
       const mutIco = make('i', 'cb-room-muted')
       mutIco.innerHTML = icon('bell-off')

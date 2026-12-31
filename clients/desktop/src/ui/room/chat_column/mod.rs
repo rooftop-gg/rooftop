@@ -1385,37 +1385,42 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(match head_room_img {
-                    Some((im, tone)) => {
-                        let plate = crate::ui::icon_contrast_plate(tone, t);
-                        div()
-                            .flex_shrink_0()
-                            .w(px(22.))
-                            .h(px(22.))
-                            .rounded(px(6.))
-                            .overflow_hidden()
-                            .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(2.)))
-                            .child(img(im).size_full().object_fit(if plate.is_some() {
-                                ObjectFit::Contain
-                            } else {
-                                ObjectFit::Cover
-                            }))
-                            .into_any_element()
-                    }
-                    None => icon(
-                        if is_e2ee_chan { "lock" } else { "hash" },
-                        17.,
-                        if is_e2ee_chan { t.c(t.green) } else { t.c(t.t3) },
-                    )
-                    .into_any_element(),
-                })
+                .child(icon(
+                    if is_e2ee_chan { "lock" } else { "hash" },
+                    17.,
+                    if is_e2ee_chan { t.c(t.green) } else { t.c(t.t3) },
+                ))
                 .child(
                     div()
-                        .flex_shrink_0()
-                        .text_size(crate::theme::fsz(15.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(t.c(t.t1))
-                        .child(title.clone()),
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .min_w_0()
+                        .when_some(head_room_img, |row, (im, tone)| {
+                            let plate = crate::ui::icon_contrast_plate(tone, t);
+                            row.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .w(px(18.))
+                                    .h(px(18.))
+                                    .rounded(px(4.))
+                                    .overflow_hidden()
+                                    .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
+                                    .child(img(im).size_full().object_fit(if plate.is_some() {
+                                        ObjectFit::Contain
+                                    } else {
+                                        ObjectFit::Cover
+                                    })),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(crate::theme::fsz(15.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(t.c(t.t1))
+                                .child(title.clone()),
+                        ),
                 )
                 .when(is_e2ee_chan, |row| {
                     let vault_locked = matches!(

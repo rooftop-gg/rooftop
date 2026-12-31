@@ -277,11 +277,11 @@
 /* Custom Server Emojis & :shortcode: Autocomplete */
 .custom-emoji {
   display: inline-block;
-  width: 22px;
-  height: 22px;
+  width: 1.28em;
+  height: 1.28em;
   object-fit: contain;
-  vertical-align: -5px;
-  margin: 0 1px;
+  vertical-align: -0.24em;
+  margin: 0 0.04em;
   user-select: text;
 }
 .custom-emoji.react-emoji {
@@ -291,8 +291,8 @@
   margin: 0;
 }
 .custom-emoji.picker-emoji {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   vertical-align: middle;
   margin: 0;
 }
@@ -336,8 +336,8 @@
   justify-content: center;
 }
 .tagbox-emoji-img {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   vertical-align: middle;
   flex-shrink: 0;

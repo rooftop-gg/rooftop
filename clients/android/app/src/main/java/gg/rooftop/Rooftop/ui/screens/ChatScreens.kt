@@ -1922,8 +1922,8 @@ private fun ChatScaffoldBody(
                 Spacer(Modifier.width(4.dp))
             }
             if (pictureUrl != null) {
-                RoomPicture(pictureUrl, size = 28.dp)
-                Spacer(Modifier.width(8.dp))
+                RoomPicture(pictureUrl, size = 18.dp)
+                Spacer(Modifier.width(5.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

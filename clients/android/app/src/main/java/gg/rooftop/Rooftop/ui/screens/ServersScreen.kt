@@ -547,8 +547,8 @@ private fun TextChannelRow(
         )
         Spacer(Modifier.width(10.dp))
         ch.image?.let {
-            RoomPicture(MediaUrls.fileUrl(baseUrl, false, it))
-            Spacer(Modifier.width(8.dp))
+            RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = 17.dp)
+            Spacer(Modifier.width(5.dp))
         }
         Text(
             text = ch.name,
@@ -605,8 +605,8 @@ private fun VoiceChannelRow(
             )
             Spacer(Modifier.width(10.dp))
             ch.image?.let {
-                RoomPicture(MediaUrls.fileUrl(baseUrl, false, it))
-                Spacer(Modifier.width(8.dp))
+                RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = 17.dp)
+                Spacer(Modifier.width(5.dp))
             }
             Text(
                 text = ch.name,

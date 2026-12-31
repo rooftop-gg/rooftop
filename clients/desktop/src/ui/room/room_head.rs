@@ -1,5 +1,6 @@
 //! A room's head, at the top of its stage: its picture, name, count and topic, and its buttons.
 use super::*;
+use crate::ui::pieces::button::icon_button;
 
 /// A room's head over its stage: picture, name, who is in voice, topic, and the buttons at the right.
 pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Context<RooftopApp>) -> AnyElement {
@@ -116,7 +117,6 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
         .as_ref()
         .is_some_and(|c| app.may_edit_room_image(c));
     let rid_head_img = target_id.clone();
-    let has_room_img = room_img.is_some();
     let can_switch_room = app.sorted_voice_channels().len() > 1;
     let switch_open = matches!(&app.open_menu, Some(m) if m.kind == MenuKind::RoomSwitch);
     let title_rect = new_anchor_slot();
@@ -184,60 +184,80 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
                                         )
                                         .child(track_anchor_bounds(title_rect))
                                 })
-                                .child(
-                                    div()
-                                        .id("room-head-image")
-                                        .flex_shrink_0()
-                                        .w(px(24.))
-                                        .h(px(24.))
-                                        .rounded(px(6.))
-                                        .overflow_hidden()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .when(can_edit_room_img, |el| {
-                                            el.cursor_pointer()
-                                                .hover(|s| s.bg(t.c(t.s2)))
-                                                .tooltip(tooltip_pill(
-                                                    if has_room_img {
-                                                        w.t("Changer l'image du salon", "Change room picture")
-                                                    } else {
-                                                        w.t("Ajouter une image au salon", "Add room picture")
-                                                    }
-                                                    .to_string(),
-                                                    t,
-                                                ))
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    cx.listener(move |this, _, _, cx| {
-                                                        cx.stop_propagation();
-                                                        this.upload_room_picture(rid_head_img.clone());
-                                                        cx.notify();
-                                                    }),
-                                                )
-                                        })
-                                        .map(|el| match room_img {
-                                            Some((im, tone)) => {
-                                                let plate = crate::ui::icon_contrast_plate(tone, t);
-                                                el.when_some(plate, |d, bg_hex| d.bg(rgb(bg_hex)).p(px(2.)))
-                                                    .child(
-                                                        img(im)
-                                                            .size_full()
-                                                            .rounded(px(6.))
-                                                            .object_fit(if plate.is_some() {
-                                                                ObjectFit::Contain
-                                                            } else {
-                                                                ObjectFit::Cover
-                                                            }),
-                                                    )
-                                            }
-                                            None => el.child(icon(
-                                                if in_this_call { "audio-lines" } else { "volume-2" },
-                                                16.,
-                                                if in_this_call { t.c(t.green) } else { t.c(t.t3) },
-                                            )),
+                                .child(if can_edit_room_img && room_img.is_none() {
+                                    let rid = rid_head_img.clone();
+                                    icon_button(
+                                        "room-head-type-icon",
+                                        22.,
+                                        icon(
+                                            if in_this_call { "audio-lines" } else { "volume-2" },
+                                            16.,
+                                            if in_this_call { t.c(t.green) } else { t.c(t.t3) },
+                                        ),
+                                        t.c(t.s2),
+                                    )
+                                    .tooltip(tooltip_pill(
+                                        w.t("Ajouter une image au salon", "Add room picture").to_string(),
+                                        t,
+                                    ))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            this.upload_room_picture(rid.clone());
+                                            cx.notify();
                                         }),
-                                )
+                                    )
+                                    .into_any_element()
+                                } else {
+                                    icon(
+                                        if in_this_call { "audio-lines" } else { "volume-2" },
+                                        16.,
+                                        if in_this_call { t.c(t.green) } else { t.c(t.t3) },
+                                    )
+                                    .into_any_element()
+                                })
+                                .when_some(room_img, |el, (im, tone)| {
+                                    let plate = crate::ui::icon_contrast_plate(tone, t);
+                                    el.child(
+                                        div()
+                                            .id("room-head-image")
+                                            .flex_shrink_0()
+                                            .w(px(18.))
+                                            .h(px(18.))
+                                            .rounded(px(4.))
+                                            .overflow_hidden()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .when(can_edit_room_img, |d| {
+                                                d.cursor_pointer()
+                                                    .hover(|s| s.opacity(0.85))
+                                                    .tooltip(tooltip_pill(
+                                                        w.t("Changer l'image du salon", "Change room picture").to_string(),
+                                                        t,
+                                                    ))
+                                                    .on_mouse_down(
+                                                        MouseButton::Left,
+                                                        cx.listener(move |this, _, _, cx| {
+                                                            cx.stop_propagation();
+                                                            this.upload_room_picture(rid_head_img.clone());
+                                                            cx.notify();
+                                                        }),
+                                                    )
+                                            })
+                                            .when_some(plate, |d, bg_hex| d.bg(rgb(bg_hex)).p(px(1.5)))
+                                            .child(
+                                                img(im)
+                                                    .size_full()
+                                                    .object_fit(if plate.is_some() {
+                                                        ObjectFit::Contain
+                                                    } else {
+                                                        ObjectFit::Cover
+                                                    }),
+                                            ),
+                                    )
+                                })
                                 .child(
                                     div()
                                         .min_w_0()

@@ -390,32 +390,40 @@ pub(super) fn render_text_channel_row(
             cx.notify();
         }))
         .child(icon("hash", 17., hash_color))
-        .when_some(room_img, |row, (im, tone)| {
-            let plate = crate::ui::icon_contrast_plate(tone, t);
-            row.child(
-                div()
-                    .flex_shrink_0()
-                    .w(px(24.))
-                    .h(px(24.))
-                    .rounded(px(6.))
-                    .overflow_hidden()
-                    .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(2.)))
-                    .child(img(im).size_full().object_fit(if plate.is_some() {
-                        gpui::ObjectFit::Contain
-                    } else {
-                        gpui::ObjectFit::Cover
-                    })),
-            )
-        })
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .truncate()
-                .text_size(crate::theme::fsz(14.5))
-                .font_weight(name_weight)
-                .text_color(name_color)
-                .child(ch.name.clone()),
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .when_some(room_img, |row, (im, tone)| {
+                    let plate = crate::ui::icon_contrast_plate(tone, t);
+                    row.child(
+                        div()
+                            .flex_shrink_0()
+                            .w(px(16.))
+                            .h(px(16.))
+                            .rounded(px(4.))
+                            .overflow_hidden()
+                            .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
+                            .child(img(im).size_full().object_fit(if plate.is_some() {
+                                gpui::ObjectFit::Contain
+                            } else {
+                                gpui::ObjectFit::Cover
+                            })),
+                    )
+                })
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(crate::theme::fsz(14.5))
+                        .font_weight(name_weight)
+                        .text_color(name_color)
+                        .child(ch.name.clone()),
+                ),
         )
         .when(muted, |row| {
             row.child(icon("bell-off", 12., t.c(t.t3)))
@@ -755,31 +763,33 @@ pub(super) fn push_voice_channel_rows(
                     t.c(t.t3)
                 },
             ))
-            .when_some(room_img, |row, (im, tone)| {
-                let plate = crate::ui::icon_contrast_plate(tone, t);
-                row.child(
-                    div()
-                        .flex_shrink_0()
-                        .w(px(24.))
-                        .h(px(24.))
-                        .rounded(px(6.))
-                        .overflow_hidden()
-                        .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(2.)))
-                        .child(img(im).size_full().object_fit(if plate.is_some() {
-                            gpui::ObjectFit::Contain
-                        } else {
-                            gpui::ObjectFit::Cover
-                        })),
-                )
-            })
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .flex_col()
+                    .items_center()
+                    .gap(px(5.))
+                    .when_some(room_img, |row, (im, tone)| {
+                        let plate = crate::ui::icon_contrast_plate(tone, t);
+                        row.child(
+                            div()
+                                .flex_shrink_0()
+                                .w(px(16.))
+                                .h(px(16.))
+                                .rounded(px(4.))
+                                .overflow_hidden()
+                                .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
+                                .child(img(im).size_full().object_fit(if plate.is_some() {
+                                    gpui::ObjectFit::Contain
+                                } else {
+                                    gpui::ObjectFit::Cover
+                                })),
+                        )
+                    })
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
                             .truncate()
                             .text_size(crate::theme::fsz(14.5))

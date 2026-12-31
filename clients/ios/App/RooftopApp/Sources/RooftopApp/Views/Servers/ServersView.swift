@@ -433,11 +433,13 @@ public struct ServersView: View {
                     .font(.icon(size: 13, weight: .medium))
                     .foregroundColor(iconColor)
                     .frame(width: 18)
-                RoomPicture(fileID: ch.image, serverBase: app.activeServerURL)
-                Text(ch.name)
-                    .font(.ui(.subheadline, unread > 0 ? .bold : .medium))
-                    .foregroundColor(unread > 0 ? palette.textPrimary : palette.textSecondary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: 17)
+                    Text(ch.name)
+                        .font(.ui(.subheadline, unread > 0 ? .bold : .medium))
+                        .foregroundColor(unread > 0 ? palette.textPrimary : palette.textSecondary)
+                        .lineLimit(1)
+                }
                 Spacer()
                 if tagged > 0 {
                     Text("@\(tagged)")
@@ -487,11 +489,13 @@ public struct ServersView: View {
                             .font(.icon(size: 14, weight: .semibold))
                             .foregroundColor(isActive ? palette.success : palette.textMuted)
                             .frame(width: 18)
-                        RoomPicture(fileID: ch.image, serverBase: app.activeServerURL)
-                        Text(ch.name)
-                            .font(.ui(.subheadline, isHere ? .bold : .medium))
-                            .foregroundColor(isHere ? palette.success : palette.textPrimary)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: 17)
+                            Text(ch.name)
+                                .font(.ui(.subheadline, isHere ? .bold : .medium))
+                                .foregroundColor(isHere ? palette.success : palette.textPrimary)
+                                .lineLimit(1)
+                        }
                         Spacer()
                         if !seated.isEmpty {
                             Text("\(seated.count)")

@@ -107,7 +107,7 @@ struct ReactionRow: View {
                     .font(.ui(.caption2))
                     .foregroundColor(palette.textSecondary)
             }
-            .frame(width: 18, height: 18)
+            .frame(width: 15, height: 15)
         } else {
             Text(raw)
                 .font(.ui(.footnote))

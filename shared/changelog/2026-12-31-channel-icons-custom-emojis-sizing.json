@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les icônes de salon et emojis personnalisés s'alignent sur la taille des emojis normaux sans masquer # ni le vocal.",
+      "en": "Custom channel icons and emojis now match standard emoji sizing without hiding text (#) or voice icons.",
+      "es": "Los iconos de canal y emojis personalizados ahora igualan el tamaño normal sin ocultar # ni el icono de voz.",
+      "es-419": "Los íconos de canal y emojis personalizados ahora igualan el tamaño normal sin ocultar # ni el ícono de voz.",
+      "pt": "Ícones de canal e emojis personalizados agora seguem o tamanho normal sem ocultar # nem o ícone de voz.",
+      "pt-PT": "Ícones de canal e emojis personalizados agora igualam o tamanho normal sem ocultar # nem o ícone de voz.",
+      "de": "Eigene Kanal-Icons und Custom-Emojis haben jetzt normale Emoji-Größe, während # und Sprachsymbol sichtbar bleiben.",
+      "ja": "カスタムチャンネルアイコンと絵文字のサイズを通常の絵文字に揃え、#と通話アイコンを常に表示します。",
+      "zh-CN": "自定义频道图标和表情现在与标准表情大小一致，且始终显示 # 和语音图标。",
+      "zh-TW": "自訂頻道圖示與表情現在與標準表情大小一致，且始終顯示 # 與語音圖示。",
+      "ar": "أصبحت أيقونات القنوات والرموز المخصصة بنفس الحجم العادي مع بقاء رمز النص # والصوت ظاهرين."
+    }
+  ]
+}

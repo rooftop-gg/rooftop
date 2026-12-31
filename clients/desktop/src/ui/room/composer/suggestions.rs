@@ -328,20 +328,27 @@ pub(in super::super) fn emoji_suggestions_box(
         let (leading, label, is_custom): (AnyElement, String, bool) = match &sugg {
             crate::emoji_shortcodes::EmojiSuggestion::Custom { code, emoji, .. } => {
                 let im = app.custom_emoji_image(&emoji.file_id);
-                let el = if let Some(im) = im {
-                    img(im)
-                        .w(px(22.))
-                        .h(px(22.))
-                        .object_fit(ObjectFit::Contain)
-                        .into_any_element()
-                } else {
-                    div()
-                        .w(px(22.))
-                        .h(px(22.))
-                        .rounded(px(4.))
-                        .bg(t.c(t.s3))
-                        .into_any_element()
-                };
+                let el = div()
+                    .w(px(22.))
+                    .h(px(22.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(if let Some(im) = im {
+                        img(im)
+                            .w(px(17.))
+                            .h(px(17.))
+                            .object_fit(ObjectFit::Contain)
+                            .into_any_element()
+                    } else {
+                        div()
+                            .w(px(17.))
+                            .h(px(17.))
+                            .rounded(px(4.))
+                            .bg(t.c(t.s3))
+                            .into_any_element()
+                    })
+                    .into_any_element();
                 (el, format!(":{code}:"), true)
             }
             crate::emoji_shortcodes::EmojiSuggestion::Unicode { code, glyph, .. } => (

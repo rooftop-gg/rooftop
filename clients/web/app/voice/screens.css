@@ -276,7 +276,9 @@
 /* Voice server controls: user limit badge, server-deafened red badge, room settings stepper */
 .cb-room-name-wrap {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   flex: 1;
 }
