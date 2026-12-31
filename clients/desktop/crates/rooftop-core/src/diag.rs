@@ -269,38 +269,118 @@ fn is_lone_packet(line: &str) -> bool {
     line.contains("Failed to unprotect RTP packet") && line.contains("previous failure count: 0")
 }
 
-fn is_error(line: &str) -> bool {
-    let low = line.to_ascii_lowercase();
-    ["[err", "[warn", "failed", "error", "crash", "flapping", "unanswered"].iter().any(|word| low.contains(word))
-        && !is_lone_packet(line)
+/// How our own lines about a call going wrong start. What follows may name a device, a person or a file.
+const OWN_ERRORS: [&str; 39] = [
+    "speaker cannot play on",
+    "speaker buffer xrun",
+    "speaker stream error",
+    "speaker stream stalled",
+    "speaker stream (pipewire) error",
+    "speaker stream (pipewire) stalled",
+    "speaker (pipewire) transient BT target error",
+    "speaker (pipewire) reopen after error",
+    "mic falling back from saved",
+    "mic buffer xrun",
+    "mic stream error",
+    "mic stream stalled",
+    "mic stream (cpal) error",
+    "mic stream (pipewire) error",
+    "mic stream (pipewire) stalled",
+    "mic flapping detected",
+    "mic publish failed",
+    "livekit mic publish deferred",
+    "livekit connect failed",
+    "livekit TrackSubscriptionFailed",
+    "livekit camera publish failed",
+    "livekit camera SW fallback failed",
+    "livekit screen publish failed",
+    "livekit screen audio publish failed",
+    "livekit screen SW fallback failed",
+    "health alert: livekit_flapping",
+    "health alert: audio_tx_silent",
+    "health alert: stream_tx_freeze",
+    "health alert: stream_tx_unanswered",
+    "health alert: stream_rx_black",
+    "health alert: stream_rx_relaunch",
+    "voice e2ee init failed",
+    "voice e2ee key install failed",
+    "camera failed on all candidates",
+    "camera decode error",
+    "camera aborted after",
+    "screen audio capture_frame failed",
+    "net ws error",
+    "home ws error",
+];
+
+/// What the libraries of the call may say, besides where they say it.
+const LIBRARY_ERRORS: [&str; 7] = [
+    "Failed to unprotect RTP packet",
+    "Failed to initialize the encoder",
+    "failed to negotiate the publisher",
+    "failed to reconnect",
+    "restarting connection",
+    "resuming connection",
+    "pc state failed",
+];
+
+/// « srtp_session.cc:301 », the place in libwebrtc its lines start with.
+fn webrtc_place(said: &str) -> Option<&str> {
+    let (place, _) = said.strip_prefix('(')?.split_once("):")?;
+    let (file, line) = place.split_once(':')?;
+    let is_file = file.strip_suffix(".cc").or_else(|| file.strip_suffix(".mm"))?.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    (is_file && line.parse::<u32>().is_ok()).then_some(place)
+}
+
+/// « 0x88890004 », the error of Windows.
+fn windows_code(line: &str) -> Option<&str> {
+    line.match_indices("0x").find_map(|(at, _)| {
+        let digits = line[at + 2..].bytes().take_while(u8::is_ascii_hexdigit).count();
+        (digits == 8).then(|| &line[at..at + 10])
+    })
+}
+
+/// What a report may say of a line: words written above, where a library said it, the code of an error. Nothing else of
+/// the line is copied, and a line unknown here is not told at all.
+fn tellable(line: &str) -> Option<String> {
+    if is_lone_packet(line) {
+        return None;
+    }
+    let mut told = match line.strip_prefix("[ERR:").or_else(|| line.strip_prefix("[WARN:")) {
+        // From the bridge of the libraries' logs: a module of theirs, then their words.
+        Some(rest) => {
+            let (module, said) = rest.split_once("] ")?;
+            let library = ["libwebrtc", "livekit", "webrtc"].into_iter().find(|known| module.starts_with(known))?;
+            let words = LIBRARY_ERRORS.into_iter().find(|known| said.contains(known));
+            [Some(library), webrtc_place(said), words].into_iter().flatten().collect::<Vec<_>>().join(" ")
+        }
+        None => OWN_ERRORS.into_iter().find(|known| line.starts_with(known))?.to_string(),
+    };
+    if let Some(code) = windows_code(line) {
+        told = format!("{told} {code}");
+    }
+    Some(told)
 }
 
 /// The last three errors noted from `since` to `now`, the newest first, each with its age (`ERRORS_MAX`): what a bad
-/// rating of a call may be about, without anything that tells who.
+/// rating of a call may be about, without anything that tells who (`tellable`).
 pub fn errors_since(since: Instant, now: Instant) -> String {
     errors_in(&state().lock().lines, since, now)
 }
 
 fn errors_in(lines: &VecDeque<(Instant, String)>, since: Instant, now: Instant) -> String {
-    let found: Vec<(u64, &str)> = lines
+    let told: Vec<String> = lines
         .iter()
         .rev()
         .skip_while(|(at, _)| *at > now)
         .take_while(|(at, _)| *at >= since)
-        // Without its « [hour +uptime] ».
-        .map(|(at, line)| (now.duration_since(*at).as_secs(), line.split_once("] ").map_or(line.as_str(), |(_, said)| said)))
-        .filter(|(_, said)| is_error(said))
+        .filter_map(|(at, line)| {
+            // Without its « [hour +uptime] ».
+            let (_, said) = line.split_once("] ")?;
+            Some(format!("{}s ago {}", now.duration_since(*at).as_secs(), tellable(said)?))
+        })
         .take(3)
         .collect();
-    if found.is_empty() {
-        return "none".to_string();
-    }
-    let room = ERRORS_MAX / found.len();
-    let told = found.iter().map(|(secs, said)| {
-        let one = format!("{secs}s ago {said}");
-        one.chars().take(room - 3).collect::<String>()
-    });
-    told.collect::<Vec<_>>().join(" | ")
+    if told.is_empty() { "none".to_string() } else { told.join(" | ").chars().take(ERRORS_MAX).collect() }
 }
 
 #[cfg(test)]
@@ -327,21 +407,45 @@ mod tests {
         for (secs, said) in [
             (5, "[ERR:livekit] of the call before".to_string()),
             (20, "voice join room=a muted=false".to_string()),
-            (30, "[WARN:livekit] first".to_string()),
-            (40, "[WARN:livekit] second".to_string()),
+            (30, "mic publish failed: first".to_string()),
+            (40, "[ERR:livekit::rtc_engine] resuming connection failed: of Ana".to_string()),
             (50, packet(0)),
             (60, packet(100)),
-            (70, "mic failed to open".to_string()),
+            (70, "mic stream error: 0x88890004".to_string()),
             (95, "[ERR:livekit] after the call".to_string()),
         ] {
             lines.push_back((at(secs), format!("[20:11:09 +{secs:7.2}s] {said}")));
         }
         let call = errors_in(&lines, at(10), at(90));
-        assert!(call.starts_with("20s ago mic failed to open | 30s ago [WARN:libwebrtc] (srtp_session.cc"), "{call}");
-        assert!(call.ends_with(" | 50s ago [WARN:livekit] second"), "{call}");
-        assert!(call.chars().count() <= ERRORS_MAX);
+        assert_eq!(
+            call,
+            "20s ago mic stream error 0x88890004 | 30s ago libwebrtc srtp_session.cc:301 Failed to unprotect RTP packet \
+             | 50s ago livekit resuming connection"
+        );
         assert_eq!(errors_in(&lines, at(71), at(90)), "none");
         assert_eq!(errors_in(&lines, at(45), at(55)), "none", "a lone packet");
+    }
+
+    #[test]
+    fn a_report_never_tells_who() {
+        // As written by the speaker, the connection to a server, the feedback window and the libraries.
+        assert_eq!(tellable("speaker cannot play on 'Casque (AirPods de Ana)': no such device").unwrap(), "speaker cannot play on");
+        let apostrophe = "speaker cannot play on 'Casque d'Ana': failed: 'Ana' (0x88890004)";
+        assert_eq!(tellable(apostrophe).unwrap(), "speaker cannot play on 0x88890004");
+        let library = "[ERR:livekit::room] engine_event is taking too much time: Participant { name: \"Ana\" }";
+        assert_eq!(tellable(library).unwrap(), "livekit");
+        let odd_place = "[WARN:libwebrtc] (Ana de 0x12:3): Failed";
+        assert_eq!(tellable(odd_place).unwrap(), "libwebrtc");
+        for unknown in [
+            r#"net ws parse skipped: missing field `id` raw={"t":"error","text":"[ERR:livekit] Ana: mic stream error"}"#,
+            "feedback image load failed (~/Photos/Ana crash.png): not an image",
+            "feedback dropped image failed (D:\\Ana\\error.png): not an image",
+            "PANIC src/main.rs:1:1: Ana",
+            "[WARN:ana] Ana",
+            "a line written tomorrow failed for Ana",
+        ] {
+            assert_eq!(tellable(unknown), None, "{unknown}");
+        }
     }
 
     #[test]
