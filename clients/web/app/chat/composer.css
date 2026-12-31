@@ -330,6 +330,8 @@
 .rt-emoji:is(.menu-rt-emoji, .tagbox-emoji-img, .sound-emoji, .grp-rt-emoji) { width: var(--glyph-emoji-suggest); height: var(--glyph-emoji-suggest); vertical-align: middle; margin: 0; pointer-events: none; }
 .menu.sheet .rt-emoji.menu-rt-emoji { width: 24px; height: 24px; }
 .rt-emoji.jumbo-emoji { width: 1em; height: 1em; vertical-align: -0.14em; margin: 0 2px; }
+.cb-room-name .rt-emoji, .room > .rname .rt-emoji { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); vertical-align: -0.18em; }
+#talklabel .rt-emoji { width: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); vertical-align: -0.18em; }
 .emoji-custom-btn {
   display: inline-flex;
   align-items: center;

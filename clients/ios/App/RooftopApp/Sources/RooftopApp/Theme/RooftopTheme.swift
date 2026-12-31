@@ -244,8 +244,8 @@ public extension Color {
 // <glyph> written by tools/design-tokens.mjs
 /// Canonical channel-icon and emoji sizes from shared/design/tokens.json.
 public enum RooftopGlyph {
-    public static let channelIcon: CGFloat = 17
-    public static let channelHeaderIcon: CGFloat = 18
+    public static let channelIcon: CGFloat = 15
+    public static let channelHeaderIcon: CGFloat = 16
     public static let emojiReact: CGFloat = 15
     public static let emojiPicker: CGFloat = 28
 }

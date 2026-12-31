@@ -3,17 +3,17 @@
     {
       "on": "all",
       "kind": "fixed",
-      "fr": "Les icônes de salon et emojis personnalisés s'alignent sur la taille des emojis normaux sans masquer # ni le vocal.",
-      "en": "Custom channel icons and emojis now match standard emoji sizing without hiding text (#) or voice icons.",
-      "es": "Los iconos de canal y emojis personalizados ahora igualan el tamaño normal sin ocultar # ni el icono de voz.",
-      "es-419": "Los íconos de canal y emojis personalizados ahora igualan el tamaño normal sin ocultar # ni el ícono de voz.",
-      "pt": "Ícones de canal e emojis personalizados agora seguem o tamanho normal sem ocultar # nem o ícone de voz.",
-      "pt-PT": "Ícones de canal e emojis personalizados agora igualam o tamanho normal sem ocultar # nem o ícone de voz.",
-      "de": "Eigene Kanal-Icons und Custom-Emojis haben jetzt normale Emoji-Größe, während # und Sprachsymbol sichtbar bleiben.",
-      "ja": "カスタムチャンネルアイコンと絵文字のサイズを通常の絵文字に揃え、#と通話アイコンを常に表示します。",
-      "zh-CN": "自定义频道图标和表情现在与标准表情大小一致，且始终显示 # 和语音图标。",
-      "zh-TW": "自訂頻道圖示與表情現在與標準表情大小一致，且始終顯示 # 與語音圖示。",
-      "ar": "أصبحت أيقونات القنوات والرموز المخصصة بنفس الحجم العادي مع بقاء رمز النص # والصوت ظاهرين."
+      "fr": "Les icônes de salon égalent exactement la taille des emojis sans cadre gris ni masquer # ou le vocal.",
+      "en": "Channel icons now match emoji sizing 1:1 with transparent framing while keeping # and voice icons visible.",
+      "es": "Los iconos de canal igualan el tamaño de los emojis sin recuadro gris y mantienen visibles # y el icono de voz.",
+      "es-419": "Los íconos de canal igualan el tamaño de los emojis sin recuadro gris y mantienen visibles # y el ícono de voz.",
+      "pt": "Ícones de canal agora igualam o tamanho dos emojis sem fundo cinza, mantendo # e o ícone de voz visíveis.",
+      "pt-PT": "Ícones de canal agora igualam o tamanho dos emojis sem fundo cinzento, mantendo # e o ícone de voz visíveis.",
+      "de": "Kanal-Icons entsprechen jetzt exakt der Emoji-Größe ohne grauen Kasten, # und Sprachsymbol bleiben sichtbar.",
+      "ja": "チャンネルアイコンを絵文字と完全同サイズにし、背景枠なしで # と通話アイコンを表示します。",
+      "zh-CN": "频道图标现与表情尺寸完全一致并去除灰框，同时保持 # 和语音图标可见。",
+      "zh-TW": "頻道圖示現與表情尺寸完全一致並移除灰框，同時保持 # 與語音圖示可見。",
+      "ar": "أصبحت أيقونات القنوات بنفس حجم الرموز تماماً بدون إطار رمادي مع بقاء # والصوت ظاهرين."
     }
   ]
 }

@@ -223,8 +223,8 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
                                         div()
                                             .id("room-head-image")
                                             .flex_shrink_0()
-                                            .w(px(crate::theme::glyph::CHANNEL_HEADER_ICON))
-                                            .h(px(crate::theme::glyph::CHANNEL_HEADER_ICON))
+                                            .w(crate::theme::fsz(crate::theme::glyph::CHANNEL_HEADER_ICON))
+                                            .h(crate::theme::fsz(crate::theme::glyph::CHANNEL_HEADER_ICON))
                                             .rounded(px(4.))
                                             .overflow_hidden()
                                             .flex()
@@ -250,11 +250,7 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
                                             .child(
                                                 img(im)
                                                     .size_full()
-                                                    .object_fit(if plate.is_some() {
-                                                        ObjectFit::Contain
-                                                    } else {
-                                                        ObjectFit::Cover
-                                                    }),
+                                                    .object_fit(ObjectFit::Contain),
                                             ),
                                     )
                                 })

@@ -221,7 +221,7 @@ fun parseHexColor(raw: String?, fallback: Color): Color {
 // <glyph> written by tools/design-tokens.mjs
 /** Canonical channel-icon sizes from shared/design/tokens.json. */
 object RooftopGlyph {
-    val channelIcon = 17.dp
-    val channelHeaderIcon = 18.dp
+    val channelIcon = 15.dp
+    val channelHeaderIcon = 16.dp
 }
 // </glyph>

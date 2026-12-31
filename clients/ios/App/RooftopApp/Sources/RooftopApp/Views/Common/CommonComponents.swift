@@ -938,7 +938,7 @@ public struct RoomPicture: View {
     public var body: some View {
         if let fileID, let url = RooftopConfig.fileURL(fileID: fileID, serverBase: serverBase, isHome: false) {
             let radius: CGFloat = size <= 18 ? 4 : 6
-            CachedAsyncImage(url: url, maxPixelSize: 128) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+            CachedAsyncImage(url: url, maxPixelSize: 128) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .accessibilityHidden(true)

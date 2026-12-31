@@ -265,10 +265,10 @@ test('custom channel icons keep text/voice type icons visible and stay emoji-siz
   const iosServers = readFileSync(join(ROOT, 'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Servers/ServersView.swift'), 'utf8')
   const androidServers = readFileSync(join(ROOT, 'clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/screens/ServersScreen.kt'), 'utf8')
 
-  // Desktop sidebar keeps `#` and voice speaker icons and renders room images via canonical glyph token
+  // Desktop sidebar keeps `#` and voice speaker icons and renders room images via font-scaled canonical glyph token
   expect(desktopRows).toContain('.child(icon("hash", crate::theme::glyph::CHANNEL_TYPE, hash_color))')
   expect(desktopRows).toContain('voice_room_icon(app.is_afk_channel(ch))')
-  expect(desktopRows).toContain('.w(px(crate::theme::glyph::CHANNEL_ICON))')
+  expect(desktopRows).toContain('.w(crate::theme::fsz(crate::theme::glyph::CHANNEL_ICON))')
   expect(desktopRows).not.toMatch(/when_some\(room_img[\s\S]{0,300}\.w\(px\(24\.\)\)/)
 
   // Desktop text & voice headers keep `#`/`lock` and `volume-2`/`audio-lines` even when a room image is set
@@ -277,8 +277,9 @@ test('custom channel icons keep text/voice type icons visible and stay emoji-siz
   expect(desktopVoiceHead).toContain('"room-head-type-icon"')
   expect(desktopVoiceHead).toContain('.when_some(room_img')
 
-  // Web sidebar keeps typeIco first and groups glyph-sized roomimg with the room name
-  expect(webRoomsCss).toContain('.cb-room-go .roomimg { width: var(--glyph-channel-icon); height: var(--glyph-channel-icon); border-radius: 4px }')
+  // Web sidebar keeps typeIco first and groups font-scaled glyph-sized roomimg with the room name
+  expect(webRoomsCss).toContain('.cb-room-go .roomimg { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); border-radius: 4px }')
+  expect(webRoomsCss).toContain('.cb-room-name .rt-emoji { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); vertical-align: -0.18em }')
   expect(webContactBook).toContain('if (pic) nameWrap.append(pic, rName)')
   expect(webContactBook).toContain('go.append(typeIco, nameWrap)')
 

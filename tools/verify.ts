@@ -60,8 +60,8 @@ const depLicenseCmd = !webOnly && !serverOnly && !elsewhere && Boolean(Bun.which
   : 'node tools/check-dep-licenses.mjs'
 
 steps.push({
-  name: 'Parity, protocol TS<->Rust, changelog, dependency licenses, dead-code gate, modal safety, 0-click media & WebRTC patch contract tests',
-  cmd: ['sh', '-c', `node tools/check-web-gate.mjs && ${depLicenseCmd} && node tools/check-changelog.mjs && node tools/check-readme-shots.mjs && bun tools/check-dead-code.ts && bun test shared/parity.test.ts shared/zero-click-media-guard.test.ts server/tests/notes.test.ts tools/check-live-versions.test.ts tools/changelog.test.ts tools/check-dep-licenses.test.ts tools/check-dead-code.test.ts tools/check-readme-shots.test.ts`],
+  name: 'Parity, glyph sizing, protocol TS<->Rust, changelog, dependency licenses, dead-code gate, modal safety, 0-click media & WebRTC patch contract tests',
+  cmd: ['sh', '-c', `node tools/check-web-gate.mjs && node tools/check-glyph-parity.mjs && ${depLicenseCmd} && node tools/check-changelog.mjs && node tools/check-readme-shots.mjs && bun tools/check-dead-code.ts && bun test shared/parity.test.ts shared/zero-click-media-guard.test.ts server/tests/notes.test.ts tools/check-live-versions.test.ts tools/check-glyph-parity.test.ts tools/changelog.test.ts tools/check-dep-licenses.test.ts tools/check-dead-code.test.ts tools/check-readme-shots.test.ts`],
 })
 
 // The screens map (tools/screens) reads the code of the four apps, so any change to one can put it out of step. Always run,

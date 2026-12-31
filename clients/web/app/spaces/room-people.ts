@@ -5,6 +5,7 @@ import { type Channel, isAfkChannel, type Member } from '../../../../shared/prot
 import { dmInfoEffectiveOpen } from '../../../../shared/dm-ui'
 import { classifyInviteCopyLink } from '../../../../shared/invite-funnel'
 import { icon } from '../../icons'
+import { setEmojiText } from '../../runtime/emoji-sprites'
 import { glyphButton, textButton } from '../../buttons'
 import { groupChannelsByCategory } from '../../../../shared/mobile-gestures'
 import { t, lang } from '../../words'
@@ -65,7 +66,10 @@ function roomRow(room: Channel, count: number): HTMLElement {
   if (tagged) nameEl.dataset.tags = tags > 99 ? '99+' : String(tags)
   else delete nameEl.dataset.tags
   el.title = tagged ? t.taggedHere : ''
-  el.firstElementChild!.textContent = room.name
+  if (nameEl.dataset.rawName !== room.name) {
+    nameEl.dataset.rawName = room.name
+    setEmojiText(nameEl, room.name)
+  }
   const glyph = el.querySelector<HTMLElement>(':scope > i.roomico')!
   const roomImgSrc = room.id !== 'between' && room.image ? net.file(room.image) : ''
   const baseKind = room.id === 'between' ? 'users' : room.kind === 'text' ? 'hash' : isAfkChannel(room, net.info) ? 'volume-x' : room.access === 'key' ? 'lock' : 'volume-2'
@@ -74,9 +78,10 @@ function roomRow(room: Channel, count: number): HTMLElement {
     glyph.dataset.kind = kind
     glyph.classList.toggle('rhash', baseKind === 'hash')
     glyph.classList.toggle('has-img', !!roomImgSrc)
-    if (baseKind === 'hash') glyph.textContent = '#'
-    else glyph.innerHTML = icon(baseKind)
-    if (roomImgSrc) glyph.append(roomPicture(roomImgSrc))
+    const typeSpan = make('span', 'roomico-type')
+    if (baseKind === 'hash') typeSpan.textContent = '#'
+    else typeSpan.innerHTML = icon(baseKind)
+    glyph.replaceChildren(typeSpan, ...(roomImgSrc ? [roomPicture(roomImgSrc)] : []))
   }
   const rtimer = el.querySelector<HTMLElement>(':scope > small.rtimer')
   if (rtimer) {

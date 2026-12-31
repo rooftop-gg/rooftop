@@ -402,16 +402,12 @@ pub(super) fn render_text_channel_row(
                     row.child(
                         div()
                             .flex_shrink_0()
-                            .w(px(crate::theme::glyph::CHANNEL_ICON))
-                            .h(px(crate::theme::glyph::CHANNEL_ICON))
+                            .w(crate::theme::fsz(crate::theme::glyph::CHANNEL_ICON))
+                            .h(crate::theme::fsz(crate::theme::glyph::CHANNEL_ICON))
                             .rounded(px(4.))
                             .overflow_hidden()
                             .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
-                            .child(img(im).size_full().object_fit(if plate.is_some() {
-                                gpui::ObjectFit::Contain
-                            } else {
-                                gpui::ObjectFit::Cover
-                            })),
+                            .child(img(im).size_full().object_fit(gpui::ObjectFit::Contain)),
                     )
                 })
                 .child(
@@ -775,16 +771,12 @@ pub(super) fn push_voice_channel_rows(
                         row.child(
                             div()
                                 .flex_shrink_0()
-                                .w(px(crate::theme::glyph::CHANNEL_ICON))
-                                .h(px(crate::theme::glyph::CHANNEL_ICON))
+                                .w(crate::theme::fsz(crate::theme::glyph::CHANNEL_ICON))
+                                .h(crate::theme::fsz(crate::theme::glyph::CHANNEL_ICON))
                                 .rounded(px(4.))
                                 .overflow_hidden()
                                 .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
-                                .child(img(im).size_full().object_fit(if plate.is_some() {
-                                    gpui::ObjectFit::Contain
-                                } else {
-                                    gpui::ObjectFit::Cover
-                                })),
+                                .child(img(im).size_full().object_fit(gpui::ObjectFit::Contain)),
                         )
                     })
                     .child(

@@ -227,7 +227,7 @@ fun RoomPicture(url: String?, size: Dp = RooftopGlyph.channelIcon, modifier: Mod
     AsyncImage(
         model = rememberBoundedImageRequest(url, maxPx = 128),
         contentDescription = null,
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = modifier.size(size).clip(RoundedCornerShape(radius)),
     )
 }

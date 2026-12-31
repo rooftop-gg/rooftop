@@ -79,8 +79,10 @@ test('custom emojis and channel icons bind to shared glyph tokens so they can ne
   expect(webCss).toMatch(/\.custom-emoji\.picker-emoji\s*\{[^}]*width:\s*var\(--glyph-emoji-picker\);/s)
   expect(webCss).toMatch(/\.rt-emoji\.picker-emoji\s*\{[^}]*width:\s*var\(--glyph-emoji-picker\);/s)
   expect(webCss).toMatch(/\.tagbox-emoji-img\s*\{[^}]*width:\s*var\(--glyph-emoji-suggest\);/s)
-  expect(webRoomsCss).toContain('.cb-room-go .roomimg { width: var(--glyph-channel-icon); height: var(--glyph-channel-icon);')
-  expect(webRoomsCss).toContain('#talklabel .roomimg { width: var(--glyph-channel-header-icon); height: var(--glyph-channel-header-icon);')
+  expect(webRoomsCss).toContain('.cb-room-go .roomimg { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1));')
+  expect(webRoomsCss).toContain('.cb-room-name .rt-emoji { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1));')
+  expect(webRoomsCss).toContain('#talklabel .roomimg { width: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1));')
+  expect(webRoomsCss).toContain('#talklabel .rt-emoji { width: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1));')
 
   // Desktop binds every custom icon and custom emoji surface to crate::theme::glyph::*
   expect(read('clients/desktop/src/ui/sidebar/rows.rs')).toContain('crate::theme::glyph::CHANNEL_ICON')

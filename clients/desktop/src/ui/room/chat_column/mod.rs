@@ -1401,16 +1401,12 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                             row.child(
                                 div()
                                     .flex_shrink_0()
-                                    .w(px(crate::theme::glyph::CHANNEL_HEADER_ICON))
-                                    .h(px(crate::theme::glyph::CHANNEL_HEADER_ICON))
+                                    .w(crate::theme::fsz(crate::theme::glyph::CHANNEL_HEADER_ICON))
+                                    .h(crate::theme::fsz(crate::theme::glyph::CHANNEL_HEADER_ICON))
                                     .rounded(px(4.))
                                     .overflow_hidden()
                                     .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
-                                    .child(img(im).size_full().object_fit(if plate.is_some() {
-                                        ObjectFit::Contain
-                                    } else {
-                                        ObjectFit::Cover
-                                    })),
+                                    .child(img(im).size_full().object_fit(ObjectFit::Contain)),
                             )
                         })
                         .child(

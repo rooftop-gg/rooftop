@@ -47,7 +47,7 @@
     --rail-width: 60px; --rail-pad-y: 8px; --rail-gap: 8px; --rail-tile: 40px; --rail-radius: 20px; --rail-radius-on: 13px; --rail-icon: 18px; --rail-mark-width: 4px; --rail-mark-on: 30px; --rail-mark-unread: 10px; --rail-top-bar: 40px;
     /* </rail> */
     /* <glyph> written by tools/design-tokens.mjs */
-    --glyph-channel-type: 17px; --glyph-channel-icon: 16px; --glyph-channel-header-icon: 18px; --glyph-emoji-inline: 1.28em; --glyph-emoji-react: 18px; --glyph-emoji-suggest: 20px; --glyph-emoji-picker: 24px;
+    --glyph-channel-type: 17px; --glyph-channel-icon: 15px; --glyph-channel-header-icon: 16px; --glyph-emoji-inline: 1.28em; --glyph-emoji-react: 18px; --glyph-emoji-suggest: 20px; --glyph-emoji-picker: 24px;
     /* </glyph> */
     /* clean rounded corners */
     --r-sm: 8px; --r: 14px;
@@ -318,8 +318,8 @@
     --btn-live-border: color-mix(in oklab, var(--green) 34%, transparent);
     --btn-live-rim: rgb(255 255 255 / 0.85);
   }
-  /* Softly integrate dark avatars and room thumbnails on warm paper surfaces */
-  html.sober[data-theme=light] :where(.stage-ava, .roomimg) {
+  /* Softly integrate dark avatars and square room cards on warm paper surfaces (never outline transparent channel icons) */
+  html.sober[data-theme=light] :where(.stage-ava, .hall-chan .roomimg, .rm-ico .roomimg, .rm-id-pic .roomimg) {
     outline: 1px solid rgb(24 24 27 / 0.10);
     outline-offset: -1px }
   html.sober[data-theme=light] .stage-ava {
