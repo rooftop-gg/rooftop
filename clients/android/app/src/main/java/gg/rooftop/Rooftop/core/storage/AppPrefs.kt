@@ -56,6 +56,22 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_LOBBY_GUIDE_HIDDEN, false)
         set(value) = prefs.edit().putBoolean(KEY_LOBBY_GUIDE_HIDDEN, value).apply()
 
+    var updateLastCheckedMs: Long
+        get() = prefs.getLong(KEY_UPDATE_LAST_CHECKED_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_UPDATE_LAST_CHECKED_MS, value).apply()
+
+    var updateDismissedAtMs: Long
+        get() = prefs.getLong(KEY_UPDATE_DISMISSED_AT_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_UPDATE_DISMISSED_AT_MS, value).apply()
+
+    var updateFirstSeenVersion: Int
+        get() = prefs.getInt(KEY_UPDATE_FIRST_SEEN_VERSION, 0)
+        set(value) = prefs.edit().putInt(KEY_UPDATE_FIRST_SEEN_VERSION, value).apply()
+
+    var updateFirstSeenAtMs: Long
+        get() = prefs.getLong(KEY_UPDATE_FIRST_SEEN_AT_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_UPDATE_FIRST_SEEN_AT_MS, value).apply()
+
     var paletteId: String
         get() = prefs.getString(KEY_PALETTE, "obsidian") ?: "obsidian"
         set(value) = prefs.edit().putString(KEY_PALETTE, value).apply()
@@ -422,6 +438,10 @@ class AppPrefs(context: Context) {
         private const val KEY_CHAT_STYLE_VIEW = "chat_style_view"
         private const val KEY_SAVED_CUSTOM_SERVERS = "saved_custom_servers"
         private const val KEY_HOME_CATCHUP_HIDDEN_SERVERS = "home_catchup_hidden_servers"
+        private const val KEY_UPDATE_LAST_CHECKED_MS = "update_last_checked_ms"
+        private const val KEY_UPDATE_DISMISSED_AT_MS = "update_dismissed_at_ms"
+        private const val KEY_UPDATE_FIRST_SEEN_VERSION = "update_first_seen_version"
+        private const val KEY_UPDATE_FIRST_SEEN_AT_MS = "update_first_seen_at_ms"
         const val HOME_CATCHUP_HIDDEN_MAX = 128
 
         fun normalizeHiddenCatchupServers(raw: Collection<String>): List<String> {

@@ -53,6 +53,10 @@ public final class SessionStore: @unchecked Sendable {
         static let soundboxEntrance = "rooftop.ios.soundboxEntrance"
         static let voiceChoices = "rooftop.ios.voiceChoices"
         static let homeCatchupHiddenServers = "rooftop.ios.homeCatchupHiddenServers"
+        static let updateLastCheckedAt = "rooftop.ios.update.lastCheckedAt"
+        static let updateDismissedAt = "rooftop.ios.update.dismissedAt"
+        static let updateFirstSeenVersion = "rooftop.ios.update.firstSeenVersion"
+        static let updateFirstSeenAt = "rooftop.ios.update.firstSeenAt"
     }
 
     public init(defaults: UserDefaults = .standard, useKeychain: Bool = true) {
@@ -370,6 +374,35 @@ public final class SessionStore: @unchecked Sendable {
     var accountID: String? {
         get { defaults.string(forKey: Keys.accountID) }
         set { defaults.set(newValue, forKey: Keys.accountID) }
+    }
+
+    var updateLastCheckedAt: Date? {
+        get { defaults.object(forKey: Keys.updateLastCheckedAt) as? Date }
+        set {
+            if let newValue { defaults.set(newValue, forKey: Keys.updateLastCheckedAt) }
+            else { defaults.removeObject(forKey: Keys.updateLastCheckedAt) }
+        }
+    }
+
+    var updateDismissedAt: Date? {
+        get { defaults.object(forKey: Keys.updateDismissedAt) as? Date }
+        set {
+            if let newValue { defaults.set(newValue, forKey: Keys.updateDismissedAt) }
+            else { defaults.removeObject(forKey: Keys.updateDismissedAt) }
+        }
+    }
+
+    var updateFirstSeenVersion: Int {
+        get { defaults.integer(forKey: Keys.updateFirstSeenVersion) }
+        set { defaults.set(newValue, forKey: Keys.updateFirstSeenVersion) }
+    }
+
+    var updateFirstSeenAt: Date? {
+        get { defaults.object(forKey: Keys.updateFirstSeenAt) as? Date }
+        set {
+            if let newValue { defaults.set(newValue, forKey: Keys.updateFirstSeenAt) }
+            else { defaults.removeObject(forKey: Keys.updateFirstSeenAt) }
+        }
     }
 
     /// Who is signed in, as last said by the server: the app opens on it without waiting for the network. Nil once signed out.

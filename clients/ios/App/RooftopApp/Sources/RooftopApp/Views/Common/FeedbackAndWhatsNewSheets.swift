@@ -231,9 +231,50 @@ public struct FeedbackSheet: View {
         .disabled(sending || dictBusy)
     }
 
+    @ViewBuilder
+    private var outdatedUpdateHintView: some View {
+        let status = app.appUpdateStatus
+        if status.showFeedbackHint {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.icon(.headline, .semibold))
+                    .foregroundColor(palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(app.l10n.t("Mise à jour disponible", "Update available")) · Rooftop \(status.latestVersion)")
+                        .font(.ui(.caption, .bold))
+                        .foregroundColor(palette.textPrimary)
+                    Text(app.l10n.t(
+                        "Ton souci est peut-être déjà corrigé dans la dernière version.",
+                        "Your issue may already be fixed in the latest version."
+                    ))
+                        .font(.ui(.caption))
+                        .foregroundColor(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    app.openAppStoreForUpdate()
+                } label: {
+                    Text(app.l10n.t("Mettre à jour", "Update"))
+                        .font(.ui(.caption, .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(palette.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(palette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.accent.opacity(0.35), lineWidth: 1))
+        }
+    }
+
     public var body: some View {
         SheetPage(title: app.l10n.t("Donner un avis", "Send feedback"), held: sending) {
             VStack(alignment: .leading, spacing: 12) {
+                outdatedUpdateHintView
                 Text(app.l10n.t("Envoyé à l'équipe Rooftop", "Sent to the Rooftop team"))
                     .font(.ui(.caption))
                     .foregroundColor(palette.textMuted)

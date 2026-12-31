@@ -1,4 +1,4 @@
-import { APP_STORE_LOOKUP, PLAY_STORE_HEADERS, PLAY_STORE_PAGE, parseAppStoreLookup, parsePlayStoreVersionHtml } from '../shared/phone-stores'
+import { APP_STORE_LOOKUP, PLAY_STORE_HEADERS, PLAY_STORE_PAGE, parseAppStoreLookup, parseAppStoreLookupInfo, parsePlayStoreVersionHtml } from '../shared/phone-stores'
 import { isAppSpaPath } from '../shared/routes'
 import { wellKnownResponse, type WellKnownEnv } from '../shared/well-known'
 
@@ -18,6 +18,9 @@ interface Env extends WellKnownEnv {
   /** Optional Cloudflare Access service token credentials when the backend origin sits behind Zero Trust Access. */
   CF_ACCESS_CLIENT_ID?: string
   CF_ACCESS_CLIENT_SECRET?: string
+  /** Optional emergency minimum supported integer versions (clamped to <= live store version). */
+  MIN_IOS_VERSION?: string
+  MIN_ANDROID_VERSION?: string
 }
 
 const ADMIN_PROXY_ALLOWED_HEADERS = [
@@ -91,18 +94,102 @@ async function placeAt(name: string): Promise<{ name?: string; about?: string } 
 
 /** The last app of each phone that does not take over what the page in a shell kept: going to it signs people out. */
 const WITHOUT_TAKEOVER = { android: 3095, ios: 3100 }
+const STORE_CACHE_TTL_SECS = 600
+
+interface StorePlatformPayload {
+  latest: number
+  releasedAt: string | null
+  minSupported: number
+}
+
+function parsePositiveInt(raw?: string): number {
+  const n = Number((raw ?? '').trim())
+  return Number.isInteger(n) && n > 0 ? n : 0
+}
+
+/** Never allow an emergency floor to exceed the downloadable store version (prevents self-lockout). */
+function clampMinSupported(raw: string | undefined, latest: number): number {
+  const min = parsePositiveInt(raw)
+  return min > 0 && min <= latest ? min : 0
+}
+
+interface EdgeCache {
+  match(req: Request): Promise<Response | undefined>
+  put(req: Request, res: Response): Promise<void>
+}
+
+async function fetchStoreTextCached(cacheKey: string, url: string, headers: Record<string, string>): Promise<string | null> {
+  const cfCache = (globalThis as { caches?: { default?: EdgeCache } }).caches?.default
+  const keyReq = new Request(cacheKey)
+  if (cfCache) {
+    const hit = await cfCache.match(keyReq).catch(() => undefined)
+    if (hit?.ok) return hit.text().catch(() => null)
+  }
+  const page = await fetch(url, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null)
+  if (!page?.ok) return null
+  const text = await page.text().catch(() => '')
+  if (!text) return null
+  if (cfCache) {
+    await cfCache.put(keyReq, new Response(text, {
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': `public, max-age=${STORE_CACHE_TTL_SECS}` },
+    })).catch(() => {})
+  }
+  return text
+}
+
 /**
- * The newest app in the phone's store, asked by the phone apps of before 2792 (a page inside a shell) from their own
- * address: nothing else tells them. They hear of an app that keeps their session and their keys, never of one before.
- * Not known is said as such, never as « up to date ».
+ * Store version endpoint for mobile apps:
+ * - `?v=2`: SOTA native mobile payload (`{ ios, android }`, 10-min cached store lookups, `releasedAt`, clamped `minSupported`).
+ * - bare `/version.json`: legacy compatibility for pre-2792 Capacitor phone builds (`{ ios }` / `{ android }`).
  */
-async function storeVersion(request: Request): Promise<Response> {
+async function storeVersion(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url)
+  if (url.searchParams.get('v') === '2') {
+    const bucket = Math.floor(Date.now() / (STORE_CACHE_TTL_SECS * 1000))
+    const [iosText, androidText] = await Promise.all([
+      fetchStoreTextCached(
+        'https://rooftop.gg/__cache/store-ios-v2',
+        `${APP_STORE_LOOKUP}&_=${bucket}`,
+        {},
+      ),
+      fetchStoreTextCached(
+        'https://rooftop.gg/__cache/store-android-v2',
+        PLAY_STORE_PAGE,
+        PLAY_STORE_HEADERS,
+      ),
+    ])
+    const iosInfo = iosText ? parseAppStoreLookupInfo(iosText) : null
+    const androidVer = androidText ? parsePlayStoreVersionHtml(androidText) : null
+    const ios: StorePlatformPayload | null = iosInfo && iosInfo.version > WITHOUT_TAKEOVER.ios
+      ? {
+          latest: iosInfo.version,
+          releasedAt: iosInfo.releasedAt,
+          minSupported: clampMinSupported(env.MIN_IOS_VERSION, iosInfo.version),
+        }
+      : null
+    const android: StorePlatformPayload | null = androidVer && androidVer > WITHOUT_TAKEOVER.android
+      ? {
+          latest: androidVer,
+          releasedAt: null,
+          minSupported: clampMinSupported(env.MIN_ANDROID_VERSION, androidVer),
+        }
+      : null
+    const headers = {
+      'access-control-allow-origin': '*',
+      'cache-control': `public, max-age=${STORE_CACHE_TTL_SECS}`,
+    }
+    if (!ios && !android) {
+      return Response.json({ ios: null, android: null }, { status: 503, headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' } })
+    }
+    return Response.json({ ios, android }, { headers })
+  }
+
   const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' }
   const phone = request.headers.get('origin')?.startsWith('capacitor:') ? 'ios' : 'android'
-  const [url, asked, read] = phone === 'ios'
+  const [storeUrl, asked, read] = phone === 'ios'
     ? [`${APP_STORE_LOOKUP}&_=${Date.now()}`, {}, parseAppStoreLookup] as const
     : [PLAY_STORE_PAGE, PLAY_STORE_HEADERS, parsePlayStoreVersionHtml] as const
-  const page = await fetch(url, { headers: asked, signal: AbortSignal.timeout(8000) }).catch(() => null)
+  const page = await fetch(storeUrl, { headers: asked, signal: AbortSignal.timeout(8000) }).catch(() => null)
   const version = page?.ok ? read(await page.text().catch(() => '')) : null
   if (!version || version <= WITHOUT_TAKEOVER[phone]) return Response.json({}, { status: 503, headers })
   return Response.json({ [phone]: String(version) }, { headers })
@@ -170,7 +257,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
         redirect: 'manual',
       }))
     }
-    if (url.pathname === '/version.json') return storeVersion(request)
+    if (url.pathname === '/version.json') return storeVersion(request, env)
     if (url.pathname === '/patch-notes') return patchNotesRedirect(url)
     // An old address of a server in the browser app is a link people copy too: it leads to that server's invitation,
     // which says it (its name, its picture) and opens it. The app itself no longer reads that address.

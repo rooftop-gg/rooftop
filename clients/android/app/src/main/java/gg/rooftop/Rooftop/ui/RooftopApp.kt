@@ -94,6 +94,7 @@ import gg.rooftop.Rooftop.ui.i18n.stringsFor
 import gg.rooftop.Rooftop.ui.i18n.viewerWordsFor
 import gg.rooftop.Rooftop.ui.screens.AccountScreen
 import gg.rooftop.Rooftop.ui.screens.AddServerScreen
+import gg.rooftop.Rooftop.ui.screens.AppUpdateBanner
 import gg.rooftop.Rooftop.ui.screens.DiscoverServersScreen
 import gg.rooftop.Rooftop.ui.screens.AuthScreen
 import gg.rooftop.Rooftop.ui.screens.ChannelChatScreen
@@ -107,6 +108,7 @@ import gg.rooftop.Rooftop.ui.screens.LootScreen
 import gg.rooftop.Rooftop.ui.screens.MessagesScreen
 import gg.rooftop.Rooftop.ui.screens.PersonSheet
 import gg.rooftop.Rooftop.ui.screens.ProfileScreen
+import gg.rooftop.Rooftop.ui.screens.RequiredUpdateGate
 import gg.rooftop.Rooftop.ui.screens.RoomSettingsScreen
 import gg.rooftop.Rooftop.ui.screens.SendToSheet
 import gg.rooftop.Rooftop.ui.screens.ServerRulesWindow
@@ -116,6 +118,7 @@ import gg.rooftop.Rooftop.ui.screens.VoiceRoomScreen
 import gg.rooftop.Rooftop.ui.screens.WhatsNewSheet
 import gg.rooftop.Rooftop.ui.screens.captureActivityWindowBitmap
 import gg.rooftop.Rooftop.ui.screens.rememberLobbyGuide
+import gg.rooftop.Rooftop.ui.screens.rememberPlayUpdateState
 import gg.rooftop.Rooftop.ui.screens.saveFeedbackBitmapToCache
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 import gg.rooftop.Rooftop.ui.theme.greenInk
@@ -162,6 +165,12 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
     val ctx = LocalContext.current
     val strings = remember(ui.language) { stringsFor(ui.language) }
     val snackbar = remember { SnackbarHostState() }
+    val inCallOrRinging = liveVoice.value.active || liveVoice.value.connecting || ui.incomingCall != null
+    val playUpdate = rememberPlayUpdateState(
+        appVersion = ui.appVersion,
+        siteUrl = viewModel.http.siteUrl,
+        isInVoiceOrCall = inCallOrRinging,
+    )
 
     var pendingVoiceAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingVoiceDenied by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -324,6 +333,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
     }
 
     fun openFeedbackWithAutoCapture(captureFirst: Boolean) {
+        playUpdate.onRefreshForFeedback()
         if (captureFirst) {
             captureScreenToCache { uri ->
                 feedbackInitialShots = listOfNotNull(uri)
@@ -929,6 +939,36 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
             )
         }
 
+        // SOTA mobile update banner: only outside calls/PiP/incoming ring, after 5-day grace or once downloaded.
+        if (ui.incomingCall == null && !ui.isInPipMode) {
+            when {
+                playUpdate.decision.downloadedReady -> AppUpdateBanner(
+                    strings = strings,
+                    downloadedReady = true,
+                    latestVersion = playUpdate.decision.latestVersion,
+                    onAction = playUpdate.onCompleteUpdate,
+                    onDismiss = null,
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                )
+                playUpdate.decision.showSoftBanner -> AppUpdateBanner(
+                    strings = strings,
+                    downloadedReady = false,
+                    latestVersion = playUpdate.decision.latestVersion,
+                    onAction = playUpdate.onStartFlexibleUpdate,
+                    onDismiss = playUpdate.onDismissBanner,
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                )
+            }
+        }
+
+        if (playUpdate.decision.requiresImmediateUpdate && !ui.isInPipMode) {
+            RequiredUpdateGate(
+                strings = strings,
+                latestVersion = playUpdate.decision.latestVersion,
+                onUpdate = playUpdate.onStartImmediateUpdate,
+            )
+        }
+
         // Global SnackbarHost for full-screen views (Chat, Voice, Loot, Games); the 4-tab Scaffold mounts its own above the NavigationBar
         if (!ui.isInPipMode && !inTabbedScaffold) {
             RooftopSnackbarHost(
@@ -982,11 +1022,16 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
     }
 
     if (showFeedback) {
+        val feedbackUpdateVer = if (playUpdate.decision.showFeedbackHint) {
+            playUpdate.decision.latestVersion
+        } else null
         FeedbackSheet(
             draft = ui.feedbackDraft,
             sending = ui.feedbackSending,
             initialShots = feedbackInitialShots,
             strings = strings,
+            updateVersion = feedbackUpdateVer,
+            onUpdateClick = if (feedbackUpdateVer != null) playUpdate.onStartFlexibleUpdate else null,
             onDraftChange = viewModel::updateFeedbackDraft,
             onCaptureCurrentScreen = { cb -> captureScreenToCache(cb) },
             onTranscribeAudio = viewModel::transcribeFeedbackAudio,

@@ -163,6 +163,70 @@ describe('/version.json, asked by the phone apps from before 2786', () => {
   })
 })
 
+describe('/version.json?v=2, SOTA native mobile store metadata & emergency floor', () => {
+  const baseEnv = { ASSETS: { fetch: async () => new Response('not found', { status: 404 }) } }
+  const askV2 = async (
+    handler: (url: string) => Response,
+    extraEnv: Record<string, string> = {},
+  ): Promise<Response> => {
+    const real = globalThis.fetch
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      return handler(u)
+    }) as unknown as typeof fetch
+    try {
+      return await worker.fetch(new Request('https://rooftop.gg/version.json?v=2'), { ...baseEnv, ...extraEnv } as never)
+    } finally {
+      globalThis.fetch = real
+    }
+  }
+
+  test('returns latest versions, iOS currentVersionReleaseDate, and zero minSupported by default with 10-min cache', async () => {
+    const res = await askV2((u) => {
+      if (u.includes('itunes.apple.com')) {
+        return Response.json({ results: [{ version: '3948', currentVersionReleaseDate: '2026-12-24T05:23:42Z' }] })
+      }
+      return new Response('"141":[[["3950"]]]')
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+    expect(res.headers.get('cache-control')).toBe('public, max-age=600')
+    expect(await res.json()).toEqual({
+      ios: { latest: 3948, releasedAt: '2026-12-24T05:23:42.000Z', minSupported: 0 },
+      android: { latest: 3950, releasedAt: null, minSupported: 0 },
+    })
+  })
+
+  test('honors emergency minSupported <= latest and clamps any misconfigured minSupported > latest to 0', async () => {
+    const res = await askV2(
+      (u) => u.includes('itunes.apple.com')
+        ? Response.json({ results: [{ version: '3948', currentVersionReleaseDate: 'not-a-date' }] })
+        : new Response('"141":[[["3948"]]]'),
+      { MIN_IOS_VERSION: '3900', MIN_ANDROID_VERSION: '4000' },
+    )
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      ios: { latest: 3948, releasedAt: null, minSupported: 3900 },
+      android: { latest: 3948, releasedAt: null, minSupported: 0 },
+    })
+  })
+
+  test('fails open partially when one store errors and returns 503 when both stores fail', async () => {
+    const partial = await askV2((u) => u.includes('itunes.apple.com')
+      ? Response.json({ results: [{ version: '3948', currentVersionReleaseDate: '2026-12-25T00:00:00Z' }] })
+      : new Response('error', { status: 500 }))
+    expect(partial.status).toBe(200)
+    expect(await partial.json()).toEqual({
+      ios: { latest: 3948, releasedAt: '2026-12-25T00:00:00.000Z', minSupported: 0 },
+      android: null,
+    })
+
+    const down = await askV2(() => new Response('down', { status: 503 }))
+    expect(down.status).toBe(503)
+    expect(down.headers.get('cache-control')).toBe('no-store')
+  })
+})
+
 test('the worker uses nothing outside worker/ and shared/: the site is put online with these two folders alone', () => {
   const root = resolve(import.meta.dir, '..')
   const seen = new Set<string>()

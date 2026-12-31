@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "phones",
+      "kind": "better",
+      "fr": "L'app mobile prévient discrètement quand une mise à jour attend depuis plusieurs jours, et le rappelle dans Feedback.",
+      "en": "The mobile app now gently lets you know when an update has been waiting for a few days, and reminds you in Feedback.",
+      "es": "La app móvil avisa discretamente cuando hay una actualización pendiente desde hace días y lo recuerda en Comentarios.",
+      "es-419": "La app móvil avisa discretamente cuando hay una actualización pendiente hace días y lo recuerda en Comentarios.",
+      "pt": "O app móvel avisa discretamente quando há uma atualização esperando há alguns dias e lembra você no Feedback.",
+      "pt-PT": "A app móvel avisa discretamente quando há uma atualização à espera há alguns dias e lembra-te no Feedback.",
+      "de": "Die Mobile-App weist dezent auf ein seit Tagen verfügbares Update hin und erinnert dich im Feedback daran.",
+      "ja": "数日間アップデート待ちのときにアプリが控えめに知らせ、フィードバック画面でも案内するようになりました。",
+      "zh-CN": "当更新等待数天未安装时，移动应用会轻柔提醒，并在反馈页面提示更新。",
+      "zh-TW": "當更新等待數天未安裝時，行動版應用程式會低調提醒，並在意見回報頁面提示更新。",
+      "ar": "ينبّهك تطبيق الهاتف بلطف عند توفر تحديث منذ عدة أيام، ويذكّرك به أيضاً في شاشة الملاحظات."
+    }
+  ]
+}

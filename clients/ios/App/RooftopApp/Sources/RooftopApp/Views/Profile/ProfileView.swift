@@ -117,6 +117,21 @@ public struct ProfileView: View {
                     } label: {
                         Label(app.l10n.whatsNew, systemImage: "sparkles")
                     }
+
+                    if app.appUpdateStatus.hasUpdate {
+                        Button {
+                            app.openAppStoreForUpdate()
+                        } label: {
+                            HStack {
+                                Label(app.l10n.t("Mise à jour disponible", "Update available"), systemImage: "arrow.down.circle.fill")
+                                    .foregroundColor(palette.accent)
+                                Spacer()
+                                Text("Rooftop \(app.appUpdateStatus.latestVersion)")
+                                    .font(.ui(.caption, .semibold))
+                                    .foregroundColor(palette.accent)
+                            }
+                        }
+                    }
                 }
                 .listRowBackground(palette.surface)
 

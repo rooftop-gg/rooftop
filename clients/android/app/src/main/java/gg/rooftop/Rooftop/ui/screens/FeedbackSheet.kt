@@ -153,6 +153,8 @@ fun FeedbackSheet(
     sending: Boolean,
     initialShots: List<Uri> = emptyList(),
     strings: UiStrings,
+    updateVersion: Int? = null,
+    onUpdateClick: (() -> Unit)? = null,
     onDraftChange: (String) -> Unit,
     onCaptureCurrentScreen: ((Uri?) -> Unit) -> Unit = { it(null) },
     onTranscribeAudio: suspend (wav: ByteArray, live: Boolean) -> Answer = { _, _ -> Answer(503) },
@@ -301,6 +303,9 @@ fun FeedbackSheet(
 
     Sheet(strings.feedback, strings.close, ::close, scrolls = false) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (updateVersion != null && onUpdateClick != null) {
+                FeedbackUpdateHint(strings = strings, latestVersion = updateVersion, onUpdate = onUpdateClick)
+            }
             Text(words.feedbackToTeam, color = p.t3, fontSize = 12.sp)
             val trouble = when (dictState.status) {
                 DictationStatus.DENIED -> strings.dictateMicDenied

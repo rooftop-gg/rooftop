@@ -123,6 +123,10 @@ public final class AppModel: ObservableObject {
     @Published public var showVoiceStage = false
     @Published public var releaseNotes: [ReleaseNoteEntry] = ReleaseNotesCatalog.loadCached()
     @Published public var releaseNotesLoading = false
+    @Published public var remoteStoreVersion: StoreVersionInfo?
+    @Published public var updateBannerDismissedAt: Date?
+    internal var updateChannelOverrideForTesting: AppDistributionChannel?
+    internal var updateNowForTesting: Date?
     @Published public var pendingShare: SharedIntakePayload?
     @Published public var incomingRing: IncomingRing?
     @Published public var pendingChatNavigation: ChatDestination?
@@ -446,6 +450,7 @@ public final class AppModel: ObservableObject {
         self.unsentLook = UnsentLook(kept: store.unsentLook)
         self.savedCustomServers = store.savedCustomServers
         self.homeCatchupHiddenServers = Set(store.homeCatchupHiddenServers)
+        self.updateBannerDismissedAt = store.updateDismissedAt
 
         wireVoiceCallbacks()
         wireWatching()
@@ -473,6 +478,9 @@ public final class AppModel: ObservableObject {
 
         Task { [weak self] in
             await self?.refreshReleaseNotes()
+        }
+        Task { [weak self] in
+            await self?.checkForAppUpdate()
         }
 
         await takeOverLegacyShell()
@@ -748,6 +756,9 @@ public final class AppModel: ObservableObject {
             if account.signedIn {
                 updateAppBadge()
                 Task { await refreshCatchup() }
+            }
+            Task { [weak self] in
+                await self?.checkForAppUpdate()
             }
         case .background:
             isAppInBackground = true
@@ -4552,8 +4563,55 @@ public final class AppModel: ObservableObject {
             }
         }
         // One window of feedback for the whole app, never over the page of a call: that one closes with the call.
+        Task { [weak self] in
+            await self?.checkForAppUpdate(minInterval: AppUpdatePolicy.feedbackCheckIntervalSeconds)
+        }
         feedbackAfterVoiceStage = showVoiceStage
         if showVoiceStage { showVoiceStage = false } else { showFeedback = true }
+    }
+
+    // MARK: - Store Update Checks
+
+    public var appUpdateStatus: AppUpdateStatus {
+        AppUpdatePolicy.evaluate(
+            currentVersion: AppUpdatePolicy.parseVersionInteger(RooftopConfig.appVersionString),
+            channel: updateChannelOverrideForTesting ?? AppDistributionChannel.detect(),
+            remote: remoteStoreVersion,
+            now: updateNowForTesting ?? Date(),
+            isInVoiceOrCall: voice.session != nil || incomingRing != nil,
+            lastDismissedAt: updateBannerDismissedAt,
+            firstSeenLatestVersion: store.updateFirstSeenVersion,
+            firstSeenLatestAt: store.updateFirstSeenAt
+        )
+    }
+
+    public func checkForAppUpdate(
+        force: Bool = false,
+        minInterval: TimeInterval = AppUpdatePolicy.checkIntervalSeconds
+    ) async {
+        let channel = updateChannelOverrideForTesting ?? AppDistributionChannel.detect()
+        guard channel == .appStore else { return }
+        let now = updateNowForTesting ?? Date()
+        if !force, let last = store.updateLastCheckedAt, now.timeIntervalSince(last) < minInterval {
+            return
+        }
+        store.updateLastCheckedAt = now
+        guard let info = await AppUpdatePolicy.fetchLatest() else { return }
+        if info.latest > 0 && store.updateFirstSeenVersion != info.latest {
+            store.updateFirstSeenVersion = info.latest
+            store.updateFirstSeenAt = now
+        }
+        remoteStoreVersion = info
+    }
+
+    public func dismissAppUpdateBanner() {
+        let now = updateNowForTesting ?? Date()
+        store.updateDismissedAt = now
+        updateBannerDismissedAt = now
+    }
+
+    public func openAppStoreForUpdate() {
+        AppUpdatePolicy.openAppStore()
     }
 
     private var feedbackAfterVoiceStage = false

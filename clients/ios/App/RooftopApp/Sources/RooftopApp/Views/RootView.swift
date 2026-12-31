@@ -44,6 +44,8 @@ public struct RooftopRootView: View {
             VStack(spacing: 8) {
                 if let ring = app.incomingRing {
                     incomingCallBanner(ring)
+                } else if app.account.signedIn && !app.isBootstrapping && app.appUpdateStatus.showSoftBanner {
+                    softUpdateBanner(app.appUpdateStatus)
                 }
                 if let toast = app.toastMessage {
                     HStack(spacing: 14) {
@@ -72,6 +74,12 @@ public struct RooftopRootView: View {
             .padding(.horizontal, 16)
             .animation(.spring(response: 0.3), value: app.toastMessage)
             .animation(.spring(response: 0.3), value: app.incomingRing)
+            .animation(.spring(response: 0.3), value: app.appUpdateStatus.showSoftBanner)
+        }
+        .overlay {
+            if !app.isBootstrapping && app.appUpdateStatus.requiresBlockingUpdate {
+                requiredUpdateOverlay(app.appUpdateStatus)
+            }
         }
         .sheet(isPresented: $app.showVoiceStage, onDismiss: { app.voiceStageClosed() }) {
             VoiceStageView()
@@ -377,6 +385,86 @@ public struct RooftopRootView: View {
         .background(activePalette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(activePalette.accent.opacity(0.4), lineWidth: 1))
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+    }
+
+    private func softUpdateBanner(_ status: AppUpdateStatus) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.icon(.headline, .semibold))
+                .foregroundColor(activePalette.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(app.l10n.t("Nouvelle version disponible", "New version available"))
+                    .font(.ui(.subheadline, .semibold))
+                    .foregroundColor(activePalette.textPrimary)
+                    .lineLimit(1)
+                Text("Rooftop \(status.latestVersion)")
+                    .font(.ui(.caption))
+                    .foregroundColor(activePalette.textMuted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button {
+                app.openAppStoreForUpdate()
+            } label: {
+                Text(app.l10n.t("Mettre à jour", "Update"))
+                    .font(.ui(.caption, .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(activePalette.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Button {
+                app.dismissAppUpdateBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.icon(.caption, .semibold))
+                    .foregroundColor(activePalette.textMuted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(activePalette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(activePalette.accent.opacity(0.35), lineWidth: 1))
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    private func requiredUpdateOverlay(_ status: AppUpdateStatus) -> some View {
+        ZStack {
+            activePalette.bg.ignoresSafeArea()
+            VStack(spacing: 18) {
+                RooftopLogoMark(size: 72)
+                Text(app.l10n.t("Mettre à jour Rooftop", "Update Rooftop"))
+                    .font(.ui(.title2, .bold))
+                    .foregroundColor(activePalette.textPrimary)
+                    .multilineTextAlignment(.center)
+                Text(app.l10n.t(
+                    "Cette version n'est plus prise en charge. Mets à jour Rooftop sur l'App Store pour continuer.",
+                    "This version is no longer supported. Update Rooftop from the App Store to continue."
+                ))
+                    .font(.ui(.body))
+                    .foregroundColor(activePalette.textSecondary)
+                    .multilineTextAlignment(.center)
+                Button {
+                    app.openAppStoreForUpdate()
+                } label: {
+                    Text("\(app.l10n.t("Mettre à jour sur l'App Store", "Update on App Store")) · \(status.latestVersion)")
+                        .font(.ui(.headline, .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(activePalette.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
+            .padding(28)
+            .frame(maxWidth: 360)
+        }
     }
 }
 

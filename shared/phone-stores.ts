@@ -16,10 +16,23 @@ export function parsePlayStoreVersionHtml(html: string): number | null {
 
 export const APP_STORE_LOOKUP = 'https://itunes.apple.com/lookup?id=6841462388&country=fr'
 
-export function parseAppStoreLookup(json: string): number | null {
+export interface AppStoreLookupInfo {
+  version: number
+  releasedAt: string | null
+}
+
+export function parseAppStoreLookupInfo(json: string): AppStoreLookupInfo | null {
   try {
-    const said = JSON.parse(json) as { results?: Array<{ version?: unknown }> }
-    const version = /^(\d{1,6})(?:\.0\.0)?$/.exec(String(said.results?.[0]?.version ?? ''))?.[1]
-    return version ? Number(version) : null
+    const said = JSON.parse(json) as { results?: Array<{ version?: unknown; currentVersionReleaseDate?: unknown }> }
+    const first = said.results?.[0]
+    const version = /^(\d{1,6})(?:\.0\.0)?$/.exec(String(first?.version ?? ''))?.[1]
+    if (!version) return null
+    const rawDate = typeof first?.currentVersionReleaseDate === 'string' ? first.currentVersionReleaseDate.trim() : ''
+    const releasedAt = rawDate && Number.isFinite(Date.parse(rawDate)) ? new Date(Date.parse(rawDate)).toISOString() : null
+    return { version: Number(version), releasedAt }
   } catch { return null }
+}
+
+export function parseAppStoreLookup(json: string): number | null {
+  return parseAppStoreLookupInfo(json)?.version ?? null
 }
