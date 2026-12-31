@@ -98,12 +98,14 @@ export interface VoiceMlsCallbacks {
   onError?(reason: string, err?: unknown): void
   /** Everyone could be read, and someone no longer can: keys may have changed on a line that died unseen. */
   onUnreadable?(): void
-  /** What the call repaired by itself and should never have had to, in words for an error report. */
-  onRepaired?(words: string): void
+  /** What the call should never have had to repair, or could not, in words for an error report. */
+  onReport?(words: string): void
 }
 
 /** The media worker reports what it cannot read about once a second: silent this long, it reads again. */
 const READ_AGAIN_MS = 5000
+/** As long as the call logic waits before it takes its keys again. The worker stops saying it after about 5 s. */
+const ODD_LASTS_MS = 4000
 
 /** What the call logic repairs by itself and yet should never have to: worth a report. */
 const REPORTED_NOTES: ReadonlySet<string> = new Set(['mls_unreadable', 'mls_back_unanswered', 'mls_commit_refused', 'mls_op_error_exhausted', 'mls_scope_mismatch'])
@@ -156,6 +158,9 @@ export class VoiceMlsController {
   private epochWaiters: Array<(ready: boolean) => void> = []
   private readonly unread = new Map<string, { trouble: KeyTrouble; over: ReturnType<typeof setTimeout> }>()
   private word = new ServerWord(performance.now())
+  /** Since when each person's media fails for a reason that is not its keys, and when it last did. */
+  private readonly odd = new Map<string, { since: number; last: number }>()
+  private oddTold = false
 
   constructor(private readonly identity: string, private readonly scope: string, callbacks: VoiceMlsCallbacks) {
     this.callbacks = { ...callbacks, onError: (reason, err) => { this.lastError = reason; callbacks.onError?.(reason, err) } }
@@ -259,16 +264,27 @@ export class VoiceMlsController {
 
   /**
    * Something of theirs arrived that we cannot read. The media worker says it again about once a second while it lasts,
-   * and never says that it is over. What no key explains is left alone: new keys would not repair it.
+   * and never says that it is over. What no key explains is only reported: new keys would not repair it.
    */
   cannotRead(id: string, trouble: KeyTrouble): void {
-    if (trouble === 'other') return
+    if (trouble === 'other') { this.failsOddly(id); return }
     const first = this.unread.size === 0
     const already = this.unread.get(id)
     if (already) clearTimeout(already.over)
     this.unread.set(id, { trouble, over: setTimeout(() => { this.unread.delete(id); this.feed({ on: 'heard', id, ok: true }) }, READ_AGAIN_MS) })
     if (!already) this.feed({ on: 'heard', id, ok: false })
     if (first) this.callbacks.onUnreadable?.()
+  }
+
+  /** Told once a call, when it lasts: a single bad packet is nothing. */
+  private failsOddly(id: string): void {
+    const now = performance.now()
+    const before = this.odd.get(id)
+    const since = before && now - before.last < READ_AGAIN_MS ? before.since : now
+    this.odd.set(id, { since, last: now })
+    if (this.oddTold || now - since < ODD_LASTS_MS) return
+    this.oddTold = true
+    this.callbacks.onReport?.(`${this.word.report('media_unreadable', this.call?.report() ?? 'not opened', now)} ${this.unreadWords()}`)
   }
 
   /** How many cannot be read, of how many others in the room, and why. */
@@ -341,7 +357,7 @@ export class VoiceMlsController {
       }
       case 'note':
         this.callbacks.onError?.(act.reason, act.reason === 'sframe_key_install_failed' ? this.installError : act.detail || undefined)
-        if (REPORTED_NOTES.has(act.reason)) this.callbacks.onRepaired?.(`${this.word.report(act.reason, standing, now)} ${this.unreadWords()}`)
+        if (REPORTED_NOTES.has(act.reason)) this.callbacks.onReport?.(`${this.word.report(act.reason, standing, now)} ${this.unreadWords()}`)
         break
       case 'encrypt':
         // The page reads it from the state: `off` is a call in clear.

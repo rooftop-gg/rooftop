@@ -320,7 +320,7 @@ async function afterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missi
         send(op: MlsClientOp) { if (id === 'alice' && op.op === 'rekey') asked += 1; clock.in(10, () => { ds.handle(ROOM, id, op) }) },
         onEpochKeys() {}, onStateChange() {},
         onUnreadable() { checked.push(clock.now - from) },
-        onRepaired(words) { reports.push(words) },
+        onReport(words) { reports.push(words) },
       })
       people.set(id, one)
       ds.seatEntered(ROOM, id)
@@ -349,7 +349,12 @@ test('someone who goes quiet on a word that came before its key is not unreadabl
 test('a decoding error that is not about the keys does not make the call take them again', async () => {
   const moments = [0, 1_020, 2_040, 3_060, 4_080, 5_100]
   expect((await afterUnreadableAt(moments, 'invalid')).asked).toBe(1)
-  expect(await afterUnreadableAt(moments, 'other')).toEqual({ asked: 0, checked: [], reports: [] })
+  // Lasting, it is reported under a name of its own; passing, it is not.
+  const lasting = await afterUnreadableAt(moments, 'other')
+  expect(lasting).toMatchObject({ asked: 0, checked: [] })
+  expect(lasting.reports).toHaveLength(1)
+  expect(lasting.reports[0]).toMatch(/^media_unreadable more: .* unread=0\/2 trouble=none$/)
+  expect(await afterUnreadableAt([0, 1_020, 9_000], 'other')).toEqual({ asked: 0, checked: [], reports: [] })
 })
 
 test('the line to the server is checked at the first voice that cannot be read, once until all can be again', async () => {

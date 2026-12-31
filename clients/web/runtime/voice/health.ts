@@ -139,7 +139,7 @@ export type KeyTrouble = 'missing' | 'invalid' | 'other'
 
 /** What the decryption says went wrong: only its words cross from its worker. */
 export const keyTroubleOf = (message: string): KeyTrouble =>
-  /missing key|key set not found/i.test(message) ? 'missing' : /decrypt(?:ion|ing)? .*fail|decryption failed|invalid ?key/i.test(message) ? 'invalid' : 'other'
+  /missing key|key (?:is )?missing|key set not found/i.test(message) ? 'missing' : /decrypt(?:ion|ing)? .*fail|decryption failed|invalid ?key/i.test(message) ? 'invalid' : 'other'
 
 export interface RxBlackFacts {
   secs: number; decodedBefore: number

@@ -418,8 +418,8 @@ export const openMedia = (call: Call) => {
             onStateChange: (st) => {
               publishVisibleE2eeState(st)
             },
-            onUnreadable: () => through.check?.(),
-            onRepaired: (words) => emitError('voice_web', new Error(`voice_keys: ${words} ${pageWords(through)}`)),
+            onUnreadable: () => through.check(),
+            onReport: (words) => emitError('voice_web', new Error(`voice_keys: ${words} ${pageWords(through)}`)),
             onError: (reason, err) => {
               console.warn(`[voice-e2ee] ${reason}`, err)
               // Without its encryption this call can never open: say so now, not after the handshake deadline.
