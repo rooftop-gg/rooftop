@@ -150,6 +150,9 @@ class Outbox(
         return true
     }
 
+    /** Ours, and still on its way: a refusal it got over by itself is no failure. */
+    fun leavesAgain(nonce: String?): Boolean = messages.any { it.nonce == nonce && it.refusal == null }
+
     fun renamed(base: String, from: String, to: String) =
         change(messages.map { if (!it.isDm && it.base == base && it.target == from) it.copy(target = to) else it })
 

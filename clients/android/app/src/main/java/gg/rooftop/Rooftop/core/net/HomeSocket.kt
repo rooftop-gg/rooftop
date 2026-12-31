@@ -45,6 +45,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -150,7 +151,11 @@ sealed interface HomeEvent {
     data class DmPins(val withId: String, val notes: List<DirectNote>) : HomeEvent
     data class DmSearchResults(val withId: String, val query: String, val results: List<DirectNote>) : HomeEvent
     data class Reported(val nonce: String?) : HomeEvent
-    data class Error(val code: String, val nonce: String?, val wait: Int?) : HomeEvent
+    /** [about]: the kind of request a `bad` answers. */
+    data class Error(val code: String, val nonce: String?, val wait: Int?, val about: String? = null) : HomeEvent {
+        /** What is reported of it: the kind of request, never what it held. */
+        val report: String get() = "home_ws_error: $code" + (about?.let { " about=$it" } ?: "")
+    }
     data object Refused : HomeEvent
     data object Revoked : HomeEvent
     data object Disconnected : HomeEvent
@@ -227,6 +232,16 @@ internal fun parseHomeNotesPageEvent(
         around = obj["around"]?.jsonPrimitive?.longOrNull,
     )
 }
+
+private val REQUEST_KIND = Regex("^[a-z][a-z0-9_]{0,31}$")
+
+/** `about` is missing from older servers. */
+internal fun parseHomeError(obj: JsonObject): HomeEvent.Error = HomeEvent.Error(
+    code = obj["code"]?.jsonPrimitive?.content ?: "bad",
+    nonce = obj["nonce"]?.jsonPrimitive?.content,
+    wait = obj["wait"]?.jsonPrimitive?.intOrNull,
+    about = (obj["about"] as? JsonPrimitive)?.contentOrNull?.takeIf(REQUEST_KIND::matches),
+)
 
 /**
  * Persistent WebSocket connection to `wss://new.rooftop.gg/api/home` (friends, DMs, groups,
@@ -1086,11 +1101,7 @@ class HomeSocket(
             "revoked" -> HomeEvent.Revoked
             "refused" -> HomeEvent.Refused
             "reported" -> HomeEvent.Reported(obj["nonce"]?.jsonPrimitive?.content)
-            "error" -> HomeEvent.Error(
-                code = obj["code"]?.jsonPrimitive?.content ?: "bad",
-                nonce = obj["nonce"]?.jsonPrimitive?.content,
-                wait = obj["wait"]?.jsonPrimitive?.intOrNull,
-            )
+            "error" -> parseHomeError(obj)
             else -> null
         }
     }.onFailure { err ->

@@ -6814,13 +6814,14 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         if (evt.nonce == null && (evt.code == "nobody" || evt.code == "bad") && crateNotOpened()) return@collect
                         evt.nonce?.takeIf { it.startsWith(BLOCK_NONCE) }?.let { blockFailed(it); return@collect }
                         if (evt.nonce == null && soundbox.refusedAtHome(evt.code)) return@collect
-                        if (!AndroidErrorReporter.isBenignServerErrorCode(evt.code)) {
-                            AndroidErrorReporter.report("android_home_ws", "home_ws_error: ${evt.code}")
+                        val ours = outbox.refused(evt.nonce, evt.code)
+                        if (!AndroidErrorReporter.isBenignServerErrorCode(evt.code) && !outbox.leavesAgain(evt.nonce)) {
+                            AndroidErrorReporter.report("android_home_ws", evt.report)
                         }
                         val report = reportWait.refused(true, evt.nonce, evt.code, evt.wait)
                         val refusal = if (report == null && activeVoiceInHome) homeVoiceRefusal(evt.code, evt.nonce, voiceSeat.waiting) else null
                         if (report != null) sayReport(report)
-                        else if (outbox.refused(evt.nonce, evt.code)) Unit // said on the message
+                        else if (ours) Unit // said on the message
                         else if (refusal != null) voiceTurnedAway(refusal)
                         else showToast(gg.rooftop.Rooftop.ui.i18n.localizeServerError(evt.code, prefs.language))
                     }
@@ -7426,13 +7427,15 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             // Its key was for a room that is not there any more.
                             if (evt.code == "bad") return@collect roomGone(sure = true)
                         }
-                        if (!AndroidErrorReporter.isBenignServerErrorCode(evt.code)) {
-                            val after = lastSentOpProvider().ifEmpty { "none" }
+                        // Before the outbox answers: a message given again is another request.
+                        val after = lastSentOpProvider().ifEmpty { "none" }
+                        val ours = outbox.refused(evt.nonce, evt.code)
+                        if (!AndroidErrorReporter.isBenignServerErrorCode(evt.code) && !outbox.leavesAgain(evt.nonce)) {
                             AndroidErrorReporter.report("android_place_ws", "place_ws_error: ${evt.code} (after=$after)")
                         }
                         val report = reportWait.refused(false, evt.nonce, evt.code, evt.wait)
                         if (report != null) sayReport(report)
-                        else if (outbox.refused(evt.nonce, evt.code)) Unit // said on the message
+                        else if (ours) Unit // said on the message
                         else if (!serverWait.refused(evt.serverBase, evt.code, evt.channel, evt.nonce)) {
                             showToast(gg.rooftop.Rooftop.ui.i18n.localizeServerError(evt.code, prefs.language))
                         }

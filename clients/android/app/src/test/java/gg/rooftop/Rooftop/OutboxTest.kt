@@ -204,12 +204,14 @@ class OutboxTest {
         val phone = Phone(this); phone.signIn()
         val m = phone.words("").copy(files = listOf(phone.picture("a")))
         phone.box.add(m); runCurrent()
-        assertTrue(phone.box.refused(m.nonce, "bad")); runCurrent()
+        assertTrue(phone.box.refused(m.nonce, "bad"))
+        assertTrue("Got over by itself: no failure to report", phone.box.leavesAgain(m.nonce)); runCurrent()
         assertEquals(listOf("a", "a"), phone.uploads)
-        phone.box.refused(m.nonce, "bad"); advanceTimeBy(600_000)
+        phone.box.refused(m.nonce, "bad")
+        assertFalse(phone.box.leavesAgain(m.nonce)); advanceTimeBy(600_000)
         assertEquals(2, phone.uploads.size)
         assertEquals(SendPhase.NOT_SENT, phone.phase(m))
-        assertFalse("Not ours", phone.box.refused("other", "bad"))
+        assertFalse("Not ours", phone.box.refused("other", "bad") || phone.box.leavesAgain("other") || phone.box.leavesAgain(null))
     }
 
     @Test

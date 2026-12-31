@@ -4,13 +4,27 @@ import gg.rooftop.Rooftop.core.storage.AppPrefs
 import gg.rooftop.Rooftop.phoneKeeping
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** What the front desk refuses, and what must not reach it late. */
 class HomeRefusalTest {
+    private fun error(raw: String) = parseHomeError(Json.parseToJsonElement(raw).jsonObject)
+
+    @Test
+    fun `a refusal is reported with the kind of request, and as before by an older server`() {
+        assertEquals("home_ws_error: bad about=group", error("""{"t":"error","code":"bad","about":"group"}""").report)
+        assertEquals("home_ws_error: bad", error("""{"t":"error","code":"bad"}""").report)
+        // Nothing but the name of a kind of request.
+        for (odd in listOf("\"Ada says hi\"", "\"\"", "12", "null", "{\"a\":1}")) {
+            assertEquals("home_ws_error: bad", error("""{"t":"error","code":"bad","about":$odd}""").report)
+        }
+    }
+
     @Test
     fun `what a call asks without a connection is not kept for the next one`() {
         val home = HomeSocket(RooftopHttp(AppPrefs(phoneKeeping(HashMap()))), CoroutineScope(Dispatchers.Unconfined))
