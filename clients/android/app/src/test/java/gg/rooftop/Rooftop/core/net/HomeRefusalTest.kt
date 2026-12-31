@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** What the front desk refuses, and what must not reach it late. */
@@ -23,6 +24,14 @@ class HomeRefusalTest {
         for (odd in listOf("\"Ada says hi\"", "\"\"", "12", "null", "{\"a\":1}")) {
             assertEquals("home_ws_error: bad", error("""{"t":"error","code":"bad","about":$odd}""").report)
         }
+    }
+
+    @Test
+    fun `a message no longer there is told apart from what is wrongly asked`() {
+        val gone = error("""{"t":"error","code":"bad","about":"react","gone":{"with":"amy","id":42}}""").gone
+        assertEquals(HomeEvent.NoteDeleted(withId = "amy", id = 42L), gone)
+        assertNull(error("""{"t":"error","code":"bad","about":"react"}""").gone)
+        assertNull(error("""{"t":"error","code":"bad","gone":{"with":"amy"}}""").gone)
     }
 
     @Test

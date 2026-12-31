@@ -6485,55 +6485,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         scheduleDmsCacheSave()
                         translationEdited(isDm = true, evt.withId, decNote.id, decNote.text, before)
                     }
-                    is HomeEvent.NoteDeleted -> {
-                        _ui.update { st ->
-                            val list = st.dmNotes[evt.withId].orEmpty().filterNot { it.id == evt.id }
-                            val pins = st.dmPins.mapValues { (withId, held) -> if (withId == evt.withId) held.filterNot { it.id == evt.id } else held }
-                            val (friends, groups, nextDec) = if (evt.hasPreview) {
-                                val nextLastAt = evt.lastAt ?: evt.lastPreview?.at ?: 0L
-                                val nextFriends = st.friends.map { f ->
-                                    if (f.id == evt.withId) f.copy(lastAt = nextLastAt, lastPreview = evt.lastPreview) else f
-                                }
-                                val nextGroups = st.groups.map { g ->
-                                    if (g.id == evt.withId) g.copy(lastAt = nextLastAt, lastPreview = evt.lastPreview) else g
-                                }
-                                val changedFriend = nextFriends.filter { it.id == evt.withId }
-                                val changedGroup = nextGroups.filter { it.id == evt.withId }
-                                val dec = decryptLastPreviewsFor(changedFriend, changedGroup, st.decryptedLastPreviews)
-                                Triple(nextFriends, nextGroups, dec)
-                            } else {
-                                val fallbackNote = list.lastOrNull { it.heard == null }
-                                val fallbackPrev = fallbackNote?.let { previewFromDirectNote(it, st) }
-                                val nextFriends = st.friends.map { f ->
-                                    if (f.id == evt.withId && f.lastPreview?.id == evt.id) {
-                                        f.copy(lastAt = fallbackPrev?.at ?: 0L, lastPreview = fallbackPrev)
-                                    } else f
-                                }
-                                val nextGroups = st.groups.map { g ->
-                                    if (g.id == evt.withId && g.lastPreview?.id == evt.id) {
-                                        g.copy(lastAt = fallbackPrev?.at ?: 0L, lastPreview = fallbackPrev)
-                                    } else g
-                                }
-                                val baseDec = if (st.decryptedLastPreviews[evt.withId]?.noteId == evt.id) {
-                                    st.decryptedLastPreviews - evt.withId
-                                } else st.decryptedLastPreviews
-                                val dec = if (fallbackNote?.e2ee != null) {
-                                    val dp = decryptedPreviewFromDirectNote(fallbackNote)
-                                    if (dp != null) baseDec + (evt.withId to dp) else baseDec
-                                } else baseDec
-                                Triple(nextFriends, nextGroups, dec)
-                            }
-                            st.copy(
-                                dmNotes = st.dmNotes + (evt.withId to list),
-                                dmPins = pins,
-                                friends = friends,
-                                groups = groups,
-                                decryptedLastPreviews = nextDec,
-                            )
-                        }
-                        scheduleHomeCacheSave()
-                        scheduleDmsCacheSave()
-                    }
+                    is HomeEvent.NoteDeleted -> noteDeleted(evt)
                     is HomeEvent.ReactionsUpdated -> {
                         _ui.update { st ->
                             val list = st.dmNotes[evt.withId].orEmpty().map {
@@ -6809,6 +6761,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     }
                     is HomeEvent.Reported -> reportWait.reported(true, evt.nonce)?.let(::sayReport)
                     is HomeEvent.Error -> {
+                        evt.gone?.let { gone ->
+                            noteDeleted(gone)
+                            showToast(gg.rooftop.Rooftop.ui.i18n.localizeServerError("missing", prefs.language))
+                            return@collect
+                        }
                         // A profile change turned down is said on the card, beside what was written.
                         if (evt.nonce == null && evt.code == "bad" && profileSaves.answered(false)) return@collect
                         if (evt.nonce == null && (evt.code == "nobody" || evt.code == "bad") && crateNotOpened()) return@collect
@@ -6829,6 +6786,57 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+    }
+
+    /** A private message that is no longer there: off the conversation, its pins and the list. */
+    private fun noteDeleted(evt: HomeEvent.NoteDeleted) {
+        _ui.update { st ->
+            val list = st.dmNotes[evt.withId].orEmpty().filterNot { it.id == evt.id }
+            val pins = st.dmPins.mapValues { (withId, held) -> if (withId == evt.withId) held.filterNot { it.id == evt.id } else held }
+            val (friends, groups, nextDec) = if (evt.hasPreview) {
+                val nextLastAt = evt.lastAt ?: evt.lastPreview?.at ?: 0L
+                val nextFriends = st.friends.map { f ->
+                    if (f.id == evt.withId) f.copy(lastAt = nextLastAt, lastPreview = evt.lastPreview) else f
+                }
+                val nextGroups = st.groups.map { g ->
+                    if (g.id == evt.withId) g.copy(lastAt = nextLastAt, lastPreview = evt.lastPreview) else g
+                }
+                val changedFriend = nextFriends.filter { it.id == evt.withId }
+                val changedGroup = nextGroups.filter { it.id == evt.withId }
+                val dec = decryptLastPreviewsFor(changedFriend, changedGroup, st.decryptedLastPreviews)
+                Triple(nextFriends, nextGroups, dec)
+            } else {
+                val fallbackNote = list.lastOrNull { it.heard == null }
+                val fallbackPrev = fallbackNote?.let { previewFromDirectNote(it, st) }
+                val nextFriends = st.friends.map { f ->
+                    if (f.id == evt.withId && f.lastPreview?.id == evt.id) {
+                        f.copy(lastAt = fallbackPrev?.at ?: 0L, lastPreview = fallbackPrev)
+                    } else f
+                }
+                val nextGroups = st.groups.map { g ->
+                    if (g.id == evt.withId && g.lastPreview?.id == evt.id) {
+                        g.copy(lastAt = fallbackPrev?.at ?: 0L, lastPreview = fallbackPrev)
+                    } else g
+                }
+                val baseDec = if (st.decryptedLastPreviews[evt.withId]?.noteId == evt.id) {
+                    st.decryptedLastPreviews - evt.withId
+                } else st.decryptedLastPreviews
+                val dec = if (fallbackNote?.e2ee != null) {
+                    val dp = decryptedPreviewFromDirectNote(fallbackNote)
+                    if (dp != null) baseDec + (evt.withId to dp) else baseDec
+                } else baseDec
+                Triple(nextFriends, nextGroups, dec)
+            }
+            st.copy(
+                dmNotes = st.dmNotes + (evt.withId to list),
+                dmPins = pins,
+                friends = friends,
+                groups = groups,
+                decryptedLastPreviews = nextDec,
+            )
+        }
+        scheduleHomeCacheSave()
+        scheduleDmsCacheSave()
     }
 
     private fun collectPlaceEvents(

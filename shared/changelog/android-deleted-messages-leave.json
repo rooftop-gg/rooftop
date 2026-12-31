@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Un message privé déjà supprimé disparaît de l'écran quand tu essaies d'y réagir ou de l'épingler.",
+      "en": "A private message that was already deleted leaves your screen when you try to react to it or pin it.",
+      "es": "Un mensaje privado ya eliminado desaparece de la pantalla cuando intentas reaccionar o fijarlo.",
+      "es-419": "Un mensaje privado ya eliminado desaparece de la pantalla cuando intentas reaccionar o fijarlo.",
+      "pt": "Uma mensagem privada já apagada some da tela quando você tenta reagir a ela ou fixá-la.",
+      "pt-PT": "Uma mensagem privada já apagada desaparece do ecrã quando tentas reagir a ela ou fixá-la.",
+      "de": "Eine schon gelöschte private Nachricht verschwindet, wenn du auf sie reagieren oder sie anheften willst.",
+      "ja": "すでに削除されたプライベートメッセージは、リアクションやピン留めをしようとすると画面から消えます。",
+      "zh-CN": "已被删除的私信，在你尝试回应或置顶时会从屏幕上消失。",
+      "zh-TW": "已被刪除的私訊，在你嘗試回應或釘選時會從畫面上消失。",
+      "ar": "الرسالة الخاصة المحذوفة مسبقًا تختفي من الشاشة عند محاولة التفاعل معها أو تثبيتها."
+    }
+  ]
+}

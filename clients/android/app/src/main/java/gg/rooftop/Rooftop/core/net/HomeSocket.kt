@@ -151,8 +151,8 @@ sealed interface HomeEvent {
     data class DmPins(val withId: String, val notes: List<DirectNote>) : HomeEvent
     data class DmSearchResults(val withId: String, val query: String, val results: List<DirectNote>) : HomeEvent
     data class Reported(val nonce: String?) : HomeEvent
-    /** [about]: the kind of request a `bad` answers. */
-    data class Error(val code: String, val nonce: String?, val wait: Int?, val about: String? = null) : HomeEvent {
+    /** [about]: the kind of request a `bad` answers. [gone]: the message it was for, which is no longer there. */
+    data class Error(val code: String, val nonce: String?, val wait: Int?, val about: String? = null, val gone: NoteDeleted? = null) : HomeEvent {
         /** What is reported of it: the kind of request, never what it held. */
         val report: String get() = "home_ws_error: $code" + (about?.let { " about=$it" } ?: "")
     }
@@ -235,13 +235,19 @@ internal fun parseHomeNotesPageEvent(
 
 private val REQUEST_KIND = Regex("^[a-z][a-z0-9_]{0,31}$")
 
-/** `about` is missing from older servers. */
-internal fun parseHomeError(obj: JsonObject): HomeEvent.Error = HomeEvent.Error(
-    code = obj["code"]?.jsonPrimitive?.content ?: "bad",
-    nonce = obj["nonce"]?.jsonPrimitive?.content,
-    wait = obj["wait"]?.jsonPrimitive?.intOrNull,
-    about = (obj["about"] as? JsonPrimitive)?.contentOrNull?.takeIf(REQUEST_KIND::matches),
-)
+/** `about` and `gone` are missing from older servers. */
+internal fun parseHomeError(obj: JsonObject): HomeEvent.Error {
+    val gone = obj["gone"] as? JsonObject
+    val noteId = gone?.get("id")?.jsonPrimitive?.longOrNull
+    val withId = gone?.get("with")?.jsonPrimitive?.contentOrNull
+    return HomeEvent.Error(
+        code = obj["code"]?.jsonPrimitive?.content ?: "bad",
+        nonce = obj["nonce"]?.jsonPrimitive?.content,
+        wait = obj["wait"]?.jsonPrimitive?.intOrNull,
+        about = (obj["about"] as? JsonPrimitive)?.contentOrNull?.takeIf(REQUEST_KIND::matches),
+        gone = if (noteId != null && withId != null) HomeEvent.NoteDeleted(withId = withId, id = noteId) else null,
+    )
+}
 
 /**
  * Persistent WebSocket connection to `wss://new.rooftop.gg/api/home` (friends, DMs, groups,
