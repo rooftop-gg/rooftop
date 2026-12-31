@@ -79,6 +79,7 @@ const homeLine: Line = {
   ask: () => { if (voice.call) home.media(voice.call) },
   silent: () => false,
   sendMls: (conv, op) => home.mls(conv, op),
+  check: () => home.check(),
 }
 home.onMedia((conv, url, token, e2ee) => voice.pass(homeLine, url, token, conv, e2ee))
 home.onMls((conv, op) => voice.mls(homeLine, conv, op))

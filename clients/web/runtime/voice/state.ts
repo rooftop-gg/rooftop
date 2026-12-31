@@ -17,6 +17,7 @@ export const openState = (net: Net) => {
     ask: () => net.send({ t: 'media' }),
     silent: (target) => !mayTalk(net.channels.find((one) => one.id === target), net.members.get(net.me ?? '')),
     sendMls: (channel, op) => net.status === 'online' && net.trySend({ t: 'mls', channel, ...op }),
+    check: () => net.check(),
   }
   const soundHandlers = new Set<(from: string, payload: unknown) => void>()
   const signalHandlers = new Map<string, Set<(from: string, payload: unknown) => void>>()

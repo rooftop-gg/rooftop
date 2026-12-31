@@ -95,6 +95,8 @@ export interface VoiceMlsCallbacks {
   onEpochKeys(snapshot: VoiceEpochSnapshot): void | Promise<void>
   onStateChange(state: VoiceE2eeState): void
   onError?(reason: string, err?: unknown): void
+  /** Everyone could be read, and someone no longer can: keys may have changed on a line that died unseen. */
+  onUnreadable?(): void
 }
 
 /** The media worker reports what it cannot read about once a second: silent this long, it reads again. */
@@ -256,10 +258,12 @@ export class VoiceMlsController {
    */
   cannotRead(id: string, trouble: KeyTrouble): void {
     if (trouble === 'other') return
+    const first = this.unread.size === 0
     const already = this.unread.get(id)
     if (already) clearTimeout(already)
     this.unread.set(id, setTimeout(() => { this.unread.delete(id); this.feed({ on: 'heard', id, ok: true }) }, READ_AGAIN_MS))
     if (!already) this.feed({ on: 'heard', id, ok: false })
+    if (first) this.callbacks.onUnreadable?.()
   }
 
   dispose(): void {

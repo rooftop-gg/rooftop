@@ -46,6 +46,8 @@ export interface Line {
   silent(target: string): boolean
   /** Send one post-quantum MLS Delivery Service signaling message (returns false if socket is offline). */
   sendMls?(target: string, op: MlsClientOp): boolean
+  /** Make sure its server still answers: a line that died unseen is let go sooner. */
+  check?(): void
 }
 
 export interface Voice {

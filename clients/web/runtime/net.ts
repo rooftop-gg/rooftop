@@ -170,6 +170,8 @@ export interface Net {
   send(message: ClientMessage): void
   /** Send a message and report whether the WebSocket was actually OPEN when queued. */
   trySend(message: ClientMessage): boolean
+  /** Make sure the server still answers, without waiting for the next ping. */
+  check(): void
   on(handler: (message: ServerMessage) => void): () => void
   onStatus(handler: (status: Status) => void): () => void
   onChange(handler: () => void): () => void
@@ -295,6 +297,8 @@ export function createNet(identity: Identity): Net {
       }, PONG_TIMEOUT)
     }
   }
+  /** One question at a time, the usual ping's included: a slow line keeps the whole wait it was given. */
+  const check = (): void => { if (socket && pongSupported && !pongTimer) sendPing(socket) }
   const startHeartbeat = (ws: WebSocket): void => {
     clearHeartbeat()
     pongSupported = true
@@ -1054,6 +1058,7 @@ export function createNet(identity: Identity): Net {
     voice(state, resume) { send({ t: 'voice', state, ...(resume ? { resume: true } : {}) }) },
     send,
     trySend,
+    check,
     on(handler) { messageHandlers.add(handler); return () => messageHandlers.delete(handler) },
     onStatus(handler) { statusHandlers.add(handler); return () => statusHandlers.delete(handler) },
     onChange(handler) { changeHandlers.add(handler); return () => changeHandlers.delete(handler) },

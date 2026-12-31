@@ -303,30 +303,33 @@ test('people come, leave, reload, lose their network while the server restarts: 
 test('the server crashes and forgets the call: its people find each other again by themselves', () => play((roll) => ({ joins: Math.floor(roll() * 2), leaves: 0, cuts: Math.floor(roll() * 3), reloads: Math.floor(roll() * 2), restarts: Math.floor(roll() * 2), crashes: 1 + Math.floor(roll() * 2) }), 8_000), SLOW)
 test('whatever goes wrong unseen, the call repairs itself: nobody stays deaf', () => play((roll) => ({ joins: Math.floor(roll() * 2), leaves: 0, cuts: Math.floor(roll() * 2), reloads: 0, restarts: Math.floor(roll() * 2), faults: 1 + Math.floor(roll() * 2) }), 15_000), SLOW)
 
-/** Two people with the same keys, then one of them says at each of these moments (ms) that the other cannot be read. How often it asks for new keys in 20 s. */
-async function asksAfterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missing'): Promise<number> {
+/** Two people with the same keys, then one of them says at each of these moments (ms) that the other cannot be read. How often it asks for new keys in 20 s, and when it has the line to the server checked. */
+async function afterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missing'): Promise<{ asked: number; checked: number[] }> {
   const clock = new Clock()
   clock.install()
   const people = new Map<string, VoiceMlsController>()
   let asked = 0
+  const checked: number[] = []
+  let from = 0
   const ds = openMlsDeliveryService({ send(_room, to, op) { clock.in(10, () => people.get(to)?.handleServerOp(op)) } }, () => clock.now)
   try {
     for (const id of ['alice', 'bob']) {
       const one = new VoiceMlsController(id, SCOPE, {
         send(op: MlsClientOp) { if (id === 'alice' && op.op === 'rekey') asked += 1; clock.in(10, () => { ds.handle(ROOM, id, op) }) },
         onEpochKeys() {}, onStateChange() {},
+        onUnreadable() { checked.push(clock.now - from) },
       })
       people.set(id, one)
       ds.seatEntered(ROOM, id)
       await one.start()
       await clock.until(clock.now + 1_000, () => {})
     }
-    const from = clock.now
+    from = clock.now
     expect(people.get('alice')!.currentSnapshot?.members).toEqual(['alice', 'bob'])
     expect(asked).toBe(0)
     for (const at of moments) clock.in(at, () => people.get('alice')!.cannotRead('bob', trouble))
     await clock.until(from + 20_000, () => {})
-    return asked
+    return { asked, checked }
   } finally {
     for (const one of people.values()) one.dispose()
     clock.uninstall()
@@ -334,13 +337,18 @@ async function asksAfterUnreadableAt(moments: number[], trouble: KeyTrouble = 'm
 }
 
 test('someone who goes quiet on a word that came before its key is not unreadable, a voice that goes on is', async () => {
-  expect(await asksAfterUnreadableAt([0])).toBe(0)
+  expect((await afterUnreadableAt([0])).asked).toBe(0)
   // The media worker says it six times, a second apart, then keeps quiet for a minute.
-  expect(await asksAfterUnreadableAt([0, 1_020, 2_040, 3_060, 4_080, 5_100])).toBe(1)
+  expect((await afterUnreadableAt([0, 1_020, 2_040, 3_060, 4_080, 5_100])).asked).toBe(1)
 })
 
 test('a decoding error that is not about the keys does not make the call take them again', async () => {
   const moments = [0, 1_020, 2_040, 3_060, 4_080, 5_100]
-  expect(await asksAfterUnreadableAt(moments, 'invalid')).toBe(1)
-  expect(await asksAfterUnreadableAt(moments, 'other')).toBe(0)
+  expect((await afterUnreadableAt(moments, 'invalid')).asked).toBe(1)
+  expect(await afterUnreadableAt(moments, 'other')).toEqual({ asked: 0, checked: [] })
+})
+
+test('the line to the server is checked at the first voice that cannot be read, once until all can be again', async () => {
+  expect((await afterUnreadableAt([0, 1_020, 2_040, 3_060])).checked).toEqual([0])
+  expect((await afterUnreadableAt([0, 9_000])).checked).toEqual([0, 9_000])
 })

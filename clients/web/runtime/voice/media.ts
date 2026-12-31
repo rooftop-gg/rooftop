@@ -414,6 +414,7 @@ export const openMedia = (call: Call) => {
             onStateChange: (st) => {
               publishVisibleE2eeState(st)
             },
+            onUnreadable: () => through.check?.(),
             onError: (reason, err) => {
               console.warn(`[voice-e2ee] ${reason}`, err)
               if (REPORTED_NOTES.has(reason)) emitError('voice_web', new Error(`voice_keys: ${reason}`))
