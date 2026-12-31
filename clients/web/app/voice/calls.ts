@@ -10,6 +10,7 @@ import { stopAllSounds } from '../../runtime/soundbox'
 import { icon } from '../../icons'
 import { t, lang } from '../../words'
 import { win } from '../../scene'
+import { callStripRenderKey, syncCallStripTalking } from './callstrip-sync'
 import { linkMs, linkStats } from '../release-notes'
 import { $, addresses, hideNonVideoTiles, kept, make, net, rooftop, toggleHideNonVideoTiles, voice } from '../core'
 import '../shell'
@@ -190,13 +191,36 @@ export function paintCallStrip(): void {
   const cams = mine ? voice.cams : new Map<string, HTMLVideoElement>()
   const anyCam = mine && people.some((one) => cams.has(one.id))
   const callSince = dmCallTimerStart(conv)
-  const shown = JSON.stringify([conv, people, mine, callSince ?? 0, anyCam, hideNonVideoTiles, screensState.watching.length > 0, voice.settings.camMirror, voice.facing, mine ? people.map((one) => [one.id, voice.speaking(one.id), cams.has(one.id), cameraState.pinnedCams.includes(one.id), voice.listenTo(one.id).muted]) : [], lang])
+  const shown = callStripRenderKey({
+    conv,
+    people,
+    mine,
+    callSince: callSince ?? 0,
+    anyCam,
+    hideNonVideoTiles,
+    watching: screensState.watching,
+    camMirror: voice.settings.camMirror,
+    facing: voice.facing,
+    seats: mine ? people.map((one) => ({
+      id: one.id,
+      hasCam: cams.has(one.id),
+      pinned: cameraState.pinnedCams.includes(one.id),
+      muted: voice.listenTo(one.id).muted,
+    })) : [],
+    lang,
+  })
   box.classList.toggle('has-cams', anyCam)
   const ping = linkStats?.ms ?? linkMs
   const pingText = mine && ping !== null ? ` · ${ping} ms` : ''
   if (box.dataset.shown === shown) {
     const pingEl = box.querySelector('.callstrip-ping')
     if (pingEl && pingEl.textContent !== pingText) pingEl.textContent = pingText
+    syncCallStripTalking(
+      (id) => box.querySelector<HTMLElement>(`.seat[data-call-seat="${CSS.escape(id)}"]`),
+      people.map((one) => one.id),
+      mine,
+      (id) => voice.speaking(id),
+    )
     if (anyCam) {
       for (const one of people) {
         const v = cams.get(one.id)

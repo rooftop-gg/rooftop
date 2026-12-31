@@ -463,8 +463,13 @@ try {
         return all
       })
       await device.share()
-      const watch = await anna.page.waitForSelector('.screen-join, .watch, [data-feature="stream.watch"]', { timeout: 6000 }).catch(() => null)
-      await watch?.click().catch(() => undefined)
+      await until(async () => {
+        if (await anna.page.$('.watch.active, .tile video')) return true
+        const watch = await anna.page.$('.callstrip-watch[data-watch], .watch[data-watch]:not(.active), .screen-join, [data-feature="stream.watch"]')
+        if (!watch) return false
+        await watch.click().catch(() => undefined)
+        return Boolean(await anna.page.waitForSelector('.watch.active, .tile video', { timeout: 1500 }).catch(() => null))
+      }, 20_000)
       const first = await until(async () => { const one = await seen(); return one.frames > 0 && one }, 20_000)
       check('share: the friend sees the screen', !!first, JSON.stringify(first || await seen()))
       check('share: upright, as the phone is held', first && first.height > first.width)
