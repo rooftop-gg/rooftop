@@ -134,6 +134,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -580,15 +581,15 @@ fun ChannelChatScreen(
         keyboardController?.hide()
     }
 
-    var showMembersSheet by remember(channelId) { mutableStateOf(false) }
-    var showPinsSheet by remember(channelId) { mutableStateOf(false) }
-    var jumpTo by remember(channelId) { mutableStateOf<Long?>(null) }
+    var showMembersSheet by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
+    var showPinsSheet by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
+    var jumpTo by remember(sp.baseUrl, channelId) { mutableStateOf<Long?>(null) }
     val mentionsQuery = recentMentionsQuery(membersById[sp.meMemberId]?.name)
     var mentionsOnly by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
     var showSearchSheet by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
-    var showE2eeSheet by remember(channelId) { mutableStateOf(false) }
-    var showMoreMenu by remember(channelId) { mutableStateOf(false) }
-    var showNotifySheet by remember(channelId) { mutableStateOf(false) }
+    var showE2eeSheet by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
+    var showMoreMenu by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
+    var showNotifySheet by remember(sp.baseUrl, channelId) { mutableStateOf(false) }
     val isChannelEncrypted = channel?.encrypted == true
     val isLoadingHistory = rawMessages.isEmpty() && channelId !in sp.loadedChannels && (sp.connected || ui.isNetworkAvailable)
 
@@ -1591,7 +1592,7 @@ private fun ChatScaffoldBody(
     val keyboardController = LocalSoftwareKeyboardController.current
     val composerFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = key(conversationKey) { rememberLazyListState() }
     val reversedMessages = remember(messages) { messages.asReversed() }
     // New words for a message already there are shown in its place; the others wait below the last one.
     val edits = remember(waiting) { waiting.mapNotNull { row -> row.one.editId?.let { it to row.one } }.toMap() }
@@ -1732,9 +1733,11 @@ private fun ChatScaffoldBody(
     val effectiveJumpTo = jumpTo ?: localJumpTo ?: ui.highlightMessageId
 
     // Bottom-anchored list (reverseLayout = true): index 0 is ALWAYS the newest message directly above the composer.
-    val isAtBottom by remember {
+    val messagesNow by rememberUpdatedState(messages)
+    val outgoingNow by rememberUpdatedState(outgoing)
+    val isAtBottom by remember(listState) {
         derivedStateOf {
-            (messages.isEmpty() && outgoing.isEmpty()) || listState.firstVisibleItemIndex <= 1
+            (messagesNow.isEmpty() && outgoingNow.isEmpty()) || listState.firstVisibleItemIndex <= 1
         }
     }
 
@@ -1745,17 +1748,22 @@ private fun ChatScaffoldBody(
         }
     }
 
-    // When scrolled down to the bottom edge of a jumped `around` slice, page forward toward the present.
-    LaunchedEffect(conversationKey, hasNewer, isSettlingJump, effectiveJumpTo, listState.firstVisibleItemIndex, messages.lastOrNull()?.id) {
-        if (hasNewer && !isSettlingJump && effectiveJumpTo == null && messages.isNotEmpty() && listState.firstVisibleItemIndex <= 2) {
-            onLoadNewer()
-        }
+    // When scrolled down to the bottom edge of a jumped `around` slice, page forward toward the present
+    // via snapshotFlow so scrolling never triggers full-screen recomposition on every visible index change.
+    LaunchedEffect(conversationKey, hasNewer, isSettlingJump, effectiveJumpTo) {
+        if (!hasNewer || isSettlingJump || effectiveJumpTo != null) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .collect { idx ->
+                if (idx <= 2 && messagesNow.isNotEmpty()) {
+                    onLoadNewer()
+                }
+            }
     }
 
     // Auto-scroll to bottom (index 0) ONLY when a brand-new optimistic outgoing message is added,
-    // never when the newest outgoing message settles while an older one stays behind.
-    val seenOutgoingNonces = remember(conversationKey) { HashSet<String>() }
-    LaunchedEffect(outgoing) {
+    // never on pre-existing pending/failed items when opening a conversation or settling an older send.
+    val seenOutgoingNonces = remember(conversationKey) { outgoing.mapTo(HashSet()) { it.one.nonce } }
+    LaunchedEffect(conversationKey, outgoing) {
         val added = outgoing.any { it.one.nonce !in seenOutgoingNonces }
         seenOutgoingNonces.clear()
         outgoing.forEach { seenOutgoingNonces.add(it.one.nonce) }
@@ -1768,19 +1776,24 @@ private fun ChatScaffoldBody(
     }
 
     // Keep pinned to newest message on incoming arrivals when already near bottom (never fighting an active jump or final forward page).
-    val newestBefore = remember(conversationKey) { longArrayOf(0L) }
+    val newestBefore = remember(conversationKey) { longArrayOf(messages.lastOrNull()?.id ?: 0L) }
     var wasHasNewer by remember(conversationKey) { mutableStateOf(hasNewer) }
-    LaunchedEffect(hasNewer) {
+    LaunchedEffect(conversationKey, hasNewer) {
         if (hasNewer) wasHasNewer = true
     }
-    LaunchedEffect(messages.lastOrNull()?.id) {
+    LaunchedEffect(conversationKey, messages.lastOrNull()?.id) {
         val newest = messages.lastOrNull()?.id ?: return@LaunchedEffect
+        val prevNewest = newestBefore[0]
         val finishedForwardPaging = wasHasNewer && !hasNewer
         wasHasNewer = hasNewer
+        if (newest <= prevNewest) {
+            newestBefore[0] = newest
+            return@LaunchedEffect
+        }
         val suppress = effectiveJumpTo != null || isSettlingJump || hasNewer || finishedForwardPaging
         val near = listState.firstVisibleItemIndex <= 2
         val seen = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? Long
-        val follow = wasAtTheEnd(reversedMessages.map { it.id }, seen, newestBefore[0]) ?: near
+        val follow = wasAtTheEnd(reversedMessages.map { it.id }, seen, prevNewest) ?: near
         newestBefore[0] = newest
         if (suppress || !follow) return@LaunchedEffect
         if (near) listState.animateScrollToItem(0) else listState.scrollToItem(0)
@@ -2480,7 +2493,6 @@ private fun ChatScaffoldBody(
                             if (!onSend(composerText, replyingTo?.id)) return@IconButton
                             replyingTo = null
                             composerText = ""
-                            scope.launch { listState.animateScrollToItem(0) }
                         }
                     },
                     enabled = canSend,
@@ -3237,7 +3249,7 @@ private fun MessageRowItem(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth(if (side == null) 0.75f else 1f)
-                        .heightIn(min = 100.dp, max = 240.dp)
+                        .height(180.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(p.s2)
                         .clickable { onView(viewerAlbumOfGif(parsedGif.first)) },

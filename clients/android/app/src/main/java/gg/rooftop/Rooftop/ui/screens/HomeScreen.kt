@@ -192,7 +192,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                item {
+                item(key = "friends-rail") {
                     FriendsRail(feed, frontUrl, ui.account.name.orEmpty(), ui.homeConnected, strings, onOpenDm = onOpenDm, onJoin = onJoinFriend)
                 }
 
@@ -212,7 +212,7 @@ fun HomeScreen(
                 // Section 2: Live Voice Rooms
                 val live = feed.live.filter { it.serverSlug != hero?.item?.serverSlug || it.channelId != hero.item.channelId }
                 if (live.isNotEmpty()) {
-                    item {
+                    item(key = "live-header") {
                         SectionHeader(title = strings.liveVoiceRooms, count = live.size)
                     }
                     items(live, key = { "live:${it.serverSlug}:${it.channelId}" }) { room ->
@@ -227,7 +227,7 @@ fun HomeScreen(
                 }
 
                 // Section 3: Recent Activity / Catch-up (Desktop parity)
-                item {
+                item(key = "catchup-header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -306,7 +306,7 @@ fun HomeScreen(
                 }
 
                 if (servers.size >= 2) {
-                    item {
+                    item(key = "server-filters") {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -359,7 +359,7 @@ fun HomeScreen(
                 }
 
                 if (!hasAnyVisible) {
-                    item {
+                    item(key = "catchup-empty") {
                         if (ui.catchupError && feed.rooms.isEmpty()) {
                             ActionHintCard(text = cw.loadFailed, actionLabel = strings.retry, onAction = onRefresh)
                         } else if (!ui.catchupLoadedOnce && feed.rooms.isEmpty()) {

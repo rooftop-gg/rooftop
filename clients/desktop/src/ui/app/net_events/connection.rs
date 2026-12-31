@@ -391,6 +391,7 @@ impl RooftopApp {
         for m in members {
             self.members.insert(m.id.clone(), m);
         }
+        self.flush_pending_server_scrolls();
         self.reconcile_members_from_friends();
         self.sync_no_clips_peers();
         self.sync_active_profile_to_server();

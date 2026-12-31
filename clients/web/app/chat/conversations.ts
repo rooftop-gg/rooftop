@@ -47,7 +47,7 @@ export function openDm(id: string): void {
   if (!home.dmRequests.some(r => r.from === id && r.mode)) home.dmPins(id)
   paint()
   applyAgentDraft(id, false)
-  if (!thumb) $<HTMLTextAreaElement>('#sayinput').focus()
+  if (!thumb) $<HTMLTextAreaElement>('#sayinput').focus({ preventScroll: true })
 }
 export function closeDm(): void {
   wantRoutePush()

@@ -712,4 +712,49 @@ for (const clientSrcDir of ['clients/web/app', 'clients/web/runtime', 'clients/d
 const androidSerifBytes = statSync(join(ROOT, 'clients/android/app/src/main/res/font/noto_serif_display.ttf')).size
 assert.ok(androidSerifBytes < 550_000, `clients/android/app/src/main/res/font/noto_serif_display.ttf is ${androidSerifBytes} B (expected static Regular < 550 KB, never full variable font)`)
 
-console.log(`ok: web/parity/protocol(v${tsProtocol})/version(${syncedVersion.number})/modal/mobile-settings/doc-independence/privacy/fanout/graphic-assets/android-ime/android-errors/text-style/reuse-opensource gate passed (${manifest.features.length} parity features verified)`)
+// 20. Cross-platform SOTA 2026 scroll stability guardrails (Web, Desktop GPUI, iOS SwiftUI, Android Compose)
+const scrollContract = JSON.parse(readFileSync(join(ROOT, 'shared/scroll-contract.json'), 'utf8'))
+assert.ok(Array.isArray(scrollContract.cases) && scrollContract.cases.length >= 13, 'shared/scroll-contract.json must define >= 13 canonical cross-platform scroll cases')
+for (const contractTestFile of [
+  'shared/scroll-session.test.ts',
+  'clients/desktop/src/ui/chat_bench/scroll_stability.rs',
+  'clients/ios/App/RooftopApp/Tests/RooftopAppTests/ChatScrollLogicTests.swift',
+  'clients/android/app/src/test/java/gg/rooftop/Rooftop/ScrollStabilityContractTest.kt',
+  'tests/scroll-stability.mjs',
+]) {
+  assert.ok(existsSync(join(ROOT, contractTestFile)), `missing cross-platform scroll stability test: ${contractTestFile}`)
+}
+const webViewportScroll = readFileSync(join(ROOT, 'clients/web/app/shell/viewport-scroll.ts'), 'utf8')
+assert.ok(webViewportScroll.includes('withProgrammaticScroll') && webViewportScroll.includes('trackSurfaceScroll'), 'Web must centralize programmatic/surface scroll guards in viewport-scroll.ts')
+const webJumpGuard = readFileSync(join(ROOT, 'clients/web/app/chat/jump-guard.ts'), 'utf8')
+assert.ok(webJumpGuard.includes('getCurrentScope'), 'Web createJumpSettle must validate live conversation scope before recentering')
+const webLinesCss = readFileSync(join(ROOT, 'clients/web/app/chat/lines.css'), 'utf8')
+assert.ok(webLinesCss.includes('overflow-anchor: none'), 'Web #lines must set overflow-anchor: none to prevent browser scroll anchoring fights')
+assert.ok(webLinesCss.includes('scrollbar-gutter: stable'), 'Web desktop #lines must reserve scrollbar-gutter: stable')
+const desktopScrollRs = readFileSync(join(ROOT, 'clients/desktop/src/ui/app/chat/scroll.rs'), 'utf8')
+assert.ok(desktopScrollRs.includes('.measure_all()') && desktopScrollRs.includes('with_uniform_item_height'), 'Desktop GPUI sync_chat_list must pre-measure or seed uniform height so Frame 1 thumb never jumps')
+const desktopScrollbarRs = readFileSync(join(ROOT, 'clients/desktop/src/ui/scrollbar.rs'), 'utf8')
+assert.ok(desktopScrollbarRs.includes('is_user_scroll_delta') && desktopScrollbarRs.includes('reset_all_scrollbar_interactions'), 'Desktop overlay scrollbar must suppress reveal on programmatic resets/clamps and clear hover/drag on switch')
+const desktopComposerRs = readFileSync(join(ROOT, 'clients/desktop/src/ui/app/chat/composer.rs'), 'utf8')
+assert.ok(!desktopComposerRs.includes('this.chat_list.scroll_to_end()') && !desktopComposerRs.includes('self.chat_list.scroll_to_end()'), 'Desktop must never call chat_list.scroll_to_end() on render frames (causes viewport overshoot)')
+for (const iosNavHost of [
+  'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Home/HomeView.swift',
+  'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Messages/MessagesView.swift',
+  'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Servers/ServersView.swift',
+]) {
+  const iosSrc = readFileSync(join(ROOT, iosNavHost), 'utf8')
+  assert.ok(iosSrc.includes('ChatView(destination: dest)') && iosSrc.includes('.id(dest.id)'), `${iosNavHost} must scope ChatView identity with .id(dest.id)`)
+}
+const iosServersSrc = readFileSync(join(ROOT, 'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Servers/ServersView.swift'), 'utf8')
+assert.ok(iosServersSrc.includes('.id(app.selectedSpaceSlug)'), 'iOS ServersView must scope channel ScrollView identity with .id(app.selectedSpaceSlug)')
+const iosChatSrc = readFileSync(join(ROOT, 'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Chat/ChatView.swift'), 'utf8')
+assert.ok(!/DispatchQueue\.main\.asyncAfter[\s\S]{0,180}proxy\.scrollTo/.test(iosChatSrc), 'iOS ChatView must never use uncancellable DispatchQueue.main.asyncAfter for proxy.scrollTo')
+const androidAppSrc = readFileSync(join(ROOT, 'clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/RooftopApp.kt'), 'utf8')
+assert.ok(androidAppSrc.includes('rememberSaveableStateHolder()') && androidAppSrc.includes('SaveableStateProvider(ui.selectedTab)'), 'Android RooftopApp must preserve 4-tab scroll positions via rememberSaveableStateHolder')
+const androidChatSrc = readFileSync(join(ROOT, 'clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/screens/ChatScreens.kt'), 'utf8')
+assert.ok(androidChatSrc.includes('key(conversationKey) { rememberLazyListState() }'), 'Android ChatScreens must scope rememberLazyListState() to conversationKey')
+assert.ok(!/LaunchedEffect\s*\([^)]*listState\.firstVisibleItemIndex/.test(androidChatSrc), 'Android ChatScreens must never put listState.firstVisibleItemIndex in LaunchedEffect keys')
+const androidServersSrc = readFileSync(join(ROOT, 'clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/screens/ServersScreen.kt'), 'utf8')
+assert.ok(androidServersSrc.includes('key(sp.slug) { rememberLazyListState() }'), 'Android ServersScreen must scope channel LazyListState to sp.slug')
+
+console.log(`ok: web/parity/protocol(v${tsProtocol})/version(${syncedVersion.number})/modal/mobile-settings/doc-independence/privacy/fanout/graphic-assets/android-ime/android-errors/text-style/reuse-opensource/scroll-stability gate passed (${manifest.features.length} parity features verified)`)

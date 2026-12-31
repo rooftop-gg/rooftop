@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "La barre de défilement et ta position de lecture restent stables quand tu changes d'écran, de salon ou de serveur.",
+      "en": "Scrollbars and your reading position stay still when you switch screens, channels, or servers.",
+      "es": "La barra de desplazamiento y tu posición de lectura se mantienen estables al cambiar de pantalla, canal o servidor.",
+      "es-419": "La barra de desplazamiento y tu posición de lectura se mantienen estables al cambiar de pantalla, canal o servidor.",
+      "pt": "A barra de rolagem e sua posição de leitura ficam estáveis ao trocar de tela, canal ou servidor.",
+      "pt-PT": "A barra de deslocação e a tua posição de leitura mantêm-se estáveis ao mudar de ecrã, canal ou servidor.",
+      "de": "Scrollbalken und Leseposition bleiben beim Wechsel von Ansicht, Kanal oder Server stabil.",
+      "ja": "画面やチャンネル、サーバーを切り替えてもスクロールバーと閲覧位置が勝手に動かなくなりました。",
+      "zh-CN": "切换页面、频道或服务器时，滚动条和你的阅读位置不再自己乱跳。",
+      "zh-TW": "切換畫面、頻道或伺服器時，捲軸與你的閱讀位置不再自己亂跳。",
+      "ar": "يبقى شريط التمرير وموضع قراءتك ثابتين عند التنقل بين الشاشات أو القنوات أو الخوادم."
+    }
+  ]
+}

@@ -148,6 +148,7 @@ impl RooftopApp {
         self.reset_msg_search_for_navigation(true);
         self.mark_startup_cache_dirty();
         self.auto_focus_chat = Some(At::Main);
+        self.switch_dm_info_scroll(with);
         let conv = self.chat_conv_key(true, with);
         self.restore_or_pin_chat_scroll(&conv);
         if self.home_live {
@@ -317,9 +318,13 @@ impl RooftopApp {
     }
 
     pub fn open_dm_request(&mut self, from: &str) {
+        self.leave_settings_if_needed();
         self.left_tab = LeftTab::Friends;
         self.active_view = ActiveView::Dm { with: from.to_string() };
         self.last_dm = Some(from.to_string());
+        self.switch_dm_info_scroll(from);
+        let conv = self.chat_conv_key(true, from);
+        self.restore_or_pin_chat_scroll(&conv);
         self.send_dm_history(from.to_string(), None);
     }
 }

@@ -76,6 +76,9 @@ struct ServerCardBody: View {
             }
             if app.serverConnected, let count = ServerCard.numbers(online: info.online, members: info.members, voice: info.voice, from: app.members) {
                 either(12) { numbers(count) }.font(.ui(.caption)).foregroundColor(palette.textMuted)
+                    .frame(minHeight: 16, alignment: .leading)
+            } else if !app.serverConnected {
+                Color.clear.frame(height: 16).accessibilityHidden(true)
             }
             if site != nil || hasRules {
                 either(14) {
@@ -155,7 +158,12 @@ struct ServerRulesWindow: View {
                 words(rules).background(GeometryReader { box in Color.clear.preference(key: CardHeight.self, value: box.size.height) })
             }
             .frame(maxHeight: height)
-            .onPreferenceChange(CardHeight.self) { if $0 > 0 { height = $0 } }
+            .onPreferenceChange(CardHeight.self) { next in
+                guard next > 0, abs(next - height) > 1 else { return }
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { height = next }
+            }
             Rectangle().fill(palette.border).frame(height: 1)
             CardButton(app.l10n.t("J'ai lu, j'entre", "I've read them, let me in"), nil, .main) { app.readRules(rules) }
                 .accessibilityIdentifier("server-rules-enter")

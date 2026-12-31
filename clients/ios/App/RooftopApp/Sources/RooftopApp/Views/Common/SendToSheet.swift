@@ -97,6 +97,7 @@ struct SendToSheet: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
             }
+            .id(filter)
             .scrollDismissesKeyboard(.interactively)
             .frame(maxHeight: .infinity)
             .disabled(sending)

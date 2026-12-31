@@ -209,7 +209,12 @@ impl RooftopApp {
                 self.close_menu();
                 self.close_msg_search();
                 self.pending_cached_landing = false;
+                let entering = self.active_view != ActiveView::Discover;
                 self.active_view = ActiveView::Discover;
+                if entering {
+                    let handle = self.discover_scroll.clone();
+                    self.set_scroll_handle_programmatic("discover-page", &handle, 0.0);
+                }
                 if self.directory.places.is_none() {
                     self.directory.places = self.directory.known.clone();
                 }

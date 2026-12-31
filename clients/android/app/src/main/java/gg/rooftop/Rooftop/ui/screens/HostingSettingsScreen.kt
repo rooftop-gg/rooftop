@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -164,7 +165,8 @@ internal fun HostingSettingsSubScreen(
             }
         }
 
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        val hostingScrollState = key(page) { rememberScrollState() }
+        Column(modifier = Modifier.fillMaxSize().verticalScroll(hostingScrollState).padding(horizontal = 16.dp, vertical = 6.dp)) {
             notice?.let { (isErr, msg) ->
                 Box(
                     modifier = Modifier

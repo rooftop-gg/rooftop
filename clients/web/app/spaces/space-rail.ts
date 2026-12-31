@@ -14,6 +14,12 @@ import { lang, t } from '../../words'
 import { $, addresses, kept, make, net, voice, voiceNet } from '../core'
 import { shell } from '../shell'
 import {
+  applySurfaceScroll,
+  captureSurfaceScroll,
+  enterSurfaceScroll,
+  normalizeScrollServerKey,
+} from '../shell/viewport-scroll'
+import {
   bindRailDrag, catchupItemsCache, catchupServersCache, clearPendingSpaceAction, discoverPanel, face, hasSpaceRail, home, iconButton, inboxState, isAfk, isFolderOpen, isSpaceMuted, isStandaloneServer, isTrustedRooftopServer, justToggled, loadSpaceFolders, loadSpaceOrder, lootPanel, marksOn, myStatus, online,
   openAddSpaceModal, openFolderMenu, openFoldersSig, openSpace, openSpaceMenu, paint, railOf, resolveAvatarUrl, roomIsNew, roomMembers, roomModalState, rooms,
   setPrefs, setTab, settingsControlsState, sidebarState, tagCount, textOf, toggleSpaceFolder, tr,
@@ -299,7 +305,14 @@ export function paintSpaceRail(visible: boolean): void {
     bindRailDrag(addWrap, addBtn, null, flat)
     nodes.push(addWrap)
   }
+  const prevRailScroll = host.clientHeight > 0 ? host.scrollTop : enterSurfaceScroll('spacerail', 'main')
+  if (host.clientHeight > 0) captureSurfaceScroll('spacerail', 'main', host)
   host.replaceChildren(...nodes)
+  applySurfaceScroll(host, prevRailScroll)
+  if (!host.dataset.scrollTracked) {
+    host.dataset.scrollTracked = '1'
+    host.addEventListener('scroll', () => captureSurfaceScroll('spacerail', 'main', host), { passive: true })
+  }
 }
 
 /** Rows built at a time: two screens of the tallest monitor (2160 px of 44 px rows is 49). */
@@ -308,13 +321,30 @@ const MEMBER_ROW_PX = 44
 let memberRows = MEMBER_ROWS
 let memberRowsOf = ''
 let moreMembers: IntersectionObserver | null = null
+let membersScrollWired = false
 
 export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: readonly string[]): void {
   const host = $('#memberspanel')
-  host.hidden = !visible
+  const serverScope = normalizeScrollServerKey(net.base)
+  if (!membersScrollWired) {
+    membersScrollWired = true
+    host.addEventListener('scroll', () => {
+      const cur = host.dataset.scrollScope ?? ''
+      if (cur) captureSurfaceScroll('members', cur, host)
+    }, { passive: true })
+  }
+  const wasHidden = host.hidden
+  if (!visible) {
+    const prevScope = host.dataset.scrollScope ?? serverScope
+    if (!wasHidden && prevScope) captureSurfaceScroll('members', prevScope, host)
+    host.hidden = true
+    const backdrop = document.getElementById('membersbackdrop')
+    if (backdrop) backdrop.hidden = true
+    return
+  }
+  host.hidden = false
   const backdrop = document.getElementById('membersbackdrop')
   if (backdrop) backdrop.hidden = !(visible && overlay)
-  if (!visible) return
   const roomBanSet = roomBans?.length ? new Set(roomBans) : null
   const list = [...net.members.values()].filter((m) => !m.banned && !m.left && (!roomBanSet || !roomBanSet.has(m.id)))
   const roles = net.roles
@@ -343,10 +373,24 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
     onlineList.map((m) => [m.id, m.name, m.admin, m.mod ?? false, m.bot ?? false, m.player ?? true, m.platformOwner ?? false, m.rooftopTeam ?? false, m.roleIds ?? [], m.early26 ?? false, m.o4b ?? false, m.werewolf ?? false, m.mood ?? '', m.voice?.channel ?? '', chName(m.voice?.channel), m.avatar ?? '', toneOf(m)]),
     offlineList.map((m) => [m.id, m.name, m.admin, m.mod ?? false, m.bot ?? false, m.player ?? true, m.rooftopTeam ?? false, m.roleIds ?? [], m.early26 ?? false, m.o4b ?? false, m.werewolf ?? false, m.mood ?? '', m.avatar ?? '']),
   ])
-  if (sig === sidebarState.membersPanelSig) return
+  const prevMemberScope = host.dataset.scrollScope ?? ''
+  if (sig === sidebarState.membersPanelSig) {
+    if ((wasHidden || prevMemberScope !== serverScope) && serverScope) {
+      host.dataset.scrollScope = serverScope
+      applySurfaceScroll(host, enterSurfaceScroll('members', serverScope))
+    }
+    return
+  }
   sidebarState.membersPanelSig = sig
+  if (prevMemberScope && prevMemberScope !== serverScope) {
+    captureSurfaceScroll('members', prevMemberScope, host)
+  } else if (prevMemberScope && !wasHidden) {
+    captureSurfaceScroll('members', prevMemberScope, host)
+  }
+  host.dataset.scrollScope = serverScope
+  const targetMemberScroll = serverScope ? enterSurfaceScroll('members', serverScope) : 0
   // Another server, or back at the top: the first rows are enough again.
-  if (memberRowsOf !== net.base || host.scrollTop < host.clientHeight) memberRows = MEMBER_ROWS
+  if (memberRowsOf !== net.base || targetMemberScroll < host.clientHeight) memberRows = MEMBER_ROWS
   memberRowsOf = net.base
   moreMembers?.disconnect()
   moreMembers = null
@@ -437,9 +481,8 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
   }
   build(memberRows)
   if (built < everyone.length) nodes.push(rest)
-  const from = host.scrollTop
   host.replaceChildren(...nodes)
-  host.scrollTop = from
+  applySurfaceScroll(host, targetMemberScroll)
   if (built >= everyone.length) return
   const observer = new IntersectionObserver((seen) => {
     if (!seen.some((one) => one.isIntersecting)) return

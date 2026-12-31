@@ -1095,10 +1095,10 @@ export function createServerSettingsController(deps: ServerSettingsDeps): Server
     const at = wanted && open.includes(wanted) ? wanted : open[0]!
     if (!modalEl) build(info)
     if (wanted || panes.size === 0) showTab(at)
-    if (focusIcon && iconPickBtn && !iconPickBtn.disabled) iconPickBtn.focus()
-    else if (at === 'danger') panes.get('danger')?.querySelector<HTMLButtonElement>('.ssm-delete-btn')?.focus()
-    else if (at === 'overview') nameInputEl?.focus()
-    else navEl?.querySelector<HTMLButtonElement>('.ssm-tab.on')?.focus()
+    if (focusIcon && iconPickBtn && !iconPickBtn.disabled) iconPickBtn.focus({ preventScroll: true })
+    else if (at === 'danger') panes.get('danger')?.querySelector<HTMLButtonElement>('.ssm-delete-btn')?.focus({ preventScroll: true })
+    else if (at === 'overview') nameInputEl?.focus({ preventScroll: true })
+    else navEl?.querySelector<HTMLButtonElement>('.ssm-tab.on')?.focus({ preventScroll: true })
   }
 
   const build = (info: ServerInfo): void => {

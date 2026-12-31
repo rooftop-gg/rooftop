@@ -403,7 +403,17 @@ impl RooftopApp {
         }
     }
 
+    /// Fetches a remote image without invalidating chat row measurements (safe for fixed-size
+    /// slots such as avatars, thumbnails, banners, pickers, and pre-sized attachments).
     pub fn fetch_remote_image(&self, url: String) {
+        let tx = self.async_tx.clone();
+        self.images.ensure_remote(url, self.http.client.clone(), move || {
+            let _ = tx.send(AsyncResult::RemoteImageReady { remeasure_chat: false });
+        });
+    }
+
+    /// Fetches an unsized inline chat image/GIF whose decoded dimensions may change row height.
+    pub fn fetch_remote_image_for_chat(&self, url: String) {
         let tx = self.async_tx.clone();
         self.images.ensure_remote(url, self.http.client.clone(), move || {
             let _ = tx.send(AsyncResult::RemoteImageReady { remeasure_chat: true });

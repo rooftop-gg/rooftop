@@ -73,6 +73,18 @@ pub struct RooftopApp {
     /// Per-server vertical scroll offset of the left channel list (bounded LRU).
     pub(super) rooms_scroll_memory: HashMap<String, (f32, u64)>,
     pub(super) rooms_scroll_seq: u64,
+    /// Deferred rooms sidebar restore waiting until `rooms_synced && !channels.is_empty()` so
+    /// loading frames never clamp the restored offset to 0.
+    pub(super) pending_rooms_scroll_restore: Option<(String, f32)>,
+    /// Per-server vertical scroll offset of the members sidebar (bounded LRU).
+    pub(super) members_scroll_memory: HashMap<String, (f32, u64)>,
+    pub(super) members_scroll_seq: u64,
+    /// Deferred members sidebar restore applied once the new server's members list arrives.
+    pub(super) pending_members_scroll_restore: Option<(String, f32)>,
+    /// Per-DM vertical scroll offset of the DM info right panel (bounded LRU).
+    pub(super) dm_info_scroll_memory: HashMap<String, (f32, u64)>,
+    pub(super) dm_info_scroll_seq: u64,
+    pub(super) dm_info_scroll_conv: String,
     pub chat_glide: motion::Glide,
     /// The thread's scrollbar thumb held by the mouse: where in the thumb it was taken, in pixels from its top.
     pub chat_scrollbar_drag: Option<f32>,
@@ -630,7 +642,7 @@ pub struct RooftopApp {
     pub presence_arrows: (bool, bool),
     pub friends_scroll: gpui::ScrollHandle,
     pub rooms_scroll: gpui::ScrollHandle,
-    pub scrollbars: HashMap<&'static str, scrollbar::ScrollbarState>,
+    pub scrollbars: HashMap<String, scrollbar::ScrollbarState>,
     // Auto-audio incident reporter per-session dedup (30-min TTL, max 3/session)
     pub audio_incident_dedup: HashMap<String, Instant>,
     pub audio_incidents_sent: u32,

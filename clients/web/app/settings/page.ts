@@ -222,7 +222,7 @@ export function clearSettingsSearch(refocus = false): void {
   const input = document.getElementById('settings-search-input') as HTMLInputElement | null
   if (input) {
     input.value = ''
-    if (refocus) input.focus()
+    if (refocus) input.focus({ preventScroll: true })
   }
   filterSettingsDom('')
 }
@@ -380,7 +380,7 @@ let settingsSavedScroll = 0
 /** Capture the active settings scroll position BEFORE hiding `#settings` (`display: none` zeroes scrollTop). */
 export function saveSettingsScroll(): void {
   const box = $('#settings')
-  if (box.hidden || !box.childElementCount) return
+  if (box.hidden || !box.childElementCount || box.clientHeight <= 0) return
   settingsSavedScroll = Math.max(box.scrollTop, box.querySelector<HTMLElement>('.secs')?.scrollTop ?? 0)
 }
 
@@ -655,6 +655,7 @@ export function paintSettings(opts?: { scrollTo?: SettingsTab; smooth?: boolean;
     accountState.currentSettingsSec = id
     accountState.pendingSettingsSub = null
     accountState.pendingAgentAutoScroll = false
+    settingsSavedScroll = 0
     const panel = pages.querySelector<HTMLElement>(`#settings-panel-${id}`)
     if (wasCapturing || !panel) {
       paintSettings({ scrollTo: id })
@@ -666,7 +667,7 @@ export function paintSettings(opts?: { scrollTo?: SettingsTab; smooth?: boolean;
       syncSettingsNavUI(id)
       roll().scrollTop = 0
     }
-    if (focusTab || hadTabFocus) document.getElementById(`settings-tab-${id}`)?.focus()
+    if (focusTab || hadTabFocus) document.getElementById(`settings-tab-${id}`)?.focus({ preventScroll: true })
     runMeters()
     syncRoute('push')
   }
@@ -861,8 +862,13 @@ export function paintSettings(opts?: { scrollTo?: SettingsTab; smooth?: boolean;
   } else {
     r.scrollTop = scrolled
   }
-  pages.onscroll = null
-  box.onscroll = null
+  const syncLiveScroll = (): void => {
+    if (!box.hidden && box.clientHeight > 0) {
+      settingsSavedScroll = Math.max(box.scrollTop, pages.scrollTop)
+    }
+  }
+  pages.onscroll = syncLiveScroll
+  box.onscroll = syncLiveScroll
 }
 
 // How the way to the voices is doing: on the settings, and on the plate when it is what spoils the sound.

@@ -34,6 +34,7 @@ mod folders;
 mod custom_servers;
 mod delete_account;
 mod viewer;
+mod scroll_stability;
 
 const ROOM: &str = "room-bench";
 

@@ -117,6 +117,7 @@ fun ServerSettingsScreen(
     val opened = remember { space.baseUrl }
     LaunchedEffect(space.baseUrl, rights.any) { if (space.baseUrl != opened || !rights.any) onBack() }
 
+    val mainScrollState = rememberScrollState()
     var hostingPage by remember { mutableStateOf<HostingSubPage?>(null) }
     val activeHostingPage = hostingPage
     if (activeHostingPage != null && rights.hosting && hostingActions != null) {
@@ -157,7 +158,7 @@ fun ServerSettingsScreen(
             if (busy) CircularProgressIndicator(color = p.accent, strokeWidth = 2.dp, modifier = Modifier.padding(end = 12.dp).size(18.dp))
         }
 
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(modifier = Modifier.fillMaxSize().verticalScroll(mainScrollState).padding(horizontal = 16.dp, vertical = 6.dp)) {
             if (rights.general) Part(words.general) {
                 Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     LogoTile(info.name, MediaUrls.fileUrl(space.baseUrl, false, info.icon))

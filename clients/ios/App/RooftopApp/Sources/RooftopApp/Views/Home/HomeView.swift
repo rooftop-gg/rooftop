@@ -41,7 +41,11 @@ public struct HomeView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    HomeFriendsRail(feed: feed) { activeChat = .direct(targetID: $0.id, title: $0.homeName, isGroup: false) }
+                    HomeFriendsRail(feed: feed) {
+                        let dest = ChatDestination.direct(targetID: $0.id, title: $0.homeName, isGroup: false)
+                        app.prehydrateChat(dest)
+                        activeChat = dest
+                    }
 
                     HomeHero(room: hero, free: feed.online, onOpen: { read($0.slug, $0.textID, $0.name) }, onAddServer: { addsServer = true }, onName: { namesRoom = true })
 
@@ -217,7 +221,9 @@ public struct HomeView: View {
                             if showChats {
                                 ForEach(feed.chats) { chat in
                                     Button {
-                                        activeChat = .direct(targetID: chat.id, title: chat.title, isGroup: chat.isGroup)
+                                        let dest = ChatDestination.direct(targetID: chat.id, title: chat.title, isGroup: chat.isGroup)
+                                        app.prehydrateChat(dest)
+                                        activeChat = dest
                                     } label: {
                                         row(at: chat.lastAt, badge: "\(chat.unread)", badgeColor: palette.danger) {
                                             RooftopAvatarView(name: chat.title, avatarID: chat.avatar, isHome: true, colorHex: chat.color, size: 36)
@@ -287,6 +293,7 @@ public struct HomeView: View {
             )) {
                 if let dest = activeChat {
                     ChatView(destination: dest)
+                        .id(dest.id)
                 }
             }
         }
@@ -294,7 +301,9 @@ public struct HomeView: View {
 
     private func read(_ slug: String, _ room: String, _ name: String) {
         app.selectSpace(slug: slug)
-        activeChat = .channel(serverURL: app.spaceBaseURL(for: slug), channelID: room, title: "#\(name)")
+        let dest = ChatDestination.channel(serverURL: app.spaceBaseURL(for: slug), channelID: room, title: "#\(name)")
+        app.prehydrateChat(dest)
+        activeChat = dest
     }
 
     @ViewBuilder

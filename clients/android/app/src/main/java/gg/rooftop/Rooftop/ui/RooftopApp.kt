@@ -56,6 +56,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -427,6 +428,8 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         wizzShakeY = 0f
     }
 
+    val tabStateHolder = rememberSaveableStateHolder()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -443,7 +446,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         }
         when {
             // Dedicated full-screen Voice / Screen-share room (zero overlap!)
-            ui.voiceScreenOpen && voice.active -> {
+            ui.voiceScreenOpen && voice.active -> key("voice:${voice.serverBase}:${voice.targetId}") {
                 VoiceRoomScreen(
                     ui = ui,
                     voice = voice,
@@ -637,7 +640,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
             }
 
             // Full-screen native Channel Chat (with right-side Members Drawer + imePadding!)
-            ui.openChannelId != null -> {
+            ui.openChannelId != null -> key("channel:${ui.activeSpace.baseUrl}:${ui.openChannelId}") {
                 ChannelChatScreen(
                     channelId = ui.openChannelId!!,
                     ui = ui,
@@ -656,7 +659,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
             }
 
             // Full-screen native DM / Group Chat (with imePadding!)
-            ui.openDmId != null -> {
+            ui.openDmId != null -> key("dm:${ui.openDmId}") {
                 val openWithId = ui.openDmId!!
                 val dmTitle = ui.dmName(openWithId, strings)
                 DmChatScreen(
@@ -791,7 +794,8 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                             .statusBarsPadding()
                             .padding(innerPadding)
                     ) {
-                        when (ui.selectedTab) {
+                        tabStateHolder.SaveableStateProvider(ui.selectedTab) {
+                            when (ui.selectedTab) {
                             MainTab.HOME -> HomeScreen(
                                 ui = ui,
                                 frontUrl = viewModel.http.frontUrl,
@@ -902,6 +906,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                 onOpenLook = { subScreen = ProfileSubScreen.LOOK },
                                 onOpenAccount = { subScreen = ProfileSubScreen.ACCOUNT },
                             )
+                            }
                         }
                     }
                 }

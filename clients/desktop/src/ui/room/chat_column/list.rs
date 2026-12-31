@@ -410,21 +410,31 @@ pub(in super::super) fn chat_row_list(
             app.chat_pinned_bottom = false;
             app.new_jump_pending = false;
             app.chat_glide.cancel();
-            let anchor_idx = restore
+            let exact_anchor_idx = restore
                 .anchor_key
                 .as_ref()
-                .and_then(|k| app.chat_list_rows.iter().position(|(rk, _)| rk == k))
-                .or_else(|| {
-                    restore
-                        .fallback_msg_id
-                        .and_then(|id| app.chat_msg_indices.get(&id).copied())
-                });
+                .and_then(|k| app.chat_list_rows.iter().position(|(rk, _)| rk == k));
+            let neighbor_fallback_idx = exact_anchor_idx.is_none().then(|| {
+                restore.fallback_msg_id.and_then(|target_id| {
+                    let ordered_ids: Vec<u64> = app
+                        .chat_list_rows
+                        .iter()
+                        .filter_map(|(rk, _)| match rk {
+                            ChatRowKey::Line(id) => Some(*id),
+                            _ => None,
+                        })
+                        .collect();
+                    let (resolved_id, _) =
+                        crate::ui::app::chat::scroll::resolve_anchor_message_id(
+                            &ordered_ids,
+                            target_id,
+                        )?;
+                    app.chat_msg_indices.get(&resolved_id).copied()
+                })
+            }).flatten();
+            let anchor_idx = exact_anchor_idx.or(neighbor_fallback_idx);
             if let Some(idx) = anchor_idx {
-                let offset_in_item = if restore
-                    .anchor_key
-                    .as_ref()
-                    .is_some_and(|k| app.chat_list_rows.get(idx).is_some_and(|(rk, _)| rk == k))
-                {
+                let offset_in_item = if exact_anchor_idx.is_some() {
                     restore.offset_in_item
                 } else {
                     0.0
@@ -491,8 +501,11 @@ pub(in super::super) fn chat_row_list(
     if reshaped {
         window.request_animation_frame();
     } else if !jump_settling {
-        // Older lines come by themselves near the top, as everywhere else: no button.
+        // Older lines come by themselves near the top only when scrolled up or content is short,
+        // never before the list has measured a valid viewport.
+        let vp_h = f32::from(app.chat_list.viewport_bounds().size.height);
         if has_older
+            && vp_h > 0.0
             && app.chat_px_above() < 160.0
             && first_id.is_some()
             && app.older_asked != first_id

@@ -825,9 +825,16 @@ pub(super) fn render_chat_column(
         .flatten()
         .map(|hex| crate::profiles::adapt_bg_surface(Some(hex), t.is_light).bg);
     let room_banner_el: Option<AnyElement> = (!is_dm && !is_fullscreen_active)
-        .then(|| current_channel.as_ref().and_then(|c| app.resolve_room_banner(c)))
-        .flatten()
-        .map(|im| super::room_head::room_banner_strip("room-banner-strip", im, t));
+        .then(|| {
+            current_channel.as_ref().and_then(|c| {
+                let has_banner = c.banner.as_deref().is_some_and(|s| !s.trim().is_empty());
+                has_banner.then(|| {
+                    let im = app.resolve_room_banner(c);
+                    super::room_head::room_banner_strip("room-banner-strip", im, t)
+                })
+            })
+        })
+        .flatten();
     let rtl = crate::i18n::is_rtl(app.store.lang);
     let mut sheet = div()
         .relative()

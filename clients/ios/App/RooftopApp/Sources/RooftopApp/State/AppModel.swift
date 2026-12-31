@@ -2664,8 +2664,9 @@ public final class AppModel: ObservableObject {
 
     public func refreshCatchup(serverSlug: String? = nil) async {
         guard account.signedIn else { return }
-        isLoadingCatchup = true
-        defer { isLoadingCatchup = false }
+        let showInitialLoader = catchup.items.isEmpty
+        if showInitialLoader { isLoadingCatchup = true }
+        defer { if showInitialLoader { isLoadingCatchup = false } }
         let cleanSlug = serverSlug?.trimmingCharacters(in: .whitespacesAndNewlines)
         let filter = (cleanSlug?.isEmpty == false) ? cleanSlug : nil
         let mine = signOuts
@@ -2690,6 +2691,17 @@ public final class AppModel: ObservableObject {
     }
 
     // MARK: - Chat Operations (Unified Server Channel & DM/Group)
+
+    /// Synchronously hydrates cached messages from local disk before `ChatView` mounts so Frame 0
+    /// anchors directly on real messages instead of a loading skeleton.
+    public func prehydrateChat(_ destination: ChatDestination) {
+        switch destination {
+        case .channel(let serverURL, let chID, _):
+            hydrateChannelMessagesFromDiskIfNeeded(serverURL: serverURL, channelID: chID)
+        case .direct(let targetID, _, _):
+            hydrateDMMessagesFromDiskIfNeeded(targetID: targetID)
+        }
+    }
 
     public func openChat(_ destination: ChatDestination) {
         roomVisit = nil

@@ -15,6 +15,249 @@ struct ChatScrollMetrics: Equatable, Sendable {
     }
 }
 
+/// Canonical scroll cause shared across all 4 Rooftop clients (`shared/scroll-contract.json`).
+public enum ScrollCause: String, Equatable, Sendable {
+    case user
+    case initialMount = "initial_mount"
+    case restore
+    case programmatic
+    case layoutClamp = "layout_clamp"
+}
+
+/// Which scroll-driven side effects are allowed for a given scroll cause.
+public struct ScrollCauseGates: Equatable, Sendable {
+    public let allowScrollbarReveal: Bool
+    public let allowLoadOlder: Bool
+    public let allowBannerCollapse: Bool
+
+    public init(allowScrollbarReveal: Bool, allowLoadOlder: Bool, allowBannerCollapse: Bool) {
+        self.allowScrollbarReveal = allowScrollbarReveal
+        self.allowLoadOlder = allowLoadOlder
+        self.allowBannerCollapse = allowBannerCollapse
+    }
+}
+
+public enum ChatScrollMode: String, Equatable, Sendable {
+    case pinnedBottom = "pinned_bottom"
+    case anchored
+}
+
+public enum IncomingScrollAction: String, Equatable, Sendable {
+    case followTail = "follow_tail"
+    case none
+}
+
+public struct SavedChatScrollState: Equatable, Sendable {
+    public let mode: ChatScrollMode
+    public let anchorID: Int64?
+    public let offsetInItem: CGFloat
+    public let scrollTop: CGFloat
+
+    public init(mode: ChatScrollMode, anchorID: Int64? = nil, offsetInItem: CGFloat = 0, scrollTop: CGFloat = 0) {
+        self.mode = mode
+        self.anchorID = anchorID
+        self.offsetInItem = offsetInItem
+        self.scrollTop = scrollTop
+    }
+}
+
+public struct ChatEnterPlan: Equatable, Sendable {
+    public let mode: ChatScrollMode
+    public let anchorID: Int64?
+    public let offsetInItem: CGFloat
+    public let scrollTop: CGFloat
+    public let animated: Bool
+    public let generation: UInt64
+    public let shouldFollowOnInit: Bool
+}
+
+public struct ResolvedAnchorTarget: Equatable, Sendable {
+    public let id: Int64
+    public let offsetInItem: CGFloat
+}
+
+/// Canonical single-writer viewport scroll session implementing `shared/scroll-contract.json`.
+public struct ViewportScrollSession: Sendable {
+    public private(set) var activeChatScope: String?
+    public private(set) var activeChatGeneration: UInt64 = 0
+    public private(set) var activeChatMode: ChatScrollMode = .pinnedBottom
+    public private(set) var activeChatAnchorID: Int64?
+    public private(set) var activeChatOffsetInItem: CGFloat = 0
+    public private(set) var activeChatLastNewestID: Int64 = 0
+    public private(set) var activeChatKnownNonces: Set<String> = []
+    public private(set) var activeJumpGeneration: UInt64?
+
+    private let maxEntries: Int
+    private var chatMemory: [String: SavedChatScrollState] = [:]
+    private var chatOrder: [String] = []
+    private var surfaceMemory: [String: [String: CGFloat]] = [:]
+    private var surfaceOrder: [String: [String]] = [:]
+    private var activeSurfaceScope: [String: String] = [:]
+
+    public init(maxEntries: Int = 256) {
+        self.maxEntries = max(1, maxEntries)
+    }
+
+    @discardableResult
+    public mutating func enterChat(
+        scope: String,
+        newestID: Int64,
+        pendingNonces: [String] = []
+    ) -> ChatEnterPlan {
+        activeChatGeneration &+= 1
+        activeChatScope = scope
+        activeChatLastNewestID = max(0, newestID)
+        activeChatKnownNonces = Set(pendingNonces)
+        activeJumpGeneration = nil
+
+        if let saved = chatMemory[scope], saved.mode == .anchored, let anchor = saved.anchorID {
+            touchChatOrder(scope)
+            activeChatMode = .anchored
+            activeChatAnchorID = anchor
+            activeChatOffsetInItem = saved.offsetInItem
+            return ChatEnterPlan(
+                mode: .anchored,
+                anchorID: anchor,
+                offsetInItem: saved.offsetInItem,
+                scrollTop: saved.scrollTop,
+                animated: false,
+                generation: activeChatGeneration,
+                shouldFollowOnInit: false
+            )
+        }
+
+        activeChatMode = .pinnedBottom
+        activeChatAnchorID = nil
+        activeChatOffsetInItem = 0
+        return ChatEnterPlan(
+            mode: .pinnedBottom,
+            anchorID: nil,
+            offsetInItem: 0,
+            scrollTop: 0,
+            animated: false,
+            generation: activeChatGeneration,
+            shouldFollowOnInit: false
+        )
+    }
+
+    public mutating func recordUserChatScroll(
+        scope: String,
+        pinnedBottom: Bool,
+        anchorID: Int64? = nil,
+        offsetInItem: CGFloat = 0,
+        scrollTop: CGFloat = 0
+    ) {
+        let state: SavedChatScrollState = pinnedBottom
+            ? SavedChatScrollState(mode: .pinnedBottom)
+            : SavedChatScrollState(mode: .anchored, anchorID: anchorID, offsetInItem: offsetInItem, scrollTop: max(0, scrollTop))
+        saveChatState(scope: scope, state: state)
+        if activeChatScope == scope {
+            activeChatMode = state.mode
+            activeChatAnchorID = state.anchorID
+            activeChatOffsetInItem = state.offsetInItem
+        }
+    }
+
+    public mutating func onIncomingMessage(
+        scope: String,
+        newestID: Int64,
+        hasNewer: Bool,
+        isJumping: Bool,
+        isDragging: Bool
+    ) -> IncomingScrollAction {
+        guard activeChatScope == scope else { return .none }
+        let prev = activeChatLastNewestID
+        if newestID > activeChatLastNewestID {
+            activeChatLastNewestID = newestID
+        }
+        guard newestID > prev else { return .none }
+        guard activeChatMode == .pinnedBottom, !hasNewer, !isJumping, !isDragging else {
+            return .none
+        }
+        return .followTail
+    }
+
+    public mutating func onOutboxUpdate(scope: String, pendingNonces: [String]) -> Bool {
+        guard activeChatScope == scope else { return false }
+        let prev = activeChatKnownNonces
+        activeChatKnownNonces = Set(pendingNonces)
+        let hasBrandNew = pendingNonces.contains { !prev.contains($0) }
+        if hasBrandNew {
+            activeChatMode = .pinnedBottom
+            activeChatAnchorID = nil
+            activeChatOffsetInItem = 0
+            saveChatState(scope: scope, state: SavedChatScrollState(mode: .pinnedBottom))
+        }
+        return hasBrandNew
+    }
+
+    @discardableResult
+    public mutating func armJump(scope: String) -> UInt64 {
+        guard activeChatScope == scope else { return 0 }
+        activeJumpGeneration = activeChatGeneration
+        return activeChatGeneration
+    }
+
+    public func isJumpCurrent(scope: String, generation: UInt64) -> Bool {
+        activeChatScope == scope && activeChatGeneration == generation && activeJumpGeneration == generation
+    }
+
+    @discardableResult
+    public mutating func enterSurface(surface: String, scope: String) -> CGFloat {
+        activeSurfaceScope[surface] = scope
+        if let saved = surfaceMemory[surface]?[scope] {
+            touchSurfaceOrder(surface: surface, scope: scope)
+            return saved
+        }
+        return 0
+    }
+
+    public mutating func recordUserSurfaceScroll(surface: String, scope: String, offset: CGFloat) {
+        let clamped = max(0, offset.isFinite ? offset : 0)
+        var map = surfaceMemory[surface] ?? [:]
+        map[scope] = clamped
+        surfaceMemory[surface] = map
+        touchSurfaceOrder(surface: surface, scope: scope)
+        if var order = surfaceOrder[surface], order.count > maxEntries {
+            while order.count > maxEntries {
+                let evicted = order.removeFirst()
+                surfaceMemory[surface]?.removeValue(forKey: evicted)
+            }
+            surfaceOrder[surface] = order
+        }
+    }
+
+    public func currentSurfaceOffset(surface: String) -> CGFloat {
+        guard let scope = activeSurfaceScope[surface] else { return 0 }
+        return surfaceMemory[surface]?[scope] ?? 0
+    }
+
+    private mutating func saveChatState(scope: String, state: SavedChatScrollState) {
+        chatMemory[scope] = state
+        touchChatOrder(scope)
+        while chatOrder.count > maxEntries {
+            let evicted = chatOrder.removeFirst()
+            chatMemory.removeValue(forKey: evicted)
+        }
+    }
+
+    private mutating func touchChatOrder(_ scope: String) {
+        if let idx = chatOrder.firstIndex(of: scope) {
+            chatOrder.remove(at: idx)
+        }
+        chatOrder.append(scope)
+    }
+
+    private mutating func touchSurfaceOrder(surface: String, scope: String) {
+        var order = surfaceOrder[surface] ?? []
+        if let idx = order.firstIndex(of: scope) {
+            order.remove(at: idx)
+        }
+        order.append(scope)
+        surfaceOrder[surface] = order
+    }
+}
+
 /// Pure, oscillation-free scroll state transitions for iOS `ChatView`.
 enum ChatScrollLogic {
     static let nearBottomThreshold: CGFloat = 80
@@ -24,6 +267,39 @@ enum ChatScrollLogic {
     static let bannerOverflowFloor: CGFloat = 120
     /// Upper message count bound where a conversation may still be shorter than one viewport.
     static let shortConversationMaxItems: Int = 20
+
+    static func scrollCauseGates(cause: ScrollCause) -> ScrollCauseGates {
+        let isUser = cause == .user
+        return ScrollCauseGates(
+            allowScrollbarReveal: isUser,
+            allowLoadOlder: isUser,
+            allowBannerCollapse: isUser
+        )
+    }
+
+    /// Resolves a saved message anchor ID against currently visible IDs, falling back to the nearest
+    /// surviving neighbor (never jumping to top or bottom when the anchor message was deleted).
+    static func resolveAnchorTarget(
+        savedID: Int64,
+        visibleIDs: [Int64],
+        offsetInItem: CGFloat = 0
+    ) -> ResolvedAnchorTarget? {
+        guard !visibleIDs.isEmpty else { return nil }
+        if visibleIDs.contains(savedID) {
+            return ResolvedAnchorTarget(id: savedID, offsetInItem: offsetInItem)
+        }
+        if let next = visibleIDs.first(where: { $0 > savedID }) {
+            return ResolvedAnchorTarget(id: next, offsetInItem: 0)
+        }
+        if let prev = visibleIDs.last(where: { $0 < savedID }) {
+            return ResolvedAnchorTarget(id: prev, offsetInItem: 0)
+        }
+        return nil
+    }
+
+    static func shouldScrollOnSubmit(isEditing: Bool) -> Bool {
+        !isEditing
+    }
 
     static func isNearBottom(distanceFromBottom: CGFloat, threshold: CGFloat = nearBottomThreshold) -> Bool {
         guard distanceFromBottom.isFinite else { return false }
@@ -36,13 +312,16 @@ enum ChatScrollLogic {
     /// The overflow floor scales dynamically with `bannerHeight` so even tall or Dynamic Type
     /// banners can never shrink `contentHeight` enough to drop `distanceFromBottom` back below
     /// `bannerExpandDistance` and re-trigger an infinite expand/collapse cycle.
+    /// Before initial scroll settles (`hasSettledInitialScroll == false`), never collapse the banner.
     static func nextBannerCollapsed(
         current: Bool,
         distanceFromBottom: CGFloat?,
         contentHeight: CGFloat,
         visibleHeight: CGFloat,
-        bannerHeight: CGFloat = 56
+        bannerHeight: CGFloat = 56,
+        hasSettledInitialScroll: Bool = true
     ) -> Bool {
+        guard hasSettledInitialScroll else { return false }
         guard visibleHeight.isFinite, visibleHeight > 0 else { return current }
         let safeBanner = bannerHeight.isFinite ? max(0, bannerHeight) : 0
         let minOverflow = max(bannerOverflowFloor, safeBanner + bannerCollapseDistance)

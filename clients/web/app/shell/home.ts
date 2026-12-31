@@ -7,6 +7,12 @@ import { splitHeroAndDiscover } from '../../../../shared/home-sections'
 import { tr } from '../../words'
 import { make } from '../core'
 import { keepCursor } from './dom'
+import {
+  applySurfaceScroll,
+  captureSurfaceScroll,
+  enterSurfaceScroll,
+  trackSurfaceScroll,
+} from './viewport-scroll'
 import { catchupSection } from './feed'
 import { freeFriendsBar, heroLaunch, heroLive, heroZeroFriendVoice } from './hero'
 import { launchForm } from './launch-form'
@@ -31,6 +37,7 @@ export function createHome(deps: ShellDeps): HomeScreen {
   view.hidden = true
   view.setAttribute('aria-label', tr('Accueil', 'Home'))
   document.querySelector<HTMLElement>('.ui')!.append(view)
+  trackSurfaceScroll('home', () => 'main', view)
 
   const state: Home['state'] = { open: false, launchOpen: false, copiedUntil: 0, quickVoiceBusy: false }
   /** Where one stood when it opened. */
@@ -51,8 +58,9 @@ export function createHome(deps: ShellDeps): HomeScreen {
     const wasHidden = view.hidden
     win.classList.toggle('home-open', state.open)
     view.hidden = !state.open
-    if (state.open && wasHidden && savedScrollTop > 0) {
-      view.scrollTop = savedScrollTop
+    if (state.open && wasHidden) {
+      const target = Math.max(savedScrollTop, enterSurfaceScroll('home', 'main'))
+      if (target > 0) applySurfaceScroll(view, target)
       savedScrollTop = 0
     }
   }
@@ -67,14 +75,21 @@ export function createHome(deps: ShellDeps): HomeScreen {
       deps.repaint()
       if (withLaunch) requestAnimationFrame(() => {
         if (!view.querySelector('.hv-launch')?.contains(document.activeElement)) {
-          view.querySelector<HTMLInputElement>('.hv-launch-input')?.focus()
+          view.querySelector<HTMLInputElement>('.hv-launch-input')?.focus({ preventScroll: true })
         }
       })
     },
     ensure() { if (!state.open) openAs(false) },
     close() {
       if (!state.open) return
-      savedScrollTop = view.scrollTop
+      // Only read `view.scrollTop` when still laid out; if CSS (`shell.css`) already hid
+      // `#homeview` via `display: none !important`, keep the passively tracked visible offset.
+      if (view.clientHeight > 0) {
+        savedScrollTop = view.scrollTop
+        captureSurfaceScroll('home', 'main', view)
+      } else {
+        savedScrollTop = enterSurfaceScroll('home', 'main')
+      }
       const hadLaunch = state.launchOpen
       state.open = false
       state.launchOpen = false
@@ -161,9 +176,19 @@ export function createHome(deps: ShellDeps): HomeScreen {
     }
     wrap.append(catchupBlock)
 
-    const prevScroll = view.scrollTop
+    const prevScroll = view.clientHeight > 0 ? view.scrollTop : Math.max(savedScrollTop, enterSurfaceScroll('home', 'main'))
+    const prevRailLeft = view.querySelector<HTMLElement>('.hv-rail')?.scrollLeft ?? 0
+    const prevFiltersLeft = view.querySelector<HTMLElement>('.hv-feed-filters')?.scrollLeft ?? 0
     view.replaceChildren(wrap)
-    if (prevScroll > 0) view.scrollTop = prevScroll
+    if (prevScroll > 0) applySurfaceScroll(view, prevScroll)
+    if (prevRailLeft > 0) {
+      const nextRail = view.querySelector<HTMLElement>('.hv-rail')
+      if (nextRail) nextRail.scrollLeft = prevRailLeft
+    }
+    if (prevFiltersLeft > 0) {
+      const nextFilters = view.querySelector<HTMLElement>('.hv-feed-filters')
+      if (nextFilters) nextFilters.scrollLeft = prevFiltersLeft
+    }
     putCursorBack()
 
     // « j0 »: nothing to catch up on yet, and no friend.

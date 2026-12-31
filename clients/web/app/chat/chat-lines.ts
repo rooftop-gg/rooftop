@@ -15,6 +15,13 @@ import { t, lang } from '../../words'
 import { win } from '../../scene'
 import { $, isUniversalLobbyRoom, kept, make, net, rooftop, voice } from '../core'
 import { shell } from '../shell'
+import {
+  captureVisibleChatScroll,
+  chatScrollScope,
+  enterChatScrollScope,
+  restoreChatScrollPosition,
+  withProgrammaticScroll,
+} from '../shell/viewport-scroll'
 import type { TalkView } from './talk-view'
 import {
   autoTranslateVisible, awayFromPresent, BLOCK, boardMode, boardView, callIn, cancelSmoothJump,
@@ -230,6 +237,7 @@ function paintMain(): void {
   // The friends' view reads only a conversation, never a room.
   const id = friend || inMessages ? null : channel?.id ?? null
   const showing = friend ? `@${friend}` : id ?? ''
+  const canonicalScope = friend ? chatScrollScope(true, '', friend) : id ? chatScrollScope(false, net.base, id) : ''
   $('#say').hidden = !showing || !canWriteHere
   // Live "is typing…" bar right above #say for DMs, groups, and room chats.
   const roomTyping = !friend && id ? net.typing(id).map((uid) => net.members.get(uid)?.name).filter((n): n is string => !!n) : []
@@ -245,19 +253,34 @@ function paintMain(): void {
   // Nothing to read yet: the big window says what fills this place.
   $('#talk').classList.toggle('empty', !showing)
   if (showing !== roomStageState.shownLines) {
+    if (roomStageState.shownLines && linesBox.clientHeight > 0) {
+      const prevRaw = roomStageState.shownLines
+      const prevScope = prevRaw.startsWith('@')
+        ? chatScrollScope(true, '', prevRaw.slice(1))
+        : chatScrollScope(false, net.base, prevRaw)
+      captureVisibleChatScroll(linesBox, prevScope, searchState.atTheEnd)
+    }
     if (boardMode && boardView.main) closeBoard()
     if (mainView.say.bar.plus.getAttribute('aria-expanded') === 'true') closeMenu()
     roomStageState.shownLines = showing
     mainView.cache.clear()
+    mainView.scroll.settle.cancel()
+    cancelAnimationFrame(searchState.holdFrame)
+    searchState.holdingEnd = false
+    delete linesBox.dataset.marks
     searchState.newSince = undefined
     searchState.newBanner = null
     searchState.manualUnreadChannel = null
     messageTextState.openedAtNew = false
     searchState.lastLine = 0
-    searchState.atTheEnd = true
+    const entered = canonicalScope ? enterChatScrollScope(canonicalScope) : null
+    searchState.atTheEnd = !entered || entered.mode === 'pinned_bottom'
     searchState.unreadBelow = 0
     cancelSmoothJump()
-    linesBox.replaceChildren()
+    withProgrammaticScroll(linesBox, () => {
+      linesBox.replaceChildren()
+      linesBox.scrollTop = 0
+    })
     syncJumpBottom()
   }
   // A conversation: joining their live voice room, calling, inviting into active voice room, from its head.
@@ -517,6 +540,16 @@ export function paintThread(view: TalkView, room?: Channel): void {
   if (count === messages.length && newest === state.lastLine && marks === (lines.dataset.marks ?? '')) {
     refreshInviteCards()
     refreshLinkCards()
+    // Returning to the same conversation after a full-screen overlay (`display: none` zeroed
+    // `scrollTop`): restore synchronously BEFORE the next paint so the scrollbar never flashes at 0.
+    if (view.main && lines.clientHeight > 0 && !hasActiveJumpForView(view) && lines.scrollTop === 0 && lines.scrollHeight > lines.clientHeight + 4) {
+      const scope = friend ? chatScrollScope(true, '', friend) : id ? chatScrollScope(false, net.base, id) : ''
+      if (scope) {
+        const res = restoreChatScrollPosition(lines, scope)
+        if (res === 'restored_up') state.atTheEnd = false
+        else if (res === 'pinned_bottom') state.atTheEnd = true
+      }
+    }
     // A line asked for that is already drawn (a result, a link): brought on screen all the same.
     if (!followJump(view)) syncJumpBottom(view)
     return
@@ -526,7 +559,10 @@ export function paintThread(view: TalkView, room?: Channel): void {
   const wasAway = state.paintedAway
   state.paintedAway = awayFromPresent(view)
   const jumpingNow = hasActiveJumpForView(view)
-  const pinned = !jumpingNow && (state.atTheEnd || (!wasAway && lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24))
+  const pinned = !jumpingNow && (
+    state.atTheEnd
+    || (!wasAway && count > 0 && lines.clientHeight > 0 && lines.scrollHeight > lines.clientHeight + 4 && lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24)
+  )
   const fromBottom = lines.scrollHeight - lines.scrollTop
   const growing = messages.length > count && newest > state.lastLine && state.lastLine > 0
   const arrived = growing ? messages.filter((m) => m.id > state.lastLine).length : 0
@@ -794,6 +830,26 @@ export function paintThread(view: TalkView, room?: Channel): void {
   lines.dispatchEvent(new Event('painted'))
   if (followJump(view)) return
   if (isJumpSettling(view)) { syncJumpBottom(view); return }
+  const activeScope = view.main
+    ? (friend ? chatScrollScope(true, '', friend) : id ? chatScrollScope(false, net.base, id) : '')
+    : ''
+  // Returning to a previously scrolled-up conversation restores its saved message anchor before
+  // any unread-divider or bottom snap can run. If `#lines` is still hidden during a mobile view
+  // switch (`clientHeight <= 0`), keep `atTheEnd = false` so `ResizeObserver` restores on reveal.
+  if (view.main && activeScope && !state.atTheEnd && !wasAway && count === 0 && messages.length > 0) {
+    state.holdingEnd = false
+    if (lines.clientHeight <= 0) {
+      messageTextState.openedAtNew = true
+      syncJumpBottom(view)
+      return
+    }
+    const res = restoreChatScrollPosition(lines, activeScope)
+    if (res === 'restored_up') {
+      messageTextState.openedAtNew = true
+      syncJumpBottom(view)
+      return
+    }
+  }
   // Opened where it was left: the first new line near the top, not the newest at the bottom.
   const firstNew = !view.main || messageTextState.openedAtNew ? null : lines.querySelector<HTMLElement>(':scope > .newsince')
   if (firstNew) {
@@ -801,7 +857,11 @@ export function paintThread(view: TalkView, room?: Channel): void {
     const top = firstNew.getBoundingClientRect().top - lines.getBoundingClientRect().top + lines.scrollTop
     if (top < lines.scrollHeight - lines.clientHeight) {
       state.atTheEnd = false
-      lines.scrollTop = Math.max(0, top - 12)
+      state.holdingEnd = false
+      withProgrammaticScroll(lines, () => {
+        lines.scrollTop = Math.max(0, top - 12)
+      })
+      if (activeScope) captureVisibleChatScroll(lines, activeScope, false)
       syncJumpBottom(view)
       return
     }
@@ -809,7 +869,9 @@ export function paintThread(view: TalkView, room?: Channel): void {
   if (pinned) scrollToEnd(view)
   else if (wasAway) syncJumpBottom(view)
   else {
-    lines.scrollTop = lines.scrollHeight - fromBottom
+    withProgrammaticScroll(lines, () => {
+      lines.scrollTop = lines.scrollHeight - fromBottom
+    })
     if (arrived > 0) state.unreadBelow += arrived
     syncJumpBottom(view)
   }

@@ -23,6 +23,11 @@ import { parseMessageLinks } from '../../../../shared/links'
 import { makeSmartLink, wordsAndCards } from '../../links'
 import { t, lang, locale } from '../../words'
 import { createJumpSettle } from './jump-guard'
+import {
+  chatScrollScope,
+  restoreChatScrollPosition,
+  withProgrammaticScroll,
+} from '../shell/viewport-scroll'
 import { make, net, norm } from '../core'
 import '../shell'
 import type { TalkView, Where } from './talk-view'
@@ -228,11 +233,18 @@ export const holdTheEnd = (): void => { for (const view of talkViews) holdEndOf(
 function holdEndOf(view: TalkView): void {
   const { state, lines } = view
   if (!state.atTheEnd || isJumpSettling(view)) return
+  if (lines.clientHeight <= 0) return
   state.holdingEnd = true
-  lines.scrollTop = lines.scrollHeight
+  withProgrammaticScroll(lines, () => {
+    lines.scrollTop = lines.scrollHeight
+  })
   cancelAnimationFrame(state.holdFrame)
   state.holdFrame = requestAnimationFrame(() => {
-    if (state.atTheEnd) lines.scrollTop = lines.scrollHeight
+    if (state.atTheEnd && lines.clientHeight > 0) {
+      withProgrammaticScroll(lines, () => {
+        lines.scrollTop = lines.scrollHeight
+      })
+    }
     state.holdingEnd = false
   })
 }
@@ -253,7 +265,7 @@ export function wireScroll(view: TalkView): () => void {
   button.type = 'button'
   wrap.append(button)
   lines.after(wrap)
-  const scroll = view.scroll = { smooth: false, timer: null, settle: createJumpSettle(lines), wrap, button }
+  const scroll = view.scroll = { smooth: false, timer: null, settle: createJumpSettle(lines, () => activeJumpScope(view)), wrap, button }
   button.addEventListener('click', () => {
     // Back to the present: the latest page comes, and the thread sits at its end.
     if (awayFromPresent(view)) {
@@ -285,7 +297,27 @@ export function wireScroll(view: TalkView): () => void {
   }
   lines.addEventListener('wheel', release, { passive: true })
   lines.addEventListener('touchstart', release, { passive: true })
-  const sized = new ResizeObserver(() => { holdEndOf(view); syncJumpBottom(view) })
+  let lastObservedHeight = lines.clientHeight
+  const sized = new ResizeObserver(() => {
+    const h = lines.clientHeight
+    const becameVisible = lastObservedHeight <= 0 && h > 0
+    lastObservedHeight = h
+    if (h <= 0) return
+    if (becameVisible && view.main && !hasActiveJumpForView(view)) {
+      const { friend, channel, base } = view.where()
+      const scope = friend ? chatScrollScope(true, '', friend) : channel ? chatScrollScope(false, base, channel) : ''
+      if (scope) {
+        const res = restoreChatScrollPosition(lines, scope)
+        if (res === 'restored_up') {
+          state.atTheEnd = false
+          syncJumpBottom(view)
+          return
+        }
+      }
+    }
+    holdEndOf(view)
+    syncJumpBottom(view)
+  })
   sized.observe(lines)
   return () => { release(); sized.disconnect() }
 }

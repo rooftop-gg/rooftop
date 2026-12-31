@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -344,10 +346,12 @@ fun ServersScreen(
                     }
                 }
             } else if (sp.categories.isNotEmpty()) {
+                val channelListState = key(sp.slug) { rememberLazyListState() }
                 val sections = remember(sp.channels, sp.categories) {
                     groupChannelsByCategories(sp.channels, sp.categories)
                 }
                 LazyColumn(
+                    state = channelListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -443,8 +447,10 @@ fun ServersScreen(
                     .sortedWith(compareBy<Channel> { it.position }.thenBy { it.name.lowercase() })
                 val voiceFirst = voiceChannels.isNotEmpty() && textChannels.isNotEmpty() &&
                     voiceChannels.first().position < textChannels.first().position
+                val channelListState = key(sp.slug) { rememberLazyListState() }
 
                 LazyColumn(
+                    state = channelListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),

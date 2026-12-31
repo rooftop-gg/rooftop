@@ -45,7 +45,7 @@ const SETTLE_WINDOW_MS = 950
  * Keeps a jumped-to message centered while late images, GIFs, embeds, or custom emojis
  * resize the thread, and cancels immediately on any manual scroll gesture or scope change.
  */
-export function createJumpSettle(linesBox: HTMLElement): JumpSettleController {
+export function createJumpSettle(linesBox: HTMLElement, getCurrentScope?: () => string): JumpSettleController {
   let active: { id: number; scope: string; until: number } | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let raf1 = 0
@@ -58,6 +58,10 @@ export function createJumpSettle(linesBox: HTMLElement): JumpSettleController {
   const recenterNow = (): void => {
     if (!active) return
     if (performance.now() > active.until) {
+      cancel()
+      return
+    }
+    if (getCurrentScope && getCurrentScope() !== active.scope) {
       cancel()
       return
     }

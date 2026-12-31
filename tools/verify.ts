@@ -103,6 +103,7 @@ if (runE2e) {
     { name: 'Playwright E2E: emerald voice return banner & OS safe areas', cmd: ['node', 'tests/voice-banner.mjs'] },
     { name: 'Playwright E2E: cross-platform layout & regression guardrails', cmd: ['node', 'tests/e2e-guardrails.mjs'] },
     { name: 'Playwright E2E: jump-to-message centering & reaction layout/dismissal guardrails', cmd: ['node', 'tests/chat-jump-reactions.mjs'] },
+    { name: 'Playwright E2E: cross-screen scroll stability frame-trace guardrails', cmd: ['node', 'tests/scroll-stability.mjs'] },
     { name: 'Playwright E2E: Ambiances presets in Appearance, custom auto-contrast & mobile containment', cmd: ['node', 'tests/ambiances.mjs'] },
     { name: 'Playwright E2E: open-core chat translation (desktop, mobile, SQLite cache)', cmd: ['node', 'tests/translate-e2e.mjs'] },
     { name: 'Playwright E2E: a wizz is a line of the room chat', cmd: ['node', 'tests/wizz-line.mjs'] },

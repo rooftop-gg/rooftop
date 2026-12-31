@@ -26,9 +26,19 @@ struct SheetPage<Content: View, Foot: View>: View {
             top
             ScrollView { measured(content, by: CardHeight.self) }
                 .scrollDismissesKeyboard(.interactively)
-                .onPreferenceChange(CardHeight.self) { if $0 > 0 { height = $0 } }
+                .onPreferenceChange(CardHeight.self) { next in
+                    guard next > 0, abs(next - height) > 1 else { return }
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) { height = next }
+                }
             measured(foot, by: FootHeight.self)
-                .onPreferenceChange(FootHeight.self) { footHeight = $0 }
+                .onPreferenceChange(FootHeight.self) { next in
+                    guard abs(next - footHeight) > 1 else { return }
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) { footHeight = next }
+                }
         }
         .background(palette.surface.ignoresSafeArea())
         .presentationDetents([.height(tall)])

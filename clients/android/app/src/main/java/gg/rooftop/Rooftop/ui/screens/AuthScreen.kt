@@ -194,10 +194,11 @@ fun AuthScreen(
                 return@Box
             }
 
+            val authScrollState = key(ui.authStep) { rememberScrollState() }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(authScrollState)
                     .padding(horizontal = 24.dp)
                     .padding(top = if (low) 12.dp else 36.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

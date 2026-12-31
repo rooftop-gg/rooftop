@@ -33,7 +33,10 @@ impl RooftopApp {
             ActiveView::Home => "home".into(),
             ActiveView::Discover => "discover".into(),
             ActiveView::Loot => "loot".into(),
-            ActiveView::Room { channel_id, .. } => format!("room:{channel_id}"),
+            ActiveView::Room { channel_id, .. } => format!(
+                "room:{}:{channel_id}",
+                super::scroll::normalize_server_scroll_key(&self.active_server_url)
+            ),
             ActiveView::Dm { with } => format!("dm:{with}"),
         }
     }
@@ -139,13 +142,15 @@ impl RooftopApp {
                     self.writing.staged_for = wr.staged_for.take();
                     self.writing.translating = wr.translating.take();
                 }
-                self.pin_chat_to_bottom();
                 self.auto_focus_chat = Some(At::Main);
             }
             self.active_draft_key = next_key;
         }
         let view_key = self.active_view_transition_key();
         if view_key != self.last_view_key {
+            self.chat_glide.cancel();
+            self.settings_smooth_scroll.cancel();
+            self.reset_all_scrollbar_interactions();
             self.msg_selection = None;
             self.writing.forget_edit();
             if let Some((wr, edit)) = carried.as_mut().and_then(|wr| wr.editing.take().map(|edit| (wr, edit))) {
@@ -165,7 +170,12 @@ impl RooftopApp {
             // Clear the red "NOUVEAU / NEW" unread divider for the thread we are leaving.
             if let Some(prev_dm) = self.last_view_key.strip_prefix("dm:") {
                 self.room_fresh_id.remove(&format!("dm:{prev_dm}"));
-            } else if let Some(prev_room) = self.last_view_key.strip_prefix("room:").map(str::to_string) {
+            } else if let Some(prev_room_rest) = self.last_view_key.strip_prefix("room:") {
+                let prev_room = prev_room_rest
+                    .rsplit_once(':')
+                    .map(|(_, ch)| ch)
+                    .unwrap_or(prev_room_rest)
+                    .to_string();
                 let still_unread = self.room_has_new(&prev_room)
                     || self.room_mention_count(&prev_room) > 0
                     || self.is_manual_unread(&prev_room);
@@ -184,8 +194,39 @@ impl RooftopApp {
             self.older_asked = None;
             self.older_anchor = None;
             self.recent_msg_ids.clear();
-            if matches!(self.active_view, ActiveView::Dm { .. } | ActiveView::Room { .. }) {
-                self.pin_chat_to_bottom();
+            // Single-writer viewport transition: preserve outgoing scroll safely and restore or
+            // pin the destination thread without ever clobbering an active jump or saved scroll-up.
+            match self.active_view.clone() {
+                ActiveView::Dm { with } => {
+                    self.switch_dm_info_scroll(&with);
+                    let conv = self.chat_conv_key(true, &with);
+                    let jump_active = self.has_active_jump_for(&with);
+                    let restoring_this = self
+                        .chat_scroll_restore
+                        .as_ref()
+                        .is_some_and(|r| r.conv == conv);
+                    if !jump_active && !restoring_this {
+                        self.restore_or_pin_chat_scroll(&conv);
+                    }
+                }
+                ActiveView::Room { channel_id, .. } => {
+                    let conv = self.room_chat_conv_key(&channel_id);
+                    let text_ch = self
+                        .text_channel_for_room(&channel_id)
+                        .unwrap_or_else(|| channel_id.clone());
+                    let jump_active = self.has_active_jump_for(&text_ch)
+                        || self.has_active_jump_for(&channel_id);
+                    let restoring_this = self
+                        .chat_scroll_restore
+                        .as_ref()
+                        .is_some_and(|r| r.conv == conv);
+                    if !jump_active && !restoring_this && !self.new_jump_pending {
+                        self.restore_or_pin_chat_scroll(&conv);
+                    }
+                }
+                _ => {
+                    self.detach_chat_scroll_for_navigation();
+                }
             }
         }
     }
@@ -255,20 +296,37 @@ impl RooftopApp {
             window.focus(&fh, cx);
         }
         let mut scroll_animating = false;
-        if self.chat_pinned_bottom && self.writing.editing.is_none() {
-            self.chat_glide.cancel();
-            self.chat_list.scroll_to_end();
-        } else if !self.chat_pinned_bottom {
-            let prev_below = self.chat_px_below();
-            let stepped = self.chat_glide.step(&self.chat_list, self.chat_px_above(), prev_below);
-            scroll_animating |= stepped;
-            let next_below = self.chat_px_below();
-            if stepped && next_below < prev_below && next_below <= 24.0 {
-                self.chat_pinned_bottom = true;
-                self.on_chat_pinned_changed(false);
+        let viewing_chat = matches!(self.active_view, ActiveView::Room { .. } | ActiveView::Dm { .. });
+        if viewing_chat {
+            if self.chat_pinned_bottom && self.writing.editing.is_none() {
+                self.chat_glide.cancel();
+                // ListAlignment::Bottom already stays tail-anchored when `logical_scroll_top` is
+                // at/past the last item; only resnap if an external layout delta drifted off bottom.
+                let item_count = self.chat_list.item_count();
+                if item_count > 0
+                    && self.chat_list.logical_scroll_top().item_ix < item_count
+                    && self.chat_px_below() > 1.0
+                {
+                    self.chat_list.scroll_to_reveal_item(item_count - 1);
+                }
+            } else if !self.chat_pinned_bottom {
+                let prev_below = self.chat_px_below();
+                let stepped = self.chat_glide.step(&self.chat_list, self.chat_px_above(), prev_below);
+                scroll_animating |= stepped;
+                let next_below = self.chat_px_below();
+                if stepped && next_below < prev_below && next_below <= 24.0 {
+                    self.chat_pinned_bottom = true;
+                    self.on_chat_pinned_changed(false);
+                }
             }
+        } else {
+            self.chat_glide.cancel();
         }
-        scroll_animating |= self.settings_smooth_scroll.step(&self.settings_scroll);
+        if self.active_view == ActiveView::Settings {
+            scroll_animating |= self.settings_smooth_scroll.step(&self.settings_scroll);
+        } else {
+            self.settings_smooth_scroll.cancel();
+        }
         scroll_animating |= self.dm_dock_follow();
         if scroll_animating {
             let ent = cx.entity().downgrade();

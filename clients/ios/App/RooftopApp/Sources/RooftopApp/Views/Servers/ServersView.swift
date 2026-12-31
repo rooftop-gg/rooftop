@@ -343,6 +343,7 @@ public struct ServersView: View {
                     .padding(.vertical, 10)
                     .padding(.bottom, app.voice.session != nil ? 76 : 16)
                 }
+                .id(app.selectedSpaceSlug)
                 .scrollBounceBasedOnSize()
             }
         }
@@ -413,7 +414,9 @@ public struct ServersView: View {
         let unread = muted ? 0 : (app.channelReads[ch.id]?.unread ?? 0)
         let tagged = muted ? 0 : (app.channelReads[ch.id]?.tagged ?? 0)
         return Button {
-            activeChat = .channel(serverURL: app.activeServerURL, channelID: ch.id, title: "#\(ch.name)")
+            let dest = ChatDestination.channel(serverURL: app.activeServerURL, channelID: ch.id, title: "#\(ch.name)")
+            app.prehydrateChat(dest)
+            activeChat = dest
         } label: {
             HStack(spacing: 10) {
                 let chIcon: String = {

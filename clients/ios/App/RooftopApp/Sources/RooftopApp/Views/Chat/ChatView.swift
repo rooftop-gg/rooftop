@@ -39,6 +39,11 @@ public struct ChatView: View {
     @State private var bottom = BottomWatch()
     @State private var reactionPickerTarget: ChatItem?
     @State private var hasScrolledToInitialBottom = false
+    @State private var hasSettledInitialScroll = false
+    @State private var lastKnownNewestID: Int64 = 0
+    @State private var scrollGen: UInt64 = 0
+    @State private var scrollTask: Task<Void, Never>?
+    @State private var guideBackTask: Task<Void, Never>?
     @State private var jumpToMessageID: Int64?
     @State private var pendingJumpMessageID: Int64?
     @State private var highlightedMessageID: Int64?
@@ -50,11 +55,14 @@ public struct ChatView: View {
     /// The guide of the Lobby left for the keyboard: back only at the last message, where it moves nothing one reads.
     @State private var guideAway = false
     @State private var bannerCollapsedByScroll = false
-    @State private var scrollViewportHeight: CGFloat = 0
-    @State private var scrollContentHeight: CGFloat = 0
-    @State private var isUserDragging = false
+    @State private var scrollPhaseInteracting = false
+    @GestureState private var dragGestureActive = false
     @State private var olderMessagesAnchorID: Int64?
     @State private var knownHeldNonces: Set<String> = []
+
+    private var isUserDragging: Bool {
+        scrollPhaseInteracting || dragGestureActive
+    }
 
     public init(destination: ChatDestination) {
         self.destination = destination
@@ -419,17 +427,26 @@ public struct ChatView: View {
                         // Few messages sit just above where one writes. Tall rooms skip minHeight so viewport
                         // height updates never force a LazyVStack relayout pass (3493 + scroll-loop fix).
                         .frame(
-                            minHeight: ChatScrollLogic.shouldApplyMinHeight(
+                            minHeight: bottom.shortListMinHeight(
                                 hasAnyMessages: hasAnyMessages,
-                                itemCount: messages.count + heldForTarget.count,
-                                contentHeight: scrollContentHeight,
-                                viewportHeight: scrollViewportHeight
-                            ) ? scrollViewportHeight : nil,
+                                itemCount: messages.count + heldForTarget.count
+                            ),
                             alignment: hasAnyMessages ? .bottom : .top
                         )
                     }
                     .coordinateSpace(name: "chatScroll")
                     .modifier(ChatScrollMetricsModifier(onMetrics: handleScrollMetrics))
+                    .modifier(ChatScrollPhaseModifier(onInteractingChanged: { interacting in
+                        scrollPhaseInteracting = interacting
+                        if interacting {
+                            cancelPendingScrolls()
+                            if isSettlingJump {
+                                jumpSettleTask?.cancel()
+                                jumpSettleTask = nil
+                                isSettlingJump = false
+                            }
+                        }
+                    }))
                     .background(GeometryReader { vp in
                         Color.clear
                             .onAppear { updateViewportHeight(vp.size.height) }
@@ -437,24 +454,36 @@ public struct ChatView: View {
                     })
                     .onPreferenceChange(BottomAnchorMaxYKey.self) { maxY in
                         if #available(iOS 18.0, *) { return }
-                        guard roomBannerURL != nil, scrollViewportHeight > 0 else { return }
-                        let distance = maxY.map { $0 - scrollViewportHeight }
+                        let vpH = bottom.viewportHeight
+                        guard roomBannerURL != nil, vpH > 0 else { return }
+                        let distance = maxY.map { $0 - vpH }
                         let next = ChatScrollLogic.nextBannerCollapsed(
                             current: bannerCollapsedByScroll,
                             distanceFromBottom: distance,
-                            contentHeight: scrollContentHeight,
-                            visibleHeight: scrollViewportHeight
+                            contentHeight: bottom.contentHeight,
+                            visibleHeight: vpH,
+                            hasSettledInitialScroll: hasSettledInitialScroll
                         )
                         if next != bannerCollapsedByScroll {
                             bannerCollapsedByScroll = next
                         }
                     }
                     .onChange(of: targetKey) { _ in
+                        cancelPendingScrolls()
+                        cancelJump()
+                        highlightClearTask?.cancel()
+                        highlightClearTask = nil
+                        highlightedMessageID = nil
                         bannerCollapsedByScroll = false
-                        scrollContentHeight = 0
+                        bottom.resetForConversationSwitch()
+                        hasScrolledToInitialBottom = false
+                        hasSettledInitialScroll = false
+                        wasHasNewer = app.hasNewerMessages(for: destination)
                         olderMessagesAnchorID = nil
-                        isUserDragging = false
+                        scrollPhaseInteracting = false
+                        lastKnownNewestID = messages.last?.id ?? 0
                         knownHeldNonces = Set(heldForTarget.map(\.nonce))
+                        guideAway = false
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .modifier(ChatScrollAnchorModifier())
@@ -462,16 +491,16 @@ public struct ChatView: View {
                     .background(WayBackReader(way: way))
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 6)
+                            .updating($dragGestureActive) { _, active, _ in
+                                active = true
+                            }
                             .onChanged { _ in
-                                isUserDragging = true
+                                cancelPendingScrolls()
                                 if isSettlingJump {
                                     jumpSettleTask?.cancel()
                                     jumpSettleTask = nil
                                     isSettlingJump = false
                                 }
-                            }
-                            .onEnded { _ in
-                                isUserDragging = false
                             }
                     )
                     .onChange(of: messages.count) { count in
@@ -484,23 +513,25 @@ public struct ChatView: View {
                         }
                         if let anchorID = olderMessagesAnchorID {
                             olderMessagesAnchorID = nil
-                            DispatchQueue.main.async {
-                                proxy.scrollTo(anchorID, anchor: .top)
-                            }
+                            let visible = messages.map(\.id)
+                            let target = ChatScrollLogic.resolveAnchorTarget(savedID: anchorID, visibleIDs: visible)?.id ?? anchorID
+                            scheduleScroll(proxy: proxy, target: target, anchor: .top, animated: false, delayMs: 0)
                         }
                     }
                     .onChange(of: app.aroundMissID(for: destination)) { missID in
                         handleAroundMiss(missID)
                     }
-                    .onChange(of: messages.last?.id) { _ in
+                    .onChange(of: messages.last?.id) { newLast in
+                        let nextID = newLast ?? 0
+                        let prevID = lastKnownNewestID
+                        if nextID > lastKnownNewestID { lastKnownNewestID = nextID }
                         let nowHasNewer = app.hasNewerMessages(for: destination)
                         let finishedForwardPaging = wasHasNewer && !nowHasNewer
                         wasHasNewer = nowHasNewer
+                        guard nextID > prevID, hasScrolledToInitialBottom else { return }
                         guard !shouldSuppressBottomSnap && !finishedForwardPaging && !isUserDragging else { return }
-                        if bottom.isNear || !hasScrolledToInitialBottom {
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-                            }
+                        if bottom.isNear {
+                            scheduleScrollToBottom(proxy: proxy, animated: true, delayMs: 0)
                         }
                     }
                     .onChange(of: app.hasNewerMessages(for: destination)) { hasNewer in
@@ -516,9 +547,8 @@ public struct ChatView: View {
                                 app.jumpToPresent(for: destination)
                             }
                             hasScrolledToInitialBottom = true
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-                            }
+                            hasSettledInitialScroll = true
+                            scheduleScrollToBottom(proxy: proxy, animated: true, delayMs: 0)
                         }
                     }
                     // Where it stands is said under the message: what is said may take more room than before.
@@ -529,18 +559,12 @@ public struct ChatView: View {
                             suppressBottomSnap: shouldSuppressBottomSnap,
                             isUserDragging: isUserDragging
                         ) else { return }
-                        DispatchQueue.main.async {
-                            guard !shouldSuppressBottomSnap && !isUserDragging else { return }
-                            proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-                        }
+                        scheduleScrollToBottom(proxy: proxy, animated: false, delayMs: 0)
                     }
                     // The files about to leave take their room over the last messages, which stay in sight.
                     .onChange(of: outgoing.items.count) { _ in
-                        guard bottom.isNear && !shouldSuppressBottomSnap else { return }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                            guard !shouldSuppressBottomSnap else { return }
-                            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom) }
-                        }
+                        guard bottom.isNear && !shouldSuppressBottomSnap && !isUserDragging else { return }
+                        scheduleScrollToBottom(proxy: proxy, animated: true, delayMs: 120)
                     }
                     .onChange(of: jumpToMessageID) { targetID in
                         guard let targetID else { return }
@@ -555,28 +579,25 @@ public struct ChatView: View {
                     .onReceive(bottom.$isNear) { if $0 { bringGuideBack(proxy) } }
                     .onChange(of: composerFocused) { focused in
                         if focused { guideAway = true } else { bringGuideBack(proxy) }
-                        if focused && bottom.isNear && !shouldSuppressBottomSnap {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                                guard !shouldSuppressBottomSnap else { return }
-                                withAnimation(.easeOut(duration: 0.2)) {
-                                    proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-                                }
-                            }
+                        if focused && bottom.isNear && !shouldSuppressBottomSnap && !isUserDragging {
+                            scheduleScrollToBottom(proxy: proxy, animated: true, delayMs: 150)
                         }
                     }
                     .onAppear {
                         draft = app.draft(for: destination)
                         knownHeldNonces = Set(heldForTarget.map(\.nonce))
                         app.openChat(destination)
+                        let currentLastID = messages.last?.id ?? 0
+                        if currentLastID > lastKnownNewestID { lastKnownNewestID = currentLastID }
                         if let pending = app.pendingJumpTarget, pending.key == targetKey {
                             app.pendingJumpTarget = nil
                             startJump(to: pending.messageID, proxy: proxy)
-                        } else if hasAnyMessages && !shouldSuppressBottomSnap {
+                        } else if !hasScrolledToInitialBottom && hasAnyMessages && !shouldSuppressBottomSnap {
+                            // Returning from a pushed screen (e.g. RoomSettingsView) already has hasScrolledToInitialBottom == true
+                            // and must preserve the reader's scroll position. On first open, align to bottom immediately
+                            // without animation (iOS 18+ defaultScrollAnchor already lands there; iOS 16-17 snaps once).
                             hasScrolledToInitialBottom = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                guard !shouldSuppressBottomSnap else { return }
-                                proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-                            }
+                            scheduleInitialBottomSettle(proxy: proxy)
                         }
                         #if DEBUG
                         if ProcessInfo.processInfo.environment["ROOFTOP_DEBUG_FOCUS_COMPOSER"] == "1" {
@@ -587,7 +608,10 @@ public struct ChatView: View {
                         #endif
                     }
                     .onDisappear {
+                        cancelPendingScrolls()
                         cancelJump()
+                        highlightClearTask?.cancel()
+                        highlightClearTask = nil
                         if editingItem == nil {
                             app.setDraft(draft, for: destination)
                         }
@@ -839,30 +863,119 @@ public struct ChatView: View {
         }
     }
 
+    private func cancelPendingScrolls() {
+        scrollGen &+= 1
+        scrollTask?.cancel()
+        scrollTask = nil
+        guideBackTask?.cancel()
+        guideBackTask = nil
+    }
+
+    private func scheduleScroll<ID: Hashable & Sendable>(
+        proxy: ScrollViewProxy,
+        target: ID,
+        anchor: UnitPoint,
+        animated: Bool,
+        delayMs: Int
+    ) {
+        scrollGen &+= 1
+        let gen = scrollGen
+        scrollTask?.cancel()
+        scrollTask = Task { @MainActor in
+            if delayMs > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMs))
+            } else {
+                await Task.yield()
+            }
+            guard !Task.isCancelled, scrollGen == gen, !isUserDragging else { return }
+            if animated {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    proxy.scrollTo(target, anchor: anchor)
+                }
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    proxy.scrollTo(target, anchor: anchor)
+                }
+            }
+        }
+    }
+
+    private func scheduleScrollToBottom(proxy: ScrollViewProxy, animated: Bool, delayMs: Int) {
+        scrollGen &+= 1
+        let gen = scrollGen
+        scrollTask?.cancel()
+        scrollTask = Task { @MainActor in
+            if delayMs > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMs))
+            } else {
+                await Task.yield()
+            }
+            guard !Task.isCancelled, scrollGen == gen, !shouldSuppressBottomSnap, !isUserDragging else { return }
+            if animated {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
+                }
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
+                }
+            }
+            hasSettledInitialScroll = true
+        }
+    }
+
+    private func scheduleInitialBottomSettle(proxy: ScrollViewProxy) {
+        scrollGen &+= 1
+        let gen = scrollGen
+        scrollTask?.cancel()
+        scrollTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled, scrollGen == gen, !shouldSuppressBottomSnap, !isUserDragging else { return }
+            if #available(iOS 18.0, *) {
+                // On iOS 18+, `defaultScrollAnchor(.bottom, for: .initialOffset)` anchors Frame 0.
+                // Only snap if the scroll view actually landed away from bottom (e.g., after uncached skeleton).
+                if !bottom.isNear {
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
+                    }
+                }
+            } else {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
+                }
+            }
+            hasSettledInitialScroll = true
+        }
+    }
+
     /// Once the keyboard is down and the messages stand still.
     private func bringGuideBack(_ proxy: ScrollViewProxy) {
         guard guideAway else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            guard guideAway, !composerFocused, !isUserDragging, bottom.isNear else { return }
+        let gen = scrollGen
+        guideBackTask?.cancel()
+        guideBackTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, scrollGen == gen, guideAway, !composerFocused, !isUserDragging, bottom.isNear else { return }
             guideAway = false
             guard !isHome, app.isLobby(targetKey, on: serverBase) else { return }
-            DispatchQueue.main.async { proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom) }
+            scheduleScrollToBottom(proxy: proxy, animated: false, delayMs: 0)
         }
     }
 
     private func updateViewportHeight(_ raw: CGFloat) {
-        let next = ChatScrollLogic.stabilizedViewportHeight(current: scrollViewportHeight, measured: raw)
-        if next != scrollViewportHeight {
-            scrollViewportHeight = next
-        }
+        bottom.updateViewportHeight(raw)
     }
 
     private func handleScrollMetrics(_ metrics: ChatScrollMetrics) {
-        let roundedContent = floor(metrics.contentHeight)
-        if abs(roundedContent - scrollContentHeight) >= 2 {
-            scrollContentHeight = roundedContent
-        }
-        updateViewportHeight(metrics.visibleHeight)
+        bottom.updateMetrics(contentHeight: metrics.contentHeight, visibleHeight: metrics.visibleHeight)
         let near = ChatScrollLogic.isNearBottom(distanceFromBottom: metrics.distanceFromBottom)
         bottom.set(near)
         if near && app.hasNewerMessages(for: destination) && !isSettlingJump && pendingJumpMessageID == nil {
@@ -873,7 +986,8 @@ public struct ChatView: View {
                 current: bannerCollapsedByScroll,
                 distanceFromBottom: metrics.distanceFromBottom,
                 contentHeight: metrics.contentHeight,
-                visibleHeight: metrics.visibleHeight
+                visibleHeight: metrics.visibleHeight,
+                hasSettledInitialScroll: hasSettledInitialScroll
             )
             if nextCollapsed != bannerCollapsedByScroll {
                 bannerCollapsedByScroll = nextCollapsed
@@ -1140,11 +1254,7 @@ public struct ChatView: View {
                     Button {
                         cancelJump()
                         app.jumpToPresent(for: destination)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-                            }
-                        }
+                        scheduleScrollToBottom(proxy: proxy, animated: true, delayMs: 120)
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.down")
@@ -1177,14 +1287,9 @@ public struct ChatView: View {
         guard !shouldSuppressBottomSnap else { return }
         if !hasScrolledToInitialBottom && count > 0 {
             hasScrolledToInitialBottom = true
-            DispatchQueue.main.async {
-                guard !shouldSuppressBottomSnap else { return }
-                proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                guard !shouldSuppressBottomSnap else { return }
-                proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom)
-            }
+            let currentLastID = messages.last?.id ?? 0
+            if currentLastID > lastKnownNewestID { lastKnownNewestID = currentLastID }
+            scheduleScrollToBottom(proxy: proxy, animated: false, delayMs: 0)
         }
     }
 
@@ -1372,7 +1477,8 @@ public struct ChatView: View {
                                     maxPixelSize: AnimatedImageDecoder.inlineGifMaxPixelSize
                                 )
                                     .allowsHitTesting(false)
-                                    .frame(maxWidth: min(240, DmSide.media), minHeight: 120, maxHeight: 220)
+                                    .frame(width: min(240, DmSide.media), height: 180)
+                                    .background(palette.surfaceElevated)
                                     .contentShape(Rectangle())
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
@@ -1821,6 +1927,7 @@ public struct ChatView: View {
         }
         guard !text.isEmpty || (editingItem == nil && outgoing.hasReady) else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let wasEditing = editingItem != nil
         if let editing = editingItem {
             app.editMessage(in: destination, id: editing.id, newText: text)
             editingItem = nil
@@ -1838,8 +1945,8 @@ public struct ChatView: View {
             draft = ""
             app.clearDraft(for: destination)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            withAnimation { proxy.scrollTo("BOTTOM_ANCHOR", anchor: .bottom) }
+        if ChatScrollLogic.shouldScrollOnSubmit(isEditing: wasEditing) {
+            scheduleScrollToBottom(proxy: proxy, animated: true, delayMs: 60)
         }
     }
 
@@ -3155,13 +3262,61 @@ private struct WayBackReader: View {
     }
 }
 
-/// Whether the end of the conversation is on screen.
+/// Whether the end of the conversation is on screen, plus unobserved layout geometry so scrolling
+/// never forces full `ChatView.body` recomposition.
 @MainActor
 private final class BottomWatch: ObservableObject {
     @Published private(set) var isNear = true
+    private(set) var viewportHeight: CGFloat = 0
+    private(set) var contentHeight: CGFloat = 0
 
     func set(_ near: Bool) {
         if near != isNear { isNear = near }
+    }
+
+    func updateViewportHeight(_ raw: CGFloat) {
+        let next = ChatScrollLogic.stabilizedViewportHeight(current: viewportHeight, measured: raw)
+        if next != viewportHeight {
+            viewportHeight = next
+        }
+    }
+
+    func updateMetrics(contentHeight rawContent: CGFloat, visibleHeight rawVisible: CGFloat) {
+        let rounded = floor(rawContent)
+        if rounded.isFinite, rounded >= 0, abs(rounded - contentHeight) >= 2 {
+            contentHeight = rounded
+        }
+        updateViewportHeight(rawVisible)
+    }
+
+    func shortListMinHeight(hasAnyMessages: Bool, itemCount: Int) -> CGFloat? {
+        ChatScrollLogic.shouldApplyMinHeight(
+            hasAnyMessages: hasAnyMessages,
+            itemCount: itemCount,
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight
+        ) ? viewportHeight : nil
+    }
+
+    func resetForConversationSwitch() {
+        contentHeight = 0
+        isNear = true
+    }
+}
+
+/// Tracks genuine touch interaction phase on iOS 18+ so `isUserDragging` can never get stuck `true`
+/// when `UIScrollView` cancels a SwiftUI `DragGesture`.
+private struct ChatScrollPhaseModifier: ViewModifier {
+    let onInteractingChanged: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                onInteractingChanged(phase == .interacting || phase == .tracking)
+            }
+        } else {
+            content
+        }
     }
 }
 

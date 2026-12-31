@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "description": "Canonical SOTA 2026 cross-platform viewport scroll stability contract (Web TS, Desktop Rust GPUI, iOS SwiftUI, Android Kotlin Compose).",
+  "invariants": {
+    "singleWriterPerScope": true,
+    "captureBeforeHide": true,
+    "zeroAnimationOnScreenSwitch": true,
+    "programmaticScrollSuppressesOverlayReveal": true,
+    "programmaticScrollSuppressesLoadOlder": true,
+    "boundedLruDefaultCap": 256
+  },
+  "cases": [
+    {
+      "id": "chat_open_fresh_pins_bottom",
+      "description": "Opening a fresh chat scope with no saved state pins to bottom with zero animation and bumps generation.",
+      "steps": [
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:general", "newestId": 50, "pendingNonces": [] }
+      ],
+      "expect": {
+        "mode": "pinned_bottom",
+        "animated": false,
+        "generation": 1,
+        "shouldFollowOnInit": false
+      }
+    },
+    {
+      "id": "chat_switch_preserves_scrolled_up_anchor",
+      "description": "Scrolling up in A, switching to B, then returning to A restores A's exact message anchor and offset.",
+      "steps": [
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:general", "newestId": 80, "pendingNonces": [] },
+        { "op": "user_scroll_chat", "scope": "room:https://alpha.rooftop.gg:general", "pinnedBottom": false, "anchorId": 20, "offsetInItem": 12, "scrollTop": 640 },
+        { "op": "enter_chat", "scope": "dm:ada", "newestId": 30, "pendingNonces": [] },
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:general", "newestId": 85, "pendingNonces": [] }
+      ],
+      "expect": {
+        "mode": "anchored",
+        "anchorId": 20,
+        "offsetInItem": 12,
+        "animated": false,
+        "generation": 3
+      }
+    },
+    {
+      "id": "chat_switch_deleted_anchor_falls_back_to_neighbor",
+      "description": "When the saved anchor message was deleted while away, resolve cleanly to the nearest surviving message (never bottom or 0).",
+      "steps": [
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:general", "newestId": 80, "pendingNonces": [] },
+        { "op": "user_scroll_chat", "scope": "room:https://alpha.rooftop.gg:general", "pinnedBottom": false, "anchorId": 20, "offsetInItem": 14, "scrollTop": 640 },
+        { "op": "enter_surface", "surface": "settings", "scope": "settings:profile" },
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:general", "newestId": 80, "pendingNonces": [] },
+        { "op": "resolve_anchor", "visibleIds": [18, 19, 21, 22, 23] }
+      ],
+      "expect": {
+        "resolvedId": 21,
+        "resolvedOffsetInItem": 0,
+        "mode": "anchored"
+      }
+    },
+    {
+      "id": "chat_same_channel_id_different_servers_isolated",
+      "description": "Identical channel IDs on two servers have isolated scroll states and never leak offsets.",
+      "steps": [
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:general", "newestId": 80, "pendingNonces": [] },
+        { "op": "user_scroll_chat", "scope": "room:https://alpha.rooftop.gg:general", "pinnedBottom": false, "anchorId": 15, "offsetInItem": 8, "scrollTop": 400 },
+        { "op": "enter_chat", "scope": "room:https://beta.rooftop.gg:general", "newestId": 40, "pendingNonces": [] }
+      ],
+      "expect": {
+        "mode": "pinned_bottom",
+        "animated": false,
+        "generation": 2
+      }
+    },
+    {
+      "id": "chat_live_message_while_scrolled_up_never_yanks",
+      "description": "A live incoming message arriving while scrolled up never yanks the reader to bottom.",
+      "steps": [
+        { "op": "enter_chat", "scope": "dm:ada", "newestId": 40, "pendingNonces": [] },
+        { "op": "user_scroll_chat", "scope": "dm:ada", "pinnedBottom": false, "anchorId": 10, "offsetInItem": 4, "scrollTop": 220 },
+        { "op": "incoming_message", "scope": "dm:ada", "newestId": 41, "hasNewer": false, "isJumping": false, "isDragging": false }
+      ],
+      "expect": {
+        "action": "none",
+        "mode": "anchored"
+      }
+    },
+    {
+      "id": "chat_live_message_while_pinned_follows_tail",
+      "description": "A genuinely newer live message while pinned at bottom follows tail cleanly.",
+      "steps": [
+        { "op": "enter_chat", "scope": "dm:ada", "newestId": 40, "pendingNonces": [] },
+        { "op": "incoming_message", "scope": "dm:ada", "newestId": 41, "hasNewer": false, "isJumping": false, "isDragging": false }
+      ],
+      "expect": {
+        "action": "follow_tail",
+        "mode": "pinned_bottom"
+      }
+    },
+    {
+      "id": "chat_cached_open_with_same_newest_id_never_spurious_scrolls",
+      "description": "Re-observing the already-known newestId right after opening a cached chat produces zero scroll actions.",
+      "steps": [
+        { "op": "enter_chat", "scope": "dm:ada", "newestId": 40, "pendingNonces": [] },
+        { "op": "incoming_message", "scope": "dm:ada", "newestId": 40, "hasNewer": false, "isJumping": false, "isDragging": false }
+      ],
+      "expect": {
+        "action": "none",
+        "mode": "pinned_bottom"
+      }
+    },
+    {
+      "id": "chat_preexisting_outbox_never_snaps_on_open",
+      "description": "Pre-existing pending/failed outgoing messages on open do not trigger an optimistic send scroll; only a brand-new nonce does.",
+      "steps": [
+        { "op": "enter_chat", "scope": "dm:ada", "newestId": 40, "pendingNonces": ["n-old-1"] },
+        { "op": "outbox_update", "scope": "dm:ada", "pendingNonces": ["n-old-1"] }
+      ],
+      "expect": {
+        "outboxShouldSnap": false
+      }
+    },
+    {
+      "id": "chat_brand_new_outbox_message_snaps_bottom",
+      "description": "Adding a brand-new outgoing message snaps to bottom; editing an existing message while scrolled up does not.",
+      "steps": [
+        { "op": "enter_chat", "scope": "dm:ada", "newestId": 40, "pendingNonces": ["n-old-1"] },
+        { "op": "user_scroll_chat", "scope": "dm:ada", "pinnedBottom": false, "anchorId": 12, "offsetInItem": 0, "scrollTop": 300 },
+        { "op": "outbox_update", "scope": "dm:ada", "pendingNonces": ["n-old-1", "n-new-2"] }
+      ],
+      "expect": {
+        "outboxShouldSnap": true,
+        "mode": "pinned_bottom"
+      }
+    },
+    {
+      "id": "chat_switch_mid_jump_invalidates_stale_generation",
+      "description": "Switching away while a jump settle is active increments generation so stale settle callbacks are rejected.",
+      "steps": [
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:ch1", "newestId": 80, "pendingNonces": [] },
+        { "op": "arm_jump", "scope": "room:https://alpha.rooftop.gg:ch1", "targetId": 12 },
+        { "op": "enter_chat", "scope": "room:https://alpha.rooftop.gg:ch2", "newestId": 80, "pendingNonces": [] }
+      ],
+      "expect": {
+        "staleJumpAccepted": false,
+        "mode": "pinned_bottom",
+        "generation": 2
+      }
+    },
+    {
+      "id": "list_surface_switch_isolates_servers_and_restores_on_return",
+      "description": "Switching a shared list surface (sidebar/members) from Server A to Server B resets to 0 on fresh B and restores A on return.",
+      "steps": [
+        { "op": "enter_surface", "surface": "sidebar", "scope": "server:https://alpha.rooftop.gg" },
+        { "op": "user_scroll_surface", "surface": "sidebar", "scope": "server:https://alpha.rooftop.gg", "offset": 420 },
+        { "op": "enter_surface", "surface": "sidebar", "scope": "server:https://beta.rooftop.gg" },
+        { "op": "assert_surface_offset", "surface": "sidebar", "expectedOffset": 0 },
+        { "op": "enter_surface", "surface": "sidebar", "scope": "server:https://alpha.rooftop.gg" }
+      ],
+      "expect": {
+        "surfaceOffset": 420
+      }
+    },
+    {
+      "id": "programmatic_scroll_suppresses_scrollbar_reveal_and_load_older",
+      "description": "Programmatic restore/reset must never trigger overlay scrollbar reveal or loadOlder pagination.",
+      "steps": [
+        { "op": "check_cause_gates", "cause": "restore" }
+      ],
+      "expect": {
+        "allowScrollbarReveal": false,
+        "allowLoadOlder": false,
+        "allowBannerCollapse": false
+      }
+    },
+    {
+      "id": "user_scroll_allows_scrollbar_reveal_and_load_older",
+      "description": "Genuine user scroll input enables scrollbar reveal, loadOlder pagination, and banner collapse.",
+      "steps": [
+        { "op": "check_cause_gates", "cause": "user" }
+      ],
+      "expect": {
+        "allowScrollbarReveal": true,
+        "allowLoadOlder": true,
+        "allowBannerCollapse": true
+      }
+    }
+  ]
+}

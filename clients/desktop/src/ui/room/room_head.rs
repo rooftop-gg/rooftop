@@ -308,7 +308,7 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
             .w_full()
             .flex()
             .flex_col()
-            .child(room_banner_strip("room-head-banner", im, t))
+            .child(room_banner_strip("room-head-banner", Some(im), t))
             .child(head)
             .into_any_element(),
         None => head.into_any_element(),
@@ -316,7 +316,9 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
 }
 
 /// A room's banner, a strip across the top of its stage or of its text.
-pub(super) fn room_banner_strip(id: &'static str, im: Arc<RenderImage>, t: ThemeTokens) -> AnyElement {
+/// Reserves the exact 88 px strip height even while the banner image is downloading so the
+/// chat viewport below never shifts when the image arrives.
+pub(super) fn room_banner_strip(id: &'static str, im: Option<Arc<RenderImage>>, t: ThemeTokens) -> AnyElement {
     div()
         .id(id)
         .flex_shrink_0()
@@ -326,7 +328,7 @@ pub(super) fn room_banner_strip(id: &'static str, im: Arc<RenderImage>, t: Theme
         .border_b_1()
         .border_color(t.hairline())
         .bg(t.c(t.s2))
-        .child(img(im).size_full().object_fit(ObjectFit::Cover))
+        .when_some(im, |d, img_data| d.child(img(img_data).size_full().object_fit(ObjectFit::Cover)))
         .into_any_element()
 }
 

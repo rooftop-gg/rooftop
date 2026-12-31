@@ -42,14 +42,23 @@ struct DiscoverServersView: View {
     }
 
     var body: some View {
-        List {
-            controlsSection
-            listSection
+        ScrollViewReader { proxy in
+            List {
+                controlsSection
+                    .id("discover-top")
+                listSection
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .background(palette.bg)
+            .onChange(of: sort) { _ in
+                proxy.scrollTo("discover-top", anchor: .top)
+            }
+            .onChange(of: activeTag) { _ in
+                proxy.scrollTo("discover-top", anchor: .top)
+            }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .background(palette.bg)
         .navigationTitle(app.l10n.t("Découvrir", "Discover"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

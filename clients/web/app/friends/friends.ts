@@ -12,6 +12,12 @@ import { t, lang } from '../../words'
 import { win } from '../../scene'
 import { $, act, addresses, kept, make, net, norm, rooftop, voice } from '../core'
 import {
+  applySurfaceScroll,
+  captureSurfaceScroll,
+  enterSurfaceScroll,
+  trackSurfaceScroll,
+} from '../shell/viewport-scroll'
+import {
   accountState, openTeamPage, askNotifyLater, callIn, closeDm, conversation, copyInvite, face, fold,
   friendSearchBar, friendState, goToFriend, hallState, hangUp, home, inboxState, isAfk, lastNoteWith,
   leads, marksOn, mayOpenTeamPage, me, menu, moreButton, myRoom, named, NOTIFY_ASKED, openDm, openProfileCard, outranks, paint,
@@ -296,7 +302,7 @@ function friendsPart(box: HTMLElement, typing: boolean): void {
       if (name) { friendsState.friendNote = ''; friendsState.friendTyped = pseudoIn(name); home.add(name) }
     })
     box.append(form)
-    if (typing) setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length) }, 0)
+    if (typing) setTimeout(() => { input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length) }, 0)
     if (friendsState.friendNote) box.append(make('p', 'bad', friendsState.friendNote))
     const mine = act(t.myLink, false, () => copyInvite(mine, t.myLink, `${addresses.site}/i/@${encodeURIComponent(kept.get('rooftop.name'))}`))
     mine.id = 'mylink'
@@ -421,8 +427,13 @@ let friendsShown = ''
 let friendsScrollTop = 0
 let friendsWasOpen = false
 /** The friends' view: the list takes the column, in both sizes; in the small one a conversation takes it in turn. */
+let friendsScrollWired = false
 export function paintFriends(): void {
   const box = $('#friends')
+  if (!friendsScrollWired) {
+    friendsScrollWired = true
+    trackSurfaceScroll('friends', () => 'main', box)
+  }
   if (!accountState.inside) {
     friendsWasOpen = false
     box.hidden = true
@@ -436,7 +447,12 @@ export function paintFriends(): void {
   const open = inboxState.tab === 'friends' && !(screensState.watching.length && win.classList.contains('compact')) && !(conversation() && win.classList.contains('compact'))
   if (!open) {
     if (friendsWasOpen) {
-      friendsScrollTop = box.scrollTop
+      if (box.clientHeight > 0) {
+        friendsScrollTop = box.scrollTop
+        captureSurfaceScroll('friends', 'main', box)
+      } else {
+        friendsScrollTop = enterSurfaceScroll('friends', 'main')
+      }
       friendsWasOpen = false
     }
     if (document.activeElement instanceof HTMLElement && box.contains(document.activeElement)) {
@@ -448,15 +464,18 @@ export function paintFriends(): void {
   box.hidden = false
   const reopened = !friendsWasOpen
   friendsWasOpen = true
+  if (reopened) {
+    friendsScrollTop = Math.max(friendsScrollTop, enterSurfaceScroll('friends', 'main'))
+  }
   const shown = JSON.stringify([home.version, friendsState.friendNote, friendsState.addOpen, hallState.friendSearch, roomModalState.cbSortMode, blockedSectionOpen, kept.get(NOTIFY_ASKED), rooftop.notifyState(), marksOn(), conversation(), nicknamesSig()])
   if (shown === friendsShown && box.childElementCount > 0) {
     if (reopened && friendsScrollTop > 0) {
-      box.scrollTop = friendsScrollTop
+      applySurfaceScroll(box, friendsScrollTop)
       friendsScrollTop = 0
     }
     return
   }
-  const prevScroll = reopened ? friendsScrollTop : box.scrollTop
+  const prevScroll = reopened ? friendsScrollTop : (box.clientHeight > 0 ? box.scrollTop : enterSurfaceScroll('friends', 'main'))
   if (reopened) friendsScrollTop = 0
   friendsShown = shown
   const typing = document.activeElement?.id === 'addfriend'
@@ -464,10 +483,10 @@ export function paintFriends(): void {
   const searching = searchEl ? [searchEl.selectionStart ?? searchEl.value.length, searchEl.selectionEnd ?? searchEl.value.length] as const : null
   box.replaceChildren()
   friendsPart(box, typing)
-  if (prevScroll > 0) box.scrollTop = prevScroll
+  if (prevScroll > 0) applySurfaceScroll(box, prevScroll)
   if (searching !== null) {
     const inp = box.querySelector<HTMLInputElement>('#friendfind')
-    if (inp) { inp.focus(); inp.setSelectionRange(searching[0], searching[1]) }
+    if (inp) { inp.focus({ preventScroll: true }); inp.setSelectionRange(searching[0], searching[1]) }
   }
 }
 export function typingDots(): HTMLElement {

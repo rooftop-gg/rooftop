@@ -140,6 +140,7 @@ fn add_link_preview_sized(
         }
         gallery = gallery.child(row);
     }
+    let has_thumb_slot = lp.image.is_some() && photos.is_empty();
     let thumb_im = lp.image.as_ref().filter(|_| photos.is_empty()).and_then(|iu| {
         app.fetch_remote_image(iu.clone());
         app.images.get_remote(iu)
@@ -177,7 +178,7 @@ fn add_link_preview_sized(
             })
             .flex()
             .flex_col()
-            .when_some(thumb_im, |c, im| {
+            .when(has_thumb_slot, |c| {
                 c.child(
                     div()
                         .w_full()
@@ -191,7 +192,9 @@ fn add_link_preview_sized(
                                 .rounded(px(7.))
                                 .bg(t.c(t.s0))
                                 .overflow_hidden()
-                                .child(img(im).size_full().rounded(px(7.)).object_fit(ObjectFit::Cover))
+                                .when_some(thumb_im, |d, im| {
+                                    d.child(img(im).size_full().rounded(px(7.)).object_fit(ObjectFit::Cover))
+                                })
                                 .when(
                                     matches!(prov, EmbedProvider::YouTube | EmbedProvider::Twitch)
                                         || (prov == EmbedProvider::TikTok && lp.badge.as_deref() == Some("VIDEO")),

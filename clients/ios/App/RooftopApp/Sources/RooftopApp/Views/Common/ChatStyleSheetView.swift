@@ -90,6 +90,7 @@ public struct ChatStyleSheetView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 20)
                 }
+                .id(activeTab)
             }
             .padding(.top, 8)
             .background(palette.bg)

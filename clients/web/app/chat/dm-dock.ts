@@ -489,7 +489,7 @@ export function paintDmDock(): void {
       const grew = !was || was.childElementCount < dock.bubbles.length
       pile.dataset.key = pileKey
       pile.replaceChildren(...dock.bubbles.map(bubbleOf))
-      requestAnimationFrame(() => { pile.scrollTop = pile.scrollHeight - pile.clientHeight - (grew ? 0 : fromEnd) })
+      pile.scrollTop = Math.max(0, pile.scrollHeight - pile.clientHeight - (grew ? 0 : fromEnd))
     }
     for (const one of pile.querySelectorAll<HTMLElement>('.dmd-bubble')) paintState(one, one.dataset.id!)
     parts.push(pile)
