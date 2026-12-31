@@ -2784,16 +2784,22 @@ files:
         assert_eq!(number("IntOp $R5 $R5 + 1\n        Sleep ") * number("${AndIf} $R5 < "), 5_000);
         assert!(nsi.lines().filter(|l| l.contains("nsExec::")).all(|l| l.contains(" /TIMEOUT=5000 ")));
 
+        // Whoever ends the app, installer or uninstaller, forgets its session right after.
+        let uninstalls = &nsi[nsi.find("Section \"Uninstall\"").unwrap()..];
+        for ends in [by_hand, uninstalls] {
+            let forced = ends.find("taskkill.exe\" /F /IM").unwrap();
+            assert!(ends.find("!insertmacro ForgetEndedSession").is_some_and(|forgets| forgets > forced));
+        }
         // What it looks for in the file is what the app writes there.
+        let forgets = &nsi[nsi.find("!macro ForgetEndedSession").unwrap()..nsi.find("!macroend").unwrap()];
         let word = format!("$APPDATA\\rooftop-native\\{}", rooftop_core::crash_guard::SESSION_ALIVE_FILE);
-        let deleted = at(&format!("Delete \"{word}\""));
-        assert!(deleted > forced);
+        let deleted = forgets.find(&format!("Delete \"{word}\"")).unwrap();
         let forgiven = |ui_missed: u32| {
             let mut left = serde_json::json!({"version": "3910", "system": "rust-windows-x86_64", "started_at_secs": 1});
             left["ui_missed"] = ui_missed.into();
             let left: rooftop_core::crash_guard::SessionSentinel = serde_json::from_value(left).unwrap();
             let left = serde_json::to_string(&left).unwrap();
-            by_hand[forced..deleted]
+            forgets[..deleted]
                 .lines()
                 .filter_map(|l| l.split_once("If} $2 == '")?.1.strip_suffix('\''))
                 .any(|sought| sought.len() == 14 && left.contains(sought))

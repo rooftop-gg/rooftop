@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "ios",
+      "kind": "fixed",
+      "fr": "Un serveur que tu as quitté ne se rouvre plus tout seul sur ton iPhone.",
+      "en": "A server you left no longer opens again by itself on your iPhone.",
+      "es": "Un servidor del que saliste ya no se vuelve a abrir solo en tu iPhone.",
+      "es-419": "Un servidor del que saliste ya no se vuelve a abrir solo en tu iPhone.",
+      "pt": "Um servidor de que você saiu não abre mais sozinho no seu iPhone.",
+      "pt-PT": "Um servidor de que saíste já não volta a abrir sozinho no teu iPhone.",
+      "de": "Ein Server, den du verlassen hast, öffnet sich auf deinem iPhone nicht mehr von selbst.",
+      "ja": "退出したサーバーが、iPhoneで勝手にまた開かなくなりました。",
+      "zh-CN": "你已退出的服务器不会再在 iPhone 上自行打开。",
+      "zh-TW": "你已離開的伺服器不會再在 iPhone 上自行開啟。",
+      "ar": "الخادم الذي غادرته لم يعد يُفتح من تلقاء نفسه على جهاز iPhone."
+    }
+  ]
+}

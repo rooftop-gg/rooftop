@@ -100,6 +100,8 @@ export function switchNet(first: Net): SwitchNet {
     voice: (state, resume) => current.voice(state, resume),
     send: (message) => current.send(message),
     trySend: (message) => current.trySend(message),
+    check: () => current.check(),
+    get heardAt() { return current.heardAt },
     on(handler) { messageHandlers.add(handler); return () => messageHandlers.delete(handler) },
     onStatus(handler) { statusHandlers.add(handler); return () => statusHandlers.delete(handler) },
     onChange(handler) { changeHandlers.add(handler); return () => changeHandlers.delete(handler) },

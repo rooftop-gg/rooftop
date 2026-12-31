@@ -75,14 +75,9 @@ export async function openMicStreamForDevice(
   }
 }
 
-/** Expected OS/tab background mic suspension (`hidden=true`) recovers silently via `micWatch()`. */
-export function shouldReportMicTrackEnded(inCall: boolean, hidden: boolean): boolean {
-  return inCall && !hidden
-}
-
 /** The microphone opened: the one chosen, else the system's, through the noise suppression. */
 export const openCapture = (call: Call) => {
-  const { devices, ios, phone, settings, changed, emitError } = call
+  const { devices, ios, settings, changed } = call
 
   /** The capture as chosen, rebinding by label if deviceId rotated, else OS default. */
   const capture = async (ai: boolean, exactDeviceId?: string): Promise<{ stream: MediaStream; how: 'saved' | 'rebound' | 'comms' | 'default' }> => {
@@ -156,51 +151,7 @@ export const openCapture = (call: Call) => {
         }
       }
       let intentionalStop = false
-      // A phone gives the microphone back only to the page in front: coming back opens it again (micWatch). On a
-      // computer the page is often behind a game: it is taken again at once.
-      const awaited = (): boolean => document.hidden && phone
-      // Recover both background track loss (visibilitychange) and foreground iOS CallKit / route kills.
-      rawTrack?.addEventListener('ended', () => {
-        if (intentionalStop) return
-        if (shouldReportMicTrackEnded(call.on, document.hidden)) {
-          emitError('voice_web', new Error(`mic_track_ended: hidden=${document.hidden}`))
-        }
-        if (document.hidden) call.mics.micWatch()
-        if (awaited()) return
-        if (call.on && call.mic && !call.mics.micAlive()) {
-          const snapCallGen = call.callGen
-          const scheduleRetry = (): void => {
-            const now = Date.now()
-            if (now - call.fgMicRecoverWindowAt > 15_000) {
-              call.fgMicRecoverWindowAt = now
-              call.fgMicRecoverAttempts = 0
-            }
-            // Never fight an active hold/deafen or spin indefinitely when OS audio rejects capture:
-            // cap at 2 backed-off retries per 15 s window, then park in recoverable listening state
-            // while preserving the user's mute intent so CallKit activation can auto-recover.
-            if (call.mute.isDeaf() || call.fgMicRecoverAttempts >= 2) {
-              call.mics.dropDeadMic()
-              return
-            }
-            call.fgMicRecoverAttempts += 1
-            const delayMs = call.fgMicRecoverAttempts === 1 ? 250 : 1000
-            setTimeout(() => {
-              if (!call.on || snapCallGen !== call.callGen || awaited()) return
-              if (!call.mic || call.mics.micAlive()) return
-              if (call.mute.isDeaf()) {
-                call.mics.dropDeadMic()
-                return
-              }
-              void call.mics.swapMic().catch(() => {
-                if (!call.on || snapCallGen !== call.callGen || awaited()) return
-                if (!call.mic || call.mics.micAlive()) return
-                scheduleRetry()
-              })
-            }, delayMs)
-          }
-          scheduleRetry()
-        }
-      })
+      rawTrack?.addEventListener('ended', () => { if (!intentionalStop) call.mics.recoverMic() })
       return {
         stream: raw,
         label,

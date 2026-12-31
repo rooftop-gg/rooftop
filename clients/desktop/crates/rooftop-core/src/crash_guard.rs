@@ -12,6 +12,7 @@
 //! All crashes are persisted to `pending_crash.json` on disk and deleted ONLY after the server
 //! confirms delivery (HTTP 2xx), so offline or timed-out crashes are never lost.
 
+use crate::event_log::Noted;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -33,12 +34,23 @@ const VIEW_ROOM: u8 = 2;
 const VIEW_DM: u8 = 3;
 const VIEW_SETTINGS: u8 = 4;
 const VIEW_GAMES: u8 = 5;
+const VIEW_DOOR: u8 = 6;
+const VIEW_DISCOVER: u8 = 7;
+const VIEW_LOOT: u8 = 8;
+
+/// How far the opening went: the process alone, its window, then the first turn of the window's loop.
+const STEP_OPENING: u8 = 0;
+const STEP_WINDOW: u8 = 1;
+const STEP_TURNING: u8 = 2;
 
 static CTX_VIEW: AtomicU8 = AtomicU8::new(VIEW_STARTUP);
+static CTX_STEP: AtomicU8 = AtomicU8::new(STEP_OPENING);
 static CTX_IN_CALL: AtomicBool = AtomicBool::new(false);
 static CTX_IN_STREAM: AtomicBool = AtomicBool::new(false);
 static CTX_WATCHING: AtomicBool = AtomicBool::new(false);
 static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Something changed that the sentinel does not say yet.
+static SENTINEL_LATE: AtomicBool = AtomicBool::new(false);
 static LAST_SENTINEL_WRITE_SECS: AtomicU64 = AtomicU64::new(0);
 static OPENED_AT_SECS: AtomicU64 = AtomicU64::new(0);
 /// The app was asked to quit and is putting its things away.
@@ -47,6 +59,8 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 static UI_TURNS: AtomicU64 = AtomicU64::new(0);
 static UI_MISSED: AtomicU32 = AtomicU32::new(0);
 static PANIC_NOTED_SECS: AtomicU64 = AtomicU64::new(0);
+/// `UI_TURNS` at the last panic.
+static PANIC_AT_TURN: AtomicU64 = AtomicU64::new(0);
 /// Held to write the sentinel or to remove it, so that a late write never brings it back.
 static SENTINEL: Mutex<()> = Mutex::new(());
 /// How often the window's loop is looked at, and how often the sentinel is written when nothing changes.
@@ -69,6 +83,22 @@ pub struct PendingCrash {
     pub system: String,
     #[serde(default)]
     pub created_at_secs: u64,
+    /// When the session it tells of was opened, if the log of Windows may say how it ended; 0 otherwise.
+    #[serde(default)]
+    pub opened_at_secs: u64,
+}
+
+impl PendingCrash {
+    /// Completes the report with what Windows noted between the opening of that session and the next launch.
+    pub fn add_noted(&mut self, noted: &Noted) {
+        let end = match noted {
+            Noted::Crash { code, module } => format!("end=crashed exc=0x{code:08X} at={module}"),
+            Noted::Hung => "end=hung".to_string(),
+            Noted::Nothing => return self.message.push_str(" win_log=none"),
+            Noted::Unread => return self.message.push_str(" win_log=unread"),
+        };
+        self.message = self.message.replacen("end=running", &end, 1);
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -84,6 +114,9 @@ pub struct SessionSentinel {
     pub closing: bool,
     #[serde(default)]
     pub ui_missed: u32,
+    /// Empty in what older versions wrote.
+    #[serde(default)]
+    pub step: String,
     #[serde(default)]
     pub view: String,
     #[serde(default)]
@@ -127,6 +160,9 @@ fn view_to_code(view: &str) -> u8 {
         "dm" => VIEW_DM,
         "settings" => VIEW_SETTINGS,
         "games" => VIEW_GAMES,
+        "door" => VIEW_DOOR,
+        "discover" => VIEW_DISCOVER,
+        "loot" => VIEW_LOOT,
         _ => VIEW_STARTUP,
     }
 }
@@ -138,7 +174,18 @@ fn code_to_view(code: u8) -> &'static str {
         VIEW_DM => "dm",
         VIEW_SETTINGS => "settings",
         VIEW_GAMES => "games",
+        VIEW_DOOR => "door",
+        VIEW_DISCOVER => "discover",
+        VIEW_LOOT => "loot",
         _ => "startup",
+    }
+}
+
+fn code_to_step(code: u8) -> &'static str {
+    match code {
+        STEP_OPENING => "opening",
+        STEP_WINDOW => "window",
+        _ => "turning",
     }
 }
 
@@ -152,13 +199,15 @@ pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: 
     let call_changed = CTX_IN_CALL.swap(in_call, Ordering::Relaxed) != in_call;
     let stream_changed = CTX_IN_STREAM.swap(in_stream, Ordering::Relaxed) != in_stream;
     let watching_changed = CTX_WATCHING.swap(watching_stream, Ordering::Relaxed) != watching_stream;
-    let changed = view_changed || call_changed || stream_changed || watching_changed;
+    let is_first_turn = CTX_STEP.swap(STEP_TURNING, Ordering::Relaxed) != STEP_TURNING;
+    let changed = view_changed || call_changed || stream_changed || watching_changed || is_first_turn;
     if !changed || !SESSION_ACTIVE.load(Ordering::Relaxed) {
         return;
     }
     let now = now_epoch_secs();
     let prev = LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed);
-    if now.saturating_sub(prev) < 2 && !in_call {
+    if now.saturating_sub(prev) < 2 && !in_call && !is_first_turn {
+        SENTINEL_LATE.store(true, Ordering::Relaxed);
         return;
     }
     write_active_sentinel(now);
@@ -167,15 +216,28 @@ pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: 
 /// Writes the sentinel of the running session; nothing once it ended cleanly.
 fn write_active_sentinel(now: u64) {
     let _held = SENTINEL.lock().unwrap_or_else(PoisonError::into_inner);
-    // A panic took the sentinel away: it comes back once it is sure that the app outlived it.
-    if !SESSION_ACTIVE.load(Ordering::Acquire) || is_end_of_panic(true, now) {
+    if !SESSION_ACTIVE.load(Ordering::Acquire) || !has_outlived_panic(now) {
         return;
     }
+    SENTINEL_LATE.store(false, Ordering::Relaxed);
     LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
     if let (Some(dir), Some(ver), Some(sys)) =
         (ACTIVE_DIR.get(), ACTIVE_VERSION.get(), ACTIVE_SYSTEM.get())
     {
         write_sentinel_in(dir, ver, sys, now);
+    }
+}
+
+/// A panic took the sentinel away: it comes back once it is sure that the app outlived it, its window included.
+fn has_outlived_panic(now: u64) -> bool {
+    PANIC_NOTED_SECS.load(Ordering::Acquire) == 0
+        || (!is_end_of_panic(true, now) && UI_TURNS.load(Ordering::Relaxed) != PANIC_AT_TURN.load(Ordering::Relaxed))
+}
+
+/// The window is there; its loop has not gone round yet.
+pub fn note_window_open() {
+    if CTX_STEP.fetch_max(STEP_WINDOW, Ordering::Relaxed) < STEP_WINDOW {
+        write_active_sentinel(now_epoch_secs());
     }
 }
 
@@ -201,6 +263,13 @@ fn look_at_ui(turns_before: &mut u64) -> bool {
     was_frozen != (missed >= FROZEN_AFTER)
 }
 
+/// Is it time to write the sentinel, after one look at the window's loop?
+fn is_write_due(has_changed: bool, now: u64) -> bool {
+    has_changed
+        || SENTINEL_LATE.load(Ordering::Relaxed)
+        || now.saturating_sub(LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed)) >= ALIVE_EVERY_SECS
+}
+
 /// Keeps the sentinel true from a thread of its own: a frozen window cannot say that it is.
 fn spawn_alive_thread() {
     let _ = std::thread::Builder::new().name("rooftop-alive".to_string()).spawn(|| {
@@ -209,7 +278,7 @@ fn spawn_alive_thread() {
             std::thread::sleep(LOOK_EVERY);
             let has_changed = look_at_ui(&mut turns);
             let now = now_epoch_secs();
-            if has_changed || now.saturating_sub(LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed)) >= ALIVE_EVERY_SECS {
+            if is_write_due(has_changed, now) {
                 write_active_sentinel(now);
             }
         }
@@ -296,6 +365,7 @@ fn write_sentinel_in(dir: &Path, version: &str, system: &str, now_secs: u64) {
         },
         closing: CLOSING.load(Ordering::Relaxed),
         ui_missed: UI_MISSED.load(Ordering::Relaxed),
+        step: code_to_step(CTX_STEP.load(Ordering::Relaxed)).to_string(),
         view: code_to_view(CTX_VIEW.load(Ordering::Relaxed)).to_string(),
         in_call: CTX_IN_CALL.load(Ordering::Relaxed),
         in_stream: CTX_IN_STREAM.load(Ordering::Relaxed),
@@ -327,12 +397,13 @@ pub fn init_session_in(
         if let Ok(prev) = serde_json::from_str::<SessionSentinel>(&raw) {
             let age = now_secs.saturating_sub(prev.started_at_secs);
             if age <= MAX_PENDING_AGE_SECS {
+                let end = how_it_ended(&prev, booted_at_secs(now_secs));
+                let step = if prev.step.is_empty() { String::new() } else { format!(" step={}", prev.step) };
                 let view = if prev.view.is_empty() { "unknown" } else { &prev.view };
                 // What follows « more: » changes from one time to the next for the same cause, and does
                 // not make another report.
                 let msg = format!(
-                    "unclean previous exit end={} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
-                    how_it_ended(&prev, booted_at_secs(now_secs)),
+                    "unclean previous exit end={end}{step} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
                     prev.version,
                     view,
                     prev.in_call,
@@ -341,6 +412,11 @@ pub fn init_session_in(
                     if prev.opened_at_secs == 0 { "unknown" } else { lasted(prev.started_at_secs.saturating_sub(prev.opened_at_secs)) },
                     lasted(age),
                 );
+                // Windows may have noted what the app could not say itself.
+                let opened_at_secs = match end {
+                    "running" if prev.system.starts_with("rust-windows") => prev.opened_at_secs,
+                    _ => 0,
+                };
                 let pending = PendingCrash {
                     where_tag: "dirty_exit".to_string(),
                     message: msg,
@@ -351,6 +427,7 @@ pub fn init_session_in(
                         prev.system
                     },
                     created_at_secs: now_secs,
+                    opened_at_secs,
                 };
                 if let Ok(payload) = serde_json::to_string(&pending) {
                     let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
@@ -395,9 +472,11 @@ pub fn persist_panic_in(dir: &Path, version: &str, system: &str, message: &str, 
         version: version.to_string(),
         system: system.to_string(),
         created_at_secs: now_secs,
+        opened_at_secs: 0,
     };
     if let Ok(payload) = serde_json::to_string(&pending) {
         let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
+        PANIC_AT_TURN.store(UI_TURNS.load(Ordering::Relaxed), Ordering::Relaxed);
         PANIC_NOTED_SECS.store(now_secs, Ordering::Release);
     }
     let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
@@ -1034,6 +1113,7 @@ mod tests {
             opened_at_secs: 400,
             closing: false,
             ui_missed: 0,
+            step: "turning".into(),
             view: "home".into(),
             in_call: false,
             in_stream: false,
@@ -1072,6 +1152,92 @@ mod tests {
         assert!(message.starts_with("unclean previous exit end="), "{message}");
         assert!(message.ends_with(" watching=false more: open_for=10_60m back_after=lt1m"), "{message}");
         assert!(left(true, "3910").contains(" end=closing "));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_change_too_soon_to_be_written_goes_with_the_next_look() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let now = now_epoch_secs();
+        set_context("startup", false, false, false);
+        SESSION_ACTIVE.store(true, Ordering::Release);
+        SENTINEL_LATE.store(false, Ordering::Relaxed);
+        LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
+        assert!(!is_write_due(false, now), "nothing to say");
+        set_context("home", false, false, false);
+        let is_due = is_write_due(false, now);
+        SESSION_ACTIVE.store(false, Ordering::Release);
+        SENTINEL_LATE.store(false, Ordering::Relaxed);
+        assert!(is_due);
+    }
+
+    #[test]
+    fn after_a_panic_the_sentinel_waits_for_the_window_to_go_round() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("outlived");
+        let now = 1_800_000_000;
+        persist_panic_in(&dir, "3910", "rust-windows-x86_64", "said by the panic", now);
+        assert!(!has_outlived_panic(now + 60), "the window does not turn any more");
+        set_context("home", false, false, false);
+        assert!(!has_outlived_panic(now + 5), "it may still be ending");
+        assert!(has_outlived_panic(now + 60));
+        PANIC_NOTED_SECS.store(0, Ordering::Release);
+        assert!(has_outlived_panic(now), "no panic");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dirty_exit_says_how_far_the_opening_went() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("step");
+        let now = now_epoch_secs();
+        let left_at = |step: u8| {
+            CTX_STEP.store(step, Ordering::Relaxed);
+            clear_pending_crash_in(&dir);
+            write_sentinel_in(&dir, "3910", "rust-windows-x86_64", now);
+            init_session_in(&dir, "3910", "rust-windows-x86_64", now);
+            read_valid_pending_crash(&dir, now).unwrap().message
+        };
+        assert!(left_at(STEP_OPENING).contains(" step=opening "));
+        CTX_STEP.store(STEP_OPENING, Ordering::Relaxed);
+        note_window_open();
+        assert!(left_at(CTX_STEP.load(Ordering::Relaxed)).contains(" step=window "));
+        set_context("home", false, false, false);
+        note_window_open();
+        assert!(left_at(CTX_STEP.load(Ordering::Relaxed)).contains(" step=turning "), "never back");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_windows_noted_completes_the_report() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("noted");
+        let now = now_epoch_secs();
+        let left = |closing: bool, system: &str| {
+            let sentinel = serde_json::json!({
+                "version": "3910", "system": system, "started_at_secs": now, "opened_at_secs": now - 20,
+                "closing": closing, "step": "turning", "view": "home",
+            });
+            clear_pending_crash_in(&dir);
+            fs::write(dir.join(SESSION_ALIVE_FILE), sentinel.to_string()).unwrap();
+            init_session_in(&dir, "3910", system, now);
+            read_valid_pending_crash(&dir, now).unwrap()
+        };
+        assert_eq!(left(true, "rust-windows-x86_64").opened_at_secs, 0, "its end is known");
+        assert_eq!(left(false, "rust-linux-x86_64").opened_at_secs, 0, "no such log");
+        let found = left(false, "rust-windows-x86_64");
+        assert_eq!(found.opened_at_secs, now - 20);
+        let with = |noted: Noted| {
+            let mut told = found.clone();
+            told.add_noted(&noted);
+            told.message
+        };
+        let rest = "step=turning prev_v=3910 view=home in_call=false in_stream=false watching=false more: open_for=lt1m back_after=lt1m";
+        let crash = Noted::Crash { code: 0xC000_0409, module: "ntdll.dll".into() };
+        assert_eq!(with(crash), format!("unclean previous exit end=crashed exc=0xC0000409 at=ntdll.dll {rest}"));
+        assert_eq!(with(Noted::Hung), format!("unclean previous exit end=hung {rest}"));
+        assert_eq!(with(Noted::Nothing), format!("unclean previous exit end=running {rest} win_log=none"));
+        assert_eq!(with(Noted::Unread), format!("unclean previous exit end=running {rest} win_log=unread"));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1163,6 +1329,7 @@ mod tests {
 
     #[test]
     fn corrupt_or_expired_pending_crash_is_deleted_cleanly() {
+        let _guard = CTX_TEST_LOCK.lock();
         let dir = temp_dir("corrupt");
         let now = 1_800_000_000;
         fs::write(dir.join(PENDING_CRASH_FILE), "{not json").unwrap();

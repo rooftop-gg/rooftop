@@ -1,5 +1,18 @@
 //! Calls to services: telemetry, errors, GIFs, link previews, uploads, translation, feedback, audio incidents.
 use super::*;
+use rooftop_core::event_log::{self, Noted};
+
+/// What Windows noted, asked on a thread of its own: a log that never answers holds back neither the report nor a quit.
+async fn last_end_noted(from_secs: u64, to_secs: u64) -> Noted {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let _ = std::thread::Builder::new().name("rooftop-event-log".to_string()).spawn(move || {
+        let _ = tx.send(event_log::last_end(from_secs, to_secs));
+    });
+    match tokio::time::timeout(Duration::from_secs(5), rx).await {
+        Ok(Ok(noted)) => noted,
+        _ => Noted::Unread,
+    }
+}
 
 impl RooftopHttp {
     pub async fn send_telemetry(&self, event: &str, detail: &str) {
@@ -43,26 +56,31 @@ impl RooftopHttp {
         let Some(dir) = rooftop_core::crash_guard::active_or_default_dir() else {
             return;
         };
-        let Some(pending) = rooftop_core::crash_guard::read_valid_pending_crash(
+        let Some(mut pending) = rooftop_core::crash_guard::read_valid_pending_crash(
             &dir,
             rooftop_core::crash_guard::now_epoch_secs(),
         ) else {
             return;
         };
-        let clean = scrub_error_report_message(&pending.message);
-        if clean.is_empty() {
-            rooftop_core::crash_guard::clear_pending_crash_in(&dir);
-            return;
-        }
-        let payload = build_error_report_json_with_meta(
-            &pending.where_tag,
-            &clean,
-            &pending.version,
-            &pending.system,
-        );
         let client = self.client.clone();
         let url = format!("{}/api/report", self.front_url);
         tokio::spawn(async move {
+            let flushed = pending.clone();
+            if pending.opened_at_secs > 0 {
+                let noted = last_end_noted(pending.opened_at_secs, pending.created_at_secs).await;
+                pending.add_noted(&noted);
+            }
+            let clean = scrub_error_report_message(&pending.message);
+            if clean.is_empty() {
+                rooftop_core::crash_guard::clear_pending_crash_in(&dir);
+                return;
+            }
+            let payload = build_error_report_json_with_meta(
+                &pending.where_tag,
+                &clean,
+                &pending.version,
+                &pending.system,
+            );
             if let Ok(res) = client
                 .post(&url)
                 .timeout(Duration::from_secs(6))
@@ -71,7 +89,12 @@ impl RooftopHttp {
                 .send()
                 .await
             {
-                if res.status().is_success() {
+                // This session may have crashed in its turn meanwhile: its own report stays.
+                let left = rooftop_core::crash_guard::read_valid_pending_crash(
+                    &dir,
+                    rooftop_core::crash_guard::now_epoch_secs(),
+                );
+                if res.status().is_success() && left.as_ref() == Some(&flushed) {
                     rooftop_core::crash_guard::clear_pending_crash_in(&dir);
                 }
             }

@@ -67,6 +67,9 @@ object AndroidErrorReporter {
     private val JWT_RE = Regex("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b")
     private val EMAIL_RE = Regex("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", RegexOption.IGNORE_CASE)
     private val DEVICE_PATH_RE = Regex("/(?:data/user/\\d+|storage/emulated/\\d+|Users|home)/[^\\s)'\"`]+")
+    /** The main thread comes among the first ones, after a page or two about the memory. */
+    private const val ANR_TRACE_MAX_BYTES = 512 * 1024
+    private const val ANR_CALLS = 5
     private val CPU_MEASURE_RE = Regex("(?<!limit=)\\b\\d+\\b")
     private val TRANSIENT_MSG_RE = Regex(
         "\\b(?:ECONNRESET|ENETUNREACH|EHOSTUNREACH|EAI_NODATA|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|EPIPE)\\b|" +
@@ -395,14 +398,38 @@ object AndroidErrorReporter {
         }
         if (cleanDesc.isNotEmpty()) parts.add(cleanDesc.take(140))
         val cleanTrace = traceHead?.trim().orEmpty()
-        if (cleanTrace.isNotEmpty()) parts.add("at=${cleanTrace.take(if (where == "android_native_crash") MAX_MESSAGE_LEN else 120)}")
+        if (cleanTrace.isNotEmpty()) parts.add("at=${cleanTrace.take(if (where == "android_native_crash" || where == "android_anr") MAX_MESSAGE_LEN else 120)}")
         return scrubMessage(parts.joinToString(" | "))
+    }
+
+    /**
+     * What the main thread of a frozen app was at, out of the threads Android wrote down: the first call of ours (the top
+     * one when none is), then its state and the calls on top. These change with the phone and the moment: they come after
+     * "more:", which the server leaves out when it groups reports. Code only: no path, no lock, no other thread.
+     */
+    internal fun mainThreadOf(trace: String): String? {
+        val lines = trace.lineSequence().dropWhile { !it.startsWith("\"main\" ") }.takeWhile { it.isNotBlank() }.toList()
+        val state = lines.firstOrNull()?.substringAfterLast(' ') ?: return null
+        val calls = lines.map { it.trim() }.filter { it.startsWith("at ") }.map { it.removePrefix("at ") }
+        val at = calls.firstOrNull { it.startsWith("gg.rooftop.") } ?: calls.firstOrNull() ?: return state
+        val more = listOf(state) + calls.take(ANR_CALLS).map(::shortCall)
+        return "${shortCall(at).substringBefore(':')} more: ${more.joinToString(" < ")}"
+    }
+
+    /** "a.b.Thing.run(Thing.kt:12)" as "Thing.run:12". */
+    private fun shortCall(call: String): String {
+        val name = call.substringBefore('(').split('.').takeLast(2).joinToString(".")
+        val line = call.substringAfterLast(':', "").removeSuffix(")")
+        return if (line.isNotEmpty() && line.all { it.isDigit() }) "$name:$line" else name
     }
 
     private fun extractTraceHead(info: ApplicationExitInfo): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) return runCatching {
             info.traceInputStream?.use { NativeTombstone.summary(readAtMost(it, NativeTombstone.MAX_BYTES)) }
+        }.getOrNull()
+        if (info.reason == ApplicationExitInfo.REASON_ANR) return runCatching {
+            info.traceInputStream?.use { mainThreadOf(readAtMost(it, ANR_TRACE_MAX_BYTES).decodeToString()) }
         }.getOrNull()
         return runCatching {
             info.traceInputStream?.bufferedReader()?.use { reader ->

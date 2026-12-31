@@ -8979,6 +8979,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "url",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]

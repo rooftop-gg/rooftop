@@ -23,6 +23,12 @@ public enum ChatDestination: Hashable, Identifiable {
         }
     }
 
+    /// A room of that server.
+    func isOn(_ base: String?) -> Bool {
+        guard let base, case .channel(let serverURL, _, _) = self else { return false }
+        return LocalCacheStore.normalizeServerURL(serverURL) == LocalCacheStore.normalizeServerURL(base)
+    }
+
     public var draftKey: String {
         switch self {
         case .channel(let s, let c, _):
@@ -204,9 +210,17 @@ public final class AppModel: ObservableObject {
     private var voicePlaces: [String: (myID: String, rooms: [Channel], info: ServerInfo)] = [:]
 
     // MARK: - Viewed Server State
-    @Published public var selectedSpaceSlug: String = "hub"
+    /// Empty when one is in no server at all.
+    @Published public var selectedSpaceSlug: String = AddServer.official
     @Published public var activeServerURL: String = RooftopConfig.hubURL
     @Published public var serverConnected = false
+    /// The server just left, whose rooms close wherever they are open.
+    @Published private(set) var leftServerURL: String?
+    /// The one being left from this phone: nobody needs to be told.
+    private var leavingServerURL: String?
+    private var serverOpening: PlaceDeparture.Opening?
+    /// The way back to the server on screen, kept until the home told one's servers.
+    private var heldReturn: (task: Task<Void, Never>, open: @MainActor () -> Void)?
     /// The connection to the server on screen has been missing long enough to be said: a short one is nobody's business.
     @Published public private(set) var serverLate = false
     private var lateTask: Task<Void, Never>?
@@ -751,7 +765,13 @@ public final class AppModel: ObservableObject {
                 handleLocalCacheUnlocked(cache)
             }
             homeSocket.nudgeReconnect()
-            placeSocket.resumeFromBackground()
+            if let held = heldReturn {
+                returnToServer(held.open)
+            } else if placeSocket.isBackgroundParked {
+                returnToServer { [weak self] in self?.placeSocket.resumeFromBackground() }
+            } else {
+                placeSocket.resumeFromBackground()
+            }
             checkPendingShareIntake()
             if account.signedIn {
                 updateAppBadge()
@@ -1305,7 +1325,7 @@ public final class AppModel: ObservableObject {
             showLook(unsentLook.shown(over: info.prefs))
         }
         homeSocket.connect()
-        connectToSpace(slug: selectedSpaceSlug, invite: nil)
+        openSelectedServer()
         push.requestAuthorizationIfNeeded()
         Task { await refreshCatchup() }
         if !ShareIntake.hasPendingPayload { maybePresentWhatsNewOnce() }
@@ -1350,13 +1370,10 @@ public final class AppModel: ObservableObject {
             if roomPrefs.isEmpty { roomPrefs = home.roomPrefs }
             if dmPrefs.isEmpty { dmPrefs = home.dmPrefs }
             if catchup.items.isEmpty { catchup = home.catchup }
-            if !home.selectedSpaceSlug.isEmpty {
-                if !AddServer.isCustomSpaceSlug(home.selectedSpaceSlug) || customServer(forSlug: home.selectedSpaceSlug) != nil {
-                    selectedSpaceSlug = home.selectedSpaceSlug
-                } else {
-                    selectedSpaceSlug = "hub"
-                }
-            }
+            let kept = home.selectedSpaceSlug
+            let isGone = kept.isEmpty || (hubLeft && PlaceDeparture.isHub(kept))
+                || (AddServer.isCustomSpaceSlug(kept) && customServer(forSlug: kept) == nil)
+            selectedSpaceSlug = isGone ? defaultServer() ?? "" : kept
             if myDisplayName.isEmpty { myDisplayName = home.myDisplayName }
             if myAvatar == nil { myAvatar = home.myAvatar }
             if myColor == Self.defaultColor && !home.myColor.isEmpty { myColor = home.myColor }
@@ -1371,8 +1388,8 @@ public final class AppModel: ObservableObject {
             initHomeE2ee(ownerID: accountID, sendConnectedOps: false)
             decryptAllLastPreviews()
         }
-        let targetURL = RooftopConfig.spaceBaseURL(slug: selectedSpaceSlug, frontURL: api.frontURL)
-        if channels.isEmpty, let cachedSpace = cache.loadSpace(serverURL: targetURL) {
+        let targetURL = spaceBaseURL(for: selectedSpaceSlug)
+        if !selectedSpaceSlug.isEmpty, channels.isEmpty, let cachedSpace = cache.loadSpace(serverURL: targetURL) {
             snapshots.keep(cachedSpace, for: targetURL)
             activeServerURL = targetURL
             if !cachedSpace.me.isEmpty { myMemberID = cachedSpace.me }
@@ -1778,6 +1795,10 @@ public final class AppModel: ObservableObject {
         groups = []
         dmRequests = []
         spaces = []
+        hubLeft = false
+        dropHeldReturn()
+        serverOpening = nil
+        leftServerURL = nil
         savedCustomServers = []
         pendingSelfHostPassword = nil
         pendingSelfHostAddedURL = nil
@@ -1811,7 +1832,7 @@ public final class AppModel: ObservableObject {
         pendingPreviewE2eeSyncOps = [:]
         channelReads = [:]
         snapshots.clear()
-        selectedSpaceSlug = "hub"
+        selectedSpaceSlug = AddServer.official
         localCache?.clear()
         if !leaving.isEmpty && localCache?.accountID != leaving && store.useKeychain {
             LocalCacheStore.wipeAccount(leaving, useKeychain: true)
@@ -1984,8 +2005,8 @@ public final class AppModel: ObservableObject {
 
     private var listedSpaces: [SpaceEntry] {
         var list = spaces
-        if !hubLeft && !list.contains(where: { $0.slug == "hub" }) {
-            list.insert(SpaceEntry(slug: "hub", name: "Rooftop", kind: "mine", access: "public"), at: 0)
+        if !hubLeft && !list.contains(where: { $0.slug == AddServer.official }) {
+            list.insert(SpaceEntry(slug: AddServer.official, name: "Rooftop", kind: "mine", access: "public"), at: 0)
         }
         let existing = Set(list.map { $0.slug.lowercased() })
         for cs in savedCustomServers {
@@ -1997,14 +2018,135 @@ public final class AppModel: ObservableObject {
     }
 
     public func selectSpace(slug: String, invite: String? = nil, rejoin: Bool = false) {
-        let clean = slug.isEmpty ? "hub" : slug
-        selectedSpaceSlug = clean
+        guard !slug.isEmpty else { return openDefaultServer() }
+        selectedSpaceSlug = slug
         persistHomeSnapshot()
+        noteOpening(slug)
         // Another server was chosen meanwhile.
         firstVoiceAt = nil
         roomVisit = nil
         lookedRoom = nil
-        connectToSpace(slug: clean, invite: invite, rejoin: rejoin)
+        connectToSpace(slug: slug, invite: invite, rejoin: rejoin)
+    }
+
+    private func noteOpening(_ slug: String) {
+        serverOpening = PlaceDeparture.Opening(slug: slug, at: Date(), homeHeard: homeSession != nil)
+    }
+
+    /// The server that shows when none was asked for, nil when one is in none.
+    private func defaultServer(besides left: String? = nil) -> String? {
+        PlaceDeparture.next(orderedSpaces.map(\.slug), hubLeft: hubLeft, besides: left)
+    }
+
+    private func openDefaultServer(besides left: String? = nil) {
+        selectedSpaceSlug = defaultServer(besides: left) ?? ""
+        persistHomeSnapshot()
+        pendingVoiceJoin = nil
+        firstVoiceAt = nil
+        roomVisit = nil
+        lookedRoom = nil
+        serverOpening = nil
+        openSelectedServer()
+    }
+
+    /// The server chosen earlier, or by default: nobody asked for it just now.
+    private func openSelectedServer() {
+        guard !selectedSpaceSlug.isEmpty else { return show(serverURL: "", slug: "") }
+        // Held back, it shows as one left it.
+        if PlaceDeparture.waitsForList(selectedSpaceSlug, spaces) {
+            show(serverURL: spaceBaseURL(for: selectedSpaceSlug), slug: selectedSpaceSlug)
+        }
+        returnToServer { [weak self] in
+            guard let self else { return }
+            self.connectToSpace(slug: self.selectedSpaceSlug)
+        }
+    }
+
+    /// Goes back to the server on screen unasked: when it must, once the home told one's servers or answered that nothing
+    /// changed, and never long after.
+    private func returnToServer(_ open: @escaping @MainActor () -> Void) {
+        dropHeldReturn()
+        guard PlaceDeparture.waitsForList(selectedSpaceSlug, spaces) else { return open() }
+        let task = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.openHeldReturn()
+        }
+        heldReturn = (task: task, open: open)
+        homeSocket.askAlive()
+    }
+
+    /// In the background it stays held, and waits anew once the app is back.
+    private func openHeldReturn() {
+        guard !isAppInBackground, let held = heldReturn else { return }
+        dropHeldReturn()
+        held.open()
+    }
+
+    private func dropHeldReturn() {
+        heldReturn?.task.cancel()
+        heldReturn = nil
+    }
+
+    /// The home told one's servers: the one on screen may have been left from another device.
+    private func serversHeard(before: PlaceDeparture.Mine) {
+        let (slug, base) = (selectedSpaceSlug, activeServerURL)
+        let screen = PlaceDeparture.Screen(
+            slug: slug,
+            isCustom: isCustomSpace(slug: slug),
+            opening: serverOpening,
+            isAwaited: [roomVisit?.serverURL, pendingVoiceJoin?.wait.serverURL, firstVoiceAt?.serverURL].contains(base),
+            inCall: isInCall(at: base)
+        )
+        serverOpening = nil
+        if spaceBaseURL(for: slug) == base,
+           PlaceDeparture.isLeft(screen, before: before, now: PlaceDeparture.Mine(spaces: spaces, hubLeft: hubLeft)) {
+            exitServer(saying: l10n.t("Serveur retiré", "Server removed"))
+        } else if slug.isEmpty, defaultServer() != nil {
+            openDefaultServer()
+        }
+        openHeldReturn()
+    }
+
+    /// This server answered that one left it.
+    private func serverLeft(at url: String) {
+        let norm = LocalCacheStore.normalizeServerURL(url)
+        if norm == LocalCacheStore.normalizeServerURL(spaceBaseURL(for: AddServer.official)) {
+            hubLeft = true
+            persistHomeSnapshot()
+        }
+        endCall(at: url)
+        // Another server is on screen since: there is nothing to leave.
+        guard norm == LocalCacheStore.normalizeServerURL(activeServerURL) else { return forgetCachedServer(url) }
+        exitServer(saying: PlaceRefusal.text("left", l10n: l10n))
+    }
+
+    /// Out of the server on screen, which one is not in any more: the next one opens, or the home page without any.
+    /// `words` are for who was looking at it.
+    private func exitServer(saying words: String?) {
+        let (slug, base) = (selectedSpaceSlug, activeServerURL)
+        let chat = activeChat.flatMap { $0.isOn(base) ? $0 : nil }
+        let isLookedAt = leavingServerURL != base && (selectedTab == .servers || chat != nil)
+        endCall(at: base)
+        if let chat { closeChat(chat) }
+        if pendingChatNavigation?.isOn(base) == true { pendingChatNavigation = nil }
+        leftServerURL = base
+        placeSocket.closeView()
+        openDefaultServer(besides: slug)
+        if selectedSpaceSlug.isEmpty, selectedTab == .servers { selectedTab = .home }
+        // Last: what was on screen is kept when another server opens.
+        forgetCachedServer(base)
+        if let words, isLookedAt { showToast(words) }
+    }
+
+    private func isInCall(at base: String) -> Bool {
+        guard let call = voice.session, !call.isHome else { return false }
+        return LocalCacheStore.normalizeServerURL(call.serverURL) == LocalCacheStore.normalizeServerURL(base)
+    }
+
+    private func endCall(at base: String) {
+        guard isInCall(at: base) else { return }
+        Task { await voice.leave(notifyServer: false) }
     }
 
     public func connectToSpace(slug: String, invite: String? = nil, password: String? = nil, admin: String? = nil, rejoin: Bool = false) {
@@ -2029,6 +2171,8 @@ public final class AppModel: ObservableObject {
 
     /// Puts a server on screen: as it was when one left it, or its name alone the first time.
     private func show(serverURL: String, slug: String, targetAlreadyWarm: Bool = false) {
+        dropHeldReturn()
+        if leftServerURL == serverURL { leftServerURL = nil }
         let oldNorm = LocalCacheStore.normalizeServerURL(activeServerURL)
         let newNorm = LocalCacheStore.normalizeServerURL(serverURL)
         if newNorm != oldNorm {
@@ -2437,7 +2581,7 @@ public final class AppModel: ObservableObject {
 
     /// Asked for by name: whoever left the official server comes back to it.
     private func enterServer(_ slug: String, invite: String? = nil) {
-        selectSpace(slug: slug, invite: invite, rejoin: hubLeft && slug.lowercased() == AddServer.official)
+        selectSpace(slug: slug, invite: invite, rejoin: hubLeft && PlaceDeparture.isHub(slug))
     }
 
     public func loadDiscoverPlaces(query: String = "") async {
@@ -2472,9 +2616,7 @@ public final class AppModel: ObservableObject {
                 pendingSelfHostAddedURL = nil
             }
             forgetCachedServer(base)
-            if selectedSpaceSlug.caseInsensitiveCompare(slug) == .orderedSame {
-                selectSpace(slug: "hub")
-            }
+            if selectedSpaceSlug.caseInsensitiveCompare(slug) == .orderedSame { exitServer(saying: nil) }
             showToast(l10n.t("Serveur retiré", "Server removed"))
             return
         }
@@ -2483,22 +2625,18 @@ public final class AppModel: ObservableObject {
            LocalCacheStore.normalizeServerURL(v.serverURL) == LocalCacheStore.normalizeServerURL(base) {
             await voice.leave(notifyServer: true)
         }
+        leavingServerURL = base
+        defer { leavingServerURL = nil }
         try await api.leavePlace(baseURL: base)
         homeSocket.dropSpace(slug: slug)
-        defer { forgetCachedServer(base) }
-        if selectedSpaceSlug == slug {
-            selectSpace(slug: "hub")
-        }
+        // The server, or the home, may have said it first.
+        if selectedSpaceSlug == slug { exitServer(saying: nil) } else { forgetCachedServer(base) }
     }
 
     /// Gone for everyone: nothing to leave, and nothing kept of it.
     func serverDeleted(at base: String) {
-        if let v = voice.session, !v.isHome,
-           LocalCacheStore.normalizeServerURL(v.serverURL) == LocalCacheStore.normalizeServerURL(base) {
-            Task { await voice.leave(notifyServer: false) }
-        }
-        if activeServerURL == base { selectSpace(slug: "hub") }
-        forgetCachedServer(base)
+        endCall(at: base)
+        if activeServerURL == base { exitServer(saying: nil) } else { forgetCachedServer(base) }
     }
 
     public func toggleHomeCatchupServerHidden(_ slug: String) {
@@ -2563,7 +2701,10 @@ public final class AppModel: ObservableObject {
             if LocalCacheStore.normalizeServerURL(serverURL) != LocalCacheStore.normalizeServerURL(activeServerURL) {
                 pendingOpenChannel = (serverURL: serverURL, channelID: chID)
                 let slug = orderedSpaces.first { LocalCacheStore.normalizeServerURL($0.baseURL(frontURL: api.frontURL)) == LocalCacheStore.normalizeServerURL(serverURL) }?.slug
-                if let slug { selectedSpaceSlug = slug }
+                if let slug {
+                    selectedSpaceSlug = slug
+                    noteOpening(slug)
+                }
                 let custom = customServer(forURL: serverURL)
                 let targetAlreadyWarm = placeSocket.isWarmOrActiveConnected(serverURL: serverURL)
                 show(serverURL: serverURL, slug: slug ?? selectedSpaceSlug, targetAlreadyWarm: targetAlreadyWarm)
@@ -5072,10 +5213,14 @@ public final class AppModel: ObservableObject {
         return nil
     }
 
+    private var shownOrDefaultSlug: String {
+        selectedSpaceSlug.isEmpty ? defaultServer() ?? AddServer.official : selectedSpaceSlug
+    }
+
     private func resolvePushSpaceSlug(rawBase: String?) -> (slug: String, serverURL: String) {
         let clean = (rawBase ?? "").trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         if clean.isEmpty {
-            let fallbackSlug = selectedSpaceSlug.isEmpty ? "hub" : selectedSpaceSlug
+            let fallbackSlug = shownOrDefaultSlug
             let fallbackURL = activeServerURL.isEmpty ? RooftopConfig.spaceBaseURL(slug: fallbackSlug, frontURL: api.frontURL) : activeServerURL
             return (fallbackSlug, fallbackURL)
         }
@@ -5093,7 +5238,7 @@ public final class AppModel: ObservableObject {
                 return (sub, clean)
             }
         }
-        let slug = clean.contains("/") ? (selectedSpaceSlug.isEmpty ? "hub" : selectedSpaceSlug) : clean.lowercased()
+        let slug = clean.contains("/") ? shownOrDefaultSlug : clean.lowercased()
         let url = clean.contains("://") ? clean : RooftopConfig.spaceBaseURL(slug: slug, frontURL: api.frontURL)
         return (slug, url)
     }
@@ -5297,6 +5442,9 @@ public final class AppModel: ObservableObject {
         switch event {
         case .connected:
             homeConnected = true
+        case .alive:
+            // Not yet heard on this connection, the servers come with its welcome.
+            if homeSession != nil { openHeldReturn() }
         case .disconnected:
             homeConnected = false
             dmsUpToDate = []
@@ -5341,6 +5489,7 @@ public final class AppModel: ObservableObject {
             roomPrefs = Dictionary(w.roomPrefs.map { ($0.room, $0) }, uniquingKeysWith: { $1 })
             dmPrefs = Dictionary(w.dmPrefs.map { ($0.with, $0) }, uniquingKeysWith: { $1 })
             groups = w.groups
+            let mineBefore = PlaceDeparture.Mine(spaces: spaces, hubLeft: hubLeft)
             spaces = w.spaces
             hubLeft = w.hubLeft
             spaceLayoutSync.welcome(account: w.me, sent: w.spaceLayout, order: w.spaceOrder)
@@ -5377,6 +5526,7 @@ public final class AppModel: ObservableObject {
             redecryptAllDmMessages()
             homeSession = w.session
             persistHomeSnapshot()
+            serversHeard(before: mineBefore)
             if case .direct(let openID, _, _) = activeChat {
                 requestDMSync(targetID: openID)
             }
@@ -5428,13 +5578,13 @@ public final class AppModel: ObservableObject {
             persistHomeSnapshot()
             profileKept()
         case .spaces(let list, let order, let left):
-            let previousHosted = spaces
+            let mineBefore = PlaceDeparture.Mine(spaces: spaces, hubLeft: hubLeft)
             let nextSlugs = Set(list.map { $0.slug.lowercased() })
-            for prev in previousHosted where !nextSlugs.contains(prev.slug.lowercased()) {
+            for prev in mineBefore.spaces where !nextSlugs.contains(prev.slug.lowercased()) {
                 forgetCachedServer(prev.baseURL(frontURL: api.frontURL))
             }
             if left && !hubLeft {
-                forgetCachedServer(RooftopConfig.spaceBaseURL(slug: "hub", frontURL: api.frontURL))
+                forgetCachedServer(RooftopConfig.spaceBaseURL(slug: AddServer.official, frontURL: api.frontURL))
             }
             spaces = serverConnected && !channelReads.isEmpty
                 ? Self.reconcileSpacesWithActiveReads(spaces: list, activeSlug: selectedSpaceSlug, reads: countedReads(channelReads))
@@ -5449,6 +5599,7 @@ public final class AppModel: ObservableObject {
                 push.clearNotifications(matchingKeys: clearedSpaces)
             }
             persistHomeSnapshot()
+            serversHeard(before: mineBefore)
             updateAppBadge()
         case .spaceLayout(let layout):
             spaceLayoutSync.received(layout)
@@ -6550,6 +6701,7 @@ public final class AppModel: ObservableObject {
             if firstVoiceAt?.serverURL == url { firstVoiceAt = nil }
             if pendingVoiceJoin?.wait.serverURL == url { pendingVoiceJoin = nil }
             let lower = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if lower == "left" { return serverLeft(at: url) }
             if lower.contains("password"), let cs = customServer(forURL: url) {
                 if let added = pendingSelfHostAddedURL, LocalCacheStore.normalizeServerURL(added) == LocalCacheStore.normalizeServerURL(url) {
                     pendingSelfHostAddedURL = nil

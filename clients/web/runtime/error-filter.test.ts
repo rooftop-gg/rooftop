@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { prepareClientErrorReport, scrubClientErrorText } from './error-filter'
+import { prepareClientErrorReport, reportKey, scrubClientErrorText } from './error-filter'
 
 const OWN = 'https://rooftop.gg'
 
@@ -97,8 +97,8 @@ describe('client error filter & scrubber', () => {
   })
 
   test('still reports explicit internal errors without own-origin stack frames (non-page channels)', () => {
-    expect(prepareClientErrorReport('voice_web', new Error('mic_track_ended: hidden=false'), undefined, OWN)).toBe(
-      'mic_track_ended: hidden=false',
+    expect(prepareClientErrorReport('voice_web', new Error('mic_track_ended: not taken again'), undefined, OWN)).toBe(
+      'mic_track_ended: not taken again',
     )
     // Dynamic chunk import & WebAssembly load faults must NOT be suppressed as generic "Failed to fetch" noise.
     const chunkErr = new TypeError('Failed to fetch dynamically imported module: https://rooftop.gg/app/assets/room-abc.js')
@@ -121,5 +121,10 @@ describe('client error filter & scrubber', () => {
     expect(clean).toContain('Bearer [redacted]')
     expect(clean).toContain('https://hub.rooftop.gg/i/x')
     expect(clean).toContain('wss://hub.rooftop.gg/ws')
+  })
+
+  test('the same trouble with the keys is one report, whatever its numbers', () => {
+    expect(reportKey('voice_web', 'voice_keys: mls_unreadable more: seen=yes rekeys=0 back=never said=3')).toBe(reportKey('voice_web', 'voice_keys: mls_unreadable more: seen=yes rekeys=2 back=81ms said=9'))
+    expect(reportKey('voice_web', 'voice_keys: mls_unreadable more: seen=yes')).not.toBe(reportKey('voice_web', 'voice_keys: mls_back_unanswered more: seen=yes'))
   })
 })

@@ -96,7 +96,9 @@ impl RooftopApp {
             ActiveView::Dm { .. } => "dm",
             ActiveView::Settings => "settings",
             ActiveView::Home | ActiveView::Place => "home",
-            _ => "startup",
+            ActiveView::Door => "door",
+            ActiveView::Discover => "discover",
+            ActiveView::Loot => "loot",
         };
         crate::crash_guard::set_context(
             view_tag,

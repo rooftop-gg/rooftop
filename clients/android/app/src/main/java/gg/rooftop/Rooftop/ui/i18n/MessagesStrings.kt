@@ -36,6 +36,7 @@ data class MessagesStrings(
     val mutedDesc: String,
     val encryptedDesc: String,
     val yesterday: String,
+    val pickTwoFriends: String,
 )
 
 private val FrMessages = MessagesStrings(
@@ -73,6 +74,7 @@ private val FrMessages = MessagesStrings(
     mutedDesc = "En sourdine",
     encryptedDesc = "Chiffré",
     yesterday = "Hier",
+    pickTwoFriends = "Sélectionne au moins 2 amis",
 )
 
 private val EnMessages = MessagesStrings(
@@ -110,6 +112,7 @@ private val EnMessages = MessagesStrings(
     mutedDesc = "Muted",
     encryptedDesc = "Encrypted",
     yesterday = "Yesterday",
+    pickTwoFriends = "Select at least 2 friends",
 )
 
 private val EsMessages = MessagesStrings(
@@ -147,6 +150,7 @@ private val EsMessages = MessagesStrings(
     mutedDesc = "Silenciado",
     encryptedDesc = "Cifrado",
     yesterday = "Ayer",
+    pickTwoFriends = "Selecciona al menos 2 amigos",
 )
 
 private val Es419Messages = EsMessages.copy(video = "Video")
@@ -186,6 +190,7 @@ private val PtMessages = MessagesStrings(
     mutedDesc = "Silenciado",
     encryptedDesc = "Criptografado",
     yesterday = "Ontem",
+    pickTwoFriends = "Selecione pelo menos 2 amigos",
 )
 
 private val PtPtMessages = PtMessages.copy(
@@ -193,6 +198,7 @@ private val PtPtMessages = PtMessages.copy(
     encryptedMessage = "Mensagem encriptada",
     deletedAccount = "Conta eliminada",
     leaveGroupConfirmBody = "Deixarás de receber mensagens deste grupo.",
+    pickTwoFriends = "Seleciona pelo menos 2 amigos",
 )
 
 private val DeMessages = MessagesStrings(
@@ -230,6 +236,7 @@ private val DeMessages = MessagesStrings(
     mutedDesc = "Stummgeschaltet",
     encryptedDesc = "Verschlüsselt",
     yesterday = "Gestern",
+    pickTwoFriends = "Wähl mindestens 2 Freunde",
 )
 
 private val JaMessages = MessagesStrings(
@@ -267,6 +274,7 @@ private val JaMessages = MessagesStrings(
     mutedDesc = "ミュート中",
     encryptedDesc = "暗号化",
     yesterday = "昨日",
+    pickTwoFriends = "フレンドを2人以上選択してください",
 )
 
 private val ZhCnMessages = MessagesStrings(
@@ -304,6 +312,7 @@ private val ZhCnMessages = MessagesStrings(
     mutedDesc = "已静音",
     encryptedDesc = "已加密",
     yesterday = "昨天",
+    pickTwoFriends = "请至少选择 2 位好友",
 )
 
 private val ZhTwMessages = MessagesStrings(
@@ -341,6 +350,7 @@ private val ZhTwMessages = MessagesStrings(
     mutedDesc = "已靜音",
     encryptedDesc = "已加密",
     yesterday = "昨天",
+    pickTwoFriends = "請至少選擇 2 位好友",
 )
 
 private val ArMessages = MessagesStrings(
@@ -378,6 +388,7 @@ private val ArMessages = MessagesStrings(
     mutedDesc = "مكتوم",
     encryptedDesc = "مشفر",
     yesterday = "أمس",
+    pickTwoFriends = "اختر صديقين على الأقل",
 )
 
 fun messagesStringsFor(lang: String): MessagesStrings = when (lang) {

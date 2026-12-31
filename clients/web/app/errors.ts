@@ -1,6 +1,6 @@
 /** Errors and telemetry: what goes to the errors channel, and sanctions heard. */
 import { createHome } from '../runtime/home'
-import { prepareClientErrorReport } from '../runtime/error-filter'
+import { prepareClientErrorReport, reportKey } from '../runtime/error-filter'
 import { createInviteFunnelTracker } from '../../../shared/invite-funnel'
 import { VOICE_CRYPTO_UNAVAILABLE } from '../runtime/voice/media'
 import { play as sound } from '../runtime/sounds'
@@ -38,7 +38,7 @@ export function reportError(where: string, error: unknown, meta?: { filename?: s
   const message = prepareClientErrorReport(where, error, meta, ownOrigin)
   if (!message) return
   const now = Date.now()
-  const key = `${where}:${message.slice(0, 96)}`
+  const key = reportKey(where, message)
   const last = reportedErrors.get(key)
   if (last !== undefined && now - last < REPORT_ERROR_TTL_MS) return
   if (reportedErrors.size > 128) {

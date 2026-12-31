@@ -1,5 +1,6 @@
 import { codecImplTag, formatPerfDecHealth, formatPerfEncHealth, isHwCodecImpl, perfCodecTag } from './codecs'
 import type { RemoteTrackPublication } from 'livekit-client'
+import type { KeyTrouble } from '../crypto/voice-mls'
 import type { Call, Voice } from './types'
 
 /**
@@ -135,11 +136,9 @@ export const txFreezeWords = (f: TxFreezeFacts): string =>
   `stream_tx_freeze: 0fps for ${f.secs}s, limit ${f.limit ?? 'none'}, ${countStep(f.sentBefore)} sent before, watched by ${viewersStep(f.viewers)}, `
   + `layers ${f.layersActive}/${f.layers}, captured ${f.captured === undefined ? 'unknown' : countStep(f.captured)}, encoder ${codecImplTag(f.encoder)}, shared ${ageStep(f.sharedForMs)}, network ${networkStep(f.network)}`
 
-export type KeyTrouble = 'missing' | 'invalid' | 'other'
-
 /** What the decryption says went wrong: only its words cross from its worker. */
 export const keyTroubleOf = (message: string): KeyTrouble =>
-  /missing key|key set not found/i.test(message) ? 'missing' : /decrypt(?:ion|ing)? .*fail|decryption failed|invalid ?key/i.test(message) ? 'invalid' : 'other'
+  /missing key|key (?:is )?missing|key set not found/i.test(message) ? 'missing' : /decrypt(?:ion|ing)? .*fail|decryption failed|invalid ?key/i.test(message) ? 'invalid' : 'other'
 
 export interface RxBlackFacts {
   secs: number; decodedBefore: number

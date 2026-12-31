@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Quand tu passes d'un appel à un autre, la carte de note montre bien celui que tu viens de quitter.",
+      "en": "When you go from one call to another, the rating card shows the one you just left.",
+      "es": "Cuando pasas de una llamada a otra, la tarjeta de valoración muestra la que acabas de dejar.",
+      "es-419": "Cuando pasas de una llamada a otra, la tarjeta de calificación muestra la que acabas de dejar.",
+      "pt": "Quando você passa de uma chamada para outra, o cartão de avaliação mostra a que você acabou de deixar.",
+      "pt-PT": "Quando passas de uma chamada para outra, o cartão de avaliação mostra a que acabaste de deixar.",
+      "de": "Wenn du von einem Anruf in einen anderen wechselst, zeigt die Bewertungskarte den, den du gerade verlassen hast.",
+      "ja": "通話から別の通話に移ったとき、評価カードに直前まで参加していた通話が表示されるようになりました。",
+      "zh-CN": "从一个通话切换到另一个通话时，评分卡片会显示你刚刚离开的那个通话。",
+      "zh-TW": "從一個通話切換到另一個通話時，評分卡片會顯示你剛剛離開的那個通話。",
+      "ar": "عند الانتقال من مكالمة إلى أخرى، تعرض بطاقة التقييم المكالمة التي غادرتها للتو."
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { codecImplTag, formatPerfDecHealth, formatPerfEncHealth, formatPerfEncInit, isHwCodecImpl } from './codecs'
 import { askScreenNow, grownBy, keyTroubleOf, rxBlackWords, type ScreenAsk, sendingPaused, shouldAskFrozenScreen, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
@@ -207,6 +209,15 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     // A name the browser made up never goes out as it is.
     expect(codecImplTag('Some Vendor Thing 12.4')).toBe('other')
     expect(['missing key at index 2 for participant m_1', 'key set not found for m_1 at index 0', 'Decryption failed: OperationError', 'no active decrypt transform'].map(keyTroubleOf)).toEqual(['missing', 'missing', 'invalid', 'other'])
+  })
+
+  test('every trouble the media library blames on a key is known as one, in the words of the version we ship', () => {
+    const source = readFileSync(join(import.meta.dir, '../../../../node_modules/livekit-client/src/e2ee/worker/FrameCryptor.ts'), 'utf8')
+    const said = [...source.matchAll(/new CryptorError\(\s*`((?:[^`$]|\$\{[^}]*\})*)`,\s*CryptorErrorReason\.(\w+)/g)].map(([, words, reason]) => ({ words: words!.replace(/\$\{[^}]*\}/g, 'x'), reason: reason! }))
+    const blamed = said.filter((one) => one.reason !== 'InternalError')
+    expect(blamed.length).toBeGreaterThanOrEqual(5)
+    expect(blamed.filter((one) => keyTroubleOf(one.words) === 'other')).toEqual([])
+    expect(said.filter((one) => one.reason === 'InternalError' && keyTroubleOf(one.words) !== 'other')).toEqual([])
   })
 
   test('a screen that played and froze while its data comes is asked again, later each time, three times at most', () => {

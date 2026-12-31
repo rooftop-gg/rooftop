@@ -476,6 +476,7 @@ pub fn launch_gpui(
                     ) {
                         Ok(win_handle) => {
                             let _ = win_handle;
+                            crate::crash_guard::note_window_open();
                             if !launch_minimized {
                                 cx.activate(true);
                             }

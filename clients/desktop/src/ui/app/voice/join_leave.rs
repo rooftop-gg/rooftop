@@ -1,4 +1,5 @@
 //! Joining and leaving voice, calls in DMs, my voice state, mute and deafen.
+use crate::rate::{CallKind, EndedCall};
 use crate::ui::*;
 
 impl RooftopApp {
@@ -65,6 +66,7 @@ impl RooftopApp {
             return;
         }
         self.end_recording_with_call();
+        self.note_call_ended();
         // The call we leave by joining this one, offered back for 8 s (no « Es-tu sûr ? »).
         self.voice_switch_back = self
             .voice_spot()
@@ -132,7 +134,7 @@ impl RooftopApp {
         self.pending_resume_focus = None;
         self.active_voice_is_home = false;
         if self.active_voice_channel.as_deref() != Some(channel_id) {
-            self.voice_started_at = Some(Instant::now());
+            self.start_call_counts();
             if self
                 .invite_funnel_voice
                 .as_deref()
@@ -252,6 +254,7 @@ impl RooftopApp {
             return;
         }
         self.end_recording_with_call();
+        self.note_call_ended();
         // One call at a time: leaving any active server voice room before entering a DM/group call.
         if !self.active_voice_is_home && self.active_voice_channel.is_some() {
             let _ = self.net_cmd_tx.send(NetCommand::Voice(None));
@@ -283,10 +286,11 @@ impl RooftopApp {
         // A server's deafen stops at its room. The mic stays as it is, like the browser: who cut it is not kept.
         self.audio_shared.server_deafened.store(false, Ordering::Relaxed);
         if self.active_voice_channel.as_deref() != Some(with) {
-            self.voice_started_at = Some(Instant::now());
+            self.start_call_counts();
             self.voice_started_epoch_ms = Some(crate::format::now_epoch_ms());
         }
         self.active_voice_channel = Some(with.to_string());
+        self.count_call();
         crate::diag::log(format!("voice join dm={with} muted={}", self.audio_shared.muted.load(Ordering::Relaxed)));
         self.watching_streams.clear();
         self.watching_since.clear();
@@ -373,6 +377,45 @@ impl RooftopApp {
         });
     }
 
+    fn start_call_counts(&mut self) {
+        self.voice_started_at = Some(Instant::now());
+        self.call_counts = Default::default();
+    }
+
+    /// Our call's sound goes through, or who is in it changed.
+    pub(in crate::ui) fn count_call(&mut self) {
+        // The people of the call before are still there until the next one connects.
+        if self.livekit_connected && self.livekit_channel == self.active_voice_channel {
+            self.call_counts.is_connected = true;
+            self.call_counts.people_max = self.call_counts.people_max.max(self.live_peers.len() + 1);
+        }
+    }
+
+    /// The call we are in, as it is now.
+    pub(in crate::ui) fn call_so_far(&self) -> Option<EndedCall> {
+        let (channel, since) = (self.active_voice_channel.as_deref()?, self.voice_started_at?);
+        Some(EndedCall {
+            room: self.active_voice_label(),
+            kind: match self.active_voice_is_home {
+                true if is_group_id(channel) => CallKind::Group,
+                true => CallKind::Private,
+                false => CallKind::Room,
+            },
+            lasted: since.elapsed(),
+            counts: self.call_counts,
+            is_muted: self.audio_shared.muted.load(Ordering::Relaxed),
+            errors: crate::diag::errors_since(since, Instant::now()),
+        })
+    }
+
+    /// Kept for the card, whatever ends the call: hanging up, or going to another one.
+    fn note_call_ended(&mut self) {
+        if let Some(call) = self.call_so_far() {
+            self.last_call = Some(call);
+        }
+        self.voice_started_at = None;
+    }
+
     pub fn leave_voice(&mut self) {
         self.leave_voice_with_cue(true);
     }
@@ -386,9 +429,7 @@ impl RooftopApp {
 
     pub(in crate::ui) fn leave_voice_with_cue(&mut self, cue: bool) {
         self.end_recording_with_call();
-        if let (Some(room), Some(since)) = (self.active_voice_label(), self.voice_started_at.take()) {
-            self.last_call = Some(crate::rate::call_subtitle(&room, since.elapsed()));
-        }
+        self.note_call_ended();
         self.voice_started_epoch_ms = None;
         let was_home = self.active_voice_is_home;
         let was_elsewhere = self.voice_space.is_some();

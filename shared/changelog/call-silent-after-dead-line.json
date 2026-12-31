@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Après une coupure de réseau passée inaperçue, tu entends de nouveau les autres bien plus vite en appel.",
+      "en": "After a network drop nobody noticed, you hear the others again much sooner in a call.",
+      "es": "Tras un corte de red que pasó desapercibido, vuelves a oír a los demás mucho antes en una llamada.",
+      "es-419": "Después de un corte de red que pasó desapercibido, vuelves a oír a los demás mucho antes en una llamada.",
+      "pt": "Depois de uma queda de rede que passou despercebida, você volta a ouvir os outros bem mais rápido na chamada.",
+      "pt-PT": "Depois de uma falha de rede que passou despercebida, voltas a ouvir os outros muito mais depressa na chamada.",
+      "de": "Nach einem unbemerkten Netzausfall hörst du die anderen im Anruf viel schneller wieder.",
+      "ja": "通話中に気づかないうちにネットワークが切れても、相手の声がずっと早く戻るようになりました。",
+      "zh-CN": "通话中网络悄悄断开后，你能更快地重新听到其他人的声音。",
+      "zh-TW": "通話中網路悄悄中斷後，你能更快地重新聽到其他人的聲音。",
+      "ar": "بعد انقطاع في الشبكة لم يلاحظه أحد، تعود لسماع الآخرين في المكالمة أسرع بكثير."
+    }
+  ]
+}

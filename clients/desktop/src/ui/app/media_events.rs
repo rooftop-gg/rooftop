@@ -222,9 +222,12 @@ impl RooftopApp {
             return false;
         }
         let was_reconnecting = self.media_reconnecting_since.is_some();
+        // The first connection may be slow enough to count as a new try.
+        self.call_counts.reconnections += (was_reconnecting && self.call_counts.is_connected) as u32;
         let connected_ch = channel.clone();
         self.livekit_connected = true;
         self.livekit_channel = Some(channel);
+        self.count_call();
         self.media_reconnecting_since = None;
         self.media_next_retry_at = None;
         self.media_retry_attempts = 0;
@@ -508,6 +511,7 @@ impl RooftopApp {
             }
         }
         self.live_peers = peers;
+        self.count_call();
         if has_new_peer
             && self.watching_streams.iter().any(|id| id.as_str() != "self")
         {

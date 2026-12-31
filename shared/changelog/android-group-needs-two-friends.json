@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Nouveau groupe : l'app indique qu'il faut choisir au moins 2 amis avant de pouvoir créer.",
+      "en": "New group: the app tells you to pick at least 2 friends before you can create it.",
+      "es": "Nuevo grupo: la app te indica que elijas al menos 2 amigos antes de poder crearlo.",
+      "es-419": "Nuevo grupo: la app te indica que elijas al menos 2 amigos antes de poder crearlo.",
+      "pt": "Novo grupo: o app avisa que é preciso escolher pelo menos 2 amigos antes de criar.",
+      "pt-PT": "Novo grupo: a app avisa que é preciso escolher pelo menos 2 amigos antes de criar.",
+      "de": "Neue Gruppe: Die App sagt dir, dass du vor dem Erstellen mindestens 2 Freunde wählen musst.",
+      "ja": "新規グループ：作成するにはフレンドを2人以上選ぶ必要があることを表示します。",
+      "zh-CN": "新建群聊：应用会提示至少选择 2 位好友才能创建。",
+      "zh-TW": "建立群組：應用程式會提示至少選擇 2 位好友才能建立。",
+      "ar": "مجموعة جديدة: يوضح التطبيق أن عليك اختيار صديقين على الأقل قبل إنشائها."
+    }
+  ]
+}

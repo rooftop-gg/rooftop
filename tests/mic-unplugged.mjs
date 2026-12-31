@@ -25,6 +25,7 @@ try {
    * behind them, so the list is read for it. What follows (the capture ended, `devicechange`) is the browser's own. */
   const moved = () => ana.page.evaluate(() => navigator.mediaDevices.enumerateDevices().then(() => undefined))
 
+  await ana.page.evaluate(() => { window.__reports = []; window.__rooftop.voice.onError((where, error) => window.__reports.push(`${where} ${error.message}`)) })
   await r.talk(ana)
   // Bob only listens: no microphone of his in the way.
   await bob.page.evaluate(() => { const { net, voice } = window.__rooftop; return voice.join(net.channels.find((one) => one.kind === 'voice').id, undefined, { listen: true }) })
@@ -65,6 +66,8 @@ try {
   check('plugged in again: there, and still muted', !!(await until(async () => { const s = await state(); return s.alive && s.muted && !s.talks }, 15_000)) && !!(await silent()), JSON.stringify(await state()))
   await ana.page.locator('[data-feature="dock.mic"]').filter({ visible: true }).first().click({ timeout: 5000 })
   check('a press unmutes her: Bob hears her', !!(await until(heard, 10_000)), JSON.stringify(await state()))
+  const reports = await ana.page.evaluate(() => window.__reports.filter((said) => said.includes('mic_track_ended')))
+  check('microphones unplugged by hand are no error to report', !reports.length, reports.join(' | '))
   const errors = [...ana.errors, ...bob.errors]
   check('no page error', !errors.length, errors.join(' | '))
 } catch (error) { check('ran to the end', false, error.stack) } finally { await r.close(); sound.close() }
