@@ -757,7 +757,9 @@ public final class AppModel: ObservableObject {
                 handleLocalCacheUnlocked(cache)
             }
             homeSocket.nudgeReconnect()
-            if placeSocket.isBackgroundParked {
+            if let held = heldReturn {
+                returnToServer(held.open)
+            } else if placeSocket.isBackgroundParked {
                 returnToServer { [weak self] in self?.placeSocket.resumeFromBackground() }
             } else {
                 placeSocket.resumeFromBackground()
@@ -773,8 +775,6 @@ public final class AppModel: ObservableObject {
             // Nobody waits on the screen any more: no call begins behind their back.
             pendingVoiceJoin = nil
             firstVoiceAt = nil
-            // Parked already, it stays so until the app is back.
-            if placeSocket.isBackgroundParked { dropHeldReturn() } else { openHeldReturn() }
             homeSocket.setLooking(false)
             // Release all idle warm pooled server sockets immediately on backgrounding so APNs pushes
             // take over cleanly with zero background socket battery drain.
@@ -1314,18 +1314,7 @@ public final class AppModel: ObservableObject {
             showLook(unsentLook.shown(over: info.prefs))
         }
         homeSocket.connect()
-        if selectedSpaceSlug.isEmpty {
-            showNoServer()
-        } else {
-            // Held back, it shows as one left it.
-            if PlaceDeparture.waitsForList(selectedSpaceSlug, spaces) {
-                show(serverURL: spaceBaseURL(for: selectedSpaceSlug), slug: selectedSpaceSlug)
-            }
-            returnToServer { [weak self] in
-                guard let self else { return }
-                self.connectToSpace(slug: self.selectedSpaceSlug)
-            }
-        }
+        openSelectedServer()
         push.requestAuthorizationIfNeeded()
         Task { await refreshCatchup() }
         if !ShareIntake.hasPendingPayload { maybePresentWhatsNewOnce() }
@@ -2039,25 +2028,31 @@ public final class AppModel: ObservableObject {
     }
 
     private func openDefaultServer(besides left: String? = nil) {
-        guard let slug = defaultServer(besides: left) else { return showNoServer() }
-        selectSpace(slug: slug)
-        // Nobody asked for this one by name.
-        serverOpening = nil
-    }
-
-    private func showNoServer() {
-        selectedSpaceSlug = ""
+        selectedSpaceSlug = defaultServer(besides: left) ?? ""
         persistHomeSnapshot()
         pendingVoiceJoin = nil
         firstVoiceAt = nil
         roomVisit = nil
         lookedRoom = nil
         serverOpening = nil
-        show(serverURL: "", slug: "")
-        placeSocket.closeView()
+        openSelectedServer()
     }
 
-    /// Goes back to the server on screen unasked: once the home told one's servers when it must, and never long after.
+    /// The server chosen earlier, or by default: nobody asked for it just now.
+    private func openSelectedServer() {
+        guard !selectedSpaceSlug.isEmpty else { return show(serverURL: "", slug: "") }
+        // Held back, it shows as one left it.
+        if PlaceDeparture.waitsForList(selectedSpaceSlug, spaces) {
+            show(serverURL: spaceBaseURL(for: selectedSpaceSlug), slug: selectedSpaceSlug)
+        }
+        returnToServer { [weak self] in
+            guard let self else { return }
+            self.connectToSpace(slug: self.selectedSpaceSlug)
+        }
+    }
+
+    /// Goes back to the server on screen unasked: when it must, once the home told one's servers or answered that nothing
+    /// changed, and never long after.
     private func returnToServer(_ open: @escaping @MainActor () -> Void) {
         dropHeldReturn()
         guard PlaceDeparture.waitsForList(selectedSpaceSlug, spaces) else { return open() }
@@ -2067,10 +2062,12 @@ public final class AppModel: ObservableObject {
             self?.openHeldReturn()
         }
         heldReturn = (task: task, open: open)
+        homeSocket.askAlive()
     }
 
+    /// In the background it stays held, and waits anew once the app is back.
     private func openHeldReturn() {
-        guard let held = heldReturn else { return }
+        guard !isAppInBackground, let held = heldReturn else { return }
         dropHeldReturn()
         held.open()
     }
@@ -2123,6 +2120,7 @@ public final class AppModel: ObservableObject {
         if let chat { closeChat(chat) }
         if pendingChatNavigation?.isOn(base) == true { pendingChatNavigation = nil }
         leftServerURL = base
+        placeSocket.closeView()
         openDefaultServer(besides: slug)
         if selectedSpaceSlug.isEmpty, selectedTab == .servers { selectedTab = .home }
         // Last: what was on screen is kept when another server opens.
@@ -5386,6 +5384,9 @@ public final class AppModel: ObservableObject {
         switch event {
         case .connected:
             homeConnected = true
+        case .alive:
+            // Not yet heard on this connection, the servers come with its welcome.
+            if homeSession != nil { openHeldReturn() }
         case .disconnected:
             homeConnected = false
             dmsUpToDate = []

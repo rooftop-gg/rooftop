@@ -2,6 +2,8 @@ import Foundation
 
 public enum HomeSocketEvent: Sendable {
     case connected
+    /// Answered our ping: all it had to tell before came first.
+    case alive
     case disconnected
     case revoked
     case welcome(HomeWelcomePayload)
@@ -151,6 +153,9 @@ public final class HomeSocket: @unchecked Sendable {
             }
         }
     }
+
+    /// Answered with `.alive` by a connection that lives. One that is not welcomed yet has its list to tell instead.
+    func askAlive() { _ = sendWelcomed(["t": "ping"]) }
 
     private func handleSendFailure(task: URLSessionWebSocketTask, error: Error) {
         sendLock.lock()
@@ -662,7 +667,7 @@ public final class HomeSocket: @unchecked Sendable {
 
         switch tag {
         case "pong":
-            return (false, false)
+            continuation.yield(.alive)
         case "revoked":
             return (false, true)
         case "refused":

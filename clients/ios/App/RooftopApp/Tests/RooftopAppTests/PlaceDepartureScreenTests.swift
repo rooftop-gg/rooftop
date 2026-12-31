@@ -69,4 +69,65 @@ final class PlaceDepartureScreenTests: XCTestCase {
         app.placeSocket.resumeFromBackground()
         XCTAssertEqual(app.placeSocket.openConnectionCount, 0)
     }
+
+    // MARK: - Back to a public server
+
+    private func welcome(_ spaces: [SpaceEntry], hubLeft: Bool = false) -> HomeSocketEvent {
+        .welcome(HomeWelcomePayload(
+            me: "mia", friends: [], asks: [], asked: [], blocked: [], dmPrivacy: nil, roomPrefs: [], groups: [], spaces: spaces,
+            hubLeft: hubLeft, uploadToken: nil, status: nil, mood: nil, moodEmoji: nil, avatar: nil, devices: [], dmRequests: [],
+            inventory: InventorySnapshot(), profiles: [], dmE2ee: [], session: 1, spaceLayout: nil, spaceOrder: []
+        ))
+    }
+
+    /// Its connection closed in the background. Without a session, coming back to it asks nothing of the network.
+    private func parkedPhone() -> AppModel {
+        let list = [SpaceEntry(slug: "guild", name: "Guild")]
+        let app = phone(on: "guild", list)
+        app.handleHomeEvent(welcome(list))
+        app.placeSocket.connect(serverURL: guild, displayName: "Mia")
+        app.handleScenePhase(.background)
+        app.placeSocket.parkViewForBackground()
+        return app
+    }
+
+    func testAPublicServerComesBackAsSoonAsTheHomeAnswers() {
+        let app = parkedPhone()
+        defer { app.placeSocket.disconnectAll() }
+        app.handleScenePhase(.active)
+        XCTAssertTrue(app.placeSocket.isBackgroundParked)
+        app.handleHomeEvent(.alive)
+        XCTAssertFalse(app.placeSocket.isBackgroundParked)
+    }
+
+    func testAPublicServerComesBackWithoutAnAnswerToo() async throws {
+        let app = parkedPhone()
+        defer { app.placeSocket.disconnectAll() }
+        app.handleScenePhase(.active)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertTrue(app.placeSocket.isBackgroundParked)
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        XCTAssertFalse(app.placeSocket.isBackgroundParked)
+    }
+
+    func testLeavingTheAppMeanwhileWaitsAnewOnTheWayBack() async throws {
+        let app = parkedPhone()
+        defer { app.placeSocket.disconnectAll() }
+        app.handleScenePhase(.active)
+        app.handleScenePhase(.background)
+        app.handleHomeEvent(.alive)
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        XCTAssertTrue(app.placeSocket.isBackgroundParked)
+        app.handleScenePhase(.active)
+        XCTAssertTrue(app.placeSocket.isBackgroundParked)
+        app.handleHomeEvent(.alive)
+        XCTAssertFalse(app.placeSocket.isBackgroundParked)
+    }
+
+    func testAPongIsHeard() async {
+        let socket = HomeSocket(api: RooftopAPI(store: SessionStore(defaults: UserDefaults(suiteName: suite)!, useKeychain: false)))
+        _ = socket.handleFrame(Data(#"{"t":"pong"}"#.utf8))
+        var events = socket.events.makeAsyncIterator()
+        guard case .alive = await events.next() else { return XCTFail("a pong says that the home lives") }
+    }
 }
