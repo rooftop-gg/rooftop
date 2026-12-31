@@ -250,6 +250,23 @@ describe('/app/store-versions.json (and /version.json?v=2), SOTA native mobile s
     expect(down.status).toBe(503)
     expect(down.headers.get('cache-control')).toBe('no-store')
   })
+
+  test('serves authoritative dl.rooftop.gg/store-versions.json mirror even when itunes.apple.com blocks Worker egress', async () => {
+    const res = await askV2((u) => {
+      if (u.includes('dl.rooftop.gg/store-versions.json')) {
+        return Response.json({
+          ios: { latest: 3948, releasedAt: '2026-12-31T05:23:42.000Z' },
+          android: { latest: 3948, releasedAt: '2026-12-31T14:28:21.000Z' },
+        })
+      }
+      return new Response('blocked', { status: 403 })
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      ios: { latest: 3948, releasedAt: '2026-12-31T05:23:42.000Z', minSupported: 0 },
+      android: { latest: 3948, releasedAt: '2026-12-31T14:28:21.000Z', minSupported: 0 },
+    })
+  })
 })
 
 test('the worker uses nothing outside worker/ and shared/: the site is put online with these two folders alone', () => {

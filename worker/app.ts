@@ -95,11 +95,17 @@ async function placeAt(name: string): Promise<{ name?: string; about?: string } 
 /** The last app of each phone that does not take over what the page in a shell kept: going to it signs people out. */
 const WITHOUT_TAKEOVER = { android: 3095, ios: 3100 }
 const STORE_CACHE_TTL_SECS = 600
+const STORE_VERSIONS_MIRROR = 'https://dl.rooftop.gg/store-versions.json'
 
 interface StorePlatformPayload {
   latest: number
   releasedAt: string | null
   minSupported: number
+}
+
+interface StoreLookupEntry {
+  version: number
+  releasedAt: string | null
 }
 
 function parsePositiveInt(raw?: string): number {
@@ -111,6 +117,34 @@ function parsePositiveInt(raw?: string): number {
 function clampMinSupported(raw: string | undefined, latest: number): number {
   const min = parsePositiveInt(raw)
   return min > 0 && min <= latest ? min : 0
+}
+
+function parseMirrorEntry(raw: unknown): StoreLookupEntry | null {
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as { latest?: unknown; releasedAt?: unknown }
+  const version = typeof obj.latest === 'number' && Number.isInteger(obj.latest) && obj.latest > 0 ? obj.latest : 0
+  if (!version) return null
+  const rawDate = typeof obj.releasedAt === 'string' ? obj.releasedAt.trim() : ''
+  const releasedAt = rawDate && Number.isFinite(Date.parse(rawDate)) ? new Date(Date.parse(rawDate)).toISOString() : null
+  return { version, releasedAt }
+}
+
+function parseStoreVersionsMirror(raw: string): { ios: StoreLookupEntry | null; android: StoreLookupEntry | null } | null {
+  try {
+    const obj = JSON.parse(raw) as { ios?: unknown; android?: unknown }
+    if (!obj || typeof obj !== 'object') return null
+    const ios = parseMirrorEntry(obj.ios)
+    const android = parseMirrorEntry(obj.android)
+    return ios || android ? { ios, android } : null
+  } catch { return null }
+}
+
+function pickBestStoreEntry(a: StoreLookupEntry | null, b: StoreLookupEntry | null): StoreLookupEntry | null {
+  if (!a) return b
+  if (!b) return a
+  if (a.version > b.version) return a
+  if (b.version > a.version) return b
+  return { version: a.version, releasedAt: a.releasedAt ?? b.releasedAt }
 }
 
 interface EdgeCache {
@@ -139,18 +173,20 @@ async function fetchStoreTextCached(cacheKey: string, url: string, headers: Reco
 
 /**
  * Store version endpoint for mobile apps:
- * - `?v=2`: SOTA native mobile payload (`{ ios, android }`, 10-min cached store lookups, `releasedAt`, clamped `minSupported`).
+ * - `/app/store-versions.json` & `/version.json?v=2`: SOTA native mobile payload (`{ ios, android }`, 10-min cached,
+ *   backed by the authoritative R2 store-watch mirror with live App Store / Google Play fallback and clamped `minSupported`).
  * - bare `/version.json`: legacy compatibility for pre-2792 Capacitor phone builds (`{ ios }` / `{ android }`).
  */
 async function storeVersion(request: Request, env: Env, forceV2 = false): Promise<Response> {
   const url = new URL(request.url)
   if (forceV2 || url.searchParams.get('v') === '2') {
     const bucket = Math.floor(Date.now() / (STORE_CACHE_TTL_SECS * 1000))
-    const [iosText, androidText] = await Promise.all([
+    const [mirrorText, iosText, androidText] = await Promise.all([
+      fetchStoreTextCached('https://rooftop.gg/__cache/store-mirror-v2', STORE_VERSIONS_MIRROR, {}),
       fetchStoreTextCached(
         'https://rooftop.gg/__cache/store-ios-v2',
         `${APP_STORE_LOOKUP}&_=${bucket}`,
-        {},
+        { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15' },
       ),
       fetchStoreTextCached(
         'https://rooftop.gg/__cache/store-android-v2',
@@ -158,8 +194,14 @@ async function storeVersion(request: Request, env: Env, forceV2 = false): Promis
         PLAY_STORE_HEADERS,
       ),
     ])
-    const iosInfo = iosText ? parseAppStoreLookupInfo(iosText) : null
-    const androidVer = androidText ? parsePlayStoreVersionHtml(androidText) : null
+    const mirror = mirrorText ? parseStoreVersionsMirror(mirrorText) : null
+    const iosDirect = iosText ? parseAppStoreLookupInfo(iosText) : null
+    const androidDirectVer = androidText ? parsePlayStoreVersionHtml(androidText) : null
+    const androidDirect: StoreLookupEntry | null = androidDirectVer ? { version: androidDirectVer, releasedAt: null } : null
+
+    const iosInfo = pickBestStoreEntry(mirror?.ios ?? null, iosDirect)
+    const androidInfo = pickBestStoreEntry(mirror?.android ?? null, androidDirect)
+
     const ios: StorePlatformPayload | null = iosInfo && iosInfo.version > WITHOUT_TAKEOVER.ios
       ? {
           latest: iosInfo.version,
@@ -167,11 +209,11 @@ async function storeVersion(request: Request, env: Env, forceV2 = false): Promis
           minSupported: clampMinSupported(env.MIN_IOS_VERSION, iosInfo.version),
         }
       : null
-    const android: StorePlatformPayload | null = androidVer && androidVer > WITHOUT_TAKEOVER.android
+    const android: StorePlatformPayload | null = androidInfo && androidInfo.version > WITHOUT_TAKEOVER.android
       ? {
-          latest: androidVer,
-          releasedAt: null,
-          minSupported: clampMinSupported(env.MIN_ANDROID_VERSION, androidVer),
+          latest: androidInfo.version,
+          releasedAt: androidInfo.releasedAt,
+          minSupported: clampMinSupported(env.MIN_ANDROID_VERSION, androidInfo.version),
         }
       : null
     const headers = {
@@ -190,7 +232,12 @@ async function storeVersion(request: Request, env: Env, forceV2 = false): Promis
     ? [`${APP_STORE_LOOKUP}&_=${Date.now()}`, {}, parseAppStoreLookup] as const
     : [PLAY_STORE_PAGE, PLAY_STORE_HEADERS, parsePlayStoreVersionHtml] as const
   const page = await fetch(storeUrl, { headers: asked, signal: AbortSignal.timeout(8000) }).catch(() => null)
-  const version = page?.ok ? read(await page.text().catch(() => '')) : null
+  let version = page?.ok ? read(await page.text().catch(() => '')) : null
+  if (!version) {
+    const mirrorPage = await fetch(STORE_VERSIONS_MIRROR, { signal: AbortSignal.timeout(5000) }).catch(() => null)
+    const mirror = mirrorPage?.ok ? parseStoreVersionsMirror(await mirrorPage.text().catch(() => '')) : null
+    version = mirror?.[phone]?.version ?? null
+  }
   if (!version || version <= WITHOUT_TAKEOVER[phone]) return Response.json({}, { status: 503, headers })
   return Response.json({ [phone]: String(version) }, { headers })
 }
