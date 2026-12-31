@@ -53,7 +53,8 @@ pub use screen::{
     screen_video_resolution, start_screen_capture,
 };
 pub use stats::{
-    CaptureGate, PREVIEW_MODE_ACTIVE, PREVIEW_MODE_OFF, VideoStats, encode_i420_preview_jpeg,
+    CaptureGate, PREVIEW_MODE_ACTIVE, PREVIEW_MODE_BACKGROUND, PREVIEW_MODE_OFF, VideoStats,
+    encode_i420_preview_jpeg,
 };
 pub use targets::{
     CaptureTarget, is_wayland_session, list_capture_targets, max_monitor_pixel_height,

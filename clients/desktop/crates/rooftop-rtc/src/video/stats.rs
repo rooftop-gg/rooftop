@@ -6,16 +6,21 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use super::pixels::i420_to_bgra;
 
 /// Local self-preview mode for screen share (avoids burning CPU/GPU texture uploads while gaming).
 pub const PREVIEW_MODE_OFF: u8 = 0;
-#[cfg(test)]
+/// Rooftop is seen but another window has the focus, a game most often: about 20 pictures a second at most.
 pub const PREVIEW_MODE_BACKGROUND: u8 = 1;
 pub const PREVIEW_MODE_ACTIVE: u8 = 2;
+/// Three pictures of a 60 fps share take 50 ms: a little less, so that the next one is never late. Measured on Windows
+/// (Dec. 2026), in % of one core: 29 at 30 pictures a second, about 20 at 20, and hardly less at 15.
+const BACKGROUND_PREVIEW_GAP: Duration = Duration::from_millis(45);
+/// Large enough for a tile on a second screen, with 44 % fewer pixels to convert and draw than with the focus.
+const BACKGROUND_PREVIEW_MAX: (u32, u32) = (960, 540);
 /// Max in-flight local self-preview frames waiting for GPUI to drain: keeps 60 fps previews fluid
 /// while dropping excess BGRA conversions automatically if the UI lags on a slow GPU/CPU.
 pub const MAX_LOCAL_PREVIEW_PENDING: u8 = 2;
@@ -78,6 +83,10 @@ pub struct VideoStats {
     pub source_away: AtomicBool,
     pub preview_mode: AtomicU8,
     pub local_preview_pending: AtomicU8,
+    /// When the last picture of our own share was made with another window in front.
+    background_preview_at: parking_lot::Mutex<Option<Instant>>,
+    /// Nobody watches our share: its pictures are only for ourselves.
+    pub unwatched: AtomicBool,
     pub capture_gate: Arc<CaptureGate>,
     /// Max decoded remote video height converted for GPUI rendering (0 = skip conversion while hidden).
     pub remote_render_cap: AtomicU32,
@@ -105,6 +114,8 @@ impl VideoStats {
             source_away: AtomicBool::new(false),
             preview_mode: AtomicU8::new(PREVIEW_MODE_ACTIVE),
             local_preview_pending: AtomicU8::new(0),
+            background_preview_at: parking_lot::Mutex::new(None),
+            unwatched: AtomicBool::new(false),
             capture_gate: CaptureGate::new(true),
             remote_render_cap: AtomicU32::new(2160),
             last_cap_p50_us: AtomicU32::new(0),
@@ -158,6 +169,19 @@ impl VideoStats {
         );
     }
 
+    /// How long the capture may rest: watched by nobody and beside a game, only the pictures our preview shows are
+    /// taken. None when each one counts, for a friend or a clip.
+    pub(super) fn rest_before_next_preview(&self) -> Option<Duration> {
+        if !self.unwatched.load(Ordering::Relaxed)
+            || self.preview_mode.load(Ordering::Relaxed) != PREVIEW_MODE_BACKGROUND
+            || self.clips.is_on()
+        {
+            return None;
+        }
+        let since = self.background_preview_at.lock().map(|at| at.elapsed())?;
+        BACKGROUND_PREVIEW_GAP.checked_sub(since).filter(|rest| !rest.is_zero())
+    }
+
     pub fn reset_local_preview_pending(&self) {
         self.local_preview_pending.store(0, Ordering::Release);
     }
@@ -170,14 +194,21 @@ pub(super) fn should_emit_local_preview(
     if !emit_preview {
         return None;
     }
+    // Skip conversion when GPUI already has queued self-preview frames waiting to be painted.
+    if stats.local_preview_pending.load(Ordering::Acquire) >= MAX_LOCAL_PREVIEW_PENDING {
+        return None;
+    }
     match stats.preview_mode.load(Ordering::Relaxed) {
-        PREVIEW_MODE_ACTIVE
-            if stats.local_preview_pending.load(Ordering::Acquire) < MAX_LOCAL_PREVIEW_PENDING =>
-        {
-            Some((1280, 720))
+        PREVIEW_MODE_ACTIVE => Some((1280, 720)),
+        PREVIEW_MODE_BACKGROUND => {
+            let now = Instant::now();
+            let mut last = stats.background_preview_at.lock();
+            if last.is_some_and(|at| now.duration_since(at) < BACKGROUND_PREVIEW_GAP) {
+                return None;
+            }
+            *last = Some(now);
+            Some(BACKGROUND_PREVIEW_MAX)
         }
-        // Zero background/unfocused self-preview cost while gaming, and skip conversion when GPUI
-        // already has queued self-preview frames waiting to be painted.
         _ => None,
     }
 }
@@ -255,15 +286,38 @@ mod tests {
         );
     }
 
+    /// Dec. 2026: beside a game and watched by nobody, 60 pictures a second were captured to show 20.
     #[test]
-    fn local_preview_emits_only_in_active_mode() {
+    fn the_capture_rests_only_when_its_pictures_are_for_oneself() {
+        let stats = VideoStats::new();
+        stats.preview_mode.store(PREVIEW_MODE_BACKGROUND, Ordering::Relaxed);
+        stats.unwatched.store(true, Ordering::Relaxed);
+        assert!(stats.rest_before_next_preview().is_none(), "the first picture is taken at once");
+        assert!(should_emit_local_preview(true, &stats).is_some());
+        assert!(stats.rest_before_next_preview().is_some_and(|rest| rest <= BACKGROUND_PREVIEW_GAP));
+
+        stats.unwatched.store(false, Ordering::Relaxed);
+        assert!(stats.rest_before_next_preview().is_none(), "a friend watches");
+        stats.unwatched.store(true, Ordering::Relaxed);
+        stats.clips.set_on(true);
+        assert!(stats.rest_before_next_preview().is_none(), "a clip keeps each one");
+        stats.clips.set_on(false);
+        stats.preview_mode.store(PREVIEW_MODE_ACTIVE, Ordering::Relaxed);
+        assert!(stats.rest_before_next_preview().is_none(), "Rooftop has the focus");
+    }
+
+    #[test]
+    fn local_preview_is_off_or_slower_behind_another_window() {
         let stats = VideoStats::new();
         stats.preview_mode.store(PREVIEW_MODE_OFF, Ordering::Relaxed);
         assert!(should_emit_local_preview(true, &stats).is_none());
         stats
             .preview_mode
             .store(PREVIEW_MODE_BACKGROUND, Ordering::Relaxed);
-        assert!(should_emit_local_preview(true, &stats).is_none());
+        assert_eq!(should_emit_local_preview(true, &stats), Some(BACKGROUND_PREVIEW_MAX));
+        assert!(should_emit_local_preview(true, &stats).is_none(), "the next one waits its turn");
+        std::thread::sleep(BACKGROUND_PREVIEW_GAP);
+        assert_eq!(should_emit_local_preview(true, &stats), Some(BACKGROUND_PREVIEW_MAX));
         stats
             .preview_mode
             .store(PREVIEW_MODE_ACTIVE, Ordering::Relaxed);
