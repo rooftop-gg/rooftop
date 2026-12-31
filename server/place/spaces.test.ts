@@ -1,9 +1,10 @@
 // Spaces on the hub: many places, read from the index, counted live, closed when nobody is in.
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HomeClient, HomeServer } from '../../shared/home'
+import { spaceNotifyKey, type HomeClient, type HomeServer } from '../../shared/home'
 import { PROTOCOL, type ClientMessage, type ServerMessage } from '../../shared/protocol'
 import { start } from '../host/start'
 
@@ -257,7 +258,7 @@ test('two choices only: public is listed, private and an old « on a link » are
   await server.stop()
 })
 
-test('one\'s spaces, kept on the hub: the last where one talked first, a public one talked in goes to Récents, leaving takes it off', async () => {
+test('one\'s spaces, kept on the hub: the last where one talked first, a public one come into with them, leaving takes it off', async () => {
   const { server, create } = hub()
   const home = await homeOf(server.port, 'a-lea')
   await home.spaces((list) => list.length === 0)
@@ -277,10 +278,10 @@ test('one\'s spaces, kept on the hub: the last where one talked first, a public 
   ;(await talk('bravo')).socket.close()
   ;(await talk('alpha')).socket.close()
   expect((await home.spaces((list) => list[0]?.slug === 'alpha')).map((one) => one.slug)).toEqual(['alpha', 'bravo'])
-  // Someone else's public space where she talked: in Récents, after her own.
+  // Someone else's public space where she talked last: hers like the others, and first.
   await create('Open Mic', 'a-ben', 'public')
   const there = await talk('open-mic')
-  expect(await home.spaces((list) => list.length === 3)).toMatchObject([{ slug: 'alpha', kind: 'mine' }, { slug: 'bravo', kind: 'mine' }, { slug: 'open-mic', kind: 'recent' }])
+  expect(await home.spaces((list) => list.length === 3 && list[0]?.slug === 'open-mic')).toMatchObject([{ slug: 'open-mic', kind: 'mine' }, { slug: 'alpha', kind: 'mine' }, { slug: 'bravo', kind: 'mine' }])
   // She leaves it: off the list.
   const left = await fetch(`http://localhost:${server.port}/api/leave`, { method: 'POST', headers: { host: 'open-mic.places.test' }, body: await pass('a-lea', 'Lea', 'open-mic.places.test') })
   expect(left.status).toBe(204)
@@ -292,6 +293,168 @@ test('one\'s spaces, kept on the hub: the last where one talked first, a public 
   home.close()
   await server.stop()
 })
+
+/** Lea and her phone, and Ben's public server: what her phone is told of it, and what her list says. */
+async function phoneAndPublic(run: (with_: {
+  at: ReturnType<typeof hub>['at']
+  home: Awaited<ReturnType<typeof homeOf>>
+  host: string
+  dir: string
+  ben: Awaited<ReturnType<typeof person>>
+  /** Lea comes in, and goes: her member id there. */
+  visit: () => Promise<string>
+  heard: (word: string) => Promise<string[]>
+  told: string[]
+  db: <T>(use: (db: Database) => T) => T
+}) => Promise<void>): Promise<void> {
+  const told: string[] = []
+  const dir = folder()
+  const one = hub({ data: dir, presenceGraceMs: 0, push: { send: async (_device, words) => { told.push(words.body); return { result: 'sent' as const } } } })
+  const open: { close: () => void }[] = []
+  try {
+    const home = await homeOf(one.server.port, 'a-lea')
+    open.push(home)
+    await home.spaces(() => true)
+    home.send({ t: 'device', token: 'lea-phone', platform: 'android', key: Buffer.alloc(32, 7).toString('base64'), lang: 'en', text: true, sandbox: false })
+    home.send({ t: 'looking', on: false })
+    await one.create('Open Mic', 'a-ben', 'public')
+    const host = 'open-mic.places.test'
+    const enter = async (account: string, name: string) => {
+      const who = await person(one.server.port, host, name, { account: await pass(account, name, host) })
+      open.push(who.socket)
+      return { who, welcome: await who.next('welcome') }
+    }
+    const { who: ben, welcome } = await enter('a-ben', 'Ben')
+    const text = welcome.channels.find((channel) => channel.kind === 'text')!.id
+    const visit = async (): Promise<string> => {
+      const { who, welcome } = await enter('a-lea', 'Lea')
+      who.socket.close()
+      return welcome.me
+    }
+    /** Ben says it: what reached her phone. */
+    const heard = async (word: string): Promise<string[]> => {
+      ben.send({ t: 'say', channel: text, text: word })
+      await ben.next('message', (m) => m.message.text === word)
+      await Bun.sleep(150)
+      return told.filter((line) => line === word)
+    }
+    const db = <T>(use: (db: Database) => T): T => {
+      const kept = new Database(join(dir, 'home', 'home.db'), { readwrite: true })
+      try { return use(kept) } finally { kept.close() }
+    }
+    await run({ at: one.at, home, host, dir, ben, visit, heard, told, db })
+  } finally {
+    for (const it of open) it.close()
+    await one.server.stop()
+  }
+}
+const DAY = 24 * 3600 * 1000
+
+test('a public server one joins is on one\'s list, which is where it is left from, and then it rings no more', () => phoneAndPublic(async ({ at, home, host, visit, heard }) => {
+  await visit()
+  expect(await home.spaces((list) => list.length === 1)).toMatchObject([{ slug: 'open-mic', kind: 'mine' }])
+  expect(await heard('hello')).toEqual(['hello'])
+  expect(await heard('@Lea hello')).toEqual(['@Lea hello'])
+  expect((await at(host, '/api/leave', { method: 'POST', body: await pass('a-lea', 'Lea', host) })).status).toBe(204)
+  await home.spaces((list) => list.length === 0)
+  expect(await heard('gone')).toEqual([])
+  expect(await heard('@Lea gone')).toEqual([])
+  await home.spaces((list) => list.length === 0)
+}))
+
+for (const [what, word] of [['a message', 'still there'], ['a tag', '@Lea still there']] as const) {
+  test(`${what} from a server off one's list still rings, and puts it back on the list, counted once`, () => phoneAndPublic(async ({ home, visit, heard }) => {
+    await visit()
+    // « Remove from list », as the apps installed before say it: one is still a member.
+    home.send({ t: 'space_drop', slug: 'open-mic' })
+    await home.spaces((list) => list.length === 0)
+    expect(await heard(word)).toEqual([word])
+    expect(await home.spaces((list) => list[0]?.unread === 1 || home.inbox.some((m) => m.t === 'space_activity'))).toMatchObject([{ slug: 'open-mic', kind: 'mine' }])
+    const activity = await home.activity((m) => m.slug === 'open-mic')
+    expect(activity).toMatchObject({ unread: 1, mentions: word.startsWith('@') ? 1 : 0 })
+    // Already there: the next ones write and say no list again.
+    const lists = home.inbox.filter((m) => m.t === 'spaces').length
+    await heard(`${word} again`)
+    expect(home.inbox.filter((m) => m.t === 'spaces').length).toBe(lists)
+  }))
+}
+
+test('with the app closed, the phone alone is enough to put the server on the list, with its count', () => phoneAndPublic(async ({ home, visit, heard, db }) => {
+  await visit()
+  home.send({ t: 'space_drop', slug: 'open-mic' })
+  await home.spaces((list) => list.length === 0)
+  home.close()
+  await Bun.sleep(100)
+  expect(await heard('@Lea knock')).toEqual(['@Lea knock'])
+  expect(db((it) => it.query("SELECT kind, unread, mentions FROM spaces WHERE account = 'a-lea' AND slug = 'open-mic'").get())).toEqual({ kind: 'mine', unread: 1, mentions: 1 })
+}))
+
+test('a Récent of 31 days ago is on the list again as soon as one comes back, or is notified', () => phoneAndPublic(async ({ home, visit, heard, db }) => {
+  await visit()
+  const old = (): unknown => db((it) => it.run("UPDATE spaces SET kind = 'recent', talked = ? WHERE account = 'a-lea' AND slug = 'open-mic'", [Date.now() - 31 * DAY]))
+  const mine = (list: { slug: string; kind: string }[]): boolean => list.some((one) => one.slug === 'open-mic' && one.kind === 'mine')
+  for (const again of [visit, () => heard('any news?')]) {
+    old()
+    home.inbox.length = 0
+    await again()
+    await home.spaces(mine)
+  }
+}))
+
+test('an event one is invited to puts its server on the list too', () => phoneAndPublic(async ({ home, ben, visit, told }) => {
+  const lea = await visit()
+  home.send({ t: 'space_drop', slug: 'open-mic' })
+  await home.spaces((list) => list.length === 0)
+  ben.send({ t: 'event_create', title: 'Jam', startAt: Date.now() + 2 * 3600_000, locationKind: 'external', location: 'The bar', invitedMemberIds: [lea] })
+  await home.spaces((list) => list.length === 1)
+  await Bun.sleep(100)
+  expect(told.some((line) => line.includes('Jam'))).toBe(true)
+}))
+
+for (const op of ['ban', 'remove'] as const) {
+  test(`after a ${op}, a server never comes back on the list, and leaving takes it off without undoing the ${op}`, () => phoneAndPublic(async ({ at, home, host, dir, ben, visit, heard }) => {
+    const lea = await visit()
+    await home.spaces((list) => list.length === 1)
+    ben.send({ t: 'moderate', op, member: lea })
+    await ben.next('member', (m) => m.member.id === lea && !!(m.member.banned || m.member.left))
+    const standing = (): unknown => {
+      const place = new Database(join(dir, 'places', 'open-mic', 'rooftop.db'), { readwrite: true })
+      try { return place.query('SELECT banned, "left" FROM members WHERE id = ?').get(lea) } finally { place.close() }
+    }
+    const before = standing()
+    const leave = async (account: string, name: string) => at(host, '/api/leave', { method: 'POST', body: await pass(account, name, host) })
+    const left = await leave('a-lea', 'Lea')
+    expect([left.status, await left.text()]).toEqual([204, ''])
+    await home.spaces((list) => list.length === 0)
+    expect(standing()).toEqual(before)
+    // Neither a line, a tag nor an event puts it back.
+    ben.send({ t: 'event_create', title: 'Jam', startAt: Date.now() + 2 * 3600_000, locationKind: 'external', location: 'The bar', invitedMemberIds: [lea] })
+    expect(await heard('gone')).toEqual([])
+    expect(await heard('@Lea gone')).toEqual([])
+    await home.spaces((list) => list.length === 0)
+    // Someone who never came gets the same answer; whoever runs it is still refused.
+    expect((await leave('a-tom', 'Tom')).status).toBe(204)
+    expect((await leave('a-ben', 'Ben')).status).toBe(403)
+  }))
+}
+
+test('who is not notified gets nothing on the list: a muted server, no phone and no app open', () => phoneAndPublic(async ({ home, visit, heard, db }) => {
+  await visit()
+  home.send({ t: 'roompref', room: spaceNotifyKey('open-mic'), notify: 'muted' })
+  home.send({ t: 'space_drop', slug: 'open-mic' })
+  await home.spaces((list) => list.length === 0)
+  expect(await heard('@Lea muted')).toEqual([])
+  expect(await heard('muted')).toEqual([])
+  await home.spaces((list) => list.length === 0)
+  home.send({ t: 'roompref', room: spaceNotifyKey('open-mic'), notify: 'all' })
+  await Bun.sleep(50)
+  home.close()
+  await Bun.sleep(100)
+  db((it) => it.run("DELETE FROM devices WHERE account = 'a-lea'"))
+  await heard('@Lea nobody')
+  await heard('nobody')
+  expect(db((it) => it.query("SELECT 1 FROM spaces WHERE account = 'a-lea' AND slug = 'open-mic'").get())).toBeNull()
+}))
 
 test('standalone text channel syncs exact unread across reconnect, close, read, and space_read', async () => {
   const { server, create } = hub({ legacyRoomKeys: true })

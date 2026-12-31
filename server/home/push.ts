@@ -112,7 +112,8 @@ export const openPushes = (home: Home) => {
     always = false,
     heldAt = 0,
     cooldownSlot?: string,
-    meta?: { senderId?: string; senderName?: string; avatar?: string },
+    /** `before`: done just before a phone is sent it, and only then (not when it is held, then dropped). */
+    meta?: { senderId?: string; senderName?: string; avatar?: string; before?: () => void },
   ): void {
     if (!push) return
     const devices = db.query('SELECT token, platform, key, lang, text, sandbox, voip_token FROM devices WHERE account = ?').all(account) as DeviceRow[]
@@ -175,6 +176,7 @@ export const openPushes = (home: Home) => {
       if (kind === 'room' && !hush && roomRang.get(ringSlot) === now) roomRang.delete(ringSlot)
       if (cooldownSlot && roomPushAt.get(cooldownSlot) === stampedAt) roomPushAt.delete(cooldownSlot)
     }
+    meta?.before?.()
     const badge = badgeCountFor(account)
     const pushKind = (kind === 'dm' || kind === 'call' || kind === 'tag' || kind === 'room' || kind === 'ask' || kind === 'friend' || kind === 'test') ? kind : undefined
     for (const device of devices) {

@@ -394,7 +394,7 @@ export type HomeClient =
   | { t: 'hello'; pass: string; device?: DeviceHint; silent?: boolean }
   /** A computer's app: one is at it (« active », the last hand `ago` ms back), it is « locked » (`ago` ms back), or it cannot tell. */
   | { t: 'desk'; state: DeskState; ago: number }
-  /** Off one's list of spaces: a Récent, or one's own when one leaves it (the space itself is left by /api/leave). */
+  /** Off one's list of spaces, once out of it (the space itself is left by /api/leave). Older apps say it alone, « Retirer de la liste »: still a member, the list has it again at the next notification. */
   | { t: 'space_drop'; slug: string }
   /** Mark every readable text channel of a space as read without switching to it. */
   | { t: 'space_read'; slug: string }

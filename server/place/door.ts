@@ -295,7 +295,8 @@ export const openDoor = (place: Place) => {
     }
     // Come by a friend's link, or created it: on one's list of spaces, as one's own.
     if (signedIn && (owns || (!!asked && same(String(message.invite ?? ''), asked)))) given.onCame?.(signedIn.account)
-    else if (signedIn && given.open) given.onVisited?.(signedIn.account)
+    // Any other way in makes a member too: on the list as well, which is where a server is left from.
+    else if (signedIn) given.onVisited?.(signedIn.account)
     if (signedIn) {
       ws.data.sid = signedIn.sid ?? null
       ws.data.accountAuthed = true

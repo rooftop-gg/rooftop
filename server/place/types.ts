@@ -255,7 +255,7 @@ export interface Given {
   byInvitation?: boolean
   /** An account came in as one of the space's own: by a friend's link, or as the one who created it. */
   onCame?: (account: string) => void
-  /** An account visited the shared open hub: recorded once without overwriting an existing row or pushing on reconnect. */
+  /** An account came in any other way (the shared hub, a public space, a member back): recorded once without overwriting an existing row or pushing on reconnect. */
   onVisited?: (account: string) => void
   /** An account left the space (/api/leave). */
   onLeft?: (account: string) => void

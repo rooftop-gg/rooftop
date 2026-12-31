@@ -244,13 +244,24 @@ export const openSpaces = (home: Home) => {
       ON CONFLICT (account, slug) DO UPDATE SET kind = 'mine'`).run(account, clean, now)
     tellSpaces(account)
   }
-  /** Record the shared hub once without promoting an existing row or pushing `spaces` on every reconnect. */
-  const spaceEnsure = (account: string, slug: string, now = Date.now()): void => {
+  /** Record a space one is in once, as one's own (a Récent becomes so), without pushing `spaces` on every reconnect. */
+  const spaceEnsure = (account: string, slug: string, unread = 0, mentions = 0): void => {
     const clean = slug.trim().toLowerCase()
     if (!clean) return
-    const inserted = db.query(`INSERT OR IGNORE INTO spaces (account, slug, kind, talked, added) VALUES (?, ?, 'mine', 0, ?)`).run(account, clean, now).changes > 0
+    const written = db.query(`INSERT INTO spaces (account, slug, kind, talked, added, unread, mentions) VALUES (?, ?, 'mine', 0, ?, ?, ?)
+      ON CONFLICT (account, slug) DO UPDATE SET kind = 'mine' WHERE kind = 'recent'`).run(account, clean, Date.now(), unread, mentions).changes > 0
     const cleared = mainSlugClean && clean === mainSlugClean ? clearMainLeft(account) : false
-    if (inserted || cleared) tellSpaces(account)
+    if (written || cleared) tellSpaces(account)
+  }
+  /**
+   * A server about to notify someone is on their list: that is where it is left from. Nothing is written when it already
+   * is, nor for the shared hub once left, nor for a barred account. `unread` and `mentions` are what a line made now begins with.
+   */
+  const spaceNotifies = (account: string, base: string, unread: number, mentions: number): void => {
+    const slug = slugOfBase(base)
+    if (!slug || home.given.barred?.(account) || (slug === mainSlugClean && hasLeftMain(account))) return
+    const row = db.query('SELECT kind FROM spaces WHERE account = ? AND slug = ?').get(account, slug) as { kind: string } | null
+    if (row?.kind !== 'mine' && places.card?.(slug)) spaceEnsure(account, slug, unread, mentions)
   }
   /**
    * Talked in a space's voice: it comes first. A public one not on the list goes to Récents (five, thirty days); a
@@ -272,6 +283,11 @@ export const openSpaces = (home: Home) => {
   const spaceDropped = (account: string, slug: string): void => {
     const clean = slug.trim().toLowerCase()
     if (!clean) return
+    // What still waited to ring for it would put it back.
+    home.push.dropHeld(account, (key) => {
+      const base = /^(?:room|tag):[^:]+:(?:\d+:)?(.+)$/.exec(key)?.[1]
+      return !!base && slugOfBase(base) === clean
+    })
     const deleted = db.query('DELETE FROM spaces WHERE account = ? AND slug = ?').run(account, clean).changes > 0
     const marked = mainSlugClean && clean === mainSlugClean ? markMainLeft(account) : false
     if (deleted || marked) tellSpaces(account)
@@ -352,7 +368,7 @@ export const openSpaces = (home: Home) => {
   }
 
   return {
-    spacesOf, spaceOrderOf, spaceLayoutOf, setSpaceOrder, setSpaceLayout, hasLeftMain, frontOrigin, bumpSpaceUnread, bumpSpacesUnreadBatch, spaceRead, roomReadOnPhone, roomsCleared, spaceSyncUnread, spaceAdded, spaceEnsure, spaceTalked,
+    spacesOf, spaceOrderOf, spaceLayoutOf, setSpaceOrder, setSpaceLayout, hasLeftMain, frontOrigin, bumpSpaceUnread, bumpSpacesUnreadBatch, spaceRead, roomReadOnPhone, roomsCleared, spaceSyncUnread, spaceAdded, spaceEnsure, spaceNotifies, spaceTalked,
     spaceDropped, spaceGone, spaceChanged, roomPrefsOf, setRoomPref, roomNotifyOf, isSpaceMuted,
   }
 }
