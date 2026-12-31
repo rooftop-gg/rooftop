@@ -211,7 +211,13 @@ test('standalone rooftop CLI: login, whoami, chats, unread, thread, search, draf
 
   const inspectSrv = await runCli(['server', 'cli-squad', '--json'])
   expect(inspectSrv.code).toBe(0)
-  expect((JSON.parse(inspectSrv.out) as { server: { slug: string; isOwner: boolean } }).server).toMatchObject({ slug: 'cli-squad', isOwner: true })
+  const inspected = JSON.parse(inspectSrv.out) as { server: { slug: string; isOwner: boolean; channels: Array<{ id: string; name: string; kind: string }> } }
+  expect(inspected.server).toMatchObject({ slug: 'cli-squad', isOwner: true })
+
+  const textCh = inspected.server.channels.find((c) => c.kind === 'text')!
+  const renamedCh = await runCli(['server', 'channel', 'rename', 'cli-squad', textCh.id, '🇸🇦 عربي 🇸🇦', '--json'])
+  expect(renamedCh.code).toBe(0)
+  expect((JSON.parse(renamedCh.out) as { channel: { id: string; name: string } }).channel).toMatchObject({ id: textCh.id, name: '🇸🇦 عربي 🇸🇦' })
 
   // 6. Read & logout
   expect((await runCli(['read', 'Bob'])).code).toBe(0)

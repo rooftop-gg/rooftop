@@ -10,7 +10,7 @@ import {
 } from '../../shared/protocol'
 import {
   canIn, canManageRole, cleanRoleBadge, cleanRoleColor, cleanRoleName, highestRolePosition,
-  isAccessWho, isPlaceAdmin, PERM, PERM_ALL, permMaskFromNames, permNamesOf, SERVER_PERM_BITS, SYSTEM_ROLE_IDS,
+  isAccessWho, isPermanentHubLobby, isPlaceAdmin, PERM, PERM_ALL, permMaskFromNames, permNamesOf, SERVER_PERM_BITS, SYSTEM_ROLE_IDS,
 } from '../../shared/roles'
 import { spaceLink } from '../../shared/space-search'
 import { cleanWebhookColor, cleanWebhookName, WEBHOOK_MAX_PER_CHANNEL, WEBHOOK_MAX_PER_SPACE } from '../../shared/webhooks'
@@ -234,28 +234,30 @@ export const openAgentServers = (place: Place) => {
     if (found?.banned || found?.left) return null
     const active = found ?? null
     const ownerBySetting = isOwner(store, account)
-    if (!active && !ownerBySetting) return null
+    const hubPlatformOwner = Boolean(given.open && given.isPlatformOwner?.(account) && (active?.admin || !store.hasAdmin()))
+    if (!active && !ownerBySetting && !hubPlatformOwner) return null
     const rich = active ? place.members.roleOf(active.id) : null
-    const placeOwner = ownerBySetting || Boolean(rich && (rich.admin || rich.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER)))
+    const placeOwner = ownerBySetting || hubPlatformOwner || Boolean(rich && (rich.admin || rich.platformOwner || rich.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER)))
     const placeAdmin = placeOwner || Boolean(rich && isPlaceAdmin(rich))
     const roles = store.roles()
-    const canManageChannels = !given.open && (placeAdmin || Boolean(rich && canIn(rich, null, PERM.MANAGE_CHANNELS, roles)))
-    const canManageRoles = !given.open && (placeAdmin || Boolean(rich && canIn(rich, null, PERM.MANAGE_ROLES, roles)))
-    const canManage = !given.open && (placeAdmin || canManageChannels || canManageRoles)
+    const canManageChannels = placeAdmin || Boolean(rich && canIn(rich, null, PERM.MANAGE_CHANNELS, roles))
+    const canManageRoles = placeAdmin || Boolean(rich && canIn(rich, null, PERM.MANAGE_ROLES, roles))
+    const canManage = placeAdmin || canManageChannels || canManageRoles
     return { active, rich, placeOwner, placeAdmin, canManage, canManageChannels, canManageRoles }
   }
 
-  /** Resolve caller for mutating server-management actions (refuses shared hub, lazily admits unvisited server owner). */
+  /** Resolve caller for mutating server-management actions (unified permission model across all servers, lazily admits unvisited server owner). */
   const mutateActor = (
     account: string,
     accountName: string,
   ):
     | { ok: true; memberId: string; me: RichMember; placeOwner: boolean; placeAdmin: boolean; canManageChannels: boolean; canManageRoles: boolean }
     | { ok: false; status: number; error: string } => {
-    if (given.open) return { ok: false, status: 403, error: 'hub_forbidden' }
     let found = store.memberOfAccount(account)
     if (found?.banned) return { ok: false, status: 404, error: 'not_found' }
-    if (!found && isOwner(store, account)) {
+    const ownerBySetting = isOwner(store, account)
+    const hubPlatformOwner = Boolean(given.open && given.isPlatformOwner?.(account) && !store.hasAdmin())
+    if (!found && (ownerBySetting || hubPlatformOwner)) {
       const clean = cleanName(accountName) || 'Owner'
       const id = crypto.randomUUID()
       store.admit(id, clean, account)
@@ -267,7 +269,7 @@ export const openAgentServers = (place: Place) => {
     const me = place.members.roleOf(found.id)
     if (!me) return { ok: false, status: 404, error: 'not_found' }
     const roles = store.roles()
-    const placeOwner = isOwner(store, account) || Boolean(me.admin || me.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER))
+    const placeOwner = ownerBySetting || Boolean(me.admin || me.platformOwner || me.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER))
     if (!placeOwner && place.moderation.antiNukeFrozen(me.id)) {
       return { ok: false, status: 429, error: 'slow_down' }
     }
@@ -556,7 +558,7 @@ export const openAgentServers = (place: Place) => {
       let nextAccess: PlaceAccess | undefined
       if (patch.access !== undefined) {
         const parsed = parseStrictAccess(patch.access)
-        if (!parsed) return { ok: false, status: 400, error: 'bad_access' }
+        if (!parsed || (given.open && parsed !== 'public')) return { ok: false, status: 400, error: 'bad_access' }
         nextAccess = parsed
       }
       if (patch.afkChannelId !== undefined && patch.afkChannelId !== null && patch.afkChannelId !== '') {
@@ -987,7 +989,12 @@ export const openAgentServers = (place: Place) => {
       if ((kind !== 'text' && kind !== 'voice') || !Array.isArray(rawIds) || rawIds.length === 0 || rawIds.some((x) => typeof x !== 'string' || !x)) {
         return { ok: false, status: 400, error: 'bad_ids' }
       }
-      if (!store.reorderChannels(kind, rawIds as string[])) return { ok: false, status: 400, error: 'bad_ids' }
+      let finalIds = rawIds as string[]
+      if (given.open && kind === 'voice') {
+        const pinnedLobby = store.channels().find((one) => isPermanentHubLobby(one, true))
+        if (pinnedLobby) finalIds = [pinnedLobby.id, ...finalIds.filter((x) => x !== pinnedLobby.id)]
+      }
+      if (!store.reorderChannels(kind, finalIds)) return { ok: false, status: 400, error: 'bad_ids' }
       place.rooms.broadcastChannels()
       const visible = place.rooms.channelsFor(actor.memberId).filter((c) => c.kind === kind && place.rights.mayIn(actor.memberId, c.id))
       return {

@@ -536,9 +536,9 @@ export interface Live {
   agentServerDetail: (account: string, appOrigin: string, includePrivateInvite?: boolean) => AgentServerDetail | null
   /** Apply declarative initial setup (about, site, rules, categories, channels, roles) right after creating a server. */
   agentBootstrapServer: (account: string, accountName: string, appOrigin: string, setup: AgentServerSetupInput) => AgentActionResult<{ server: AgentServerDetail }>
-  /** Update server settings or rotate invite link (never deletes a server or modifies the shared hub). */
+  /** Update server settings or rotate invite link (never deletes a server). */
   agentUpdateServerSettings: (account: string, accountName: string, appOrigin: string, patch: AgentServerSettingsPatch) => Promise<AgentActionResult<{ server: AgentServerDetail }>>
-  /** Upload/replace or clear the server icon or banner image on a non-hub server (admin/owner only). */
+  /** Upload/replace or clear the server icon or banner image (admin/owner only). */
   agentSetServerMedia: (
     account: string,
     accountName: string,
@@ -549,7 +549,7 @@ export interface Live {
   ) => Promise<AgentActionResult<{ server: AgentServerDetail; file?: FileRef }>>
   /** List custom emojis of this server for a member/owner. */
   agentListEmojis: (account: string) => AgentServerEmoji[] | null
-  /** Upload and add a custom emoji to a non-hub server (admin/owner only). */
+  /** Upload and add a custom emoji to this server (admin/owner only). */
   agentAddEmoji: (
     account: string,
     accountName: string,
@@ -557,21 +557,21 @@ export interface Live {
     bytes: Uint8Array,
     dims?: { width?: number; height?: number },
   ) => Promise<AgentActionResult<{ emoji: AgentServerEmoji }>>
-  /** Delete a custom emoji from a non-hub server (admin/owner only). */
+  /** Delete a custom emoji from this server (admin/owner only). */
   agentDeleteEmoji: (account: string, accountName: string, emojiId: string) => AgentActionResult<{ deleted: string }>
-  /** Create a category in a non-hub server where the account may manage channels. */
+  /** Create a category in a server where the account may manage channels. */
   agentCreateCategory: (account: string, accountName: string, name: unknown) => AgentActionResult<{ category: Category }>
-  /** Rename a category in a non-hub server. */
+  /** Rename a category in this server. */
   agentRenameCategory: (account: string, accountName: string, categoryId: string, name: unknown) => AgentActionResult<{ category: Category }>
   /** Delete a category (keeps its channels uncategorized). */
   agentDeleteCategory: (account: string, accountName: string, categoryId: string) => AgentActionResult<{ deleted: string }>
-  /** Reorder categories in a non-hub server. */
+  /** Reorder categories in this server. */
   agentReorderCategories: (account: string, accountName: string, ids: unknown) => AgentActionResult<{ categories: Category[] }>
-  /** Create a text or voice channel in a non-hub server. */
+  /** Create a text or voice channel in this server. */
   agentCreateChannel: (account: string, accountName: string, input: AgentChannelInput) => AgentActionResult<{ channel: AgentServerChannel }>
-  /** Update a channel in a non-hub server. */
+  /** Update a channel in this server. */
   agentUpdateChannel: (account: string, accountName: string, channelId: string, patch: AgentChannelUpdatePatch) => AgentActionResult<{ channel: AgentServerChannel }>
-  /** Upload/replace or clear a channel image in a non-hub server. */
+  /** Upload/replace or clear a channel image in this server. */
   agentSetChannelImage: (
     account: string,
     accountName: string,
@@ -579,17 +579,17 @@ export interface Live {
     bytes: Uint8Array | null,
     dims?: { width?: number; height?: number },
   ) => Promise<AgentActionResult<{ channel: AgentServerChannel; file?: FileRef }>>
-  /** Delete a text or voice channel in a non-hub server. */
+  /** Delete a text or voice channel in this server. */
   agentDeleteChannel: (account: string, accountName: string, channelId: string) => AgentActionResult<{ deleted: string }>
-  /** Reorder text or voice channels in a non-hub server. */
+  /** Reorder text or voice channels in this server. */
   agentReorderChannels: (account: string, accountName: string, kind: unknown, ids: unknown) => AgentActionResult<{ channels: AgentServerChannel[] }>
-  /** Create a custom role in a non-hub server. */
+  /** Create a custom role in this server. */
   agentCreateRole: (account: string, accountName: string, input: AgentRoleInput) => AgentActionResult<{ role: AgentServerRole }>
-  /** Update a role in a non-hub server. */
+  /** Update a role in this server. */
   agentUpdateRole: (account: string, accountName: string, roleId: string, patch: AgentRoleUpdatePatch) => AgentActionResult<{ role: AgentServerRole }>
-  /** Delete a custom role in a non-hub server. */
+  /** Delete a custom role in this server. */
   agentDeleteRole: (account: string, accountName: string, roleId: string) => AgentActionResult<{ deleted: string }>
-  /** Reorder custom roles in a non-hub server. */
+  /** Reorder custom roles in this server. */
   agentReorderRoles: (account: string, accountName: string, ids: unknown) => AgentActionResult<{ roles: AgentServerRole[] }>
   /** List incoming webhooks of a text channel (summaries only, zero secret tokens). */
   agentListWebhooks: (account: string, accountName: string, channelId: string) => AgentActionResult<{ webhooks: WebhookSummary[] }>

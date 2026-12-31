@@ -48,6 +48,9 @@ export function openPlace(given: Given): Live {
   }
   Object.assign(place, parts)
   const { store } = place
+  if (given.open && given.isPlatformOwner) {
+    store.reconcileSingleOwner({ isPreferredAccount: given.isPlatformOwner })
+  }
   for (const one of store.pauses()) place.moderation.timePause(one.room, one.member, one.until)
   place.voice.restore()
   for (const ch of store.channels()) if (ch.kind === 'voice' && ch.ephemeral) place.rooms.expireIfEmpty(ch.id)

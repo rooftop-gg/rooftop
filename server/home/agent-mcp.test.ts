@@ -264,14 +264,14 @@ test('Remote MCP server enforces transport security, fail-closed auth, scope iso
     expect(delJson.result.isError).toBe(true)
     expect(JSON.parse(delJson.result.content[0]!.text)).toMatchObject({ error: 'agent_cannot_delete_server' })
 
-    // Modifying public hub via MCP is blocked (403 hub_forbidden)
+    // Modifying public hub via MCP without permission is blocked cleanly (not_found when not a hub member, 403 forbidden for regular members)
     const hubMut = await mcpCall(
       { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'rooftop_channel_manage', arguments: { slug: 'hub', action: 'create', name: 'spam', kind: 'text' } } },
       { token: adaServers },
     )
     const hubMutJson = (await hubMut.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }
     expect(hubMutJson.result.isError).toBe(true)
-    expect(JSON.parse(hubMutJson.result.content[0]!.text)).toMatchObject({ error: 'hub_forbidden' })
+    expect(['not_found', 'forbidden']).toContain((JSON.parse(hubMutJson.result.content[0]!.text) as { error: string }).error)
 
     // Path traversal segment in channelId is rejected cleanly before dispatch
     const trav = await mcpCall(
@@ -502,7 +502,8 @@ test('Agent HTTP & MCP endpoints upload/clear server icon, banner, and custom em
       headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'image/png' },
       body: png1x1,
     })
-    expect(hubPutBanner.status).toBe(403)
+    // Ada is not a hub owner/member -> rejected cleanly (404 not_found, matching non-member behavior on any other server).
+    expect(hubPutBanner.status).toBe(404)
 
     const svgRejected = await fetch(`${baseUrl}/servers/${slug}/icon`, {
       method: 'PUT',

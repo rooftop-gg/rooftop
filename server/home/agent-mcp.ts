@@ -289,7 +289,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_server_update',
     title: 'Update Rooftop server settings',
-    description: 'Updates settings of a non-hub server where you are owner/admin (name, about, access, tags, site, rules, afkChannelId, afkTimeoutSecs, rotateInvite). Can NEVER delete a server.',
+    description: 'Updates settings of a server where you are owner/admin (name, about, access, tags, site, rules, afkChannelId, afkTimeoutSecs, rotateInvite). Can NEVER delete a server.',
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',
@@ -313,7 +313,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_server_media',
     title: 'Set or clear server icon & banner',
-    description: 'Uploads/replaces or clears the icon (PNG/JPEG/WebP/GIF, max 2 MB) or banner (recommended 1500x500 PNG/JPEG/WebP, max 4 MB) of a non-hub server where you are owner/admin. Updates live for connected members.',
+    description: 'Uploads/replaces or clears the icon (PNG/JPEG/WebP/GIF, max 2 MB) or banner (recommended 1500x500 PNG/JPEG/WebP, max 4 MB) of a server where you are owner/admin. Updates live for connected members.',
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',
@@ -330,7 +330,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_emoji_manage',
     title: 'Manage custom server emojis',
-    description: 'Lists, adds (PNG/JPEG/WebP/GIF, max 512 KB, name 2..32 lowercase letters/digits/underscores), or deletes custom emojis on a non-hub server where you are owner/admin. Updates live for connected members.',
+    description: 'Lists, adds (PNG/JPEG/WebP/GIF, max 512 KB, name 2..32 lowercase letters/digits/underscores), or deletes custom emojis on a server where you are owner/admin. Updates live for connected members.',
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',
@@ -349,7 +349,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_category_manage',
     title: 'Manage server categories',
-    description: 'Creates, renames, reorders, or deletes a category on a non-hub server (deleting a category keeps its channels uncategorized).',
+    description: 'Creates, renames, reorders, or deletes a category on a server where you have permission (deleting a category keeps its channels uncategorized).',
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',
@@ -368,7 +368,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_channel_manage',
     title: 'Manage server text & voice channels',
-    description: 'Creates, updates, reorders, or deletes an independent text or voice channel on a non-hub server. Confirm with the user before deleting an existing channel.',
+    description: 'Creates, updates, reorders, or deletes an independent text or voice channel on a server where you have permission. Confirm with the user before deleting an existing channel.',
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',
@@ -397,7 +397,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_role_manage',
     title: 'Manage server roles',
-    description: `Creates, updates, reorders, or deletes a custom server role on a non-hub server. Valid permissions: ${ROLE_PERM_LIST}. Confirm with the user before deleting an existing role.`,
+    description: `Creates, updates, reorders, or deletes a custom server role on a server where you have permission. Valid permissions: ${ROLE_PERM_LIST}. Confirm with the user before deleting an existing role.`,
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',
@@ -421,7 +421,7 @@ export const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: 'rooftop_webhook_manage',
     title: 'Manage channel incoming webhooks',
-    description: 'Lists, creates, updates, rotates, or deletes incoming webhooks (Discord- & GitHub-compatible) on a non-hub server text channel. Creating or rotating returns secret url and githubUrl once and requires both servers and send scopes; never paste secret webhook URLs into public chat or git repos.',
+    description: 'Lists, creates, updates, rotates, or deletes incoming webhooks (Discord- & GitHub-compatible) on a server text channel where you have permission. Creating or rotating returns secret url and githubUrl once and requires both servers and send scopes; never paste secret webhook URLs into public chat or git repos.',
     requiredScope: 'servers',
     inputSchema: {
       type: 'object',

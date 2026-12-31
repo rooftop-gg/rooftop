@@ -28,15 +28,18 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
   const AGENT_CREATE_WINDOW_MS = 3_600_000
   const AGENT_CREATE_PER_HOUR = 5
   const agentCreates = new Map<string, number[]>()
-  /** The spaces of these names that can be opened, each once, in the order named. */
+  /** The spaces of these names that can be opened, each distinct place once with its canonical slug. */
   function* eachSpace(slugs: string[]): Generator<[string, Live]> {
     if (!hosted) {
       yield [root.slug || 'root', root]
       return
     }
+    const seen = new Set<Live>()
     for (const slug of new Set(slugs)) {
       const live = slug ? hosted.at(`${slug}.${hosted.domain}`) : null
-      if (live) yield [slug, live]
+      if (!live || seen.has(live)) continue
+      seen.add(live)
+      yield [live.slug || slug, live]
     }
   }
   return openHome({

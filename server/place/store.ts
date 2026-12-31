@@ -86,10 +86,10 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
   const {
     member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed,
     handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy,
-    setLeft, makeAdmin, setAdmin, transferOwnership, emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail, memberOfAccount,
+    setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail, memberOfAccount,
     accountOfMember, tieAccount, accountNamed, hasAdmin, passkey, passkeysOf, addPasskey, usedPasskey,
     removePasskey, removePasskeysForSid, removeOtherPasskeys, deviceMember, localDeviceLink, isLocalLinkedDevice, linkDevice, removeDevice, removeDevicesForSid, removeOtherDevices,
-  } = membersPart(db, { LEGACY_MODBOT_ID, setSetting })
+  } = membersPart(db, { LEGACY_MODBOT_ID, setting, setSetting })
   const {
     roomMods, roomBans, roomKeys, roomKeyAt, newRoomInviteCode, channels, channel, setEphemeral, setTopic,
     setReadonly, mirrorAccess, setAccess, rotateRoomKey, grantRoomKey, revokeRoomKey, transferRoomKeys, setNoInvite,
@@ -126,7 +126,7 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
     recordRoomVisitor, roomVisitorIds, allRoomVisitors, readUpTo, setReadUpTo, writtenAfter, edit, saidSince,
     lastSaid, messagesByAuthor, seen, setSeen,
   } = historyPart(db, { LEGACY_MODBOT_ID, message, read, toMessages })
-  const { recordUnsaid, recentUnsaid, unsay, forgetMember, anonymizeMember } = forgettingPart(db, { LEGACY_MODBOT_ID, shownFile })
+  const { recordUnsaid, recentUnsaid, unsay, forgetMember, anonymizeMember } = forgettingPart(db, { LEGACY_MODBOT_ID, setSetting, shownFile })
   const { latestChannelCandidates } = feedPart(db)
   const {
     customEmojis, customEmojiByName, customEmojiCount, addCustomEmoji, deleteCustomEmoji,
@@ -169,11 +169,13 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
     }
   }
   if (setting('name') === null) setSetting('name', 'My server')
+  // Enforce the single-owner invariant on every startup so legacy or duplicated owner rows collapse cleanly to one owner.
+  reconcileSingleOwner()
 
   return {
     db,
     setting, setSetting, settingRev,
-    member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed, handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy, setLeft, makeAdmin, setAdmin, transferOwnership, hasAdmin,
+    member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed, handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy, setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, hasAdmin,
     roles, role, createRole, updateRole, deleteRole, reorderRoles, memberRoles, allMemberRoles, membersWithRole, setMemberRoles, channelOverrides, allChannelOverrides, setChannelOverride, clearChannelOverride,
     passkey, passkeysOf, addPasskey, usedPasskey, removePasskey, removePasskeysForSid, removeOtherPasskeys, deviceMember, localDeviceLink, isLocalLinkedDevice, linkDevice, removeDevice, removeDevicesForSid, removeOtherDevices,
     emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail,

@@ -638,14 +638,43 @@ test('AI agent server creation & management: scope gating, declarative setup, li
   expect((await req('POST', `/api/agent/servers/${srv.slug}/categories`, matServers, { name: 'Nope' })).status).toBe(403)
   expect((await req('POST', `/api/agent/servers/${srv.slug}/roles`, matServers, { name: 'Admin2' })).status).toBe(403)
 
-  // 11) Shared public hub (`hub`) refuses ALL agent server mutations with 403 hub_forbidden
+  // 11) Shared public hub (`hub`) uses the exact same unified permission model as every other server:
+  //     - Regular members are refused with 403 forbidden
+  //     - The hub owner/admin can manage channels & settings, still cannot make hub private or delete permanent Lobby
+  //     - `GET /api/agent/servers` lists `hub` exactly once (no duplicate alias entry)
   const hubPlace = await placeSocket(server.port, `hub.${DOMAIN}`, 'ada-id', 'Ada')
-  const hubPatch = await req('PATCH', '/api/agent/servers/hub', adaServers, { name: 'Broken Hub' })
-  expect(hubPatch.status).toBe(403)
-  expect(await hubPatch.json()).toMatchObject({ error: 'hub_forbidden' })
-  const hubChan = await req('POST', '/api/agent/servers/hub/channels', adaServers, { name: 'spam', kind: 'text' })
-  expect(hubChan.status).toBe(403)
-  expect(await hubChan.json()).toMatchObject({ error: 'hub_forbidden' })
+  const hubMat = await placeSocket(server.port, `hub.${DOMAIN}`, 'mat-id', 'Mat')
+  const matHubPatch = await req('PATCH', '/api/agent/servers/hub', matServers, { name: 'Broken Hub' })
+  expect(matHubPatch.status).toBe(403)
+  expect(await matHubPatch.json()).toMatchObject({ error: 'forbidden' })
+  const matHubChan = await req('POST', '/api/agent/servers/hub/channels', matServers, { name: 'spam', kind: 'text' })
+  expect(matHubChan.status).toBe(403)
+  expect(await matHubChan.json()).toMatchObject({ error: 'forbidden' })
+
+  const adaServersList = (await (await req('GET', '/api/agent/servers', adaServers)).json()) as {
+    servers: Array<{ slug: string; open: boolean; isOwner: boolean; canManage: boolean; canManageChannels: boolean }>
+  }
+  const hubEntries = adaServersList.servers.filter((s) => s.slug === 'hub')
+  expect(hubEntries.length).toBe(1)
+  expect(hubEntries[0]).toMatchObject({ slug: 'hub', open: true, isOwner: true, canManage: true, canManageChannels: true })
+
+  const hubPrivateErr = await req('PATCH', '/api/agent/servers/hub', adaServers, { access: 'private' })
+  expect(hubPrivateErr.status).toBe(400)
+  expect(await hubPrivateErr.json()).toMatchObject({ error: 'bad_access' })
+
+  const hubCreateRes = await req('POST', '/api/agent/servers/hub/channels', adaServers, { name: 'arabic-old', kind: 'text' })
+  expect(hubCreateRes.status).toBe(201)
+  const hubCreatedCh = ((await hubCreateRes.json()) as { channel: { id: string; name: string } }).channel
+  const hubRenameRes = await req('PATCH', `/api/agent/servers/hub/channels/${hubCreatedCh.id}`, adaServers, { name: '🇸🇦 عربي 🇸🇦' })
+  expect(hubRenameRes.status).toBe(200)
+  expect(((await hubRenameRes.json()) as { channel: { name: string } }).channel.name).toBe('🇸🇦 عربي 🇸🇦')
+
+  const hubDetail = (await (await req('GET', '/api/agent/servers/hub', adaServers)).json()) as {
+    server: { channels: Array<{ id: string; name: string; kind: string }> }
+  }
+  const hubLobby = hubDetail.server.channels.find((c) => c.kind === 'voice' && (c.name === 'Lobby' || c.name === 'Lounge'))!
+  expect((await req('DELETE', `/api/agent/servers/hub/channels/${hubLobby.id}`, adaServers)).status).toBe(403)
+  hubMat.close()
 
   // 11b) Agent server creation rate limit: max 5 per hour per account (we already created 2 above: Default Private + Night Owls)
   expect((await req('POST', '/api/agent/servers', adaServers, { name: 'Rate Three' })).status).toBe(201)

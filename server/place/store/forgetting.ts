@@ -2,14 +2,24 @@
 
 import type { Database } from 'bun:sqlite'
 import { type FileRef, isImageType } from '../../../shared/protocol'
+import { setOwner } from '../owner'
 import type { DatabasePart } from './database'
 import type { FilesPart } from './files'
 
 /** What it uses of the parts before it. */
-type Uses = Pick<DatabasePart, 'LEGACY_MODBOT_ID'>
+type Uses = Pick<DatabasePart, 'LEGACY_MODBOT_ID' | 'setSetting'>
   & Pick<FilesPart, 'shownFile'>
 
-export function forgettingPart(db: Database, { LEGACY_MODBOT_ID, shownFile }: Uses) {
+export function forgettingPart(db: Database, { LEGACY_MODBOT_ID, setSetting, shownFile }: Uses) {
+  const promoteHeir = (): void => {
+    const heir = (db.query(`SELECT id, account FROM members WHERE mod = 1 AND id != ?1 AND banned = 0 AND "left" = 0 ORDER BY joined, rowid LIMIT 1`).get(LEGACY_MODBOT_ID) as { id: string; account: string | null } | null)
+      ?? (db.query(`SELECT id, account FROM members WHERE account IS NOT NULL AND id != ?1 AND banned = 0 AND "left" = 0 ORDER BY joined, rowid LIMIT 1`).get(LEGACY_MODBOT_ID) as { id: string; account: string | null } | null)
+    if (!heir) return
+    db.query('UPDATE members SET admin = 1, mod = 0 WHERE id = ?').run(heir.id)
+    db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id IN ('admin', 'mod')").run(heir.id)
+    db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'owner')").run(heir.id)
+    if (heir.account) setOwner({ setSetting }, heir.account)
+  }
   const UNSAID_RETENTION_MS = 24 * 3_600_000
   const UNSAID_MAX_ROWS = 1000
   const recordUnsaid = (channel: string, id: number, at = Date.now(), parentChannel: string | null = null): void => {
@@ -89,9 +99,7 @@ export function forgettingPart(db: Database, { LEGACY_MODBOT_ID, shownFile }: Us
       // The place's owner gone with nobody else to lead it: its oldest mod takes it, else its oldest member with an
       // account (question 2). ModBot never does.
       if (led && !db.query('SELECT 1 FROM members WHERE admin = 1 AND id != ? LIMIT 1').get(LEGACY_MODBOT_ID)) {
-        const heir = (db.query(`SELECT id FROM members WHERE mod = 1 AND id != ?1 AND banned = 0 AND "left" = 0 ORDER BY joined, rowid LIMIT 1`).get(LEGACY_MODBOT_ID) as { id: string } | null)
-          ?? (db.query(`SELECT id FROM members WHERE account IS NOT NULL AND id != ?1 AND banned = 0 AND "left" = 0 ORDER BY joined, rowid LIMIT 1`).get(LEGACY_MODBOT_ID) as { id: string } | null)
-        if (heir) db.query('UPDATE members SET admin = 1, mod = 0 WHERE id = ?').run(heir.id)
+        promoteHeir()
       }
       // A picture is kept once for whoever posted the same bytes: it stays while another message, face, room or the
       // server's own picture shows it.
@@ -145,9 +153,7 @@ export function forgettingPart(db: Database, { LEGACY_MODBOT_ID, shownFile }: Us
         'UPDATE members SET name = ?, avatar = NULL, persona_avatar = NULL, mood = NULL, color = NULL, bg = NULL, bio = NULL, handle = NULL, email = NULL, account = NULL, admin = 0, mod = 0, banned = 1, "left" = 1 WHERE id = ?',
       ).run('Compte supprimé', id)
       if (led && !db.query('SELECT 1 FROM members WHERE admin = 1 AND id != ? LIMIT 1').get(LEGACY_MODBOT_ID)) {
-        const heir = (db.query(`SELECT id FROM members WHERE mod = 1 AND id != ?1 AND banned = 0 AND "left" = 0 ORDER BY joined, rowid LIMIT 1`).get(LEGACY_MODBOT_ID) as { id: string } | null)
-          ?? (db.query(`SELECT id FROM members WHERE account IS NOT NULL AND id != ?1 AND banned = 0 AND "left" = 0 ORDER BY joined, rowid LIMIT 1`).get(LEGACY_MODBOT_ID) as { id: string } | null)
-        if (heir) db.query('UPDATE members SET admin = 1, mod = 0 WHERE id = ?').run(heir.id)
+        promoteHeir()
       }
     })()
     return true

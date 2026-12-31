@@ -92,7 +92,6 @@ export async function roomFor(staff: Someone, member: Someone, name: string) {
  */
 export async function hubWithSquad({ legacyRoomKeys = false } = {}) {
   const server = start({ legacyRoomKeys, port: 0, data: folder(), quiet: true, accountKey: passKey, places: 'places.test', main: 'hub', reportCooldownMs: 0 })
-  server.admin.setRole('system', 'a-heri', 'owner')
   const host = 'hub.places.test'
   const join = async (name: string, account?: string) => {
     const who = await person(server.port, account ? 'x' : name, { host, ...(account ? { account: await pass(account, name, host) } : {}) })
@@ -101,6 +100,8 @@ export async function hubWithSquad({ legacyRoomKeys = false } = {}) {
   }
   const lea = await join('Lea', 'a-lea')
   const heri = await join('Heri', 'a-heri')
+  lea.send({ t: 'role', op: 'assign', member: heri.id, roleIds: ['admin'] })
+  await heri.next('member', (m) => m.member.id === heri.id && !!m.member.roleIds?.includes('admin'))
   const nora = await join('Nora', 'a-nora')
   const liam = await join('Liam', 'a-liam')
   const tom = await join('Tom', 'a-tom')

@@ -248,3 +248,31 @@ test('« Rôles choisis » says « no guests » to the previous version too', ()
   expect(db.query('SELECT no_guests FROM channels WHERE id = ?').get(room.id)).toEqual({ no_guests: 1 })
   db.close()
 })
+
+test('single-owner invariant: duplicate owners collapse on openStore and makeAdmin/setAdmin never create a second owner', () => {
+  const dir = oldPlace((db) => {
+    db.exec("INSERT INTO members (id, name, admin, mod, joined, account) VALUES ('m-first', 'First', 1, 0, 10, 'acc-first'), ('m-owner', 'RealOwner', 1, 0, 20, 'acc-owner'), ('m-third', 'Third', 0, 0, 30, 'acc-third')")
+    db.exec("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES ('m-first', 'owner'), ('m-owner', 'owner'), ('m-third', 'owner')")
+    db.exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('owner_account', 'acc-owner')")
+  })
+  // Idempotent across two opens: strictly m-owner stays Owner, duplicates become Admin.
+  for (let run = 0; run < 2; run += 1) {
+    const store = openStore(dir)
+    const admins = store.members().filter((m) => m.admin)
+    expect(admins.map((m) => m.id)).toEqual(['m-owner'])
+    expect(store.memberRoles('m-owner')).toEqual(['owner'])
+    expect(store.memberRoles('m-first')).toEqual(['admin'])
+    expect(store.memberRoles('m-third')).toEqual(['admin'])
+    expect(store.member('m-first')?.mod).toBe(true)
+    expect(store.member('m-third')?.mod).toBe(true)
+    store.close()
+  }
+  // Promoting another member via setAdmin(true) or makeAdmin transfers ownership cleanly instead of duplicating Owner.
+  const store = openStore(dir)
+  store.setAdmin('m-third', true)
+  expect(store.members().filter((m) => m.admin).map((m) => m.id)).toEqual(['m-third'])
+  expect(store.memberRoles('m-third')).toEqual(['owner'])
+  expect(store.memberRoles('m-owner')).toEqual(['admin'])
+  expect(store.setting('owner_account')).toBe('acc-third')
+  store.close()
+})

@@ -42,12 +42,12 @@ export const openMembers = (place: Place) => {
     }
     return ''
   }
-  const isHubOwner = (account: string | null | undefined): boolean =>
-    !!(given.open && account && given.isPlatformOwner?.(account))
+  const isHubOwner = (row: Pick<MemberRow, 'admin' | 'account'>): boolean =>
+    !!(given.open && row.account && given.isPlatformOwner?.(row.account) && (row.admin || !store.hasAdmin()))
   const withRole = <T extends MemberRow>(row: T | null | undefined, roleMap?: Map<string, string[]>): (T & { platformOwner?: true; roleIds?: string[] }) | null => {
     if (!row) return null
     const roleIds = roleMap ? (roleMap.get(row.id) ?? []) : store.memberRoles(row.id)
-    const platformOwner = isHubOwner(row.account)
+    const platformOwner = isHubOwner(row)
     return { ...row, ...(platformOwner ? { platformOwner: true as const } : {}), ...(roleIds.length ? { roleIds } : {}) }
   }
   const roleOf = (id: string, roleMap?: Map<string, string[]>): RichMember | null => withRole(store.member(id), roleMap)
@@ -87,7 +87,7 @@ export const openMembers = (place: Place) => {
     const avatar = avatarOf(row)
     const invisible = !!(row.account && given.accountInvisible?.(row.account))
     const mood = invisible && !rawVoice ? '' : moodOf(row)
-    const platformOwner = isHubOwner(row.account)
+    const platformOwner = isHubOwner(row)
     const rooftopTeam = row.id !== SUPPORT_BOT_ID && !!row.account && !!(given.isPlatformOwner?.(row.account) || given.isStaff?.(row.account))
     const early26 = row.id !== SUPPORT_BOT_ID && !!row.account && !!given.hasEarly26?.(row.account)
     const o4b = row.id !== SUPPORT_BOT_ID && !!row.account && !!given.hasO4bBadge?.(row.account)

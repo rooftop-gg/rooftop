@@ -279,10 +279,20 @@ export const openDoor = (place: Place) => {
       if (known.left) store.setLeft(id, false)
       if (fresh) store.setEmail(id, fresh, linkSid)
     }
-    // The place everyone shares, new: the first account in runs it, as the creator of a place does.
-    if (given.open && signedIn && !store.hasAdmin()) store.makeAdmin(id)
-    // The Propriétaire of a space, by the account that created it (the seam for the roles: server/place/owner.ts).
-    if (owns && !store.member(id)?.admin) store.makeAdmin(id)
+    // Single-owner invariant: a brand-new open hub lets its first signed-in account lead until an explicit
+    // owner or platform owner arrives, at which point ownership transfers atomically (never leaving two owners).
+    const currentOwner = store.members().find((m) => m.admin && !m.left && !m.banned) ?? null
+    const platformOwnsHub = Boolean(given.open && signedIn && given.isPlatformOwner?.(signedIn.account))
+    const shouldTakeHubOwner = platformOwnsHub && (!currentOwner || !(currentOwner.account && given.isPlatformOwner?.(currentOwner.account)))
+    if (given.open && signedIn && !store.hasAdmin()) {
+      store.makeAdmin(id)
+    } else if ((owns || shouldTakeHubOwner) && !store.member(id)?.admin) {
+      const demoted = store.makeAdmin(id)
+      for (const prevId of demoted) {
+        place.members.announce(prevId)
+        place.rights.changed({ memberIds: new Set([prevId]) })
+      }
+    }
     // Come by a friend's link, or created it: on one's list of spaces, as one's own.
     if (signedIn && (owns || (!!asked && same(String(message.invite ?? ''), asked)))) given.onCame?.(signedIn.account)
     else if (signedIn && given.open) given.onVisited?.(signedIn.account)
@@ -434,8 +444,12 @@ export const openDoor = (place: Place) => {
   /** The key printed at first start makes its bearer the admin, once. */
   function claim(id: string, key: unknown): boolean {
     if (!holdsAdminKey(key)) return false
-    store.makeAdmin(id)
+    const demoted = store.makeAdmin(id)
     store.setSetting('admin_key', '')
+    for (const prevId of demoted) {
+      place.members.announce(prevId)
+      place.rights.changed({ memberIds: new Set([prevId]) })
+    }
     return true
   }
   /** Someone connected right now goes by this name: a name proves nothing, so two at once would let anyone pass for anyone. */

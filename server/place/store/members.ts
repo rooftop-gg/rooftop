@@ -2,17 +2,17 @@
 
 import type { Database } from 'bun:sqlite'
 import type { MemberRow } from '../store'
-import { setOwner } from '../owner'
+import { ownerAccount, setOwner } from '../owner'
 import type { PasskeyRef } from '../../../shared/protocol'
 import type { DatabasePart } from './database'
 
 /** What it uses of the parts before it. */
-type Uses = Pick<DatabasePart, 'LEGACY_MODBOT_ID' | 'setSetting'>
+type Uses = Pick<DatabasePart, 'LEGACY_MODBOT_ID' | 'setting' | 'setSetting'>
 
 /** Canonical SQL predicate for an identified member (account-backed, place-email-backed, or legacy owner — never an unlinked anonymous guest). */
 export const IDENTIFIED_MEMBER_SQL = '(account IS NOT NULL OR email IS NOT NULL OR admin = 1)'
 
-export function membersPart(db: Database, { LEGACY_MODBOT_ID, setSetting }: Uses) {
+export function membersPart(db: Database, { LEGACY_MODBOT_ID, setting, setSetting }: Uses) {
   type RawMember = { id: string; name: string; admin: number; mod: number; banned: number; ban_note: string | null; avatar: string | null; mood: string | null; persona_avatar: string | null; color: string | null; handle: string | null; account: string | null; left: number; joined: number }
   const COLUMNS = 'id, name, admin, mod, banned, ban_note, avatar, mood, persona_avatar, color, handle, account, "left", joined'
   const toMember = (row: RawMember | null): MemberRow | null =>
@@ -78,14 +78,86 @@ export function membersPart(db: Database, { LEGACY_MODBOT_ID, setSetting }: Uses
     db.query('UPDATE members SET "left" = ?, mod = CASE WHEN ? THEN 0 ELSE mod END WHERE id = ?').run(on ? 1 : 0, on ? 1 : 0, id)
     if (on) db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id != 'owner'").run(id)
   }
-  const makeAdmin = (id: string): void => {
-    db.query('UPDATE members SET admin = 1 WHERE id = ?').run(id)
-    db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'owner')").run(id)
+  const demoteOtherOwners = (keepId: string): string[] => {
+    const others = db.query(
+      `SELECT id, "left", banned FROM members WHERE id != ?1 AND (
+        admin = 1 OR EXISTS (SELECT 1 FROM member_roles WHERE member_id = members.id AND role_id = 'owner')
+      )`,
+    ).all(keepId) as Array<{ id: string; left: number; banned: number }>
+    if (others.length === 0) return []
+    const hasAdminRole = !!db.query("SELECT 1 FROM roles WHERE id = 'admin'").get()
+    for (const other of others) {
+      const keepAsAdmin = hasAdminRole && other.left === 0 && other.banned === 0
+      db.query('UPDATE members SET admin = 0, mod = CASE WHEN ? THEN 1 ELSE 0 END WHERE id = ?').run(keepAsAdmin ? 1 : 0, other.id)
+      db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id = 'owner'").run(other.id)
+      if (keepAsAdmin) db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'admin')").run(other.id)
+    }
+    return others.map((r) => r.id)
   }
-  const setAdmin = (id: string, on: boolean): void => {
-    db.query('UPDATE members SET admin = ? WHERE id = ?').run(on ? 1 : 0, id)
-    if (on) db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'owner')").run(id)
-    else db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id = 'owner'").run(id)
+  const makeAdmin = (id: string): string[] =>
+    db.transaction(() => {
+      const demoted = demoteOtherOwners(id)
+      db.query('UPDATE members SET admin = 1, mod = 0 WHERE id = ?').run(id)
+      db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id IN ('admin', 'mod')").run(id)
+      db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'owner')").run(id)
+      const acc = (db.query('SELECT account FROM members WHERE id = ?').get(id) as { account: string | null } | null)?.account
+      if (acc) setOwner({ setSetting }, acc)
+      return demoted
+    })()
+  const setAdmin = (id: string, on: boolean): string[] => {
+    if (on) return makeAdmin(id)
+    return db.transaction(() => {
+      db.query('UPDATE members SET admin = 0 WHERE id = ?').run(id)
+      db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id = 'owner'").run(id)
+      const acc = (db.query('SELECT account FROM members WHERE id = ?').get(id) as { account: string | null } | null)?.account
+      if (acc && ownerAccount({ setting }) === acc) setSetting('owner_account', '')
+      return []
+    })()
+  }
+  /**
+   * Enforce the single-owner invariant on any server (idempotent startup repair + live hub reconciliation):
+   * strictly at most one member holds `admin = 1` and the `owner` role; any duplicate owners are demoted to `admin`.
+   */
+  const reconcileSingleOwner = (opts?: { isPreferredAccount?: (account: string) => boolean }): { ownerId: string | null; demoted: string[] } => {
+    const ownerRows = db.query(
+      `SELECT m.id, m.account, m.admin, m.mod, m.banned, m."left"
+       FROM members m
+       WHERE m.id != ?1 AND (m.admin = 1 OR EXISTS (SELECT 1 FROM member_roles mr WHERE mr.member_id = m.id AND mr.role_id = 'owner'))
+       ORDER BY m."left" ASC, m.banned ASC, m.admin DESC, m.joined ASC, m.rowid ASC`,
+    ).all(LEGACY_MODBOT_ID) as Array<{ id: string; account: string | null; admin: number; mod: number; banned: number; left: number }>
+    const ownerAcc = ownerAccount({ setting })
+    let preferredId: string | null = null
+    if (opts?.isPreferredAccount) {
+      const candidates = db.query(
+        `SELECT id, account, admin FROM members
+         WHERE id != ?1 AND "left" = 0 AND banned = 0 AND account IS NOT NULL
+         ORDER BY admin DESC, joined ASC, rowid ASC`,
+      ).all(LEGACY_MODBOT_ID) as Array<{ id: string; account: string; admin: number }>
+      const matching = candidates.filter((c) => opts.isPreferredAccount!(c.account))
+      if (matching.length > 0) {
+        preferredId = (ownerAcc ? matching.find((c) => c.account === ownerAcc)?.id : null) ?? matching[0]!.id
+      }
+    }
+    const ownerBySetting = ownerAcc
+      ? (db.query('SELECT id, banned, "left" FROM members WHERE account = ? AND "left" = 0 AND banned = 0 LIMIT 1').get(ownerAcc) as { id: string } | null)
+      : null
+    const winnerId = preferredId ?? ownerBySetting?.id ?? ownerRows[0]?.id ?? null
+    if (!winnerId) return { ownerId: null, demoted: [] }
+    const winnerRow = db.query('SELECT id, account, admin, mod FROM members WHERE id = ?').get(winnerId) as { id: string; account: string | null; admin: number; mod: number } | null
+    if (!winnerRow) return { ownerId: null, demoted: [] }
+    const winnerRoles = (db.query('SELECT role_id FROM member_roles WHERE member_id = ?').all(winnerId) as { role_id: string }[]).map((r) => r.role_id)
+    const alreadyClean =
+      ownerRows.length === 1
+      && ownerRows[0]!.id === winnerId
+      && winnerRow.admin === 1
+      && winnerRow.mod === 0
+      && winnerRoles.includes('owner')
+      && !winnerRoles.includes('admin')
+      && !winnerRoles.includes('mod')
+      && (!winnerRow.account || ownerAcc === winnerRow.account)
+    if (alreadyClean) return { ownerId: winnerId, demoted: [] }
+    const demoted = makeAdmin(winnerId)
+    return { ownerId: winnerId, demoted }
   }
   /** Atomically transfer server ownership from `fromId` to `toId`, demoting `fromId` to `admin` when available and clearing any leftover claim key. */
   const transferOwnership = (fromId: string, toId: string, nextOwnerAccount: string | null): boolean =>
@@ -94,10 +166,7 @@ export function membersPart(db: Database, { LEGACY_MODBOT_ID, setSetting }: Uses
       const from = db.query('SELECT id, admin FROM members WHERE id = ?').get(fromId) as { id: string; admin: number } | null
       const to = db.query('SELECT id, banned, "left" FROM members WHERE id = ?').get(toId) as { id: string; banned: number; left: number } | null
       if (!from || from.admin !== 1 || !to || to.banned === 1 || to.left === 1) return false
-      const hasAdminRole = !!db.query("SELECT 1 FROM roles WHERE id = 'admin'").get()
-      db.query('UPDATE members SET admin = 0, mod = CASE WHEN ? THEN 1 ELSE mod END WHERE id = ?').run(hasAdminRole ? 1 : 0, fromId)
-      db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id = 'owner'").run(fromId)
-      if (hasAdminRole) db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'admin')").run(fromId)
+      demoteOtherOwners(toId)
       db.query('UPDATE members SET admin = 1, mod = 0 WHERE id = ?').run(toId)
       db.query("DELETE FROM member_roles WHERE member_id = ? AND role_id IN ('mod', 'admin')").run(toId)
       db.query("INSERT OR IGNORE INTO member_roles (member_id, role_id) VALUES (?, 'owner')").run(toId)
@@ -184,7 +253,7 @@ export function membersPart(db: Database, { LEGACY_MODBOT_ID, setSetting }: Uses
   return {
     member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed,
     handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy,
-    setLeft, makeAdmin, setAdmin, transferOwnership, emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail, memberOfAccount,
+    setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail, memberOfAccount,
     accountOfMember, tieAccount, accountNamed, hasAdmin, passkey, passkeysOf, addPasskey, usedPasskey,
     removePasskey, removePasskeysForSid, removeOtherPasskeys, deviceMember, localDeviceLink, isLocalLinkedDevice, linkDevice, removeDevice, removeDevicesForSid, removeOtherDevices,
   }

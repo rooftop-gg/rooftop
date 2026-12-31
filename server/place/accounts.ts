@@ -117,7 +117,7 @@ export const accountsOf = (place: Place) => {
         (r) => r !== SYSTEM_ROLE_IDS.OWNER && r !== SYSTEM_ROLE_IDS.ADMIN && r !== SYSTEM_ROLE_IDS.MOD,
       )
       const beforeAccess = place.reads.captureReadableText([found.id])
-      store.setAdmin(found.id, role === 'owner')
+      const demoted = store.setAdmin(found.id, role === 'owner')
       const nextRoles = role === 'admin'
         ? [...custom, SYSTEM_ROLE_IDS.ADMIN]
         : role === 'mod'
@@ -125,8 +125,9 @@ export const accountsOf = (place: Place) => {
           : custom
       store.setMemberRoles(found.id, nextRoles)
       place.reads.baselineNewlyReadable(beforeAccess)
-      place.members.announce(found.id)
-      place.rights.changed({ memberIds: new Set([found.id]) })
+      const affected = new Set([found.id, ...demoted])
+      for (const mid of affected) place.members.announce(mid)
+      place.rights.changed({ memberIds: affected })
       return true
     },
     forgetAccount(account) {
@@ -283,6 +284,13 @@ export const accountsOf = (place: Place) => {
     syncStaff(account, staff) {
       const found = store.memberOfAccount(account)
       if (!found) return
+      let demoted: string[] = []
+      if (given.open && staff && given.isPlatformOwner?.(account)) {
+        const currentOwner = store.members().find((m) => m.admin && !m.left && !m.banned) ?? null
+        if (!currentOwner || !(currentOwner.account && given.isPlatformOwner(currentOwner.account))) {
+          demoted = store.makeAdmin(found.id)
+        }
+      }
       const theirs = sockets.get(found.id)
       if (theirs && theirs.size > 0) {
         for (const socket of theirs) tell(socket, { t: 'staff', staff })
@@ -296,6 +304,10 @@ export const accountsOf = (place: Place) => {
         }
       }
       place.members.announce(found.id)
+      for (const prevId of demoted) {
+        place.members.announce(prevId)
+        place.rights.changed({ memberIds: new Set([prevId]) })
+      }
       if (theirs && theirs.size > 0) {
         const caps = place.rights.placeCaps(found.id)
         for (const socket of theirs) tell(socket, { t: 'caps', caps })

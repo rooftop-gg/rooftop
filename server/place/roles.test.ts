@@ -403,7 +403,7 @@ test('free voice kick: signed-in peers in the same call can kick each other with
 })
 
 test('Platform Owner has full owner rights in every hub room (never deleting Lobby), while Platform Team keeps non-intrusive hub-only delete', async () => {
-  const { server, heri, liam, tom, nora, lou, lobby, lobbyText, join } = await hubWithSquad()
+  const { server, lea, heri, liam, tom, nora, lou, lobby, lobbyText, join } = await hubWithSquad()
   // Liam gets a voice room of their own (members make none, 20 Dec. 2026: the staff makes it and gives it) and names
   // Tom its mod; regular hub members cannot create text channels.
   const zephRoom = await roomFor(heri, liam, 'LiamRoom')
@@ -413,14 +413,32 @@ test('Platform Owner has full owner rights in every hub room (never deleting Lob
   await liam.next('channels', (m) => !!m.channels.find((c) => c.id === zephRoom.id)?.mods?.includes(tom.id))
 
   // Platform Owner (ayk) and Platform Team (mat) join the hub.
+  // Single-owner invariant: when Platform Owner joins, temporary first-in admin (lea) is demoted to Admin role
+  // so there is strictly ONE Owner on the hub; even if a second account gets global owner role in /admin,
+  // only the single canonical hub owner displays as Owner/platformOwner.
   server.admin!.setRole('system', 'a-ayk', 'owner')
   server.admin!.setRole('system', 'a-mat', 'team')
   const ayk = await join('Ayk', 'a-ayk')
   const mat = await join('Mat', 'a-mat')
   expect(ayk.welcome.staff).toBe(true)
   expect(ayk.welcome.members.find((m) => m.id === ayk.id)?.platformOwner).toBe(true)
+  expect(ayk.welcome.members.find((m) => m.id === ayk.id)?.admin).toBe(true)
+  const ownersOnHub = ayk.welcome.members.filter((m) => m.admin || m.platformOwner || m.roleIds?.includes('owner'))
+  expect(ownersOnHub.map((m) => m.id)).toEqual([ayk.id])
+  const leaAfter = ayk.welcome.members.find((m) => m.id === lea.id)
+  expect(leaAfter?.admin).toBe(false)
+  expect(leaAfter?.roleIds).toContain('admin')
+  expect(leaAfter?.roleIds ?? []).not.toContain('owner')
   expect(mat.welcome.staff).toBe(true)
   expect(mat.welcome.members.find((m) => m.id === mat.id)?.platformOwner).toBeUndefined()
+
+  // Even if a second global owner joins the hub, the hub keeps strictly ONE Owner (ayk).
+  server.admin!.setRole('system', 'a-second-owner', 'owner')
+  const secondOwner = await join('SecondOwner', 'a-second-owner')
+  const ownersAfterSecond = secondOwner.welcome.members.filter((m) => m.admin || m.platformOwner || m.roleIds?.includes('owner'))
+  expect(ownersAfterSecond.map((m) => m.id)).toEqual([ayk.id])
+  expect(secondOwner.welcome.members.find((m) => m.id === secondOwner.id)?.platformOwner).toBeUndefined()
+  secondOwner.socket.close()
 
   // Platform Team (mat) has NO moderation rights in Liam's room.
   mat.send({ t: 'channel', op: 'rename', id: zephRoom.id, name: 'Hijacked' })

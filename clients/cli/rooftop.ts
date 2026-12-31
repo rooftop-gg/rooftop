@@ -267,6 +267,7 @@ function usage(): void {
   rooftop server <slug> [--json]        Inspect a server (categories, channels, roles, invite)
   rooftop server create <name>          Create a new server (private by default; requires scope: servers)
   rooftop server channel create <slug> <name> [--kind text|voice] [--topic "..."]
+  rooftop server channel rename <slug> <channelId> <name>
   rooftop server webhooks <slug> <channelId> [list|create <name>|rotate <id>|delete <id>]`)
 }
 
@@ -488,6 +489,22 @@ if (cmd === 'server') {
     if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }
     const ch = data.channel as { id: string; name: string; kind: string }
     console.log(`Created channel ${ch.kind === 'voice' ? '🔊' : '#'}${safeTerm(ch.name)} (${safeTerm(ch.id)})`)
+    process.exit(0)
+  }
+  if (sub === 'channel' && pos[2] === 'rename') {
+    const slug = pos[3]
+    const channelId = pos[4]
+    const name = pos.slice(5).join(' ').trim()
+    if (!slug || !channelId || !name) fail('Usage: rooftop server channel rename <slug> <channelId> <name>')
+    const data = await frontApi(
+      `/api/agent/servers/${encodeURIComponent(slug)}/channels/${encodeURIComponent(channelId)}`,
+      pass,
+      { name },
+      'PATCH',
+    )
+    if (JSON_OUT) { console.log(JSON.stringify(data, null, 2)); process.exit(0) }
+    const ch = data.channel as { id: string; name: string; kind: string }
+    console.log(`Renamed channel ${ch.kind === 'voice' ? '🔊' : '#'}${safeTerm(ch.name)} (${safeTerm(ch.id)})`)
     process.exit(0)
   }
   if (sub === 'webhooks') {
