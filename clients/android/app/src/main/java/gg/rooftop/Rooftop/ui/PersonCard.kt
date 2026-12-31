@@ -220,7 +220,7 @@ internal fun canAssignRoleTo(actor: Member?, target: Member, targetRole: Role, r
     if (actor == null) return false
     if (targetRole.id == "owner" || targetRole.isDefault || target.bot) return false
     val holds = targetRole.id in target.roleIds || (targetRole.id == "mod" && target.mod && target.roleIds.isEmpty())
-    if ((target.left || target.banned) && !holds) return false
+    if ((target.left || target.banned || !target.player) && !holds) return false
     if (ownsServerForRoles(actor)) return true
     val actorPerms = effectivePermsFor(actor, roles)
     if (actorPerms and ROLE_MANAGE_PERM == 0) return false

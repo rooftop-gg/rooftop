@@ -14,7 +14,7 @@ import { openKtLog } from '../crypto/kt-log'
 import { PERM } from '../../shared/roles'
 import { start } from '../host/start'
 import { isTrustedProxyIp, originOf, recordPeerIp, trustedForwardedProto } from '../place/request'
-import { hubWithSquad, person } from './testkit'
+import { hubWithSquad, pass, passKey, person } from './testkit'
 
 const dirs: string[] = []
 const tmpDir = (): string => {
@@ -434,6 +434,24 @@ test('H-B2: room-banned mod cannot self-unban, and role manager cannot assign un
     expect(await liam.refused()).toBe('forbidden')
   } finally {
     await server.stop()
+  }
+
+  // Legacy guest rows (`player = 0`, no verified account) can never be granted server roles, even by the owner.
+  const dir = tmpDir()
+  const srv = start({ port: 0, data: dir, quiet: true, accountKey: passKey, places: 'places.test', main: 'hub' })
+  try {
+    const host = 'hub.places.test'
+    srv.admin.setRole('system', 'a-owner', 'owner')
+    const owner = await person(srv.port, 'OwnerG', { host, account: await pass('a-owner', 'OwnerG', host) })
+    await owner.next('welcome')
+    const db = new Database(join(dir, 'places', 'hub', 'rooftop.db'))
+    db.query('INSERT INTO members (id, name, admin, mod, account, joined) VALUES (?, ?, 0, 0, NULL, ?)').run('m-legacy-guest', 'Jarvis', Date.now())
+    db.close()
+    owner.send({ t: 'role', op: 'assign', member: 'm-legacy-guest', roleIds: ['mod'] })
+    expect(await owner.refused()).toBe('bad')
+    owner.socket.close()
+  } finally {
+    await srv.stop()
   }
 })
 

@@ -573,8 +573,20 @@
   cursor: pointer;
 }
 .rl-mrow.dis { opacity: 0.6; cursor: not-allowed; }
-.rl-mleft { display: flex; align-items: center; gap: 8px; font-size: calc(13px * var(--font-scale, 1)); }
+.rl-mleft { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: calc(13px * var(--font-scale, 1)); }
 .rl-mleft .face { width: 24px; height: 24px; font-size: calc(11px * var(--font-scale, 1)); }
+.rl-mname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-mhandle { color: var(--t3); font-size: calc(12px * var(--font-scale, 1)); flex: none; }
+.rl-mguest {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--s2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--t3);
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 600;
+}
 
 /* A room's « Accès » tab: who comes in, then one line per role and four boxes */
 .ac { display: flex; flex-direction: column; gap: 10px; }

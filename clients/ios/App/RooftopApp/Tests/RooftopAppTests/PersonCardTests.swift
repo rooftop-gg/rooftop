@@ -212,6 +212,7 @@ final class PersonCardTests: XCTestCase {
         app.myMemberID = "me"
         let owner = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"me","name":"Alex","admin":true,"online":true,"player":true}"#.utf8))
         let jarvis = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"m1","name":"Jarvis","admin":false,"online":true,"player":true,"roleIds":[]}"#.utf8))
+        let guest = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"g1","name":"Jarvis","admin":false,"online":true,"player":false,"roleIds":[]}"#.utf8))
         let bot = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"b1","name":"Bot","admin":false,"bot":true,"online":true}"#.utf8))
         let roles = try JSONDecoder().decode([Role].self, from: Data(#"[
             {"id":"owner","name":"Owner","color":"#FF8000","position":100,"hoist":true,"perms":12287,"isSystem":true},
@@ -220,12 +221,13 @@ final class PersonCardTests: XCTestCase {
             {"id":"member","name":"Member","color":"#FFFFFF","position":0,"hoist":false,"perms":820,"isDefault":true,"isSystem":true}
         ]"#.utf8))
         app.roles = roles
-        app.members = [owner, jarvis, bot]
+        app.members = [owner, jarvis, guest, bot]
 
         let asOwner = app.facts(of: PersonCardTarget(jarvis, on: ours))
         XCTAssertTrue(asOwner.roles.isEmpty)
         XCTAssertEqual(asOwner.assignableRoles.map(\.id), ["mod", "helper"])
         XCTAssertEqual(MemberRoles.toggledRoleIDs(of: jarvis, toggling: "helper"), ["helper"])
+        XCTAssertTrue(app.facts(of: PersonCardTarget(guest, on: ours)).assignableRoles.isEmpty)
         XCTAssertTrue(app.facts(of: PersonCardTarget(bot, on: ours)).assignableRoles.isEmpty)
         // DM cards never expose server role pickers.
         XCTAssertTrue(app.facts(of: PersonCardTarget(Person(id: "acc-1", name: "jarvis"))).assignableRoles.isEmpty)

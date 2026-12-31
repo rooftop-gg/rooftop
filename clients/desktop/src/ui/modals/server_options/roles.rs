@@ -10,7 +10,7 @@ use crate::{
     i18n::Words,
     protocol::{ClientMessage, Member, Role},
     theme::ThemeTokens,
-    ui::{RooftopApp, styled_text_input},
+    ui::{RooftopApp, chrome::render_avatar, styled_text_input},
 };
 
 use super::{line, soft};
@@ -450,7 +450,8 @@ pub(crate) fn role_member_rows<'a>(
             if !q.is_empty() {
                 let name_hit = m.name.to_lowercase().contains(&q);
                 let handle_hit = m.handle.as_deref().is_some_and(|h| h.to_lowercase().contains(&q));
-                if !name_hit && !handle_hit {
+                let account_hit = m.account_handle.as_deref().is_some_and(|h| h.to_lowercase().contains(&q));
+                if !name_hit && !handle_hit && !account_hit {
                     return None;
                 }
             }
@@ -461,6 +462,7 @@ pub(crate) fn role_member_rows<'a>(
     rows.sort_by(|a, b| {
         b.has
             .cmp(&a.has)
+            .then_with(|| (b.member.player != Some(false)).cmp(&(a.member.player != Some(false))))
             .then_with(|| a.member.name.to_lowercase().cmp(&b.member.name.to_lowercase()))
             .then_with(|| a.member.id.cmp(&b.member.id))
     });
@@ -547,23 +549,47 @@ fn members_tab(
     let mut list = div().flex().flex_col().gap(px(4.));
     for row in &rows {
         let m = row.member;
+        let is_guest = m.player == Some(false);
         let disp = crate::roles::member_display_role(Some(m), &app.roles);
+        let av = app.resolve_avatar(m.avatar.as_deref(), false, &m.name);
+        let st = app.presence_for_member(m).status;
         let mut left = div()
             .flex_1()
             .min_w_0()
             .flex()
             .items_center()
             .gap(px(8.))
+            .child(render_avatar(av, 26., st, false, false, t.c(t.s0), t))
             .child(
                 div()
                     .min_w_0()
                     .truncate()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(t.c(t.t1))
+                    .text_color(if is_guest { t.c(t.t2) } else { t.c(t.t1) })
                     .child(m.name.clone()),
             );
-        if let Some(handle) = m.handle.as_deref().filter(|h| !h.is_empty() && *h != m.name) {
+        if is_guest {
+            left = left.child(
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(1.))
+                    .rounded_full()
+                    .bg(t.c(t.s2))
+                    .border_1()
+                    .border_color(t.hairline_strong())
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(t.c(t.t3))
+                    .child(w.t("Invité", "Guest")),
+            );
+        } else if let Some(handle) = m
+            .account_handle
+            .as_deref()
+            .or(m.handle.as_deref())
+            .filter(|h| !h.is_empty())
+        {
             left = left.child(div().flex_none().text_xs().text_color(t.c(t.t3)).child(format!("@{handle}")));
         }
         if disp.is_custom_or_staff {
@@ -615,9 +641,14 @@ fn members_tab(
                 .justify_center()
                 .when(row.has, |el| el.child(icon("check", 13., t.c(0xFFFFFF))))
                 .when(!row.can_toggle, |el| {
+                    let tip = if is_guest && !row.has {
+                        w.t("Compte requis", "Account required")
+                    } else {
+                        w.t("Verrouillé pour toi", "Locked for you")
+                    };
                     el.opacity(0.45)
                         .when(!row.has, |e| e.child(icon("lock", 12., t.c(t.t3))))
-                        .tooltip(crate::ui::tooltip_pill(w.t("Verrouillé pour toi", "Locked for you").to_string(), t))
+                        .tooltip(crate::ui::tooltip_pill(tip.to_string(), t))
                 });
             if row.can_toggle {
                 let mid = m.id.clone();
@@ -1341,5 +1372,16 @@ mod tests {
         assert_eq!(ro_rows.len(), 1);
         assert_eq!(ro_rows[0].member.name, "Ayk");
         assert!(!ro_rows[0].can_toggle);
+
+        // Guests without a signed-in account sort below verified accounts, match account_handle, and cannot be granted roles.
+        let verified_jarvis: Member = serde_json::from_value(json!({"id": "j1", "name": "Jarvis", "accountHandle": "Jarvis", "player": true})).unwrap();
+        let guest_jarvis: Member = serde_json::from_value(json!({"id": "g1", "name": "Jarvis", "player": false})).unwrap();
+        let mixed = vec![&owner, &guest_jarvis, &verified_jarvis];
+        let (j_rows, _) = role_member_rows(Some(&owner), r_mod, &mixed, &rs, true, "jarvis");
+        assert_eq!(j_rows.len(), 2);
+        assert_eq!(j_rows[0].member.id, "j1");
+        assert!(j_rows[0].can_toggle);
+        assert_eq!(j_rows[1].member.id, "g1");
+        assert!(!j_rows[1].can_toggle);
     }
 }

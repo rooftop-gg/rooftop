@@ -139,7 +139,7 @@ export const rolesMessages = (place: Place) => {
         }
         const requested = new Set(message.roleIds)
         const current = new Set(store.memberRoles(target.id))
-        if (target.left || target.banned) {
+        if (target.left || target.banned || !target.player) {
           for (const rid of requested) if (!current.has(rid)) return fail(ws, 'bad')
         }
         const next = new Set<string>()

@@ -453,6 +453,7 @@ test('canAssignRoleTo enforces role hierarchy, active non-bot targets, and self-
   const bot = { id: 'b1', player: false, bot: true }
   const left = { id: 'l1', player: true, left: true }
   const banned = { id: 'x1', player: true, banned: true }
+  const guest = { id: 'g1', player: false }
 
   // Owner assigns any non-owner, non-default role to active non-bot members.
   expect(canAssignRoleTo(owner, mod, rAdmin, roles)).toBe(true)
@@ -463,9 +464,11 @@ test('canAssignRoleTo enforces role hierarchy, active non-bot targets, and self-
   expect(canAssignRoleTo(owner, bot, rMod, roles)).toBe(false)
   expect(canAssignRoleTo(owner, left, rMod, roles)).toBe(false)
   expect(canAssignRoleTo(owner, banned, rMod, roles)).toBe(false)
-  // Existing roles can still be revoked from departed/banned members, never granted anew.
+  expect(canAssignRoleTo(owner, guest, rMod, roles)).toBe(false)
+  // Existing roles can still be revoked from departed/banned/guest members, never granted anew.
   expect(canAssignRoleTo(owner, { ...left, roleIds: ['mod'] }, rMod, roles)).toBe(true)
   expect(canAssignRoleTo(owner, { ...banned, roleIds: ['admin'] }, rAdmin, roles)).toBe(true)
+  expect(canAssignRoleTo(owner, { ...guest, roleIds: ['vip'] }, rVip, roles)).toBe(true)
 
   // Admin assigns roles strictly below Admin, only to members strictly below Admin (or safe self-toggle).
   expect(canAssignRoleTo(adm1, user, rMod, roles)).toBe(true)

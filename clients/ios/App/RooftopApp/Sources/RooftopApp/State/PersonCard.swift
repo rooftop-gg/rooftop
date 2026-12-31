@@ -136,7 +136,7 @@ enum MemberRoles {
         if role.id == "owner" || role.isDefault == true || target.bot == true { return false }
         let holds = target.roleIds?.contains(role.id) == true
             || (role.id == "mod" && target.mod == true && (target.roleIds?.isEmpty ?? true))
-        if (target.left == true || target.banned == true) && !holds { return false }
+        if (target.left == true || target.banned == true || target.player == false) && !holds { return false }
         if ownsServer(actor) { return true }
         let actorPerms = effectivePerms(actor, roles: roles)
         guard (actorPerms & manageRoles) != 0 else { return false }

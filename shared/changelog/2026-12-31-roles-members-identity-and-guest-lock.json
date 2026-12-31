@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "better",
+      "fr": "Rôles › Membres affiche l'avatar, le @compte vérifié et le badge Invité, et interdit les rôles aux invités.",
+      "en": "Roles › Members now shows avatars, verified @handles, and Guest badges, and blocks granting roles to guests.",
+      "es": "Roles › Miembros muestra avatares, @cuentas verificadas e insignias de Invitado, y bloquea roles a invitados.",
+      "es-419": "Roles › Miembros muestra avatares, @cuentas verificadas e insignias de Invitado, y bloquea roles a invitados.",
+      "pt": "Cargos › Membros agora mostra avatares, @contas verificadas e selos de Convidado, e bloqueia cargos para convidados.",
+      "pt-PT": "Cargos › Membros agora mostra avatares, @contas verificadas e selos de Convidado, e bloqueia cargos para convidados.",
+      "de": "Rollen › Mitglieder zeigt Avatare, verifizierte @Namen und Gast-Badges und blockiert Rollen für Gäste.",
+      "ja": "ロール › メンバーにアバター・認証済み@ハンドル・ゲストバッジを表示し、ゲストへのロール付与を禁止しました。",
+      "zh-CN": "身份组 › 成员现显示头像、已验证 @账号与访客徽章，并禁止向访客分配身份组。",
+      "zh-TW": "身分組 › 成員現顯示頭像、已驗證 @帳號與訪客徽章，並禁止向訪客指派身分組。",
+      "ar": "يعرض قسم الأدوار › الأعضاء الآن الصور الرمزية والمعرّفات الموثقة وشارة الضيف، ويمنع منح الأدوار للضيوف."
+    }
+  ]
+}

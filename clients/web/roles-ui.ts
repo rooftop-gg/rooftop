@@ -894,21 +894,39 @@ export function createRolesPanel(deps: RolesUiDeps): RolesPanelController {
 
           const q = editable ? memberQuery.trim().toLowerCase() : ''
           const filtered = members
-            .filter((m) => (editable ? (!q || m.name.toLowerCase().includes(q) || Boolean(m.handle?.toLowerCase().includes(q))) : hasRole(m)))
-            .sort((a, b) => Number(hasRole(b)) - Number(hasRole(a)) || a.name.localeCompare(b.name, lang))
+            .filter((m) => (editable
+              ? (!q
+                || m.name.toLowerCase().includes(q)
+                || Boolean(m.handle?.toLowerCase().includes(q))
+                || Boolean(m.accountHandle?.toLowerCase().includes(q)))
+              : hasRole(m)))
+            .sort((a, b) => Number(hasRole(b)) - Number(hasRole(a))
+              || Number(b.player !== false) - Number(a.player !== false)
+              || a.name.localeCompare(b.name, lang))
           const mlist = el('div', 'rl-mlist')
           for (const m of filtered) {
             const has = hasRole(m)
+            const isGuest = m.player === false
             const canToggle = editable && canAssignRoleTo(self, m, selected, roles)
             const row = el('label', `rl-mrow${!canToggle ? ' dis' : ''}`)
             const left = el('div', 'rl-mleft')
-            left.append(deps.makeAvatar(m), el('span', '', m.name))
+            left.append(deps.makeAvatar(m), el('span', 'rl-mname', m.name))
+            if (isGuest) {
+              left.append(el('span', 'rl-mguest', deps.tr('Invité', 'Guest')))
+            } else {
+              const handle = m.accountHandle || m.handle
+              if (handle) left.append(el('span', 'rl-mhandle', `@${handle}`))
+            }
             if (editable) {
               const chk = el('input', 'rl-switch') as HTMLInputElement
               chk.type = 'checkbox'
               chk.checked = has
               chk.disabled = !canToggle
-              if (!canToggle) chk.title = deps.tr('Verrouillé pour toi', 'Locked for you')
+              if (!canToggle) {
+                chk.title = isGuest && !has
+                  ? deps.tr('Compte requis', 'Account required')
+                  : deps.tr('Verrouillé pour toi', 'Locked for you')
+              }
               chk.addEventListener('change', () => {
                 chk.checked = has
                 if (!canToggle) return

@@ -604,8 +604,8 @@ pub fn can_assign_role_to(actor: Option<&Member>, target: &Member, target_role: 
         || (target_role.id == "mod"
             && (target.is_mod == Some(true) || target.mod_role == Some(true))
             && target.role_ids.as_ref().is_none_or(|ids| ids.is_empty()));
-    // Departed or banned members can have existing roles revoked, never new ones granted.
-    if (target.left == Some(true) || target.banned == Some(true)) && !currently_holds {
+    // Departed, banned, or guest members (no account) can have existing roles revoked, never new ones granted.
+    if (target.left == Some(true) || target.banned == Some(true) || target.player == Some(false)) && !currently_holds {
         return false;
     }
     let is_owner = me.platform_owner == Some(true)

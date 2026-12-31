@@ -275,9 +275,10 @@ class PersonCardTest {
         )
         val owner = Member("me", "Alex", admin = true, player = true)
         val jarvis = Member("m1", "Jarvis", player = true, roleIds = emptyList())
+        val guest = Member("g1", "Jarvis", player = false, roleIds = emptyList())
         val bot = Member("b1", "Bot", bot = true)
         val ownerUi = RooftopUiState(
-            activeSpace = ActiveSpaceState(baseUrl = base, connected = true, meMemberId = "me", members = listOf(owner, jarvis, bot), roles = roles),
+            activeSpace = ActiveSpaceState(baseUrl = base, connected = true, meMemberId = "me", members = listOf(owner, jarvis, guest, bot), roles = roles),
             homeConnected = true,
             meAccountId = "a-me",
         )
@@ -285,6 +286,7 @@ class PersonCardTest {
         assertTrue(onMember.roles.isEmpty())
         assertEquals(listOf("mod", "helper"), onMember.assignableRoles.map { it.id })
         assertEquals(listOf("helper"), toggledRoleIds(jarvis, "helper"))
+        assertTrue(card(ownerUi, id = "g1").assignableRoles.isEmpty())
         assertTrue(card(ownerUi, id = "b1").assignableRoles.isEmpty())
         // DM cards never expose server role pickers.
         val dmUi = ownerUi.copy(friends = listOf(Person("a-j", "jarvis")))

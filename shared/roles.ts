@@ -517,8 +517,8 @@ export function canAssignRoleTo(
     target.roleIds?.includes(targetRole.id)
     || (targetRole.id === SYSTEM_ROLE_IDS.MOD && target.mod && !target.roleIds?.length),
   )
-  // Departed or banned members can have existing roles stripped, never new ones granted.
-  if ((target.left || target.banned) && !currentlyHolds) return false
+  // Departed, banned, or guest members (no account) can have existing roles stripped, never new ones granted.
+  if ((target.left || target.banned || target.player === false) && !currentlyHolds) return false
   const isOwner = Boolean(actor.platformOwner || actor.admin || actor.roleIds?.includes(SYSTEM_ROLE_IDS.OWNER))
   if (isOwner) return true
   const actorPos = highestRolePosition(actor, roles)
