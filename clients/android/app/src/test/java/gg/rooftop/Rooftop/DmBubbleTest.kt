@@ -54,6 +54,19 @@ class DmBubbleTest {
     )
 
     @Test
+    fun wordsInClearAreNotEditedOnceTheConversationIsEncrypted() {
+        val clear = said(mine = true)
+        val sealed = clear.copy(isEncrypted = true)
+        assertTrue(clear.canEdit(isDm = true, encryptedConversation = false))
+        assertFalse(clear.canEdit(isDm = true, encryptedConversation = true))
+        assertTrue(sealed.canEdit(isDm = true, encryptedConversation = true))
+        assertTrue("Turned off since, it is still written sealed", sealed.canEdit(isDm = true, encryptedConversation = false))
+        // A room takes them, sealed.
+        assertTrue(clear.canEdit(isDm = false, encryptedConversation = true))
+        assertFalse(said(mine = false).canEdit(isDm = true, encryptedConversation = false))
+    }
+
+    @Test
     fun aCallSaysHowItWent() {
         val fr = messagesStringsFor("fr")
         assertEquals("📞 Appel manqué", callWords(missed = true, null, fr))

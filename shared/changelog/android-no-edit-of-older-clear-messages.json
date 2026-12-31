@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Conversation chiffrée : « Modifier » n'est plus proposé sur les messages écrits avant le chiffrement.",
+      "en": "Encrypted conversation: “Edit” is no longer offered on messages written before encryption was on.",
+      "es": "Conversación cifrada: ya no se ofrece «Editar» en los mensajes escritos antes del cifrado.",
+      "es-419": "Conversación cifrada: ya no se ofrece «Editar» en los mensajes escritos antes del cifrado.",
+      "pt": "Conversa criptografada: “Editar” não aparece mais nas mensagens escritas antes da criptografia.",
+      "pt-PT": "Conversa encriptada: “Editar” já não aparece nas mensagens escritas antes da encriptação.",
+      "de": "Verschlüsselte Unterhaltung: „Bearbeiten“ erscheint nicht mehr bei Nachrichten von vor der Verschlüsselung.",
+      "ja": "暗号化された会話では、暗号化する前のメッセージに「編集」が表示されなくなりました。",
+      "zh-CN": "加密对话中，加密之前写的消息不再显示“编辑”。",
+      "zh-TW": "加密對話中，加密之前寫的訊息不再顯示「編輯」。",
+      "ar": "محادثة مشفرة: لم يعد خيار «تعديل» يظهر على الرسائل المكتوبة قبل التشفير."
+    }
+  ]
+}

@@ -3384,6 +3384,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         if (tooLong(clean)) return false
         val st = _ui.value
         val existing = st.dmNotes[withId]?.firstOrNull { it.id == noteId }
+        if (existing != null && existing.e2ee == null && wasDmEncrypted(withId)) {
+            // Encrypted while the new words were being written: they stay in the composer.
+            showToast(stringsFor(prefs.language).sendFailedE2eeRequired)
+            return false
+        }
         val editMsg = OutgoingMessage(
             isDm = true,
             base = "",

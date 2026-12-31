@@ -346,6 +346,10 @@ internal data class DisplayMessage(
 ) {
     /** A wizz or a sound: written across the conversation, not in it. */
     val isAcross: Boolean get() = wizz || sound != null
+
+    /** One's own words. In clear in a private conversation encrypted since, they stay as they are: the server takes neither form. */
+    fun canEdit(isDm: Boolean, encryptedConversation: Boolean): Boolean =
+        isMine && text.isNotBlank() && !(isDm && encryptedConversation && !isEncrypted)
 }
 
 /** A message on its way, and how it looks among the others. */
@@ -2830,7 +2834,7 @@ private fun ChatScaffoldBody(
                             actionTarget = null
                         }
                     }
-                    if (target.isMine && target.text.isNotBlank()) {
+                    if (target.canEdit(isDm, isEncryptedConversation)) {
                         ActionSheetRow(Icons.Rounded.Edit, strings.edit) {
                             replyingTo = null
                             drafts.beginEditing(conversationKey)
