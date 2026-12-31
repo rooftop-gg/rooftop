@@ -1172,6 +1172,7 @@ fun MessagesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Text(msgStrings.pickTwoFriends, color = p.t2, fontSize = 13.sp)
                     LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
                         items(realFriends, key = { it.id }) { f ->
                             val checked = picked.contains(f.id)
@@ -1191,7 +1192,7 @@ fun MessagesScreen(
                 }
             },
             confirmButton = {
-                DialogButton(strings.create, enabled = picked.isNotEmpty()) {
+                DialogButton(strings.create, enabled = picked.size >= GROUP_FRIENDS_MIN) {
                     onCreateGroup(picked.toList(), groupName)
                     showNewGroup = false
                 }
@@ -1200,6 +1201,9 @@ fun MessagesScreen(
         )
     }
 }
+
+/** With fewer it is a conversation between two: the server refuses to make a group of it. */
+internal const val GROUP_FRIENDS_MIN = 2
 
 @Composable
 private fun SheetActionRow(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {

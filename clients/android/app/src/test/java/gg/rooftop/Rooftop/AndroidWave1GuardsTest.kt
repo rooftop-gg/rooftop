@@ -394,6 +394,7 @@ class AndroidWave1GuardsTest {
             assertTrue("Missing draftPrefix for $code", s.draftPrefix != en.draftPrefix)
             assertTrue("Missing encryptedMessage for $code", s.encryptedMessage != en.encryptedMessage)
             assertTrue("Missing yesterday for $code", s.yesterday != en.yesterday)
+            assertTrue("Missing pickTwoFriends for $code", s.pickTwoFriends != en.pickTwoFriends)
         }
     }
 
