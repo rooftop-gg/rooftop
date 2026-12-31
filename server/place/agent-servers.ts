@@ -918,8 +918,7 @@ export const openAgentServers = (place: Place) => {
       const target = store.channel(channelId)
       if (!target || (target.kind !== 'voice' && target.kind !== 'text')) return { ok: false, status: 404, error: 'not_found' }
       if (!place.rights.mayIn(actor.memberId, target.id)) return { ok: false, status: 403, error: 'forbidden' }
-      const caps = place.rights.channelCaps(actor.memberId, target, { member: actor.me })
-      if (!caps.edit) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.canEditChannelImage(actor.memberId, target, { member: actor.me })) return { ok: false, status: 403, error: 'forbidden' }
       let storedFile: FileRef | undefined
       if (bytes === null) {
         const prev = target.image
@@ -930,8 +929,8 @@ export const openAgentServers = (place: Place) => {
         if (!uploaded.ok) return uploaded
         const recheck = mutateActor(account, accountName)
         const latest = store.channel(channelId)
-        const reCaps = recheck.ok && latest ? place.rights.channelCaps(recheck.memberId, latest, { member: recheck.me }) : null
-        if (!recheck.ok || !recheck.canManageChannels || !latest || !reCaps?.edit) {
+        const canStillEdit = recheck.ok && latest && place.rights.canEditChannelImage(recheck.memberId, latest, { member: recheck.me })
+        if (!recheck.ok || !recheck.canManageChannels || !latest || !canStillEdit) {
           place.rooms.letGo(uploaded.file.id)
           return recheck.ok ? { ok: false, status: latest ? 403 : 404, error: latest ? 'forbidden' : 'not_found' } : recheck
         }

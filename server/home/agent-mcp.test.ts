@@ -690,6 +690,55 @@ test('Agent HTTP & MCP endpoints upload/clear server icon, banner, and custom em
     })
     expect(delChImg.status).toBe(200)
 
+    // 4b. AFK voice channel image: owner/channel managers can set and clear its image, while non-image PATCH stays blocked
+    const afkRes = await fetch(`${baseUrl}/servers/${slug}/channels`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'AFK', kind: 'voice', afk: true }),
+    })
+    expect(afkRes.status).toBe(201)
+    const afkId = ((await afkRes.json()) as { channel: { id: string } }).channel.id
+
+    const putAfkImg = await fetch(`${baseUrl}/servers/${slug}/channels/${afkId}/image`, {
+      method: 'PUT',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'image/png' },
+      body: png2x2,
+    })
+    expect(putAfkImg.status).toBe(200)
+    const afkImgJson = (await putAfkImg.json()) as { ok: boolean; file: { id: string; width: number; height: number } }
+    expect(afkImgJson.ok).toBe(true)
+    expect(afkImgJson.file.width).toBe(2)
+
+    const afkFileLive = await fetch(`http://localhost:${server.port}/files/${afkImgJson.file.id}`, {
+      headers: { host: `${slug}.places.test` },
+    })
+    expect(afkFileLive.status).toBe(200)
+
+    const delAfkImg = await fetch(`${baseUrl}/servers/${slug}/channels/${afkId}/image`, {
+      method: 'DELETE',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}` },
+    })
+    expect(delAfkImg.status).toBe(200)
+
+    const afkFileGone = await fetch(`http://localhost:${server.port}/files/${afkImgJson.file.id}`, {
+      headers: { host: `${slug}.places.test` },
+    })
+    expect(afkFileGone.status).toBe(404)
+
+    const patchAfkSettings = await fetch(`${baseUrl}/servers/${slug}/channels/${afkId}`, {
+      method: 'PATCH',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ muteOnJoin: true }),
+    })
+    expect(patchAfkSettings.status).toBe(403)
+
+    const readPutAfkImg = await fetch(`${baseUrl}/servers/${slug}/channels/${afkId}/image`, {
+      method: 'PUT',
+      headers: { host: FRONT, authorization: `Bearer ${adaRead}`, 'content-type': 'image/png' },
+      body: png2x2,
+    })
+    expect(readPutAfkImg.status).toBe(403)
+
     const adaSend = await mintPass('acc-ada', 'Ada', { agent: true, scopes: ['read', 'servers', 'send'] })
     const mkHook = await fetch(`${baseUrl}/servers/${slug}/channels/${chId}/webhooks`, {
       method: 'POST',
