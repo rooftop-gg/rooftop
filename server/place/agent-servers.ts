@@ -909,6 +909,39 @@ export const openAgentServers = (place: Place) => {
       const fresh = store.channel(target.id)!
       return { ok: true, channel: toAgentChannel(fresh, actor.me, actor.memberId, false) }
     },
+    async agentSetChannelImage(account, accountName, channelId, bytes, dims) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      if (!actor.canManageChannels) return { ok: false, status: 403, error: 'forbidden' }
+      const target = store.channel(channelId)
+      if (!target || (target.kind !== 'voice' && target.kind !== 'text')) return { ok: false, status: 404, error: 'not_found' }
+      if (!place.rights.mayIn(actor.memberId, target.id)) return { ok: false, status: 403, error: 'forbidden' }
+      const caps = place.rights.channelCaps(actor.memberId, target, { member: actor.me })
+      if (!caps.edit) return { ok: false, status: 403, error: 'forbidden' }
+      let storedFile: FileRef | undefined
+      if (bytes === null) {
+        const prev = target.image
+        store.setImage(target.id, null)
+        if (prev) place.rooms.letGo(prev)
+      } else {
+        const uploaded = await storeAgentImage(actor.memberId, bytes, AGENT_ICON_MAX_BYTES, dims)
+        if (!uploaded.ok) return uploaded
+        const recheck = mutateActor(account, accountName)
+        const latest = store.channel(channelId)
+        const reCaps = recheck.ok && latest ? place.rights.channelCaps(recheck.memberId, latest, { member: recheck.me }) : null
+        if (!recheck.ok || !recheck.canManageChannels || !latest || !reCaps?.edit) {
+          place.rooms.letGo(uploaded.file.id)
+          return recheck.ok ? { ok: false, status: latest ? 403 : 404, error: latest ? 'forbidden' : 'not_found' } : recheck
+        }
+        storedFile = uploaded.file
+        const prev = latest.image
+        store.setImage(latest.id, storedFile.id)
+        if (prev && prev !== storedFile.id) place.rooms.letGo(prev)
+      }
+      place.rooms.broadcastChannels()
+      const fresh = store.channel(target.id)!
+      return { ok: true, channel: toAgentChannel(fresh, actor.me, actor.memberId, false), ...(storedFile ? { file: storedFile } : {}) }
+    },
     agentDeleteChannel(account, accountName, channelId) {
       const actor = mutateActor(account, accountName)
       if (!actor.ok) return actor
@@ -1181,6 +1214,45 @@ export const openAgentServers = (place: Place) => {
         place.moderation.logMod(target.room?.id ?? '', actor.me, next.enabled ? 'webhook-resume' : 'webhook-pause', null, updated.name)
       }
       return { ok: true, webhook: updated }
+    },
+    async agentSetWebhookAvatar(account, accountName, channelId, webhookId, bytes, dims) {
+      const actor = mutateActor(account, accountName)
+      if (!actor.ok) return actor
+      const target = typeof channelId === 'string' ? place.hooks.webhookTargetChannel(channelId) : null
+      if (!target) return { ok: false, status: 400, error: 'bad' }
+      if (!place.rights.mayIn(actor.memberId, target.text.id)) return { ok: false, status: 403, error: 'forbidden' }
+      if (!place.rights.channelCaps(actor.memberId, target.room ?? target.text, { member: actor.me }).manageWebhooks) {
+        return { ok: false, status: 403, error: 'forbidden' }
+      }
+      const existing = typeof webhookId === 'string' ? store.webhook(webhookId) : null
+      if (!existing || existing.channel !== target.text.id) return { ok: false, status: 404, error: 'not_found' }
+      let storedFile: FileRef | undefined
+      let nextAvatar: string | null = null
+      if (bytes !== null) {
+        const uploaded = await storeAgentImage(actor.memberId, bytes, AGENT_ICON_MAX_BYTES, dims)
+        if (!uploaded.ok) return uploaded
+        const recheck = mutateActor(account, accountName)
+        const latestHook = store.webhook(webhookId)
+        const canManage = recheck.ok && latestHook && latestHook.channel === target.text.id
+          && place.rights.mayIn(recheck.memberId, target.text.id)
+          && place.rights.channelCaps(recheck.memberId, target.room ?? target.text, { member: recheck.me }).manageWebhooks
+        if (!recheck.ok || !canManage) {
+          place.rooms.letGo(uploaded.file.id)
+          return recheck.ok ? { ok: false, status: latestHook ? 403 : 404, error: latestHook ? 'forbidden' : 'not_found' } : recheck
+        }
+        storedFile = uploaded.file
+        nextAvatar = storedFile.id
+      }
+      const prevAvatar = store.webhook(webhookId)?.avatar
+      const updated = store.updateWebhook(webhookId, target.text.id, { avatar: nextAvatar })
+      if (!updated) {
+        if (storedFile) place.rooms.letGo(storedFile.id)
+        return { ok: false, status: 404, error: 'not_found' }
+      }
+      if (prevAvatar && prevAvatar !== nextAvatar) place.rooms.letGo(prevAvatar)
+      place.rooms.toWhoMay(target.text.id, { t: 'webhook_avatar', channel: target.text.id, id: updated.id, avatar: updated.avatar ?? null })
+      given.onTelemetry?.('feat_webhook', nextAvatar ? 'avatar_set' : 'avatar_clear')
+      return { ok: true, webhook: updated, ...(storedFile ? { file: storedFile } : {}) }
     },
     agentRotateWebhook(account, accountName, channelId, webhookId) {
       const actor = mutateActor(account, accountName)

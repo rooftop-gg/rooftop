@@ -571,6 +571,14 @@ export interface Live {
   agentCreateChannel: (account: string, accountName: string, input: AgentChannelInput) => AgentActionResult<{ channel: AgentServerChannel }>
   /** Update a channel in a non-hub server. */
   agentUpdateChannel: (account: string, accountName: string, channelId: string, patch: AgentChannelUpdatePatch) => AgentActionResult<{ channel: AgentServerChannel }>
+  /** Upload/replace or clear a channel image in a non-hub server. */
+  agentSetChannelImage: (
+    account: string,
+    accountName: string,
+    channelId: string,
+    bytes: Uint8Array | null,
+    dims?: { width?: number; height?: number },
+  ) => Promise<AgentActionResult<{ channel: AgentServerChannel; file?: FileRef }>>
   /** Delete a text or voice channel in a non-hub server. */
   agentDeleteChannel: (account: string, accountName: string, channelId: string) => AgentActionResult<{ deleted: string }>
   /** Reorder text or voice channels in a non-hub server. */
@@ -589,6 +597,15 @@ export interface Live {
   agentCreateWebhook: (account: string, accountName: string, channelId: string, input: AgentWebhookInput) => AgentActionResult<AgentWebhookSecretResult>
   /** Update an incoming webhook on a text channel. */
   agentUpdateWebhook: (account: string, accountName: string, channelId: string, webhookId: string, patch: AgentWebhookUpdatePatch) => AgentActionResult<{ webhook: WebhookSummary }>
+  /** Upload/replace or clear an incoming webhook avatar on a text channel. */
+  agentSetWebhookAvatar: (
+    account: string,
+    accountName: string,
+    channelId: string,
+    webhookId: string,
+    bytes: Uint8Array | null,
+    dims?: { width?: number; height?: number },
+  ) => Promise<AgentActionResult<{ webhook: WebhookSummary; file?: FileRef }>>
   /** Rotate an incoming webhook token (new secret URLs returned once). */
   agentRotateWebhook: (account: string, accountName: string, channelId: string, webhookId: string) => AgentActionResult<AgentWebhookSecretResult>
   /** Delete an incoming webhook on a text channel. */

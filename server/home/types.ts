@@ -165,6 +165,14 @@ export interface PlacesView {
   agentReorderCategories?(slug: string, account: string, accountName: string, ids: unknown): AgentActionResult<{ categories: Category[] }>
   agentCreateChannel?(slug: string, account: string, accountName: string, input: AgentChannelInput): AgentActionResult<{ channel: AgentServerChannel }>
   agentUpdateChannel?(slug: string, account: string, accountName: string, channelId: string, patch: AgentChannelUpdatePatch): AgentActionResult<{ channel: AgentServerChannel }>
+  agentSetChannelImage?(
+    slug: string,
+    account: string,
+    accountName: string,
+    channelId: string,
+    bytes: Uint8Array | null,
+    dims?: { width?: number; height?: number },
+  ): Promise<AgentActionResult<{ channel: AgentServerChannel; file?: FileRef }>>
   agentDeleteChannel?(slug: string, account: string, accountName: string, channelId: string): AgentActionResult<{ deleted: string }>
   agentReorderChannels?(slug: string, account: string, accountName: string, kind: unknown, ids: unknown): AgentActionResult<{ channels: AgentServerChannel[] }>
   agentCreateRole?(slug: string, account: string, accountName: string, input: AgentRoleInput): AgentActionResult<{ role: AgentServerRole }>
@@ -174,6 +182,15 @@ export interface PlacesView {
   agentListWebhooks?(slug: string, account: string, accountName: string, channelId: string): AgentActionResult<{ webhooks: WebhookSummary[] }>
   agentCreateWebhook?(slug: string, account: string, accountName: string, channelId: string, input: AgentWebhookInput): AgentActionResult<AgentWebhookSecretResult>
   agentUpdateWebhook?(slug: string, account: string, accountName: string, channelId: string, webhookId: string, patch: AgentWebhookUpdatePatch): AgentActionResult<{ webhook: WebhookSummary }>
+  agentSetWebhookAvatar?(
+    slug: string,
+    account: string,
+    accountName: string,
+    channelId: string,
+    webhookId: string,
+    bytes: Uint8Array | null,
+    dims?: { width?: number; height?: number },
+  ): Promise<AgentActionResult<{ webhook: WebhookSummary; file?: FileRef }>>
   agentRotateWebhook?(slug: string, account: string, accountName: string, channelId: string, webhookId: string): AgentActionResult<AgentWebhookSecretResult>
   agentDeleteWebhook?(slug: string, account: string, accountName: string, channelId: string, webhookId: string): AgentActionResult<{ deleted: string }>
 }

@@ -595,8 +595,9 @@ export const agentOf = (home: Home) => {
         const subResource = parts[3] ? decodeSeg(parts[3]) : null
         const subTargetId = parts[4] ? decodeSeg(parts[4]) : null
         const subAction = parts[5] ? decodeSeg(parts[5]) : null
+        const isChannelImageRoute = resource === 'channels' && Boolean(targetId) && subResource === 'image' && parts.length === 4
         const isChannelWebhookRoute = resource === 'channels' && Boolean(targetId) && subResource === 'webhooks' && parts.length >= 4 && parts.length <= 6
-        if (parts.length > 3 && !isChannelWebhookRoute) return answer(404, { error: 'not_found' })
+        if (parts.length > 3 && !isChannelWebhookRoute && !isChannelImageRoute) return answer(404, { error: 'not_found' })
         if ((parts.length === 3 && !targetId) || (parts.length >= 5 && !subTargetId) || (parts.length === 6 && !subAction)) {
           return answer(404, { error: 'not_found' })
         }
@@ -717,6 +718,25 @@ export const agentOf = (home: Home) => {
             onTelemetry('feat_agent_server', 'agent_channel')
             return answer(200, { ok: true, deleted: res.deleted })
           }
+          if (isChannelImageRoute && targetId) {
+            if (!places.agentSetChannelImage) return answer(503, { error: 'unsupported' })
+            if (request.method === 'PUT' || request.method === 'POST') {
+              if (!takeRateSlot(`media:${me}`, 20)) return answer(429, { error: 'slow' })
+              const uploaded = await readImageUpload(AGENT_ICON_MAX_BYTES)
+              if (!uploaded.ok) return answer(uploaded.status, { error: uploaded.error })
+              const res = await places.agentSetChannelImage(slug, me, claim.name, targetId, uploaded.bytes, uploaded.dims)
+              if (!res.ok) return answer(res.status, { error: res.error })
+              onTelemetry('feat_agent_server', 'agent_channel_image')
+              return answer(200, { ok: true, channel: res.channel, ...(res.file ? { file: res.file } : {}) })
+            }
+            if (request.method === 'DELETE') {
+              const res = await places.agentSetChannelImage(slug, me, claim.name, targetId, null)
+              if (!res.ok) return answer(res.status, { error: res.error })
+              onTelemetry('feat_agent_server', 'agent_channel_image')
+              return answer(200, { ok: true, channel: res.channel })
+            }
+            return answer(405, { error: 'method_not_allowed' })
+          }
           if (isChannelWebhookRoute && targetId) {
             if (parts.length === 4 && request.method === 'GET') {
               const res = places.agentListWebhooks?.(slug, me, claim.name, targetId) ?? { ok: false as const, status: 503, error: 'unsupported' }
@@ -753,6 +773,25 @@ export const agentOf = (home: Home) => {
               if (!res.ok) return answer(res.status, { error: res.error })
               onTelemetry('feat_agent_server', 'agent_webhook')
               return answer(200, { ok: true, webhook: res.webhook, url: res.url, githubUrl: res.githubUrl })
+            }
+            if (parts.length === 6 && subTargetId && subAction === 'avatar') {
+              if (!places.agentSetWebhookAvatar) return answer(503, { error: 'unsupported' })
+              if (request.method === 'PUT' || request.method === 'POST') {
+                if (!takeRateSlot(`media:${me}`, 20)) return answer(429, { error: 'slow' })
+                const uploaded = await readImageUpload(AGENT_ICON_MAX_BYTES)
+                if (!uploaded.ok) return answer(uploaded.status, { error: uploaded.error })
+                const res = await places.agentSetWebhookAvatar(slug, me, claim.name, targetId, subTargetId, uploaded.bytes, uploaded.dims)
+                if (!res.ok) return answer(res.status, { error: res.error })
+                onTelemetry('feat_agent_server', 'agent_webhook_avatar')
+                return answer(200, { ok: true, webhook: res.webhook, ...(res.file ? { file: res.file } : {}) })
+              }
+              if (request.method === 'DELETE') {
+                const res = await places.agentSetWebhookAvatar(slug, me, claim.name, targetId, subTargetId, null)
+                if (!res.ok) return answer(res.status, { error: res.error })
+                onTelemetry('feat_agent_server', 'agent_webhook_avatar')
+                return answer(200, { ok: true, webhook: res.webhook })
+              }
+              return answer(405, { error: 'method_not_allowed' })
             }
             return answer(404, { error: 'not_found' })
           }

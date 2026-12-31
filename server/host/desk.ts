@@ -388,6 +388,10 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
         return live ? live.agentUpdateChannel(account, accountName, channelId, patch) : { ok: false, status: 404, error: 'not_found' }
       },
+      async agentSetChannelImage(slug, account, accountName, channelId, bytes, dims) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentSetChannelImage(account, accountName, channelId, bytes, dims) : { ok: false, status: 404, error: 'not_found' }
+      },
       agentDeleteChannel(slug, account, accountName, channelId) {
         const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
         return live ? live.agentDeleteChannel(account, accountName, channelId) : { ok: false, status: 404, error: 'not_found' }
@@ -423,6 +427,10 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
       agentUpdateWebhook(slug, account, accountName, channelId, webhookId, patch) {
         const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
         return live ? live.agentUpdateWebhook(account, accountName, channelId, webhookId, patch) : { ok: false, status: 404, error: 'not_found' }
+      },
+      async agentSetWebhookAvatar(slug, account, accountName, channelId, webhookId, bytes, dims) {
+        const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null
+        return live ? live.agentSetWebhookAvatar(account, accountName, channelId, webhookId, bytes, dims) : { ok: false, status: 404, error: 'not_found' }
       },
       agentRotateWebhook(slug, account, accountName, channelId, webhookId) {
         const live = hosted?.at(`${slug}.${hosted.domain}`) ?? null

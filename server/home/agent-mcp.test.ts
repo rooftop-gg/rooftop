@@ -62,6 +62,8 @@ test('agent-obs sanitizers strip secrets, private slugs, and high-cardinality no
   expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/emojis')).toBe('POST /servers/:slug/emojis')
   expect(normalizeAgentRoute('DELETE', '/servers/my-secret-guild/emojis/e_abc123')).toBe('DELETE /servers/:slug/emojis/:id')
   expect(normalizeAgentRoute('GET', '/servers/my-secret-guild/channels/ch-999/webhooks')).toBe('GET /servers/:slug/channels/:id/webhooks')
+  expect(normalizeAgentRoute('PUT', '/servers/my-secret-guild/channels/ch-999/image')).toBe('PUT /servers/:slug/channels/:id/image')
+  expect(normalizeAgentRoute('PUT', '/servers/my-secret-guild/channels/ch-999/webhooks/wh_123/avatar')).toBe('PUT /servers/:slug/channels/:id/webhooks/:id/avatar')
   expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/channels/ch-999/webhooks')).toBe('POST /servers/:slug/channels/:id/webhooks')
   expect(normalizeAgentRoute('PATCH', '/servers/my-secret-guild/channels/ch-999/webhooks/wh_secret123456')).toBe('PATCH /servers/:slug/channels/:id/webhooks/:id')
   expect(normalizeAgentRoute('POST', '/servers/my-secret-guild/channels/ch-999/webhooks/wh_secret123456/rotate')).toBe('POST /servers/:slug/channels/:id/webhooks/:id/rotate')
@@ -661,6 +663,57 @@ test('Agent HTTP & MCP endpoints upload/clear server icon, banner, and custom em
     const mcpDelEmojiRes = (await mcpDelEmoji.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }
     expect(mcpDelEmojiRes.result.isError).toBeUndefined()
     expect(JSON.parse(mcpDelEmojiRes.result.content[0]!.text).deleted).toBe(createdEmoji.id)
+
+    // 4. Channel image & webhook avatar upload / clear via Agent REST
+    const chRes = await fetch(`${baseUrl}/servers/${slug}/channels`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'deploys', kind: 'text' }),
+    })
+    expect(chRes.status).toBe(201)
+    const chId = ((await chRes.json()) as { channel: { id: string } }).channel.id
+
+    const putChImg = await fetch(`${baseUrl}/servers/${slug}/channels/${chId}/image`, {
+      method: 'PUT',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'image/png' },
+      body: png2x2,
+    })
+    expect(putChImg.status).toBe(200)
+    const chImgJson = (await putChImg.json()) as { ok: boolean; file: { id: string; width: number; height: number } }
+    expect(chImgJson.ok).toBe(true)
+    expect(chImgJson.file.width).toBe(2)
+
+    const delChImg = await fetch(`${baseUrl}/servers/${slug}/channels/${chId}/image`, {
+      method: 'DELETE',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}` },
+    })
+    expect(delChImg.status).toBe(200)
+
+    const adaSend = await mintPass('acc-ada', 'Ada', { agent: true, scopes: ['read', 'servers', 'send'] })
+    const mkHook = await fetch(`${baseUrl}/servers/${slug}/channels/${chId}/webhooks`, {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${adaSend}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'GitHub' }),
+    })
+    expect(mkHook.status).toBe(201)
+    const hookId = ((await mkHook.json()) as { webhook: { id: string } }).webhook.id
+
+    const putHookAv = await fetch(`${baseUrl}/servers/${slug}/channels/${chId}/webhooks/${hookId}/avatar`, {
+      method: 'PUT',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}`, 'content-type': 'image/png' },
+      body: png1x1,
+    })
+    expect(putHookAv.status).toBe(200)
+    const hookAvJson = (await putHookAv.json()) as { ok: boolean; webhook: { avatar?: string }; file: { id: string } }
+    expect(hookAvJson.ok).toBe(true)
+    expect(hookAvJson.webhook.avatar).toBe(hookAvJson.file.id)
+
+    const delHookAv = await fetch(`${baseUrl}/servers/${slug}/channels/${chId}/webhooks/${hookId}/avatar`, {
+      method: 'DELETE',
+      headers: { host: FRONT, authorization: `Bearer ${adaServers}` },
+    })
+    expect(delHookAv.status).toBe(200)
+    expect(((await delHookAv.json()) as { webhook: { avatar?: string } }).webhook.avatar).toBeUndefined()
   } finally {
     await server.stop()
   }
