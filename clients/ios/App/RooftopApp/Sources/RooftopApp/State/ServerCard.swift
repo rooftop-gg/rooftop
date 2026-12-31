@@ -73,8 +73,10 @@ enum ServerCard {
 }
 
 extension Member {
+    var ownsServer: Bool { admin || platformOwner == true || roleIds?.contains("owner") == true }
+
     /// Whether they lead the whole server, as `isPlaceAdmin` of `shared/roles.ts`: they are not shown the rules they write.
     var runsServer: Bool {
-        admin || platformOwner == true || roleIds?.contains { $0 == "owner" || $0 == "admin" } == true
+        ownsServer || roleIds?.contains("admin") == true
     }
 }

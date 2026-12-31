@@ -65,4 +65,46 @@ final class PlaceDepartureTests: XCTestCase {
         XCTAssertTrue(PlaceDeparture.waitsForList("guild", spaces))
         for slug in ["own", "closed", "hub", "unknown", ""] { XCTAssertFalse(PlaceDeparture.waitsForList(slug, spaces), slug) }
     }
+
+    // MARK: - Asked before leaving
+
+    private func member(_ more: String) throws -> Member {
+        try JSONDecoder().decode(Member.self, from: Data(#"{"id":"m","name":"Mia"\#(more)}"#.utf8))
+    }
+
+    func testAnyoneButTheOwnerMayLeave() throws {
+        let hub = SpaceEntry(slug: "hub", name: "Rooftop")
+        XCTAssertEqual(PlaceDeparture.Ask(hub, me: nil)?.losesRole, false)
+        XCTAssertEqual(PlaceDeparture.Ask(hub, me: try member(""))?.losesRole, false)
+        for staff in [#","mod":true"#, #","roleIds":["admin"]"#, #","roleIds":["mod"]"#] {
+            XCTAssertEqual(PlaceDeparture.Ask(hub, me: try member(staff))?.losesRole, true, staff)
+        }
+        for owner in [#","admin":true"#, #","platformOwner":true"#, #","roleIds":["owner"]"#] {
+            XCTAssertNil(PlaceDeparture.Ask(hub, me: try member(owner)), owner)
+        }
+        XCTAssertNil(PlaceDeparture.Ask(SpaceEntry(slug: "own", name: "Own", owner: true), me: nil))
+        XCTAssertNil(PlaceDeparture.Ask(SpaceEntry(slug: "ext:1", name: "Home"), me: nil))
+    }
+
+    func testTheQuestionSaysHowToComeBack() throws {
+        let en = L10n(.en)
+        let closed = SpaceEntry(slug: "closed", name: "Closed", access: "private")
+        let anyone = try XCTUnwrap(PlaceDeparture.Ask(guild, me: nil))
+        XCTAssertEqual(anyone.title(en), "Leave Guild?")
+        XCTAssertEqual(anyone.words(en), "You'll stop getting its notifications. You can come back anytime.")
+        let asked = try XCTUnwrap(PlaceDeparture.Ask(closed, me: try member(#","mod":true"#)))
+        XCTAssertEqual(asked.words(en), "You'll stop getting its notifications. You'll need an invite to come back. You'll lose your role.")
+        // The hub is anyone's, whatever its card says.
+        XCTAssertEqual(PlaceDeparture.Ask(SpaceEntry(slug: "hub", name: "Rooftop", access: "private"), me: nil)?.isPublic, true)
+        for lang in RooftopLang.allCases where lang != .en && lang != .fr {
+            for ask in [anyone, asked] { XCTAssertNotEqual(ask.words(L10n(lang)), ask.words(en), lang.rawValue) }
+        }
+    }
+
+    func testARefusalIsSaidInWords() {
+        let en = L10n(.en)
+        XCTAssertEqual(PlaceDeparture.refusal(RooftopAPIError.serverError("owner"), en), "You cannot leave this server.")
+        XCTAssertEqual(PlaceDeparture.refusal(RooftopAPIError.http(500, "Leave failed"), en), "Could not leave this server right now.")
+        XCTAssertEqual(PlaceDeparture.refusal(URLError(.timedOut), en), "Could not leave this server right now.")
+    }
 }

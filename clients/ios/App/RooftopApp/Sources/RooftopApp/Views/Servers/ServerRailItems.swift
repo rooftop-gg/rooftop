@@ -9,6 +9,8 @@ struct ServerRailItems: View {
 
     /// The folder whose settings are shown, by the screen.
     @Binding var settingsOf: OpenFolderSettings?
+    /// The server about to be left, asked by the screen too.
+    @Binding var leaving: PlaceDeparture.Ask?
 
     var body: some View {
         let spaces = app.orderedSpaces
@@ -290,14 +292,7 @@ struct ServerRailItems: View {
             Label(app.l10n.t("Déplacer dans un dossier", "Move to folder"), systemImage: "folder")
         }
         moveButtons(.server(slug), rail: rail)
-        if AddServer.isCustomSpaceSlug(slug) {
-            Divider()
-            Button(role: .destructive) {
-                Task { try? await app.leaveServer(slug: slug) }
-            } label: {
-                Label(app.l10n.t("Retirer ce serveur", "Remove server"), systemImage: "trash")
-            }
-        }
+        LeaveServerItem(slug: slug, asking: $leaving)
     }
 
     private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {

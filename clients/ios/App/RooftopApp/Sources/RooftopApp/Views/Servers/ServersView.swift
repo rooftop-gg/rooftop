@@ -19,6 +19,7 @@ public struct ServersView: View {
     /// The room whose settings are open.
     @State private var settingsOf: String?
     @State private var folderSettings: OpenFolderSettings?
+    @State private var leaving: PlaceDeparture.Ask?
 
     public init() {}
 
@@ -140,6 +141,7 @@ public struct ServersView: View {
             }
             #endif
         }
+        .asksBeforeLeaving($leaving)
     }
 
     private func consumePendingChannelNavigation() {
@@ -172,7 +174,7 @@ public struct ServersView: View {
                     .frame(width: 32, height: 1)
                     .padding(.vertical, 2)
 
-                ServerRailItems(settingsOf: $folderSettings)
+                ServerRailItems(settingsOf: $folderSettings, leaving: $leaving)
 
                 Rectangle()
                     .fill(palette.border)
@@ -284,25 +286,7 @@ public struct ServersView: View {
                         Label(app.l10n.markAllRead, systemImage: "checkmark.circle")
                     }
                     FeedbackMenuItem()
-                    if app.selectedSpaceSlug != "hub" {
-                        let isCustom = app.isCustomSpace(slug: app.selectedSpaceSlug)
-                        Button(role: .destructive) {
-                            Task {
-                                do {
-                                    try await app.leaveServer(slug: app.selectedSpaceSlug)
-                                } catch {
-                                    app.showToast(error.localizedDescription)
-                                }
-                            }
-                        } label: {
-                            Label(
-                                isCustom
-                                    ? app.l10n.t("Retirer ce serveur", "Remove server")
-                                    : app.l10n.t("Quitter ce serveur", "Leave server"),
-                                systemImage: isCustom ? "trash" : "rectangle.portrait.and.arrow.right"
-                            )
-                        }
-                    }
+                    LeaveServerItem(slug: app.selectedSpaceSlug, asking: $leaving)
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.icon(size: 16, weight: .semibold))
