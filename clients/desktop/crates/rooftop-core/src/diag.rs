@@ -22,10 +22,12 @@ use std::{
 const MAX_RING_LINES: usize = 250;
 const MAX_LOG_FILE_BYTES: u64 = 512 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 28 * 1024;
+/// How long `errors_since` gets, in characters.
+pub const ERRORS_MAX: usize = 200;
 
 struct DiagState {
     started: Instant,
-    lines: VecDeque<String>,
+    lines: VecDeque<(Instant, String)>,
     file: Option<File>,
     file_bytes: u64,
     file_path: Option<PathBuf>,
@@ -171,7 +173,7 @@ pub fn log(msg: impl AsRef<str>) {
     if guard.lines.len() >= MAX_RING_LINES {
         guard.lines.pop_front();
     }
-    guard.lines.push_back(line.clone());
+    guard.lines.push_back((Instant::now(), line.clone()));
 
     if let Some(file) = guard.file.as_mut() {
         let written = writeln!(file, "{line}").is_ok();
@@ -247,7 +249,7 @@ pub fn snapshot(header: &str) -> String {
     let budget = MAX_SNAPSHOT_BYTES.saturating_sub(out.len());
     let mut tail: Vec<&str> = Vec::new();
     let mut used = 0usize;
-    for line in guard.lines.iter().rev() {
+    for (_, line) in guard.lines.iter().rev() {
         let need = line.len() + 1;
         if used + need > budget {
             break;
@@ -262,24 +264,43 @@ pub fn snapshot(header: &str) -> String {
     out
 }
 
-/// Returns the most recent technical error/warning line from the diagnostic ring buffer (redacted, bounded),
-/// used to correlate 0/5 and 1/5 call ratings with the underlying audio/WebRTC failure without leaking PII.
-pub fn recent_error_summary(max_chars: usize) -> String {
-    let guard = state().lock();
-    let hit = guard.lines.iter().rev().find(|line| {
-        let low = line.to_ascii_lowercase();
-        low.contains("[err")
-            || low.contains("[warn")
-            || low.contains("failed")
-            || low.contains("error")
-            || low.contains("crash")
-            || low.contains("flapping")
-            || low.contains("unanswered")
-    });
-    match hit {
-        Some(line) => redact_paths(line).chars().take(max_chars).collect(),
-        None => String::from("none"),
+/// One packet of sound that could not be read, alone: a call goes on without it.
+fn is_lone_packet(line: &str) -> bool {
+    line.contains("Failed to unprotect RTP packet") && line.contains("previous failure count: 0")
+}
+
+fn is_error(line: &str) -> bool {
+    let low = line.to_ascii_lowercase();
+    ["[err", "[warn", "failed", "error", "crash", "flapping", "unanswered"].iter().any(|word| low.contains(word))
+        && !is_lone_packet(line)
+}
+
+/// The last three errors noted from `since` to `now`, the newest first, each with its age (`ERRORS_MAX`): what a bad
+/// rating of a call may be about, without anything that tells who.
+pub fn errors_since(since: Instant, now: Instant) -> String {
+    errors_in(&state().lock().lines, since, now)
+}
+
+fn errors_in(lines: &VecDeque<(Instant, String)>, since: Instant, now: Instant) -> String {
+    let found: Vec<(u64, &str)> = lines
+        .iter()
+        .rev()
+        .skip_while(|(at, _)| *at > now)
+        .take_while(|(at, _)| *at >= since)
+        // Without its « [hour +uptime] ».
+        .map(|(at, line)| (now.duration_since(*at).as_secs(), line.split_once("] ").map_or(line.as_str(), |(_, said)| said)))
+        .filter(|(_, said)| is_error(said))
+        .take(3)
+        .collect();
+    if found.is_empty() {
+        return "none".to_string();
     }
+    let room = ERRORS_MAX / found.len();
+    let told = found.iter().map(|(secs, said)| {
+        let one = format!("{secs}s ago {said}");
+        one.chars().take(room - 3).collect::<String>()
+    });
+    told.collect::<Vec<_>>().join(" | ")
 }
 
 #[cfg(test)]
@@ -293,6 +314,34 @@ mod tests {
         note_encoder_refusal("(video_stream_encoder.cc:1393): Failed to initialize the encoder associated with codec type: H264 (H264). Error: -1");
         assert!(take_encoder_refused());
         assert!(!take_encoder_refused());
+    }
+
+    #[test]
+    fn the_errors_of_a_call_are_its_own_with_their_age() {
+        let mut lines = VecDeque::new();
+        let t0 = Instant::now();
+        let at = |secs: u64| t0 + std::time::Duration::from_secs(secs);
+        let packet = |count: u32| {
+            format!("[WARN:libwebrtc] (srtp_session.cc:301): Failed to unprotect RTP packet, err=7, previous failure count: {count}")
+        };
+        for (secs, said) in [
+            (5, "[ERR:livekit] of the call before".to_string()),
+            (20, "voice join room=a muted=false".to_string()),
+            (30, "[WARN:livekit] first".to_string()),
+            (40, "[WARN:livekit] second".to_string()),
+            (50, packet(0)),
+            (60, packet(100)),
+            (70, "mic failed to open".to_string()),
+            (95, "[ERR:livekit] after the call".to_string()),
+        ] {
+            lines.push_back((at(secs), format!("[20:11:09 +{secs:7.2}s] {said}")));
+        }
+        let call = errors_in(&lines, at(10), at(90));
+        assert!(call.starts_with("20s ago mic failed to open | 30s ago [WARN:libwebrtc] (srtp_session.cc"), "{call}");
+        assert!(call.ends_with(" | 50s ago [WARN:livekit] second"), "{call}");
+        assert!(call.chars().count() <= ERRORS_MAX);
+        assert_eq!(errors_in(&lines, at(71), at(90)), "none");
+        assert_eq!(errors_in(&lines, at(45), at(55)), "none", "a lone packet");
     }
 
     #[test]

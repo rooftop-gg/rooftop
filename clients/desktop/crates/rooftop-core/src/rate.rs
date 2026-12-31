@@ -67,12 +67,76 @@ impl RateIn {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallKind {
+    Private,
+    Group,
+    Room,
+}
+
+/// What is counted while a call lasts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CallCounts {
+    /// The most people in it at once, us included.
+    pub people_max: usize,
+    /// Its sound went through at least once.
+    pub is_connected: bool,
+    pub reconnections: u32,
+}
+
+/// A call as it was when it ended, for the card and for what a bad score reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndedCall {
+    /// « Lobby »; None once its room is gone.
+    pub room: Option<String>,
+    pub kind: CallKind,
+    pub lasted: Duration,
+    pub counts: CallCounts,
+    pub is_muted: bool,
+    /// Its last errors (`diag::errors_since`).
+    pub errors: String,
+}
+
+impl EndedCall {
+    pub fn subtitle(&self) -> Option<String> {
+        self.room.as_deref().map(|room| call_subtitle(room, self.lasted))
+    }
+}
+
+/// What a very low score reports, without the words left with it. What follows « more: » changes with each call, and
+/// does not make another report.
+pub fn low_score_report(score: u8, reasons: &[String], has_text: bool, call: Option<&EndedCall>) -> String {
+    let yes_no = |is: bool| if is { "yes" } else { "no" };
+    let kind = match call.map(|c| c.kind) {
+        Some(CallKind::Private) => "private",
+        Some(CallKind::Group) => "group",
+        Some(CallKind::Room) => "room",
+        None => "unknown",
+    };
+    let reasons = if reasons.is_empty() { "none".to_string() } else { reasons.join(",") };
+    let mut said = format!("call={kind} score={score} reasons={reasons} more: text={}", yes_no(has_text));
+    if let Some(call) = call {
+        let CallCounts { people_max, is_connected, reconnections } = call.counts;
+        let lasted = match call.lasted.as_secs() {
+            secs @ 0..60 => format!("{secs}s"),
+            secs => format!("{}min", (secs + 30) / 60),
+        };
+        said += &format!(
+            " lasted={lasted} people_max={people_max} connected={} reconnections={reconnections} muted={} errors: {}",
+            yes_no(is_connected),
+            yes_no(call.is_muted),
+            call.errors,
+        );
+    }
+    said
+}
+
 #[derive(Debug, Clone)]
 pub struct RateCard {
     pub ask: String,
     pub link: RateLink,
-    /// The call it is about, as « Lobby · 42 min », when this app saw it.
-    pub subtitle: Option<String>,
+    /// The call it is about, when this app saw it.
+    pub call: Option<EndedCall>,
     pub score: Option<u8>,
     pub reasons: Vec<&'static str>,
     pub hovered: bool,
@@ -86,11 +150,11 @@ pub struct RateCard {
 }
 
 impl RateCard {
-    pub fn new(ask: String, link: RateLink, subtitle: Option<String>, seq: u64, now: Instant) -> Self {
+    pub fn new(ask: String, link: RateLink, call: Option<EndedCall>, seq: u64, now: Instant) -> Self {
         Self {
             ask,
             link,
-            subtitle,
+            call,
             score: None,
             reasons: Vec::new(),
             hovered: false,
@@ -248,7 +312,7 @@ impl PendingExit {
 }
 
 /// « Lobby · 42 min » for the card, from the call just left.
-pub fn call_subtitle(room: &str, lasted: Duration) -> String {
+fn call_subtitle(room: &str, lasted: Duration) -> String {
     let mins = (lasted.as_secs() / 60).max(1);
     format!("{room} · {mins} min")
 }
@@ -299,6 +363,36 @@ mod tests {
             serde_json::json!({"t":"rate","ask":"a1","score":4,"text":"nickel"})
         );
         assert!(c.finish("encore").is_none(), "one reply per ask: the server keeps only the first");
+    }
+
+    #[test]
+    fn a_very_low_score_tells_the_call_as_it_was() {
+        let mut call = EndedCall {
+            room: Some("Lobby".into()),
+            kind: CallKind::Room,
+            lasted: Duration::from_secs(41 * 60 + 40),
+            counts: CallCounts { people_max: 4, is_connected: true, reconnections: 2 },
+            is_muted: false,
+            errors: "none".into(),
+        };
+        assert_eq!(call.subtitle().as_deref(), Some("Lobby · 41 min"));
+        let reasons = ["sound".to_string(), "crash".to_string()];
+        assert_eq!(
+            low_score_report(0, &reasons, true, Some(&call)),
+            "call=room score=0 reasons=sound,crash more: text=yes lasted=42min people_max=4 connected=yes \
+             reconnections=2 muted=no errors: none"
+        );
+        assert_eq!(low_score_report(1, &[], false, None), "call=unknown score=1 reasons=none more: text=no");
+        // The longest one fits in a report (380): nothing is cut at its end.
+        call = EndedCall {
+            kind: CallKind::Private,
+            lasted: Duration::from_secs(600 * 60),
+            counts: CallCounts { people_max: 100, is_connected: true, reconnections: 1000 },
+            errors: "é".repeat(crate::diag::ERRORS_MAX),
+            ..call
+        };
+        let all: Vec<String> = REASONS.iter().map(|r| r.0.to_string()).collect();
+        assert!(low_score_report(0, &all, true, Some(&call)).chars().count() <= 380);
     }
 
     #[test]

@@ -795,6 +795,7 @@ impl RooftopApp {
             voice_started_at: None,
             voice_started_epoch_ms: None,
             last_voice_timer_sec: 0,
+            call_counts: Default::default(),
             last_call: None,
             remote_release_notes: Vec::new(),
             release_notes_fetched: false,

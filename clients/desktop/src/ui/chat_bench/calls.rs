@@ -1,5 +1,6 @@
 //! Calls: what a moderator of a server cuts stays with the room it is for.
 use super::*;
+use crate::rate::{RateCtx, RateIn, RateLink};
 
 #[test]
 fn joining_voice_and_returning_to_the_call_dismiss_search() {
@@ -328,5 +329,84 @@ fn a_call_says_tu_to_whoever_started_it() {
             assert!(!labelled_bounds(&mut b, said).is_empty(), "{said}");
         }
         assert!(labelled_bounds(&mut b, "Lou a lancé").is_empty(), "never one's own name");
+    });
+}
+
+/// Going straight from a call to another: the card asked for the first shows that one, not the one before it.
+#[test]
+fn the_card_is_about_the_call_just_left() {
+    use crate::rate::CallKind;
+    on_big_stack(|| {
+        let mut b = dm_dock_bench();
+        let _rt_guard = b._rt.enter();
+        let room = |id: &str| -> Channel {
+            serde_json::from_value(serde_json::json!({ "id": id, "name": id, "kind": "voice" })).unwrap()
+        };
+        b.window.update(|this, window, cx| {
+            this.channels.extend([room("vc-a"), room("vc-b")]);
+            let mut shown = |this: &mut RooftopApp, what: &str| {
+                let ask = RateIn::Ask { ask: what.into(), ctx: RateCtx::Voice };
+                this.on_rate(RateLink::Room, ask, window, cx);
+                let call = this.rate_card.take().unwrap().call.expect(what);
+                (call.room, call.kind)
+            };
+            this.join_voice("vc-a");
+            this.join_voice("vc-b");
+            assert_eq!(shown(this, "room to room"), (Some("vc-a".into()), CallKind::Room));
+            this.start_dm_call("f0");
+            assert_eq!(shown(this, "room to private"), (Some("vc-b".into()), CallKind::Room));
+            let friend = this.active_voice_label();
+            this.start_dm_call("g:1");
+            assert_eq!(shown(this, "private to group"), (friend, CallKind::Private));
+            this.join_voice("vc-a");
+            assert_eq!(shown(this, "group to room").1, CallKind::Group);
+            // Its room was deleted meanwhile: no name, rather than the one of another call.
+            this.channels.clear();
+            this.leave_voice();
+            assert_eq!(shown(this, "a room that is gone"), (None, CallKind::Room));
+        });
+    });
+}
+
+/// What a bad score tells is the call as it was, whatever happens before the click.
+#[test]
+fn a_call_is_counted_while_it_lasts_and_kept_as_it_ended() {
+    use crate::livekit_client::{LivePeer, MediaEvent};
+    on_big_stack(|| {
+        let mut b = dm_dock_bench();
+        let _rt_guard = b._rt.enter();
+        b.window.update(|this, window, cx| {
+            let (said, media_evt_rx) = mpsc::unbounded_channel();
+            this.media_evt_rx = media_evt_rx;
+            let peers = |count: usize| {
+                let peer = |i: usize| LivePeer {
+                    id: format!("p{i}"),
+                    name: format!("P{i}"),
+                    speaking: false,
+                    sharing_screen: false,
+                    has_screen_audio: false,
+                    cam_on: false,
+                };
+                MediaEvent::PeersChanged((0..count).map(peer).collect())
+            };
+            let connected = || MediaEvent::Connected { channel: "f0".into() };
+            this.audio_shared.muted.store(true, Ordering::Relaxed);
+            this.start_dm_call("f0");
+            // A slow start is no reconnection.
+            this.media_reconnecting_since = Some(Instant::now());
+            for evt in [connected(), peers(3), peers(1), MediaEvent::Reconnecting, connected()] {
+                let _ = said.send(evt);
+            }
+            this.drain_media_events(cx);
+            this.leave_voice();
+            let _ = said.send(peers(9));
+            this.drain_media_events(cx);
+            this.audio_shared.muted.store(false, Ordering::Relaxed);
+
+            this.on_rate(RateLink::Home, RateIn::Ask { ask: "a".into(), ctx: RateCtx::Voice }, window, cx);
+            let call = this.rate_card.take().unwrap().call.unwrap();
+            assert_eq!((call.counts.people_max, call.counts.reconnections), (4, 1));
+            assert!(call.counts.is_connected && call.is_muted);
+        });
     });
 }

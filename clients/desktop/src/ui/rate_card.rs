@@ -14,7 +14,7 @@ use crate::{
     i18n::Words,
     net::{ConnStatus, NetCommand},
     protocol::ClientMessage,
-    rate::{ExitKind, LOW_MAX, PendingExit, REASONS, RateCard, RateCtx, RateIn, RateLink, call_subtitle},
+    rate::{EndedCall, ExitKind, LOW_MAX, PendingExit, REASONS, RateCard, RateCtx, RateIn, RateLink, low_score_report},
     theme::ThemeTokens,
     updater::UpdateStatus,
     ui::{RooftopApp, motion, styled_text_area},
@@ -22,27 +22,16 @@ use crate::{
 use crate::ui::pieces::button::{Kind, icon_button, sign_button};
 
 impl RooftopApp {
-    fn send_rate(&self, link: RateLink, msg: ClientMessage) {
-        if let ClientMessage::Rate { score, reasons, .. } = &msg {
-            if *score <= 1 {
-                let reason_list = reasons
-                    .as_deref()
-                    .filter(|r| !r.is_empty())
-                    .map(|r| r.join(","))
-                    .unwrap_or_else(|| "none".to_string());
-                let ctx = match link {
-                    RateLink::Room => "room",
-                    RateLink::Home => "dm",
-                };
-                let last_diag = rooftop_core::diag::recent_error_summary(220);
-                let summary = format!(
-                    "ctx={ctx} score={score} reasons={reason_list} lk={} peers={} diag={last_diag}",
-                    self.livekit_connected,
-                    self.voice_members().len(),
-                );
-                self.http.report_error_async("call_rating_low", summary);
-            }
+    /// The card's one reply; a very low score is also reported, with the call it is about.
+    fn send_card_reply(&self, link: RateLink, call: Option<&EndedCall>, msg: ClientMessage) {
+        if let ClientMessage::Rate { score: score @ 0..=1, reasons, text, .. } = &msg {
+            let said = low_score_report(*score, reasons.as_deref().unwrap_or_default(), text.is_some(), call);
+            self.http.report_error_async("call_rating_low", said);
         }
+        self.send_rate(link, msg);
+    }
+
+    fn send_rate(&self, link: RateLink, msg: ClientMessage) {
         match link {
             RateLink::Room => {
                 let _ = self.net_cmd_tx.send(NetCommand::SendRaw(msg));
@@ -54,11 +43,9 @@ impl RooftopApp {
     }
 
     /// The call the card is about: after leaving a call, that one; on leaving the app, the one going on if any.
-    fn rate_subtitle(&self, ctx: RateCtx) -> Option<String> {
-        match (ctx, self.active_voice_label(), self.voice_started_at) {
-            (RateCtx::Leave, Some(room), Some(since)) => Some(call_subtitle(&room, since.elapsed())),
-            _ => self.last_call.clone(),
-        }
+    fn rated_call(&self, ctx: RateCtx) -> Option<EndedCall> {
+        let going_on = if ctx == RateCtx::Leave { self.call_so_far() } else { None };
+        going_on.or_else(|| self.last_call.clone())
     }
 
     pub fn on_rate(&mut self, link: RateLink, rate: RateIn, window: &mut Window, cx: &mut Context<Self>) {
@@ -74,8 +61,8 @@ impl RooftopApp {
                     return;
                 }
                 self.rate_seq = self.rate_seq.wrapping_add(1);
-                let subtitle = self.rate_subtitle(ctx);
-                self.rate_card = Some(RateCard::new(ask, link, subtitle, self.rate_seq, Instant::now()));
+                let call = self.rated_call(ctx);
+                self.rate_card = Some(RateCard::new(ask, link, call, self.rate_seq, Instant::now()));
                 self.rate_input.update(cx, |s, cx| s.emplace("", cx));
                 if let Some(exit) = self.pending_exit.as_mut() {
                     exit.held_by_card = true;
@@ -98,8 +85,8 @@ impl RooftopApp {
         let text = self.rate_input.read(cx).as_str().to_string();
         let Some(card) = self.rate_card.as_mut() else { return };
         if let Some(msg) = card.send(&text, Instant::now()) {
-            let link = card.link;
-            self.send_rate(link, msg);
+            let (link, call) = (card.link, card.call.clone());
+            self.send_card_reply(link, call.as_ref(), msg);
         }
     }
 
@@ -108,7 +95,7 @@ impl RooftopApp {
         let Some(mut card) = self.rate_card.take() else { return };
         let text = self.rate_input.read(cx).as_str().to_string();
         if let Some(msg) = card.finish(&text) {
-            self.send_rate(card.link, msg);
+            self.send_card_reply(card.link, card.call.as_ref(), msg);
         }
         if let Some(exit) = self.pending_exit.as_mut() {
             exit.card_done(Instant::now());
@@ -220,7 +207,7 @@ pub fn render_rate_card(app: &mut RooftopApp, t: ThemeTokens, cx: &mut Context<R
                         .text_color(t.c(t.t1))
                         .child(w.t("C'était comment ?", "How was it?")),
                 )
-                .when_some(card.subtitle.clone(), |el, sub| {
+                .when_some(card.call.as_ref().and_then(EndedCall::subtitle), |el, sub| {
                     el.child(div().mt(px(3.)).text_size(crate::theme::fsz(12.)).text_color(t.c(t.t3)).child(sub))
                 }),
         )

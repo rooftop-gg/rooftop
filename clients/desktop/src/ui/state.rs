@@ -1025,8 +1025,9 @@ pub struct RooftopApp {
     pub voice_started_epoch_ms: Option<u64>,
     /// Last epoch second painted for live voice timers so idle windows do not redraw every second.
     pub(super) last_voice_timer_sec: u64,
-    /// « Lobby · 42 min » for the last call left, for the card.
-    pub last_call: Option<String>,
+    pub call_counts: crate::rate::CallCounts,
+    /// The last call left, for the card.
+    pub last_call: Option<crate::rate::EndedCall>,
     pub remote_release_notes: Vec<updater::RemoteReleaseNote>,
     /// True once at least one network attempt to fetch `notes.json` has settled.
     pub(super) release_notes_fetched: bool,
