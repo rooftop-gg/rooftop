@@ -33,12 +33,23 @@ const VIEW_ROOM: u8 = 2;
 const VIEW_DM: u8 = 3;
 const VIEW_SETTINGS: u8 = 4;
 const VIEW_GAMES: u8 = 5;
+const VIEW_DOOR: u8 = 6;
+const VIEW_DISCOVER: u8 = 7;
+const VIEW_LOOT: u8 = 8;
+
+/// How far the opening went: the process alone, its window, then the first turn of the window's loop.
+const STEP_OPENING: u8 = 0;
+const STEP_WINDOW: u8 = 1;
+const STEP_TURNING: u8 = 2;
 
 static CTX_VIEW: AtomicU8 = AtomicU8::new(VIEW_STARTUP);
+static CTX_STEP: AtomicU8 = AtomicU8::new(STEP_OPENING);
 static CTX_IN_CALL: AtomicBool = AtomicBool::new(false);
 static CTX_IN_STREAM: AtomicBool = AtomicBool::new(false);
 static CTX_WATCHING: AtomicBool = AtomicBool::new(false);
 static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Something changed that the sentinel does not say yet.
+static SENTINEL_LATE: AtomicBool = AtomicBool::new(false);
 static LAST_SENTINEL_WRITE_SECS: AtomicU64 = AtomicU64::new(0);
 static OPENED_AT_SECS: AtomicU64 = AtomicU64::new(0);
 /// The app was asked to quit and is putting its things away.
@@ -84,6 +95,9 @@ pub struct SessionSentinel {
     pub closing: bool,
     #[serde(default)]
     pub ui_missed: u32,
+    /// Empty in what older versions wrote.
+    #[serde(default)]
+    pub step: String,
     #[serde(default)]
     pub view: String,
     #[serde(default)]
@@ -127,6 +141,9 @@ fn view_to_code(view: &str) -> u8 {
         "dm" => VIEW_DM,
         "settings" => VIEW_SETTINGS,
         "games" => VIEW_GAMES,
+        "door" => VIEW_DOOR,
+        "discover" => VIEW_DISCOVER,
+        "loot" => VIEW_LOOT,
         _ => VIEW_STARTUP,
     }
 }
@@ -138,7 +155,18 @@ fn code_to_view(code: u8) -> &'static str {
         VIEW_DM => "dm",
         VIEW_SETTINGS => "settings",
         VIEW_GAMES => "games",
+        VIEW_DOOR => "door",
+        VIEW_DISCOVER => "discover",
+        VIEW_LOOT => "loot",
         _ => "startup",
+    }
+}
+
+fn code_to_step(code: u8) -> &'static str {
+    match code {
+        STEP_OPENING => "opening",
+        STEP_WINDOW => "window",
+        _ => "turning",
     }
 }
 
@@ -152,13 +180,15 @@ pub fn set_context(view: &str, in_call: bool, in_stream: bool, watching_stream: 
     let call_changed = CTX_IN_CALL.swap(in_call, Ordering::Relaxed) != in_call;
     let stream_changed = CTX_IN_STREAM.swap(in_stream, Ordering::Relaxed) != in_stream;
     let watching_changed = CTX_WATCHING.swap(watching_stream, Ordering::Relaxed) != watching_stream;
-    let changed = view_changed || call_changed || stream_changed || watching_changed;
+    let is_first_turn = CTX_STEP.swap(STEP_TURNING, Ordering::Relaxed) != STEP_TURNING;
+    let changed = view_changed || call_changed || stream_changed || watching_changed || is_first_turn;
     if !changed || !SESSION_ACTIVE.load(Ordering::Relaxed) {
         return;
     }
     let now = now_epoch_secs();
     let prev = LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed);
-    if now.saturating_sub(prev) < 2 && !in_call {
+    if now.saturating_sub(prev) < 2 && !in_call && !is_first_turn {
+        SENTINEL_LATE.store(true, Ordering::Relaxed);
         return;
     }
     write_active_sentinel(now);
@@ -171,11 +201,19 @@ fn write_active_sentinel(now: u64) {
     if !SESSION_ACTIVE.load(Ordering::Acquire) || is_end_of_panic(true, now) {
         return;
     }
+    SENTINEL_LATE.store(false, Ordering::Relaxed);
     LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
     if let (Some(dir), Some(ver), Some(sys)) =
         (ACTIVE_DIR.get(), ACTIVE_VERSION.get(), ACTIVE_SYSTEM.get())
     {
         write_sentinel_in(dir, ver, sys, now);
+    }
+}
+
+/// The window is there; its loop has not gone round yet.
+pub fn note_window_open() {
+    if CTX_STEP.fetch_max(STEP_WINDOW, Ordering::Relaxed) < STEP_WINDOW {
+        write_active_sentinel(now_epoch_secs());
     }
 }
 
@@ -201,6 +239,13 @@ fn look_at_ui(turns_before: &mut u64) -> bool {
     was_frozen != (missed >= FROZEN_AFTER)
 }
 
+/// Is it time to write the sentinel, after one look at the window's loop?
+fn is_write_due(has_changed: bool, now: u64) -> bool {
+    has_changed
+        || SENTINEL_LATE.load(Ordering::Relaxed)
+        || now.saturating_sub(LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed)) >= ALIVE_EVERY_SECS
+}
+
 /// Keeps the sentinel true from a thread of its own: a frozen window cannot say that it is.
 fn spawn_alive_thread() {
     let _ = std::thread::Builder::new().name("rooftop-alive".to_string()).spawn(|| {
@@ -209,7 +254,7 @@ fn spawn_alive_thread() {
             std::thread::sleep(LOOK_EVERY);
             let has_changed = look_at_ui(&mut turns);
             let now = now_epoch_secs();
-            if has_changed || now.saturating_sub(LAST_SENTINEL_WRITE_SECS.load(Ordering::Relaxed)) >= ALIVE_EVERY_SECS {
+            if is_write_due(has_changed, now) {
                 write_active_sentinel(now);
             }
         }
@@ -296,6 +341,7 @@ fn write_sentinel_in(dir: &Path, version: &str, system: &str, now_secs: u64) {
         },
         closing: CLOSING.load(Ordering::Relaxed),
         ui_missed: UI_MISSED.load(Ordering::Relaxed),
+        step: code_to_step(CTX_STEP.load(Ordering::Relaxed)).to_string(),
         view: code_to_view(CTX_VIEW.load(Ordering::Relaxed)).to_string(),
         in_call: CTX_IN_CALL.load(Ordering::Relaxed),
         in_stream: CTX_IN_STREAM.load(Ordering::Relaxed),
@@ -327,11 +373,12 @@ pub fn init_session_in(
         if let Ok(prev) = serde_json::from_str::<SessionSentinel>(&raw) {
             let age = now_secs.saturating_sub(prev.started_at_secs);
             if age <= MAX_PENDING_AGE_SECS {
+                let step = if prev.step.is_empty() { String::new() } else { format!(" step={}", prev.step) };
                 let view = if prev.view.is_empty() { "unknown" } else { &prev.view };
                 // What follows « more: » changes from one time to the next for the same cause, and does
                 // not make another report.
                 let msg = format!(
-                    "unclean previous exit end={} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
+                    "unclean previous exit end={}{step} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
                     how_it_ended(&prev, booted_at_secs(now_secs)),
                     prev.version,
                     view,
@@ -1034,6 +1081,7 @@ mod tests {
             opened_at_secs: 400,
             closing: false,
             ui_missed: 0,
+            step: "turning".into(),
             view: "home".into(),
             in_call: false,
             in_stream: false,
@@ -1072,6 +1120,44 @@ mod tests {
         assert!(message.starts_with("unclean previous exit end="), "{message}");
         assert!(message.ends_with(" watching=false more: open_for=10_60m back_after=lt1m"), "{message}");
         assert!(left(true, "3910").contains(" end=closing "));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_change_too_soon_to_be_written_goes_with_the_next_look() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let now = now_epoch_secs();
+        set_context("startup", false, false, false);
+        SESSION_ACTIVE.store(true, Ordering::Release);
+        SENTINEL_LATE.store(false, Ordering::Relaxed);
+        LAST_SENTINEL_WRITE_SECS.store(now, Ordering::Relaxed);
+        assert!(!is_write_due(false, now), "nothing to say");
+        set_context("home", false, false, false);
+        let is_due = is_write_due(false, now);
+        SESSION_ACTIVE.store(false, Ordering::Release);
+        SENTINEL_LATE.store(false, Ordering::Relaxed);
+        assert!(is_due);
+    }
+
+    #[test]
+    fn a_dirty_exit_says_how_far_the_opening_went() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("step");
+        let now = now_epoch_secs();
+        let left_at = |step: u8| {
+            CTX_STEP.store(step, Ordering::Relaxed);
+            clear_pending_crash_in(&dir);
+            write_sentinel_in(&dir, "3910", "rust-windows-x86_64", now);
+            init_session_in(&dir, "3910", "rust-windows-x86_64", now);
+            read_valid_pending_crash(&dir, now).unwrap().message
+        };
+        assert!(left_at(STEP_OPENING).contains(" step=opening "));
+        CTX_STEP.store(STEP_OPENING, Ordering::Relaxed);
+        note_window_open();
+        assert!(left_at(CTX_STEP.load(Ordering::Relaxed)).contains(" step=window "));
+        set_context("home", false, false, false);
+        note_window_open();
+        assert!(left_at(CTX_STEP.load(Ordering::Relaxed)).contains(" step=turning "), "never back");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1163,6 +1249,7 @@ mod tests {
 
     #[test]
     fn corrupt_or_expired_pending_crash_is_deleted_cleanly() {
+        let _guard = CTX_TEST_LOCK.lock();
         let dir = temp_dir("corrupt");
         let now = 1_800_000_000;
         fs::write(dir.join(PENDING_CRASH_FILE), "{not json").unwrap();
