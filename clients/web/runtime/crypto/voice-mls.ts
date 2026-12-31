@@ -16,7 +16,6 @@ import {
   type VoiceE2eeState,
 } from '../../../../shared/mls'
 import initWasm, { WasmVoiceCall } from './wasm/rooftop_crypto'
-import type { KeyTrouble } from '../voice/health'
 import { ServerWord } from './server-word'
 import { wrapRawHkdfKey } from './sframe-key-wire'
 
@@ -90,6 +89,9 @@ export function decodeBase64Bytes(b64: string): Uint8Array {
   for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
   return out
 }
+
+/** What kept a voice or a picture from being read: its key, or something else. */
+export type KeyTrouble = 'missing' | 'invalid' | 'other'
 
 export interface VoiceMlsCallbacks {
   send(op: MlsClientOp): boolean | void

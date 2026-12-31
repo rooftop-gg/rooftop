@@ -10,7 +10,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { openMlsDeliveryService, type MlsRoomSnapshot } from '../../../../server/calls/mls-ds'
 import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { voiceMlsScope, type MlsClientOp } from '../../../../shared/mls'
-import type { KeyTrouble } from '../voice/health'
+import type { KeyTrouble } from './voice-mls'
 import type { RawHkdfKeyEnvelope } from './sframe-key-wire'
 import { createLiveKitSFrameKeyProvider, ensureVoiceCryptoWasm, VoiceMlsController } from './voice-mls'
 
