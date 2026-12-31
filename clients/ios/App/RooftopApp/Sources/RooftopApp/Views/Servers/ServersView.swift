@@ -63,7 +63,7 @@ public struct ServersView: View {
                 Rectangle()
                     .fill(palette.border)
                     .frame(width: 1)
-                rightChannelPanel
+                if app.selectedSpaceSlug.isEmpty { noServerPanel } else { rightChannelPanel }
             }
             .screenGround()
             .toolbar(.hidden, for: .navigationBar)
@@ -101,6 +101,7 @@ public struct ServersView: View {
             }
             .sheet(item: Binding(get: { app.shownLookedRoom }, set: { app.lookedRoom = $0 }), onDismiss: { app.enterLookedRoom() }) { LookedRoomSheet(room: $0) }
             .onChange(of: app.lookedRoom?.id) { if $0 != nil { activeChat = nil } }
+            .onChange(of: app.leftServerURL) { left in if activeChat?.isOn(left) == true { activeChat = nil } }
             .sheet(item: $newRoom) { NewRoomSheet(window: $0) }
             .sheet(item: $folderSettings) { open in
                 FolderSettingsSheet(folder: open.folder)
@@ -200,6 +201,19 @@ public struct ServersView: View {
     }
 
     // MARK: - Right Channel Panel
+
+    /// One is in no server at all.
+    private var noServerPanel: some View {
+        Button {
+            showAddServer = true
+        } label: {
+            Label(app.l10n.t("Ajouter un serveur", "Add a server"), systemImage: "plus")
+                .font(.ui(.headline, .semibold))
+                .foregroundColor(palette.accent)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 
     private var rightChannelPanel: some View {
         VStack(spacing: 0) {

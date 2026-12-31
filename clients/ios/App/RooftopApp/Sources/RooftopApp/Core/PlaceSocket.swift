@@ -720,6 +720,17 @@ public final class PlaceSocketManager: @unchecked Sendable {
         v?.close()
     }
 
+    /// No server on screen any more: its connection closes, and coming back to the app opens none.
+    public func closeView() {
+        stateLock.lock()
+        let v = viewConn
+        viewConn = nil
+        lastViewTarget = nil
+        voiceParkingTransition = false
+        stateLock.unlock()
+        v?.close()
+    }
+
     /// Evicts and closes any warm or parked voice socket for `serverURL` (server left, deleted, removed, or refused).
     public func evict(serverURL: String) {
         let key = Self.normURL(serverURL)

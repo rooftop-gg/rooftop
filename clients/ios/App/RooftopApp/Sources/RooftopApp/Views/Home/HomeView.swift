@@ -280,6 +280,7 @@ public struct HomeView: View {
                 serverFilterSheet(servers: servers, hiddenServers: hiddenServers, activeHiddenCount: activeHiddenCount)
                     .presentationDetents([.medium, .large])
             }
+            .onChange(of: app.leftServerURL) { left in if activeChat?.isOn(left) == true { activeChat = nil } }
             .navigationDestination(isPresented: Binding(
                 get: { activeChat != nil },
                 set: { if !$0 { activeChat = nil } }
