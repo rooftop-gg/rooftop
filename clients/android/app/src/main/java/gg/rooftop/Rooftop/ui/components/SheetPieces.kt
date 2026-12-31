@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
@@ -75,15 +76,21 @@ import gg.rooftop.Rooftop.ui.theme.RooftopBarlowFamily
 /** A window from the bottom: its name, a cross, and what it holds, above the keyboard. [locked]: nothing closes it meanwhile. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: Boolean = true, titleLines: Int = 1, locked: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: Boolean = true, titleLines: Int = 1, locked: Boolean = false, fillHeight: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalRooftopPalette.current
+    val density = LocalDensity.current
+    // Read the Activity's exact status-bar inset outside ModalBottomSheet's dialog window so the sheet
+    // surface always clears the clock/cutout whether the soft keyboard is closed or open.
+    val statusBarTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var height by remember { mutableIntStateOf(0) }
     // What it holds may arrive once it is open. Taller, it would keep its top where it was, and its end would be off the screen.
     LaunchedEffect(height) { if (state.targetValue == SheetValue.Expanded) state.show() }
     ModalBottomSheet(
         onDismissRequest = onClose,
-        modifier = Modifier.semantics { paneTitle = title },
+        modifier = Modifier
+            .padding(top = statusBarTop + 8.dp)
+            .semantics { paneTitle = title },
         sheetState = state,
         sheetGesturesEnabled = !locked,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !locked, shouldDismissOnClickOutside = !locked),
@@ -96,14 +103,13 @@ internal fun Sheet(title: String, close: String, onClose: () -> Unit, scrolls: B
     ) {
         // The window keeps the answer to « back » it was opened with, whatever `properties` says since.
         BackHandler(enabled = locked) {}
-        // Full, it stops under the clock, its handle (18 dp) included. Read here: only this window is told of its keyboard.
-        val density = LocalDensity.current
-        val taken = WindowInsets.statusBars.getTop(density) + WindowInsets.ime.getBottom(density)
-        val tallest = with(density) { (LocalWindowInfo.current.containerSize.height - taken).toDp() } - 18.dp
+        // Stop cleanly below the status bar (handle 18 dp + breathing gap included). IME padding lives inside
+        // this outer cap so keyboard height is subtracted ONCE, never twice.
+        val tallest = (with(density) { LocalWindowInfo.current.containerSize.height.toDp() } - statusBarTop - 28.dp).coerceAtLeast(160.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = tallest)
+                .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier.heightIn(max = tallest))
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 // Without the keyboard, that the sheet follows by itself.
                 .onSizeChanged { height = it.height }

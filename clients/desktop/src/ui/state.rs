@@ -657,6 +657,8 @@ pub struct RooftopApp {
     pub front_translate_available: bool,
     /// What the front said of its GIFs; `None` until it answers.
     pub front_gifs_available: Option<bool>,
+    /// Cooldown guard for retrying `/api/info` when startup fetch failed transiently.
+    pub(super) front_info_fetching_at: Option<Instant>,
     pub translated_msgs: HashMap<String, TranslatedMsgEntry>,
     pub translating_keys: HashMap<String, (String, String)>,
     pub draft_translating_seq: u64,

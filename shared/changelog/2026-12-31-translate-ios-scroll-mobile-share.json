@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Le bouton pour traduire tes réponses et messages reste visible dans la barre d'écriture et dans chaque conversation.",
+      "en": "The button to translate your replies and messages now stays visible in the composer bar and every conversation.",
+      "es": "El botón para traducir tus respuestas y mensajes ahora permanece visible en la barra de escritura y en cada chat.",
+      "es-419": "El botón para traducir tus respuestas y mensajes ahora permanece visible en la barra de escritura y en cada chat.",
+      "pt": "O botão para traduzir suas respostas e mensagens agora fica sempre visível na barra de escrita e em cada conversa.",
+      "pt-PT": "O botão para traduzir as tuas respostas e mensagens fica agora sempre visível na barra de escrita e em cada conversa.",
+      "de": "Der Button zum Übersetzen deiner Antworten und Nachrichten bleibt jetzt in der Eingabeleiste und jedem Chat sichtbar.",
+      "ja": "返信やメッセージを翻訳するボタンが入力バーとすべての会話で常に表示されるようになりました。",
+      "zh-CN": "翻译回复和消息的按钮现在始终显示在输入栏和每个对话中。",
+      "zh-TW": "翻譯回覆與訊息的按鈕現在始終顯示在輸入列與每個對話中。",
+      "ar": "أصبح زر ترجمة ردودك ورسائلك ظاهرًا دائمًا في شريط الكتابة وفي كل محادثة."
+    },
+    {
+      "on": "ios",
+      "kind": "fixed",
+      "fr": "Le défilement en boucle avec du vide au-dessus de la zone d'écriture dans certains salons iOS est corrigé.",
+      "en": "Fixed looping scroll jumps showing blank space above the composer in some iOS channels.",
+      "es": "Corregido el bucle de desplazamiento con espacio vacío sobre el cuadro de escritura en algunos canales de iOS.",
+      "es-419": "Corregido el bucle de desplazamiento con espacio vacío sobre el cuadro de escritura en algunos canales de iOS.",
+      "pt": "Corrigido o loop de rolagem com espaço vazio acima da caixa de texto em alguns canais do iOS.",
+      "pt-PT": "Corrigido o ciclo de deslocação com espaço vazio acima da caixa de texto em alguns canais do iOS.",
+      "de": "Endlosschleife beim Scrollen mit leerem Bereich über dem Eingabefeld in einigen iOS Kanälen behoben.",
+      "ja": "一部のiOSチャンネルで入力欄の上に空白が繰り返されるスクロールループを修正しました。",
+      "zh-CN": "修复了部分 iOS 频道中输入框上方反复出现空白的滚动循环问题。",
+      "zh-TW": "修正了部分 iOS 頻道中輸入框上方反覆出現空白的捲動循環問題。",
+      "ar": "تم إصلاح تكرار التمرير وظهور مساحة فارغة فوق مربع الكتابة في بعض قنوات iOS."
+    },
+    {
+      "on": "phones",
+      "kind": "better",
+      "fr": "Partage mobile repensé en plein écran : recherche multi-serveurs rapide, filtres et multi-envoi fluide avec clavier.",
+      "en": "Redesigned full-height mobile share sheet with fast cross-server search, filters, and smooth multi-send above keyboard.",
+      "es": "Hoja de compartir móvil a pantalla completa con búsqueda rápida entre servidores, filtros y envío múltiple cómodo.",
+      "es-419": "Hoja de compartir móvil a pantalla completa con búsqueda rápida entre servidores, filtros y envío múltiple cómodo.",
+      "pt": "Compartilhamento móvel em tela cheia com busca rápida entre servidores, filtros e envio múltiplo acima do teclado.",
+      "pt-PT": "Partilha móvel em ecrã inteiro com pesquisa rápida entre servidores, filtros e envio múltiplo acima do teclado.",
+      "de": "Vollbild Teilen Ansicht auf Handys mit schneller Server Suche, Filtern und Mehrfachversand über der Tastatur.",
+      "ja": "モバイルの共有画面を全画面に刷新し、サーバー横断検索、フィルター、キーボード上での複数送信に対応しました。",
+      "zh-CN": "全新全屏移动端分享页，支持跨服务器快速搜索、筛选以及键盘上方流畅多选发送。",
+      "zh-TW": "全新全螢幕行動端分享頁，支援跨伺服器快速搜尋、篩選與鍵盤上方流暢多選傳送。",
+      "ar": "إعادة تصميم شاشة المشاركة على الهاتف بملء الشاشة مع بحث سريع عبر الخوادم وفلاتر وإرسال متعدد سلس فوق لوحة المفاتيح."
+    }
+  ]
+}

@@ -104,10 +104,52 @@ export function syncFeatureControls(): void {
   if (fbBtn) { fbBtn.hidden = !frontFeedbackAvailable; fbBtn.style.display = frontFeedbackAvailable ? '' : 'none' }
 }
 
+let frontInfoInFlight: Promise<void> | null = null
+let frontInfoLastAttempt = 0
+let frontInfoRetryAttempt = 0
+let frontInfoRetryTimer: ReturnType<typeof setTimeout> | null = null
+const FRONT_INFO_BACKOFF_MS = [5_000, 15_000, 45_000]
+
+function scheduleFrontInfoRetry(): void {
+  if (frontInfoResolved || frontInfoRetryTimer !== null) return
+  if (frontInfoRetryAttempt >= FRONT_INFO_BACKOFF_MS.length) return
+  const delay = FRONT_INFO_BACKOFF_MS[frontInfoRetryAttempt++]
+  frontInfoRetryTimer = setTimeout(() => {
+    frontInfoRetryTimer = null
+    if (!frontInfoResolved) void findShared()
+  }, delay)
+}
+
+/** Retries front `/api/info` after a transient startup failure so translation/GIF capabilities never stay stuck off. */
+export function ensureFrontInfo(): void {
+  if (frontInfoResolved || frontInfoInFlight) return
+  const now = Date.now()
+  if (now - frontInfoLastAttempt < 5_000) return
+  frontInfoRetryAttempt = 0
+  if (frontInfoRetryTimer !== null) {
+    clearTimeout(frontInfoRetryTimer)
+    frontInfoRetryTimer = null
+  }
+  void findShared()
+}
+
 export async function findShared(): Promise<void> {
-  const said = await fetch(`${addresses.front}/api/info`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json() as Promise<Partial<FrontInfo & ServerInfo> & { app?: string }>).catch(() => null)
-  if (!said) return
+  if (frontInfoInFlight) return frontInfoInFlight
+  frontInfoLastAttempt = Date.now()
+  const task = (async () => {
+  const said = await fetch(`${addresses.front}/api/info`, { signal: AbortSignal.timeout(6000) })
+    .then((r) => (r.ok ? (r.json() as Promise<Partial<FrontInfo & ServerInfo> & { app?: string }>) : null))
+    .catch(() => null)
+  if (!said) {
+    scheduleFrontInfoRetry()
+    return
+  }
   frontInfoResolved = true
+  frontInfoRetryAttempt = 0
+  if (frontInfoRetryTimer !== null) {
+    clearTimeout(frontInfoRetryTimer)
+    frontInfoRetryTimer = null
+  }
   const trOn = said.translate === true
   const feedbackOn = said.feedback !== false
   const nextAuth: AuthMethodsInfo | null = said.auth && typeof said.auth === 'object'
@@ -156,6 +198,20 @@ export async function findShared(): Promise<void> {
   if (navigationState.door === 'none') toHome()
   else if (navigationState.door === 'account') paintDoor()
   else if (accountState.inside && !online() && navigationState.door === null && !net.base && (!accountState.account.signedIn || home.connected || isDeferredHubBootExpired()) && !home.hubLeft && kept.get('rooftop.hubLeft') !== '1') toHome()
+  })().finally(() => {
+    if (frontInfoInFlight === task) frontInfoInFlight = null
+  })
+  frontInfoInFlight = task
+  return task
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => ensureFrontInfo())
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') ensureFrontInfo()
+  })
 }
 
 type Door = 'account' | 'code' | 'name' | 'none' | 'password' | 'connecting' | 'befriend' | 'linked' | null

@@ -578,8 +578,7 @@ pub(in super::super) fn message_hover_actions(
             },
         )
         .when(
-            !narrow
-                && app.translate_available()
+            app.translate_available()
                 && !m.text.trim().is_empty()
                 && !m.wizz
                 && m.sound.is_none()

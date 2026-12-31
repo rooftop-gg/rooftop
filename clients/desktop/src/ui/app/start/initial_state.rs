@@ -539,6 +539,7 @@ impl RooftopApp {
             server_info: None,
             front_translate_available: false,
             front_gifs_available: None,
+            front_info_fetching_at: None,
             translated_msgs: hydrated_translations,
             translating_keys: HashMap::new(),
             draft_translating_seq: 0,

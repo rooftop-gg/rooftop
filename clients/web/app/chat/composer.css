@@ -71,7 +71,10 @@
     html.sober.phone .say-row > .say-field { order: 0; flex: 1 1 0; border-radius: 20px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hairline-strong) }
     html.sober.phone .say-row > .say-field:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 62%, transparent) }
     html.sober.phone .say .say-input { padding-inline-end: 40px }
+    html.sober.phone .say-row > .say-plus { margin-inline-end: 0 }
     html.sober.phone .say-row > .say-emoji { width: 34px; height: 34px; margin: 0 2px 3px -42px; z-index: 2; background: none }
+    html.sober.phone .say-row > .say-translate { order: 1 }
+    html.sober.phone .say-row > :is(.say-wizz, .say-mic, .say-send) { order: 2 }
     html.sober.phone .say-row > :is(.say-gif, .say-sound), html.sober.phone .say.has-content .say-row > :is(.say-wizz, .say-mic) { display: none }
   }
 

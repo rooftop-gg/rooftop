@@ -4,13 +4,13 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Native iOS Share Extension for Rooftop.
-/// Accepts photos, videos, audio, PDFs, arbitrary files (up to 25 MB each), links, and text from any iOS app,
+/// Accepts photos, videos, audio, PDFs, arbitrary files (up to 100 MiB each), links, and text from any iOS app,
 /// captures iOS Share Sheet direct-contact suggestions (`INSendMessageIntent.conversationIdentifier`),
-/// stages payloads into App Group `group.gg.rooftop.Rooftop`, and opens Rooftop on the multi-recipient Share picker.
+/// stages payloads sequentially via disk copy into App Group `group.gg.rooftop.Rooftop`, and opens Rooftop on the multi-recipient Share picker.
 class ShareViewController: UIViewController {
     private let appGroupId = "group.gg.rooftop.Rooftop"
     private let key = "share-target-data"
-    private let maxFileBytes: Int64 = 25 * 1024 * 1024
+    private let maxFileBytes: Int64 = 100 * 1024 * 1024
 
     private var shareTitle = ""
     private var suggestedTarget = ""
@@ -40,27 +40,37 @@ class ShareViewController: UIViewController {
             }
         }
 
-        let providers = inputItems.flatMap { $0.attachments ?? [] }
+        let providers = Array(inputItems.flatMap { $0.attachments ?? [] }.prefix(10))
         let folder = sharedFolder()
-        let group = DispatchGroup()
-        for provider in providers.prefix(10) {
-            let media: [UTType] = [.image, .movie, .audio, .pdf]
-            if let folder, let type = media.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) {
-                copyFile(provider, type: type, into: folder, group: group)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                // A file URL representation is the address, not the contents of the file.
-                extractURL(provider, type: .fileURL, group: group)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                extractURL(provider, type: .url, group: group)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-                extractText(provider, group: group)
-            } else if let folder, provider.hasItemConformingToTypeIdentifier(UTType.data.identifier) {
-                copyFile(provider, type: .data, into: folder, group: group)
+        // Process attachments one at a time so multi-file shares stay far below iOS's 120 MB
+        // Share Extension memory ceiling even when iOS materializes temporary media exports.
+        processProviders(providers, index: 0, folder: folder) { [weak self] in
+            DispatchQueue.main.async {
+                self?.copied = true
+                self?.saveWhenReady()
             }
         }
-        group.notify(queue: .main) { [weak self] in
-            self?.copied = true
-            self?.saveWhenReady()
+    }
+
+    private func processProviders(_ providers: [NSItemProvider], index: Int, folder: URL?, done: @escaping () -> Void) {
+        guard index < providers.count else { return done() }
+        let provider = providers[index]
+        let group = DispatchGroup()
+        let media: [UTType] = [.image, .movie, .audio, .pdf]
+        if let folder, let type = media.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) {
+            copyFile(provider, type: type, into: folder, group: group)
+        } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            // A file URL representation is the address, not the contents of the file.
+            extractURL(provider, type: .fileURL, group: group)
+        } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            extractURL(provider, type: .url, group: group)
+        } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+            extractText(provider, group: group)
+        } else if let folder, provider.hasItemConformingToTypeIdentifier(UTType.data.identifier) {
+            copyFile(provider, type: .data, into: folder, group: group)
+        }
+        group.notify(queue: .global(qos: .userInitiated)) { [weak self] in
+            self?.processProviders(providers, index: index + 1, folder: folder, done: done)
         }
     }
 

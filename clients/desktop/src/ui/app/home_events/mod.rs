@@ -456,6 +456,7 @@ impl RooftopApp {
             self.store.save();
         }
         self.hub_boot_fallback_gen = self.hub_boot_fallback_gen.wrapping_add(1);
+        self.ensure_front_services();
         self.dm_dock_welcome(&me, cx);
         if self.home_me.as_deref().is_some_and(|before| before != me) {
             self.clear_e2ee_session_caches();

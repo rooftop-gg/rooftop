@@ -1018,7 +1018,17 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
     }
 
     ui.sendWhat?.let { what ->
-        SendToSheet(what, ui, viewModel.http.frontUrl, strings, onSend = viewModel::sendTo, onClose = viewModel::closeSendTo)
+        val otherSpaces = remember(ui.spaces, ui.activeSpace.slug) { viewModel.cachedSpacesForShare() }
+        SendToSheet(
+            what = what,
+            ui = ui,
+            frontUrl = viewModel.http.frontUrl,
+            strings = strings,
+            otherSpaces = otherSpaces,
+            onSelectSpace = { slug -> viewModel.selectSpace(slug) },
+            onSend = { places, note, uris -> viewModel.sendTo(places, note, uris) },
+            onClose = viewModel::closeSendTo,
+        )
     }
 
     if (showFeedback) {

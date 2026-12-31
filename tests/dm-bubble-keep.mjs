@@ -56,7 +56,7 @@ try {
   await open('Cyd')
 
   // ---- « + »: what Messages has and the narrow bar does not
-  check('the bar: « + », the field, the emojis, the sounds, the wizz, the voice message', (await page.locator(`${box('Ben')} .say-row > .b:visible`).evaluateAll((all) => all.map((one) => one.className.match(/say-\w+/)[0]).join())) === 'say-plus,say-emoji,say-sound,say-wizz,say-mic')
+  check('the bar: « + », the field, translate, the emojis, the sounds, the wizz, the voice message', (await page.locator(`${box('Ben')} .say-row > .b:visible`).evaluateAll((all) => all.map((one) => one.className.match(/say-\w+/)[0]).join())) === 'say-plus,say-translate,say-emoji,say-sound,say-wizz,say-mic')
   check('a phone\'s keyboard is told what Enter does', !!(await page.getAttribute(say('Ben'), 'enterkeyhint')))
   await plus('Ben')
   check('« + » : a file, the style, the answer translated', (await page.locator('#menu [data-plus]').evaluateAll((all) => all.map((one) => one.dataset.plus).join())) === 'file,style,translate')

@@ -258,7 +258,10 @@ try {
   const written = () => ayk.page.inputValue('#sayinput')
   const pickSpanish = async () => {
     if (await ayk.page.isVisible('#say .say-chip-lang')) await ayk.page.click('#say .say-chip-lang', { button: 'right' })
-    else { await ayk.page.click('#say .say-plus'); await ayk.page.click('#menu [data-plus="translate"]') }
+    else {
+      check('Direct composer .say-translate button is visible without opening +', await ayk.page.isVisible('#say .say-translate'))
+      await ayk.page.click('#say .say-translate')
+    }
     await ayk.page.fill('.trlang-search', 'Espa')
     await ayk.page.press('.trlang-search', 'Enter')
   }
@@ -327,8 +330,11 @@ try {
   const guest = await rOff.person('SelfHost', { width: 1280, height: 800 })
   await rOff.talk(guest)
   await wait(200)
-  const hiddenBtn = await guest.page.evaluate(() => document.querySelector('#roomtranslate')?.hidden === true)
-  check('Unconfigured self-hosted server hides #roomtranslate cleanly', hiddenBtn)
+  const hiddenBtn = await guest.page.evaluate(() => ({
+    room: document.querySelector('#roomtranslate')?.hidden === true,
+    composer: document.querySelector('#say .say-translate')?.hidden === true,
+  }))
+  check('Unconfigured self-hosted server hides #roomtranslate and composer .say-translate cleanly', hiddenBtn.room && hiddenBtn.composer, JSON.stringify(hiddenBtn))
 } finally {
   await rOff.close()
 }

@@ -61,6 +61,7 @@ const VOICE = [
 const bar = (at, { friend = true, wide } = {}) => [
   ['say-composer-box', at, wide],
   ['chat-more-btn', `${at} .say-plus`],
+  ['chat-translate-btn', `${at} .say-translate`],
   ['chat-gif-btn', `${at} .say-gif`, TOLERANCE, GIFS],
   ['chat-emoji-btn', `${at} .say-emoji`],
   ['chat-sound-btn', `${at} .say-sound`, TOLERANCE, friend],
@@ -85,6 +86,7 @@ const SERVER = [
   ['room-row-*1', '#contactbook .cb-cat ~ .cb-cat + .cb-room'],
   ['text-chan-head', '.talkhead'],
   ['room-invite-btn', '#roominvite'],
+  ['room-head-translate', '#roomtranslate'],
   ['room-head-fav', '#roomfav'],
   ['room-head-search', '#roomsearch'],
   ['room-head-pins', '#roompins'],
@@ -224,7 +226,7 @@ const SOUNDS = [
   ['sbx-entrance-pick', '#soundfoot .soundbox-entrance-select', TEXT],
 ]
 /** What only the site has, said out loud: the day the desktop app has it too, this fails, and it goes to its screen's pairs. */
-const SITE_ONLY = [['room-head-translate', '#roomtranslate', 'the button that translates a room']]
+const SITE_ONLY = []
 /** A small window on a friend, its head, and the round bubble that opens it. */
 const BUBBLE = [
   ['dm-dock-win-0', '#dmdock .dmd-win'],
@@ -356,8 +358,6 @@ try {
     console.log(`gap  server: ${what} is on the site only (${selector}); hidden below, so that what stands beside it can be measured`)
     check(`server: ${what} is still the site's alone`, here && !there, `web ${here}, desktop ${there}`)
   }
-  const roomTranslate = (shown) => page.evaluate((on) => { document.querySelector('#roomtranslate').style.display = on ? '' : 'none' }, shown)
-  await roomTranslate(false)
   for (const screen of SCREENS) await measure(screen)
   // Nina makes both Admin: they open the same settings.
   const rank = (roleIds) => nina.page.evaluate((ids) => { const net = window.__rooftop.net; for (const m of net.members.values()) if (['Bureau', 'Zoe'].includes(m.name)) net.send({ t: 'role', op: 'assign', member: m.id, roleIds: ids }) }, roleIds)
@@ -370,7 +370,6 @@ try {
   await page.click('#contactbook .cb-srv-head')
   await measure({ name: 'server-settings', desktop: 'ms-settings', web: '.menu button:has-text("Paramètres du serveur"), .menu button:has-text("Server settings")', only: true, pairs: SETTINGS, close: ['so-close', '.ssm-head .asm-close'] })
   await rank([])
-  await roomTranslate(true)
   // Nina becomes the friend of both, and both open their conversation with her.
   await r.befriend(nina, zoe)
   await nina.page.evaluate(() => window.__rooftop.home.add('Bureau'))
@@ -405,9 +404,7 @@ try {
   await nina.page.click('#spacerail [data-space-slug="hub"]')
   await r.openChat(nina, 'Lobby')
   for (const words of ['on est sur la terrasse', LONG, 'à tout de suite']) { await nina.page.fill('#sayinput', words); await nina.page.press('#sayinput', 'Enter'); await wait(300) }
-  await roomTranslate(false)
   await measure({ name: 'room-said', desktop: 'rail-space-hub', web: '#spacerail [data-space-slug="hub"]', only: true, pairs: LINES, colours: [['msg-row-*1', 3], ['msg-av-*0', 0]] })
-  await roomTranslate(true)
   // Nina and Yan talk in the Lobby: the home shows it, then both join them, then both call Nina.
   const yan = await r.person('Yan', view, { stay: true })
   await desk.click({ id: 'rail-space-hub' })

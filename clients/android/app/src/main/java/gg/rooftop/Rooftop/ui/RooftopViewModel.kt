@@ -154,6 +154,7 @@ import gg.rooftop.Rooftop.core.model.UPLOAD_STANDARD_MAX_BYTES
 import gg.rooftop.Rooftop.core.model.FILES_MAX
 import gg.rooftop.Rooftop.core.model.FILE_ALT_MAX
 import gg.rooftop.Rooftop.core.model.SendPlace
+import gg.rooftop.Rooftop.core.model.SpaceChannelPool
 import gg.rooftop.Rooftop.ui.i18n.smallWordsFor
 import gg.rooftop.Rooftop.core.model.PHONE_ONLY_PHOTOS
 import kotlinx.serialization.json.JsonObject
@@ -5937,31 +5938,163 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
 
     fun closeSendTo() = _ui.update { it.copy(sendWhat = null) }
 
-    /** One tap: the place opens, and what was shared leaves with the outbox. False, said, when it can never go. */
-    fun sendTo(place: SendPlace, note: String): Boolean {
+    /** Collects cached channel lists for every joined server so « Send to… » searches across all spaces immediately. */
+    fun cachedSpacesForShare(): List<SpaceChannelPool> {
+        val st = _ui.value
+        val activeSlug = st.activeSpace.slug.lowercase()
+        val cookie = http.currentCookie()
+        val accountKey = cookie?.let { LocalDiskCache.accountKeyFor(it) }
+        val origin = http.frontUrl
+        return st.spaces.mapNotNull { sp ->
+            val slug = sp.slug.trim().lowercase()
+            if (slug.isEmpty() || slug == activeSlug) return@mapNotNull null
+            val mem = synchronized(spaceMemoryCache) { spaceMemoryCache[slug] }
+            val channels = when {
+                mem != null && mem.channels.isNotEmpty() -> mem.channels
+                accountKey != null -> localCache.loadSpace(accountKey, origin, slug)?.channels.orEmpty()
+                else -> emptyList()
+            }
+            if (channels.isEmpty()) null else SpaceChannelPool(slug = slug, name = sp.name, channels = channels)
+        }
+    }
+
+    /** Copies an incoming shared `content://` URI into bounded local app cache before switching servers
+     * so temporary Android intent URI permissions never expire mid-send across multiple servers. */
+    private suspend fun stageSharedUri(uri: Uri): Pair<Uri, UriMeta> = withContext(Dispatchers.IO) {
+        val resolver = getApplication<Application>().contentResolver
+        val meta = queryUriMeta(resolver, uri)
+        if (uri.scheme == "file") return@withContext uri to meta
+        val stageDir = File(getApplication<Application>().cacheDir, "shared_stage").apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L
+        stageDir.listFiles()?.forEach { old -> if (old.lastModified() < cutoff) old.delete() }
+        val safeName = meta.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "shared" }
+        val copy = File(stageDir, "${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}-$safeName")
+        val copied = runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                copy.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > UPLOAD_MAX_BYTES) {
+                            copy.delete()
+                            return@runCatching false
+                        }
+                        output.write(buf, 0, n)
+                    }
+                    true
+                }
+            } ?: false
+        }.getOrDefault(false)
+        if (copied && copy.exists()) Uri.fromFile(copy) to meta.copy(sizeBytes = copy.length()) else uri to meta
+    }
+
+    private fun outgoingFileFromStaged(uri: Uri, picked: UriMeta, to: FileDestination): OutgoingFile {
+        val meta = if (picked.mime.lowercase() in PHONE_ONLY_PHOTOS) picked.copy(name = picked.name.substringBeforeLast('.') + ".jpg", mime = "image/jpeg") else picked
+        val isCompressibleImage = meta.mime.startsWith("image/") && meta.mime != "image/svg+xml" && meta.mime != "image/gif"
+        val isVideo = meta.mime.startsWith("video/")
+        val limit = when {
+            to.encrypt -> UPLOAD_STANDARD_MAX_BYTES
+            isVideo -> UPLOAD_MAX_BYTES
+            isCompressibleImage -> 64L * 1024L * 1024L
+            else -> UPLOAD_STANDARD_MAX_BYTES
+        }
+        val tooHeavy = meta.sizeBytes > limit && !(isVideo && !to.encrypt)
+        return OutgoingFile(uri = uri.toString(), fileName = meta.name, mimeType = meta.mime, sizeBytes = meta.sizeBytes, to = to, error = FILE_TOO_LARGE.takeIf { tooHeavy }, fresh = !tooHeavy)
+    }
+
+    /** Sends shared content to one or more destinations (DMs, groups, or channels on any server).
+     * Stages shared URIs first, waits for each target server ready-gate, re-validates live E2EE state
+     * and fresh upload token before enqueuing, and reports any failed destination explicitly. */
+    fun sendTo(place: SendPlace, note: String): Boolean = sendTo(listOf(place), note)
+
+    fun sendTo(places: List<SendPlace>, note: String, keptUris: List<Uri>? = null): Boolean {
         val what = _ui.value.sendWhat ?: return false
-        val words = smallWordsFor(stringsFor(prefs.language))
+        if (places.isEmpty()) return false
+        val uris = keptUris ?: what.uris
+        val lang = prefs.language
+        val words = smallWordsFor(stringsFor(lang))
         val text = listOfNotNull(note.trim().ifEmpty { null }, what.text).joinToString("\n")
-        if (what.uris.size > FILES_MAX) { showToast(words.tooManyFiles); return false }
+        if (uris.size > FILES_MAX) { showToast(words.tooManyFiles); return false }
         if (tooLongToSend(text)) { showToast(words.tooLong); return false }
-        _ui.update { it.copy(sendWhat = null, selectedTab = if (place.isDm) MainTab.MESSAGES else MainTab.SERVERS) }
-        if (place.isDm) openDm(place.id) else selectSpace(place.server, openChannelId = place.id)
-        prefs.rememberSent(_ui.value.meAccountId, place.key, System.currentTimeMillis())
-        val base = if (place.isDm) "" else _ui.value.activeSpace.baseUrl
-        // A voice room's text is a channel of its own.
-        val target = if (place.isDm) place.id else _ui.value.openChannelId ?: place.id
-        val encrypted = if (place.isDm) wasDmEncrypted(target) else isChannelEncrypted(target)
-        val to = FileDestination(place.isDm, if (place.isDm) http.frontUrl else base, target, encrypted, (if (place.isDm) _ui.value.homeUploadToken else _ui.value.activeSpace.uploadToken).orEmpty())
+        val primary = places.last()
+        _ui.update { it.copy(sendWhat = null, selectedTab = if (primary.isDm) MainTab.MESSAGES else MainTab.SERVERS) }
+        val accountId = _ui.value.meAccountId
+        val persona = buildOutgoingPersona()
+        val needsUpload = uris.isNotEmpty()
         viewModelScope.launch {
-            val files = what.uris.map { pickedFile(it, to) }
-            enqueueAndAttempt(
-                OutgoingMessage(
-                    isDm = place.isDm, base = base, target = target, text = text, files = files, encrypted = encrypted,
-                    persona = buildOutgoingPersona(), accountId = _ui.value.meAccountId, sentTo = place.label,
+            // Stage incoming content:// URIs locally before any server switch can outlive temporary OS read grants.
+            val stagedFiles = uris.map { stageSharedUri(it) }
+            val failed = mutableListOf<SendPlace>()
+            var lastSent: SendPlace? = null
+
+            for (place in places) {
+                if (_ui.value.meAccountId != accountId) break
+                val ready = if (place.isDm) {
+                    var waited = 0
+                    while (waited < 50 && (!homeSocket.connected.value || (needsUpload && _ui.value.homeUploadToken.isNullOrBlank()))) {
+                        delay(100L)
+                        waited++
+                    }
+                    homeSocket.connected.value && (!needsUpload || !_ui.value.homeUploadToken.isNullOrBlank())
+                } else {
+                    val already = _ui.value.activeSpace.slug.equals(place.server, ignoreCase = true) &&
+                        _ui.value.activeSpace.connected &&
+                        (!needsUpload || !_ui.value.activeSpace.uploadToken.isNullOrBlank())
+                    if (!already) {
+                        selectSpace(place.server)
+                        var waited = 0
+                        while (waited < 80) {
+                            val sp = _ui.value.activeSpace
+                            if (sp.slug.equals(place.server, ignoreCase = true) && sp.connected && (!needsUpload || !sp.uploadToken.isNullOrBlank())) break
+                            delay(100L)
+                            waited++
+                        }
+                    }
+                    val sp = _ui.value.activeSpace
+                    sp.slug.equals(place.server, ignoreCase = true) &&
+                        sp.connected &&
+                        sp.channels.any { it.id == place.id } &&
+                        (!needsUpload || !sp.uploadToken.isNullOrBlank())
+                }
+
+                if (!ready) {
+                    failed += place
+                    continue
+                }
+
+                // Re-validate LIVE E2EE state and LIVE upload token after ready-gate (never trust stale disk cache).
+                val base = if (place.isDm) "" else _ui.value.activeSpace.baseUrl.ifBlank { addressOf(place.server) }
+                val target = place.id
+                val encrypted = if (place.isDm) isDmE2eeEnabled(target) else isChannelEncrypted(target)
+                val uploadToken = if (place.isDm) _ui.value.homeUploadToken.orEmpty() else _ui.value.activeSpace.uploadToken.orEmpty()
+                val to = FileDestination(place.isDm, if (place.isDm) http.frontUrl else base, target, encrypted, uploadToken)
+                val files = stagedFiles.map { (stagedUri, meta) -> outgoingFileFromStaged(stagedUri, meta, to) }
+                enqueueAndAttempt(
+                    OutgoingMessage(
+                        isDm = place.isDm, base = base, target = target, text = text, files = files, encrypted = encrypted,
+                        persona = persona, accountId = accountId, sentTo = place.label,
+                    )
                 )
-            )
-            // Read at once: the app it comes from may take it back before the server answers.
-            files.filter { it.error == null }.forEach { launch { sendFile(it.localId, encrypted) } }
+                files.filter { it.error == null }.forEach { launch { sendFile(it.localId, encrypted) } }
+                prefs.rememberSent(accountId, place.key, System.currentTimeMillis())
+                lastSent = place
+            }
+
+            val dest = lastSent ?: primary
+            if (dest.isDm) openDm(dest.id) else selectSpace(dest.server, openChannelId = dest.id)
+
+            if (failed.isNotEmpty()) {
+                val names = failed.joinToString(", ") { it.label }
+                val msg = if (lang.startsWith("fr", ignoreCase = true)) {
+                    "Échec de l'envoi vers $names"
+                } else {
+                    "Could not send to $names"
+                }
+                showToast(msg)
+            }
         }
         return true
     }

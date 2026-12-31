@@ -13,7 +13,7 @@ import { win } from '../../scene'
 import { $, kept, make, net, norm, rooftop, spacePool, viewer, voice, voiceNet } from '../core'
 import { shell } from '../shell'
 import {
-  accountState, blockFailed, isBlocked, boardMode, cancelDeferredHubBoot, clearPeople, closeDm, closeSpaces, conversation, conversationsState, dismissFriendVoiceToast, enter, erasure, feedbackUi, finishRebootIfActive,
+  accountState, blockFailed, isBlocked, boardMode, cancelDeferredHubBoot, clearPeople, closeDm, closeSpaces, conversation, conversationsState, dismissFriendVoiceToast, ensureFrontInfo, enter, erasure, feedbackUi, finishRebootIfActive,
   dmDockArrive, dmDockShows, friendOnlineTold, friendsState, goToRoom, hearSound, home, inboxState, inviteScope, isAlertsSilenced, isLeavingSpace, isStreamerMode,
   knownBase, leaveNothing, lineRefused, liveEventsState, lookingChanged, discoverPanel, lootPanel, maybeOpenFirstLaunchChoice,
   myMentionAliases, myName, navigationState, noteAsMessage, notesOpen, NOTIFY_TEXT, notifyCallsOn, notifyDmOn, notifyFriendVoiceOn, notifyFriendsOn,
@@ -162,6 +162,7 @@ function syncHubLeftState(fromServer = false): void {
 home.onSpaces(() => { syncHubLeftState(true); syncSpaceOrderFromHome() })
 home.onDmStart(id => openDm(id))
 home.onChange(() => {
+  if (home.connected) ensureFrontInfo()
   syncHubLeftState(false)
   if (presenceState.autoAwayActive && (home.manualStatus !== 'online' || home.status === 'online')) presenceState.autoAwayActive = false
   friendsOnline()

@@ -283,6 +283,8 @@ export function openDraftTranslateMenu(btn: HTMLElement, view: TalkView): void {
   const scope = whereKey(where)
   if (!scope) return
   if (draftPlaceNow(where).encrypted) { sayEncryptedStays(); return }
+  const tag = `draft-translate:${scope}`
+  if (menu.open && menu.tag === tag) { menu.close(true); return }
   const current = draftTranslateLangs.get(scope) ?? null
   menu.openFrom(btn, (box) => {
     const wrap = make('div', 'trlang-pop')
@@ -359,7 +361,7 @@ export function openDraftTranslateMenu(btn: HTMLElement, view: TalkView): void {
     wrap.append(head, search, body)
     box.append(wrap)
     queueMicrotask(() => search.focus())
-  }, { tag: 'draft-translate', preferAbove: true, returnTo: () => writingIn(view), classes: ['trlang-menu'], ariaLabel: tr('Traduire la réponse en', 'Translate reply to') })
+  }, { tag, preferAbove: true, returnTo: () => writingIn(view), classes: ['trlang-menu'], ariaLabel: tr('Traduire la réponse en', 'Translate reply to') })
 }
 
 export function translateServerSupported(): boolean {

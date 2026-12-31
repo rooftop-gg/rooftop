@@ -1,6 +1,7 @@
 package gg.rooftop.Rooftop.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,6 +93,7 @@ fun DraftTranslateButton(draft: DraftTranslation, written: String, sealed: Boole
         modifier = Modifier
             .size(width = 30.dp, height = 32.dp)
             .clip(RoundedCornerShape(8.dp))
+            .background(if (chosen != null) p.accent.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = w.replyTo,

@@ -479,3 +479,51 @@ fn the_bubbles_leave_the_bar_of_messages_free() {
         }
     });
 }
+
+/// The direct translate button stays visible in the composer bar (main chat and bubbles) whenever translation
+/// is available and no draft language is active, swaps cleanly with the active language pill, and returns when cleared.
+#[test]
+fn direct_translate_button_stays_visible_in_composer_and_swaps_with_active_pill() {
+    on_big_stack(|| {
+        for bubble in [false, true] {
+            let mut b = dm_dock_bench();
+            let at = if bubble { At::Dock("f0".into()) } else { At::Main };
+            if bubble {
+                b.window.update(|this, _, cx| this.dm_dock_open("f0", cx));
+            } else {
+                b.frame(|this| in_dm(this, "f0"));
+            }
+            b.frame(|this| {
+                this.home_live = true;
+                this.front_translate_available = true;
+            });
+            b.frame(|_| {});
+            let part = if bubble { labelled_bounds(&mut b, "Conversation avec Ami 0")[0].1 } else { whole(&mut b) };
+            let there = |b: &mut Bench, label: &str| {
+                labelled_bounds(b, label)
+                    .into_iter()
+                    .map(|(_, r)| r)
+                    .filter(|r| inside(*r, part))
+                    .collect::<Vec<_>>()
+            };
+            let tr_btns = there(&mut b, "Traduire ma réponse");
+            assert_eq!(tr_btns.len(), 1, "direct translate button visible, bubble: {bubble}");
+            b.window.simulate_click(tr_btns[0].center(), MouseButton::Left);
+            b.frame(|_| {});
+            let open_kind = b.window.read(|this, _| this.open_menu.as_ref().map(|m| m.kind.clone()));
+            assert_eq!(open_kind, Some(menu::MenuKind::DraftTranslateLang(at.clone())), "clicking opens picker, bubble: {bubble}");
+            let scope = b.window.read(|this, _| this.thread_key_at(&at).expect("writable"));
+            b.window.update(|this, _, _| {
+                this.close_menu();
+                this.set_draft_translate_lang(&scope, Some("en"));
+            });
+            b.frame(|_| {});
+            assert!(there(&mut b, "Traduire ma réponse").is_empty(), "swaps cleanly to active pill, bubble: {bubble}");
+            assert_eq!(there(&mut b, "Traduire en English").len(), 1, "active pill shown, bubble: {bubble}");
+            let at_cross = there(&mut b, "Effacer")[0].center();
+            b.window.simulate_click(at_cross, MouseButton::Left);
+            b.frame(|_| {});
+            assert_eq!(there(&mut b, "Traduire ma réponse").len(), 1, "direct translate button returns once cleared, bubble: {bubble}");
+        }
+    });
+}

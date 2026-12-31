@@ -29,6 +29,8 @@ public final class SessionStore: @unchecked Sendable {
         static let feedbackDraft = "rooftop.ios.feedbackDraft"
         static let draftLangs = "rooftop.ios.draftLangs"
         static let recentDraftLangs = "rooftop.ios.recentDraftLangs"
+        static let autoTranslateTargets = "rooftop.ios.autoTranslateTargets"
+        static let sentPlaces = "rooftop.ios.sentPlaces"
         static let recentEmails = "rooftop.ios.recentEmails"
         static let customServers = "rooftop.ios.customServers"
         static let savedCustomServers = "rooftop.ios.savedCustomServers"
@@ -312,6 +314,50 @@ public final class SessionStore: @unchecked Sendable {
     func forgetDraftLangs() {
         defaults.removeObject(forKey: Keys.draftLangs)
         defaults.removeObject(forKey: Keys.recentDraftLangs)
+        defaults.removeObject(forKey: Keys.autoTranslateTargets)
+        defaults.removeObject(forKey: Keys.sentPlaces)
+    }
+
+    /// Conversations where auto-translation is turned on, kept per account and cleared on sign-out.
+    public var autoTranslateTargets: Set<String> {
+        get { Set(defaults.stringArray(forKey: Keys.autoTranslateTargets) ?? []) }
+        set {
+            let trimmed = Array(newValue.prefix(200))
+            if trimmed.isEmpty {
+                defaults.removeObject(forKey: Keys.autoTranslateTargets)
+            } else {
+                defaults.set(trimmed, forKey: Keys.autoTranslateTargets)
+            }
+        }
+    }
+
+    /// Recent share destinations (`destination.id` -> unix ms), bounded and cleared on sign-out.
+    public var sentPlaces: [String: Int64] {
+        get {
+            guard let raw = defaults.dictionary(forKey: Keys.sentPlaces) else { return [:] }
+            var out: [String: Int64] = [:]
+            for (k, v) in raw {
+                if let n = (v as? NSNumber)?.int64Value { out[k] = n }
+            }
+            return out
+        }
+        set {
+            let capped = newValue.sorted { $0.value > $1.value }.prefix(120)
+            var dict: [String: NSNumber] = [:]
+            for (k, v) in capped { dict[k] = NSNumber(value: v) }
+            if dict.isEmpty {
+                defaults.removeObject(forKey: Keys.sentPlaces)
+            } else {
+                defaults.set(dict, forKey: Keys.sentPlaces)
+            }
+        }
+    }
+
+    public func rememberSentPlace(_ key: String, at ms: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+        guard !key.isEmpty else { return }
+        var current = sentPlaces
+        current[key] = ms
+        sentPlaces = current
     }
 
     var recentDraftLangs: [String] { defaults.stringArray(forKey: Keys.recentDraftLangs) ?? [] }

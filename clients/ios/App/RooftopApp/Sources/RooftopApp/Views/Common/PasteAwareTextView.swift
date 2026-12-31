@@ -418,7 +418,7 @@ public struct PasteAwareTextView: UIViewRepresentable {
     public func sizeThatFits(_ proposal: ProposedViewSize, uiView: PasteableUITextView, context: Context) -> CGSize? {
         let width = max(proposal.width ?? uiView.bounds.width, 60)
         let fitting = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        let clamped = min(max(fitting.height, minHeight), maxHeight)
+        let clamped = ceil(min(max(fitting.height, minHeight), maxHeight))
         let shouldScroll = fitting.height > maxHeight + 1
         if uiView.isScrollEnabled != shouldScroll {
             uiView.isScrollEnabled = shouldScroll

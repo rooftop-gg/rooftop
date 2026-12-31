@@ -26,6 +26,15 @@ pub(in super::super) fn composer_media_row(
         bar_button(id, sign, look.size, look.sign, open_tab == Some(tab), label, t)
             .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| this.toggle_board(&at, tab, ev.position(), cx)))
     };
+    let has_draft_lang = app
+        .thread_key_at(at)
+        .and_then(|scope| app.draft_translate_lang_for(&scope))
+        .is_some();
+    let show_translate_btn = app.translate_available() && !has_draft_lang;
+    let translate_open = app
+        .open_menu
+        .as_ref()
+        .is_some_and(|m| m.kind == MenuKind::DraftTranslateLang(at.clone()));
     let boards = div()
         .relative()
         .flex_shrink_0()
@@ -37,7 +46,43 @@ pub(in super::super) fn composer_media_row(
         .child(board("chat-emoji-btn", "smile", w.t("Émoji", "Emoji"), BoardTab::Emoji, cx))
         .when(show_sound, |el| el.child(board("chat-sound-btn", "music", "Soundbox", BoardTab::Soundbox, cx)));
     let (btn_sz, ico_sz) = (look.size, look.sign);
-    let mut media_row = div().flex_shrink_0().flex().items_center().gap(px(4.)).child(boards);
+    let mut media_row = div().flex_shrink_0().flex().items_center().gap(px(4.));
+    if show_translate_btn {
+        let tr_rect = new_anchor_slot();
+        let tr_rect_left = tr_rect.clone();
+        let tr_rect_right = tr_rect.clone();
+        let (at_left, at_right) = (at.clone(), at.clone());
+        media_row = media_row.child(
+            bar_button(
+                "chat-translate-btn",
+                "globe",
+                look.size,
+                look.sign,
+                translate_open,
+                w.t("Traduire ma réponse", "Translate my reply"),
+                t,
+            )
+            .relative()
+            .child(track_anchor_bounds(tr_rect))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.translate_reply(&at_left, tr_rect_left.get(), ev.position, cx);
+                    cx.notify();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.open_draft_translate_menu(&at_right, tr_rect_right.get(), ev.position, cx);
+                    cx.notify();
+                }),
+            ),
+        );
+    }
+    media_row = media_row.child(boards);
     if show_wizz {
         let id_for_wizz = cc.id_for_wizz.clone();
         media_row = media_row.child(

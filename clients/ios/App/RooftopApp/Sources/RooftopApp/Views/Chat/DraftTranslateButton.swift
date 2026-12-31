@@ -40,7 +40,11 @@ struct DraftTranslateButton: View {
         if asking != nil {
             ProgressView().controlSize(.small)
         } else if let lang {
-            Text(lang.uppercased()).font(.ui(size: 14, weight: .bold)).foregroundColor(palette.accentText)
+            Text(lang.uppercased())
+                .font(.ui(size: 13, weight: .bold))
+                .foregroundColor(palette.accentText)
+                .frame(width: 32, height: 32)
+                .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         } else {
             Image(systemName: "globe").font(.icon(size: 18)).foregroundColor(palette.textSecondary)
         }

@@ -82,6 +82,22 @@ impl RooftopApp {
                     crate::diag::log(format!(
                         "connect_home_and_hub: front_info failed ({err:#}); using fallback {fallback_server}"
                     ));
+                    // Autonomous bounded backoff retry so a transient cold-boot timeout never leaves
+                    // translation/GIF capabilities off even when Home stays connected without reconnecting.
+                    let retry_http = http.clone();
+                    let retry_tx = async_tx.clone();
+                    tokio::spawn(async move {
+                        for delay_secs in [5u64, 15, 45] {
+                            tokio::time::sleep(Duration::from_secs(delay_secs)).await;
+                            if let Ok(fi) = retry_http.front_info().await {
+                                let _ = retry_tx.send(AsyncResult::FrontServices {
+                                    translate: fi.translate,
+                                    gifs: fi.gifs,
+                                });
+                                return;
+                            }
+                        }
+                    });
                     fallback_server
                 }
             };
@@ -116,6 +132,31 @@ impl RooftopApp {
             let name = self.display_name();
             self.connect_server(ours, name, None);
         }
+    }
+
+    /// Retries `/api/info` once Home reconnects if startup discovery failed transiently, so
+    /// translation and GIF capabilities never stay stuck off for the rest of the session.
+    pub(in crate::ui) fn ensure_front_services(&mut self) {
+        if self.front_gifs_available.is_some() {
+            return;
+        }
+        if self
+            .front_info_fetching_at
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(5))
+        {
+            return;
+        }
+        self.front_info_fetching_at = Some(Instant::now());
+        let http = self.http.clone();
+        let async_tx = self.async_tx.clone();
+        tokio::spawn(async move {
+            if let Ok(fi) = http.front_info().await {
+                let _ = async_tx.send(AsyncResult::FrontServices {
+                    translate: fi.translate,
+                    gifs: fi.gifs,
+                });
+            }
+        });
     }
 
     pub fn connect_server(&mut self, server_url: String, name: String, account_pass: Option<String>) {

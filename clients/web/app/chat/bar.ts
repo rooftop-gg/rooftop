@@ -22,6 +22,7 @@ export interface Bar {
   readonly plus: HTMLButtonElement
   /** The style and the language on, each a chip with its cross. */
   readonly chips: HTMLElement
+  readonly translate: HTMLButtonElement
   readonly boards: Readonly<Record<BoardName, HTMLButtonElement>>
   readonly wizz: HTMLButtonElement
   readonly mic: HTMLButtonElement
@@ -63,8 +64,20 @@ export function drawBar(view: TalkView, form: HTMLElement): Pick<Composer, 'form
   const plus = button('say-plus', 'plus', tr('Plus d’actions', 'More actions'), (from) => openPlusMenu(view, from))
   plus.setAttribute('aria-haspopup', 'menu')
   const chips = make('div', 'say-chips')
+  const translate = button('say-translate', 'globe', tr('Traduire ma réponse', 'Translate my reply'), (from) => {
+    closeBoard()
+    translateReply(view, from)
+  })
+  translate.setAttribute('aria-haspopup', 'menu')
+  translate.dataset.feature = 'chat.translate'
+  translate.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    closeBoard()
+    openDraftTranslateMenu(translate, view)
+  })
   // Their own presses, not ones beside the menu they open.
-  for (const one of [plus, chips]) one.addEventListener('click', (event) => event.stopPropagation())
+  for (const one of [plus, chips, translate]) one.addEventListener('click', (event) => event.stopPropagation())
   chips.hidden = true
   const board = (mode: BoardName, ico: string, label: string): HTMLButtonElement => {
     const one = button(`say-${mode}`, ico, label, (from) => {
@@ -83,19 +96,22 @@ export function drawBar(view: TalkView, form: HTMLElement): Pick<Composer, 'form
   send.classList.replace('b-quiet', 'b-main')
   send.type = 'submit'
   const row = make('div', 'say-row')
-  row.append(recording, plus, box, chips, boards.gif, boards.emoji, boards.sound, wizz, mic, send)
+  row.append(recording, plus, box, chips, translate, boards.gif, boards.emoji, boards.sound, wizz, mic, send)
   const inner = make('div', 'say-in')
   inner.append(row)
   form.classList.add('say')
   form.append(long, inner)
-  return { form, field, dress: { box, layer, open, close, worn: '' }, long, send, recording, bar: { plus, chips, boards, wizz, mic } }
+  return { form, field, dress: { box, layer, open, close, worn: '' }, long, send, recording, bar: { plus, chips, translate, boards, wizz, mic } }
 }
 
 /** What it offers in its conversation, as it is now: what has no place there is not drawn, and leaves no hole. */
 export function paintBar(say: Composer): void {
-  const { boards, wizz, mic } = say.bar
+  const { translate, boards, wizz, mic } = say.bar
   const where = say.view.where()
   const { friend } = where
+  const scope = whereKey(where)
+  const hasDraftLang = Boolean(translateAvailable() && translateLangInfo(draftTranslateLangs.get(scope) ?? ''))
+  translate.hidden = !translateAvailable() || hasDraftLang
   boards.gif.hidden = !frontGifsAvailable
   boards.sound.hidden = !maySoundIn(where)
   for (const [mode, one] of Object.entries(boards)) {
@@ -152,8 +168,14 @@ function paintChips(say: Composer): void {
 }
 
 const plusTag = (view: TalkView): string => `plus:${whereKey(view.where())}`
+const translateTag = (view: TalkView): string => `draft-translate:${whereKey(view.where())}`
 /** Marked while its menu is open. */
-export const syncPlus = (): void => { for (const view of talkViews) view.say?.bar.plus.setAttribute('aria-expanded', String(menu.open && menu.tag === plusTag(view))) }
+export const syncPlus = (): void => {
+  for (const view of talkViews) {
+    view.say?.bar.plus.setAttribute('aria-expanded', String(menu.open && menu.tag === plusTag(view)))
+    view.say?.bar.translate.setAttribute('aria-expanded', String(menu.open && menu.tag === translateTag(view)))
+  }
+}
 /** The « + »: a file, the writing style, one's answer translated. */
 function openPlusMenu(view: TalkView, from: HTMLElement): void {
   const tag = plusTag(view)

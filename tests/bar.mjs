@@ -13,7 +13,8 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
 const same = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got))
 
 /** In reading order: the « + », the words, then the buttons. */
-const TALK = ['plus', 'field', 'gif', 'emoji', 'sound', 'wizz', 'mic']
+const TALK = ['plus', 'field', 'translate', 'gif', 'emoji', 'sound', 'wizz', 'mic']
+const TALK_WITH_CHIPS = ['plus', 'field', 'chips', 'gif', 'emoji', 'sound', 'wizz', 'mic']
 const ROOM = TALK.filter((one) => one !== 'wizz')
 const pixel = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
 
@@ -120,29 +121,20 @@ try {
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Escape')
   check('Escape puts it away', !(await page.isVisible('#menu')) && (await page.getAttribute('#say .say-plus', 'aria-expanded')) === 'false')
-  await page.click('#say .say-plus')
-  await page.click('#menu [data-plus="style"]')
-  await page.locator('.stylepop-chips button', { hasText: /Dégradé/ }).click()
-  check('a style on: the chip « Aa »', (await page.textContent('#say .say-chip-style .say-chip-go')) === 'Aa')
-  await page.keyboard.press('Escape')
-  await page.click('#say .say-plus')
-  await page.click('#menu [data-plus="translate"]')
+  await page.click('#say .say-translate')
   await page.fill('.trlang-search', 'English')
   await page.press('.trlang-search', 'Enter')
   check('a language on: the chip « EN »', !!(await until(async () => (await page.textContent('#say .say-chip-lang .say-chip-go')) === 'EN', 3000)))
   await page.fill('#sayinput', 'on y va ?')
   await wait(400)
-  await drawn('Messages with its chips', '#say', ['plus', 'field', 'chips', ...without(TALK).slice(1)], true)
+  await drawn('Messages with its chips', '#say', TALK_WITH_CHIPS, true)
   await shot('pastilles')
   await page.fill('#sayinput', '')
-  await page.click('#say .say-chip-style .say-chip-go')
-  check('the chip « Aa » sets the style', await page.isVisible('.stylepop-chips'))
-  await page.keyboard.press('Escape')
   await page.click('#say .say-chip-lang', { button: 'right' })
   check('a right click on « EN » changes the language', await page.isVisible('.trlang-search'))
   await page.keyboard.press('Escape')
   await r.openChat(ada)
-  check('the style is everywhere, the language in its conversation', await page.isVisible('#say .say-chip-style') && !(await page.isVisible('#say .say-chip-lang')))
+  check('the language stays in its conversation and globe returns elsewhere', !(await page.isVisible('#say .say-chip-lang')) && (await page.isVisible('#say .say-translate')))
   await says(ben, ada.id, 'Alors ?')
   if (!(await page.isVisible(small))) await page.click('#dmdock .dmd-bubble[title="Ben"]')
   await wait(300)
@@ -150,8 +142,7 @@ try {
   check('in a bubble, the chips over the words', over)
   await page.screenshot({ path: join(shots, 'bulle-pastilles.png') })
   await page.click(`${inBubble} .say-chip-lang .say-chip-x`)
-  await page.click(`${inBubble} .say-chip-style .say-chip-x`)
-  check('their crosses take them off, here and in Messages', !(await page.isVisible('.say-chip')))
+  check('its cross takes it off and restores the globe, here and in Messages', !(await page.isVisible('.say-chip')) && (await page.isVisible(`${inBubble} .say-translate`)))
 
   // ---- Enter sends a file alone
   for (const [where, at] of [['a bubble', small], ['Messages', '#talk']]) {
@@ -204,7 +195,7 @@ try {
   await tel.waitForSelector('#sayinput', { state: 'visible' })
   await cardsGone(tel)
   const idle = await bar('#say', tel)
-  same('a phone: « + », the words with the emojis, the wizz, the voice message', idle.names, ['plus', 'field', 'emoji', 'wizz', 'mic'])
+  same('a phone: « + », the words with the emojis, translate, the wizz, the voice message', idle.names, ['plus', 'field', 'emoji', 'translate', 'wizz', 'mic'])
   check('a phone: on one line', !idle.above, JSON.stringify(idle))
   await shot('telephone', tel)
   await tel.click('#say .say-emoji')
@@ -216,7 +207,7 @@ try {
   await tel.press('#sayinput', 'Enter')
   await tel.keyboard.type('puis une autre')
   await wait(300)
-  same('a phone, with words: Send in place of the wizz and the voice message', (await bar('#say', tel)).names, ['plus', 'field', 'emoji', 'send'])
+  same('a phone, with words: Send in place of the wizz and the voice message', (await bar('#say', tel)).names, ['plus', 'field', 'emoji', 'translate', 'send'])
   await tel.screenshot({ path: join(shots, 'telephone-ecrit.png') })
   check('a phone: Enter starts a new line', (await tel.inputValue('#sayinput')) === 'une ligne\npuis une autre')
   await tel.click('#say .say-send')

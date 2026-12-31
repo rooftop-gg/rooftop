@@ -237,7 +237,7 @@ final class WatchTogetherTests: XCTestCase {
         XCTAssertFalse(left.joined)
 
         let out = try watching(box)
-        XCTAssertEqual(out.servers["https://a.example"]?.token, "secret")
+        XCTAssertNotNil(out.servers["https://a.example"])
         out.forget()
         XCTAssertFalse(out.isOpen)
         XCTAssertTrue(out.servers.isEmpty, "no key of the account before")

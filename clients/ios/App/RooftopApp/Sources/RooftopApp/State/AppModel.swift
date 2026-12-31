@@ -224,7 +224,7 @@ public final class AppModel: ObservableObject {
     /// The connection to the server on screen has been missing long enough to be said: a short one is nobody's business.
     @Published public private(set) var serverLate = false
     private var lateTask: Task<Void, Never>?
-    private var snapshots = SpaceSnapshots()
+    internal var snapshots = SpaceSnapshots()
     private var typists = Typists()
     private var roomsUpToDate: Set<String> = []
     private var dmsUpToDate: Set<String> = []
@@ -452,6 +452,7 @@ public final class AppModel: ObservableObject {
         self.lang = store.effectiveLang
         self.translateLang = store.translateLang
         self.translateOn = store.translateOn
+        self.autoTranslateTargets = store.autoTranslateTargets
         WidgetSnapshotStore.saveLanguage(store.effectiveLang)
         self.fontScale = store.fontScale
         let resolvedOutbox = outbox ?? (store.useKeychain ? .shared : MessageOutbox(useKeychain: false))
@@ -2913,7 +2914,7 @@ public final class AppModel: ObservableObject {
     }
 
     /// Whether the server's `welcome` came on the connection of now, so that what we know of encryption is true.
-    private func isWelcomed(serverURL: String?) -> Bool {
+    internal func isWelcomed(serverURL: String?) -> Bool {
         guard let serverURL else { return homeSession != nil }
         return placeWelcomedURL != nil && HeldSend.normalizeServerURL(placeWelcomedURL) == HeldSend.normalizeServerURL(serverURL)
     }
@@ -3490,10 +3491,38 @@ public final class AppModel: ObservableObject {
     public func toggleAutoTranslate(for targetKey: String) {
         if autoTranslateTargets.contains(targetKey) {
             autoTranslateTargets.remove(targetKey)
+            store.autoTranslateTargets = autoTranslateTargets
             showToast(l10n.t("Traduction auto désactivée", "Auto-translate off"))
         } else {
             autoTranslateTargets.insert(targetKey)
+            store.autoTranslateTargets = autoTranslateTargets
             showToast(l10n.t("Traduction auto activée", "Auto-translate on"))
+            backfillAutoTranslate(for: targetKey)
+        }
+    }
+
+    /// Translates the most recent messages from others in the open conversation when auto-translate turns on.
+    private func backfillAutoTranslate(for targetKey: String) {
+        guard translateOn, let dest = activeChat else { return }
+        let isDM: Bool
+        switch dest {
+        case .direct(let id, _, _):
+            guard id == targetKey, !isDmE2eeEnabled(id) else { return }
+            isDM = true
+        case .channel(_, let chID, _):
+            guard chID == targetKey, !isChannelEncrypted(chID) else { return }
+            isDM = false
+        }
+        let mine = isDM ? myAccountID : myMemberID
+        let candidates = readable(messages(for: dest), in: dest)
+            .reversed()
+            .filter { !$0.isEncrypted && !$0.isSystem && !$0.isCall && !$0.isAcross && $0.authorID != mine && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .prefix(12)
+        for item in candidates {
+            let key = "\(targetKey):\(item.id)"
+            if translations[key] == nil {
+                Task { await translateMessage(key: key, text: item.text) }
+            }
         }
     }
 
