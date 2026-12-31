@@ -5,7 +5,7 @@ import { buildHostingAccountsTab, buildHostingAuthTab, buildHostingHealthTab, ho
 import { spaceBase, spaceSlug } from '../../../../shared/spaces'
 import { play as sound } from '../../runtime/sounds'
 import type { Member } from '../../../../shared/protocol'
-import { leads as leadsIn, roleDisplayName } from '../../../../shared/roles'
+import { leads as leadsIn, owns as ownsIn, roleDisplayName } from '../../../../shared/roles'
 import { createRolesPanel } from '../../roles-ui'
 import {
   MOOD_EMOJI_MAX, MOOD_MAX, type MoodExpiry, MOOD_EXPIRIES, cleanMood, cleanMoodEmoji, moodExpiryEnd,
@@ -355,7 +355,7 @@ const meIn = (slug: string): Member | null => {
 export function canLeaveSpace(slug: string): boolean {
   const entry = home.spaces.find((s) => s.slug === slug)
   const isIn = Boolean(entry) || (slug === 'hub' && Boolean(accountState.account.signedIn) && !home.hubLeft && kept.get('rooftop.hubLeft') !== '1')
-  return isIn && !entry?.owner && !meIn(slug)?.admin
+  return isIn && !entry?.owner && !ownsIn(null, meIn(slug))
 }
 /** « Quitter {nom} ? », with what one loses by it. */
 function askLeaveSpace(slug: string, opener: () => HTMLElement | null): void {

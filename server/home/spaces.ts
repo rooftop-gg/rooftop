@@ -285,7 +285,8 @@ export const openSpaces = (home: Home) => {
     if (!clean) return
     // What still waited to ring for it would put it back.
     home.push.dropHeld(account, (key) => {
-      const base = /^(?:room|tag):[^:]+:(?:\d+:)?(.+)$/.exec(key)?.[1]
+      // An event with no text room to tell it in has an empty one: `tag::0:<base>`.
+      const base = /^(?:room|tag):[^:]*:(?:\d+:)?(.+)$/.exec(key)?.[1]
       return !!base && slugOfBase(base) === clean
     })
     const deleted = db.query('DELETE FROM spaces WHERE account = ? AND slug = ?').run(account, clean).changes > 0

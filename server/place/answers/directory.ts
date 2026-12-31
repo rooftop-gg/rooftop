@@ -1,5 +1,5 @@
 import { readPass } from '../../../shared/account'
-import { leads, stepIn } from '../../../shared/roles'
+import { leads, owns, stepIn } from '../../../shared/roles'
 import { readBoundedText } from '../../host/front/body'
 import type { Place } from '../types'
 
@@ -14,22 +14,23 @@ export const directoryAnswers = (place: Place) => {
     const rawClaim = await readPass(bodyText.slice(0, 2001), given.accountKey, place.door.rpOf(url.hostname))
     const claim = rawClaim && !rawClaim.agent && !given.isSidRevoked?.(rawClaim.account, rawClaim.sid) ? rawClaim : null
     const member = claim ? place.members.withRole(store.memberOfAccount(claim.account)) : null
+    // Whoever owns the place, Rooftop's own owner on the shared hub included, deletes it: leaving would leave it to nobody.
+    const runsIt = !!claim && (owns(null, member) || !!(given.open && given.isPlatformOwner?.(claim.account)))
     // The place everyone shares is anyone's on an account, before they ever came in.
     // Globally barred accounts are refused everywhere (both open hub and private spaces).
     const welcome = !!claim && !given.barred(claim.account) && (given.open ? !member?.banned : !!member && !member.banned && !member.left)
     if (!welcome) {
       // Banned, removed, already gone or never in: off their own list, and nothing else. The same answer for all of them,
       // the ban and the membership stay as they are. Whoever runs the place is still refused.
-      if (pathname === '/api/leave' && claim && !member?.admin) {
+      if (pathname === '/api/leave' && claim && !runsIt) {
         given.onLeft?.(claim.account)
         return new Response(null, { status: 204, headers })
       }
       return new Response(null, { status: 403, headers })
     }
     if (pathname === '/api/leave') {
-      // Whoever runs the place deletes it: leaving would leave it to nobody.
       // Regular signed-in accounts may also leave the shared open hub (even before their first WS visit) and rejoin anytime.
-      if (member?.admin) return new Response(null, { status: 403, headers })
+      if (runsIt) return new Response(null, { status: 403, headers })
       if (member && !member.left) {
         store.setLeft(member.id, true)
         place.voice.putOut(member.id, 'left')

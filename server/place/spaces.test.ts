@@ -55,13 +55,13 @@ async function person(port: number, host: string, name: string, extra: { account
 }
 
 /** One device on the front desk (home): what it is told of one's spaces. */
-async function homeOf(port: number, account: string) {
+async function homeOf(port: number, account: string, device?: { kind: 'desktop' }) {
   const socket = new WebSocket(`ws://localhost:${port}/api/home`, { headers: { host: 'new.places.test' } } as unknown as string[])
   const inbox: HomeServer[] = []
   socket.onmessage = (event) => { inbox.push(JSON.parse(String(event.data)) as HomeServer) }
   await new Promise((resolve) => { socket.onopen = resolve })
   const send = (message: HomeClient): void => socket.send(JSON.stringify(message))
-  send({ t: 'hello', pass: await pass(account, account, 'new.places.test') })
+  send({ t: 'hello', pass: await pass(account, account, 'new.places.test'), ...(device ? { device } : {}) })
   /** The list as last said, once it says what is wanted. */
   const spaces = async (wanted: (list: { slug: string; kind: string; name?: string; icon?: string; access?: string; owner?: boolean; unread?: number; mentions?: number }[]) => boolean): Promise<{ slug: string; kind: string; name?: string; icon?: string; access?: string; owner?: boolean; unread?: number; mentions?: number }[]> => {
     const end = Date.now() + 3000
@@ -301,15 +301,17 @@ async function phoneAndPublic(run: (with_: {
   host: string
   dir: string
   ben: Awaited<ReturnType<typeof person>>
+  /** Lea's computer, open too. */
+  desk: () => Promise<Awaited<ReturnType<typeof homeOf>>>
   /** Lea comes in, and goes: her member id there. */
   visit: () => Promise<string>
   heard: (word: string) => Promise<string[]>
   told: string[]
   db: <T>(use: (db: Database) => T) => T
-}) => Promise<void>): Promise<void> {
+}) => Promise<void>, more: Parameters<typeof hub>[0] = {}): Promise<void> {
   const told: string[] = []
   const dir = folder()
-  const one = hub({ data: dir, presenceGraceMs: 0, push: { send: async (_device, words) => { told.push(words.body); return { result: 'sent' as const } } } })
+  const one = hub({ ...more, data: dir, presenceGraceMs: 0, push: { send: async (_device, words) => { told.push(words.body); return { result: 'sent' as const } } } })
   const open: { close: () => void }[] = []
   try {
     const home = await homeOf(one.server.port, 'a-lea')
@@ -342,7 +344,13 @@ async function phoneAndPublic(run: (with_: {
       const kept = new Database(join(dir, 'home', 'home.db'), { readwrite: true })
       try { return use(kept) } finally { kept.close() }
     }
-    await run({ at: one.at, home, host, dir, ben, visit, heard, told, db })
+    const desk = async () => {
+      const it = await homeOf(one.server.port, 'a-lea', { kind: 'desktop' })
+      open.push(it)
+      await it.spaces(() => true)
+      return it
+    }
+    await run({ at: one.at, desk, home, host, dir, ben, visit, heard, told, db })
   } finally {
     for (const it of open) it.close()
     await one.server.stop()
@@ -410,6 +418,34 @@ test('an event one is invited to puts its server on the list too', () => phoneAn
   await Bun.sleep(100)
   expect(told.some((line) => line.includes('Jam'))).toBe(true)
 }))
+
+test('an event of a server with voice rooms only, held for the phone, does not ring once one has left, nor puts it back', () => phoneAndPublic(async ({ at, desk, home, host, dir, ben, visit, told }) => {
+  const lea = await visit()
+  await home.spaces((list) => list.length === 1)
+  // No text room to tell it in.
+  const place = new Database(join(dir, 'places', 'open-mic', 'rooftop.db'), { readwrite: true })
+  place.run("DELETE FROM channels WHERE kind = 'text'")
+  place.close()
+  const invite = (title: string): void => ben.send({ t: 'event_create', title, startAt: Date.now() + 2 * 3600_000, locationKind: 'external', location: 'The bar', invitedMemberIds: [lea] })
+  // At her computer, the phone waits, then rings.
+  const computer = await desk()
+  computer.send({ t: 'desk', state: 'active', ago: 0 })
+  await Bun.sleep(50)
+  invite('Jam')
+  await Bun.sleep(150)
+  expect(told.some((line) => line.includes('Jam'))).toBe(false)
+  await Bun.sleep(600)
+  expect(told.some((line) => line.includes('Jam'))).toBe(true)
+  // The same, left meanwhile.
+  computer.send({ t: 'desk', state: 'active', ago: 0 })
+  await Bun.sleep(50)
+  invite('Encore')
+  await Bun.sleep(150)
+  expect((await at(host, '/api/leave', { method: 'POST', body: await pass('a-lea', 'Lea', host) })).status).toBe(204)
+  await Bun.sleep(700)
+  expect(told.some((line) => line.includes('Encore'))).toBe(false)
+  await home.spaces((list) => list.length === 0)
+}, { deskHold: { locked: 100, idle: 500 } }))
 
 for (const op of ['ban', 'remove'] as const) {
   test(`after a ${op}, a server never comes back on the list, and leaving takes it off without undoing the ${op}`, () => phoneAndPublic(async ({ at, home, host, dir, ben, visit, heard }) => {
@@ -808,6 +844,35 @@ test('server owner can transfer ownership to a member with an account, updating 
   lea.socket.close()
   benHome.close()
   leaHome.close()
+  await server.stop()
+})
+
+test('whoever owns a server cannot leave it: by its owner role, or Rooftop itself for its platform owner, come in or not', async () => {
+  const dir = folder()
+  const { server, at, create } = hub({ data: dir })
+  server.admin.setRole('system', 'a-boss', 'owner')
+  const leave = async (host: string, account: string, name: string) => (await at(host, '/api/leave', { method: 'POST', body: await pass(account, name, host) })).status
+  const hubHost = 'hub.places.test'
+  // The first one in administers the hub: its platform owner is neither its `admin` nor even a member.
+  const lea = await person(server.port, hubHost, 'Lea', { account: await pass('a-lea', 'Lea', hubHost) })
+  await lea.next('welcome')
+  expect(await leave(hubHost, 'a-boss', 'Boss')).toBe(403)
+  const boss = await person(server.port, hubHost, 'Boss', { account: await pass('a-boss', 'Boss', hubHost) })
+  await boss.next('welcome')
+  expect(await leave(hubHost, 'a-boss', 'Boss')).toBe(403)
+  // Elsewhere, they leave like anyone; whoever holds the owner role does not.
+  await create('Open Mic', 'a-ben', 'public')
+  const host = 'open-mic.places.test'
+  const inIt = await person(server.port, host, 'Boss', { account: await pass('a-boss', 'Boss', host) })
+  await inIt.next('welcome')
+  const tom = await person(server.port, host, 'Tom', { account: await pass('a-tom', 'Tom', host) })
+  const { me } = await tom.next('welcome')
+  const place = new Database(join(dir, 'places', 'open-mic', 'rooftop.db'), { readwrite: true })
+  place.run("INSERT INTO member_roles (member_id, role_id) VALUES (?, 'owner')", [me])
+  place.close()
+  expect(await leave(host, 'a-tom', 'Tom')).toBe(403)
+  expect(await leave(host, 'a-boss', 'Boss')).toBe(204)
+  for (const one of [lea, boss, inIt, tom]) one.socket.close()
   await server.stop()
 })
 
