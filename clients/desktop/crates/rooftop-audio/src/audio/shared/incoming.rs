@@ -1,10 +1,14 @@
 //! Puts the sound that arrives from friends and shared screens in their queues.
 
-use std::{collections::HashSet, sync::atomic::Ordering};
+use std::{collections::HashSet, sync::atomic::Ordering, time::Instant};
 
-use crate::audio::peer::buffer::{
-    MAX_PEER_BUFFER_SAMPLES, PEER_PREBUFFER_FRAMES, PEER_REPRIME_SILENCE_FRAMES, PEER_TRIM_FRAMES,
-    PeerAudioBuf,
+use crate::audio::peer::{
+    PeerVoice,
+    buffer::{
+        MAX_PEER_BUFFER_SAMPLES, PEER_PREBUFFER_FRAMES, PEER_REPRIME_SILENCE_FRAMES,
+        PEER_TRIM_FRAMES, PeerAudioBuf,
+    },
+    speaking::is_loud,
 };
 use rooftop_core::store::ListenPrefs;
 use super::AudioShared;
@@ -75,14 +79,24 @@ impl AudioShared {
             buf.push(samples, src_rate, ch);
             self.trim(buf);
         } else {
+            // Before the lock: the loudspeaker waits for it.
+            let loud = is_loud(samples);
             let mut mixer = self.mixer.lock();
-            let buf = &mut mixer.entry(peer_id.to_string()).or_default().buf;
+            let PeerVoice { buf, speaking, .. } = mixer.entry(peer_id.to_string()).or_default();
+            speaking.hear(loud, Instant::now());
             buf.push(samples, src_rate, ch);
             self.trim(buf);
         }
         let peak = samples.iter().map(|s| s.saturating_abs() as u32).max().unwrap_or(0);
         self.remote_peak_pcm.fetch_max(peak, Ordering::Relaxed);
         self.frames_recv.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The friends whose voice arrives now, or did a moment ago.
+    pub fn who_is_speaking(&self) -> HashSet<String> {
+        let now = Instant::now();
+        let mixer = self.mixer.lock();
+        mixer.iter().filter(|(_, p)| p.speaking.is_on(now)).map(|(id, _)| id.clone()).collect()
     }
 
     /// Too much sound is waiting: the friend would be heard late.

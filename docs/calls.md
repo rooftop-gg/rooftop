@@ -72,6 +72,7 @@ Rules, each learned from a failure below:
 
 | What people lived | Why | Where | Kept by |
 | --- | --- | --- | --- |
+| Someone talks, all hear them, and their ring stays off, above all with noise behind them | Desktop and phones went by the media server's list, which leaves out a voice under -35 dBFS, as one cleaned of its noise often is. Desktop now goes by the sound that arrives, and the media server counts from -50 | Desktop, iPhone, Android, web | `tests/quiet-voice.mjs`; `clients/desktop/crates/rooftop-audio/src/audio/peer/speaking.rs` › a_voice_under_the_media_servers_level_is_loud_and_what_is_not_heard_is_not |
 | Talking to nobody after unplugging a microphone | The cleaned sound never ends, so the microphone looked alive | Web | `tests/mic-cut.mjs`; `tests/mic-unplugged.mjs` |
 | Talking to nobody after a microphone is lost while it opens | The call did not have it yet, and nobody took another | Web | `tests/mic-cut.mjs` |
 | The microphone opens and never sends a sound | A virtual or sleeping device | Windows, Linux | `clients/desktop/crates/rooftop-audio/src/audio/mic/fallback.rs` › a_silent_input_is_replaced_by_the_next_one_that_has_not_been_silent |

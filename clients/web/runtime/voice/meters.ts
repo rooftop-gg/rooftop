@@ -3,8 +3,11 @@ import { VOICE_ACTIVITY_EVERY_MS } from '../../../../shared/protocol'
 import { openAudioContext, safeResumeAudioContext } from './audio'
 import type { Call, Voice } from './types'
 
-/** A voice is speaking above this, in RTP audio level (0 silence to 1 full scale), or its dBFS. */
-const SPEAKING_LEVEL = 0.012
+/**
+ * A voice is speaking above this, in RTP audio level (0 silence to 1 full scale), or its dBFS. The level is -50 dBFS,
+ * as on desktop: at -38 a voice cleaned of the noise behind it was heard and never lit.
+ */
+const SPEAKING_LEVEL = 0.003
 const SPEAKING_DB = -52
 
 /** And stays lit this long after its last loud frame, so a sentence does not flicker. */

@@ -92,6 +92,9 @@ fn cut_cause(said: &str) -> &'static str {
     }
 }
 
+/// As often as the web looks.
+const WHO_SPEAKS_EVERY: std::time::Duration = std::time::Duration::from_millis(60);
+
 /// Periodic safety check: if any remote microphone or watched screen
 /// track is still unsubscribed after SDP negotiation (e.g. race with
 /// local publish or late SetWatchedStreams), re-request subscription.
@@ -141,6 +144,8 @@ impl RoomListener {
         health_check.tick().await;
         let mut unread_look = tokio::time::interval(std::time::Duration::from_secs(1));
         unread_look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut who_speaks = tokio::time::interval(WHO_SPEAKS_EVERY);
+        who_speaks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         self.tell_the_encoders_once();
 
         loop {
@@ -151,6 +156,10 @@ impl RoomListener {
                 }
                 _ = unread_look.tick(), if !self.unread.is_empty() => {
                     self.look_at_unread().await;
+                    continue;
+                }
+                _ = who_speaks.tick(), if !self.peers.is_empty() => {
+                    self.look_who_speaks();
                     continue;
                 }
                 _ = self.watched_resync.notified() => {
@@ -178,9 +187,6 @@ impl RoomListener {
                     participant,
                 } => self.track_unpublished(publication, participant),
                 RoomEvent::ParticipantDisconnected(p) => self.participant_disconnected(p),
-                RoomEvent::ActiveSpeakersChanged { speakers } => {
-                    self.active_speakers_changed(speakers)
-                }
                 RoomEvent::TrackSubscribed {
                     track,
                     publication,
@@ -261,6 +267,10 @@ impl RoomListener {
         if let Some(engine) = self.e2ee.lock().as_mut() {
             engine.set_live_peers(&self.room, self.peers.keys().cloned());
         }
+        self.show_peers();
+    }
+
+    fn show_peers(&self) {
         let _ = self.evt_tx.send(MediaEvent::PeersChanged(
             self.peers.values().cloned().collect(),
         ));
@@ -283,12 +293,18 @@ impl RoomListener {
         }
     }
 
-    fn active_speakers_changed(&mut self, speakers: Vec<Participant>) {
-        let active_ids: Vec<String> = speakers.iter().map(|s| s.identity().0).collect();
+    /// Lights whoever is heard, from the sound that arrives and not from the media server's list.
+    fn look_who_speaks(&mut self) {
+        let heard = self.audio_shared.who_is_speaking();
+        let mut changed = false;
         for peer in self.peers.values_mut() {
-            peer.speaking = active_ids.contains(&peer.id);
+            let speaking = heard.contains(&peer.id);
+            changed |= speaking != peer.speaking;
+            peer.speaking = speaking;
         }
-        self.peers_changed();
+        if changed {
+            self.show_peers();
+        }
     }
 
     fn track_muted(&mut self, participant: Participant, publication: TrackPublication) {

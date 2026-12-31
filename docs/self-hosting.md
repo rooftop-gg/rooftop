@@ -233,6 +233,15 @@ ROOFTOP_MEDIA_REGION_LABEL=Europe
 ROOFTOP_MEDIA_REGIONS=[{"id":"ap-singapore","label":"Singapore","url":"https://lk-sg.example.com","clientUrl":"wss://lk-sg.example.com","key":"API...","secret":"..."}]
 ```
 
+In the configuration of each remote `livekit-server`, set the same levels as the one Rooftop starts itself. Without them, the phones do not show a quiet voice as speaking, though everyone hears it:
+
+```yaml
+audio:
+  active_level: 50
+  min_percentile: 40
+  update_interval: 300
+```
+
 Once 2 or more regions are configured, room admins see a **Voice region** selector in every voice room's settings (`Auto` or any configured region). Switching a live room's region seamlessly reconnects seated participants to the new SFU without leaving the room.
 
 ## Autonomous Regional Hosts & Node Monitoring (Optional)

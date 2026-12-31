@@ -843,6 +843,11 @@ export function startMedia(options: MediaOptions): Media {
         ...(ip ? [`  node_ip: ${ip}`, '  use_external_ip: false', ...(ip.startsWith('127.') ? ['  enable_loopback_candidate: true'] : [])] : both && quick < 2 ? ['  use_external_ip: true', '  advertise_internal_ip: true'] : ['  use_external_ip: false']),
         'audio:',
         '  active_red_encoding: true',
+        // Who the phones show speaking. By default a voice under -35 dBFS never is, though everyone hears it: one
+        // cleaned of the noise behind it often is. Loud for 40 % of the 300 ms, or it is a click or a key, not a voice.
+        '  active_level: 50',
+        '  min_percentile: 40',
+        '  update_interval: 300',
         'video:',
         '  dynacast_pause_delay: 3s',
         'keys:',

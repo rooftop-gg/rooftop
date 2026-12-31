@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Le cercle vert s'allume pour toute voix qu'on entend, même basse ou avec du bruit derrière.",
+      "en": "The green ring lights up for every voice you hear, even a quiet one or one with noise behind it.",
+      "es": "El círculo verde se enciende con cada voz que oyes, aunque sea baja o tenga ruido de fondo.",
+      "es-419": "El círculo verde se enciende con cada voz que escuchas, aunque sea baja o tenga ruido de fondo.",
+      "pt": "O círculo verde acende para toda voz que você ouve, mesmo baixa ou com barulho ao fundo.",
+      "pt-PT": "O círculo verde acende para cada voz que ouves, mesmo baixa ou com ruído de fundo.",
+      "de": "Der grüne Ring leuchtet bei jeder Stimme, die du hörst, auch bei leisen oder mit Lärm im Hintergrund.",
+      "ja": "声が小さくても、周りに雑音があっても、聞こえている人には緑の輪が点灯します。",
+      "zh-CN": "只要能听到对方说话，绿圈就会亮起，声音小或有背景噪音也一样。",
+      "zh-TW": "只要聽得到對方說話，綠圈就會亮起，聲音小或有背景噪音也一樣。",
+      "ar": "تضيء الدائرة الخضراء مع كل صوت تسمعه، حتى لو كان خافتًا أو خلفه ضجيج."
+    }
+  ]
+}
