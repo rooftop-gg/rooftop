@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Le bouton Administration des réglages ouvre désormais le panneau d'administration auto-hébergé au lieu d'une page 404.",
+      "en": "The Administration button in Settings now opens your self-hosted admin panel instead of a 404.",
+      "es": "El botón Administración de Ajustes ahora abre tu panel de administración autoalojado en lugar de un 404.",
+      "es-419": "El botón Administración en Ajustes ahora abre tu panel de administración autoalojado en lugar de un error 404.",
+      "pt": "O botão Administração nas Configurações agora abre seu painel de administração auto-hospedado em vez de um 404.",
+      "pt-PT": "O botão Administração nas Definições abre agora o teu painel de administração alojado localmente em vez de um 404.",
+      "de": "Die Schaltfläche Administration in den Einstellungen öffnet jetzt deine selbst gehostete Verwaltung statt einer 404-Seite.",
+      "ja": "設定の「Administration」ボタンが、404 ページではなくセルフホストの管理パネルを開くようになりました。",
+      "zh-CN": "设置中的“Administration”按钮现在会打开你的自托管管理面板，而不是 404 页面。",
+      "zh-TW": "設定中的「Administration」按鈕現在會開啟你的自架管理面板，而不是 404 頁面。",
+      "ar": "زر Administration في الإعدادات يفتح الآن لوحة إدارة سيرفرك المستضاف ذاتيًا بدل صفحة 404."
+    }
+  ]
+}

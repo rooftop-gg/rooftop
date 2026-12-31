@@ -14,7 +14,7 @@ import {
   accountState, activeSettingsTab, openTeamPage, agentCards, askDeletion, card, devicesCard, devicesError, devicesLoaded, devicesLoading, e2eeVaultCard, feedbackUi, friendsProfileState, frontFeedbackAvailable, home,
   isStandaloneServer, isStreamerMode, keysState, kw, maskEmail, me, notesOpen, notificationsCards, online,
   paint, pairCode, pairLoading, pairReviewCard, prefsCards, profileCards, rulesAddress, runMeters,
-  setNotes, setRow, setStreamerMode, settingsControlsState, type SettingsTab,
+  serverSettings, setNotes, setRow, setStreamerMode, settingsControlsState, type SettingsTab,
   sureAct, switchAccount, switchRow, syncRoute, tr, unblockHomePerson, voiceCards, warn,
 } from '../index'
 
@@ -758,7 +758,13 @@ export function paintSettings(opts?: { scrollTo?: SettingsTab; smooth?: boolean;
     const adminBadge = make('i', 'sec-ico sec-ico-violet')
     adminBadge.innerHTML = icon('shield')
     adminBtn.append(adminBadge, make('span', '', tr('Administration', 'Administration')))
-    adminBtn.addEventListener('click', () => openTeamPage())
+    adminBtn.addEventListener('click', () => {
+      // Standalone self-hosted servers do not serve the hosted /admin page: their admin
+      // controls live in Server settings (Self-hosted VPS tabs). The server's own
+      // standalone flag is false on hosted infrastructure and admin extension hosts.
+      if (net.info?.standalone) serverSettings.openModal({ tab: 'hosting_auth' })
+      else openTeamPage()
+    })
     nav.append(adminBtn)
   }
   utils.append(...(frontFeedbackAvailable ? [fbUtil] : []), wnUtil)
