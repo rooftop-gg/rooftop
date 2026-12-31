@@ -26,6 +26,10 @@ fn spaces_read_as_the_hub_sends_them() {
         home_command_to_json(HomeCommand::SpaceOrder(vec!["squad".into(), "hub".into()])),
         Some(serde_json::json!({ "t": "space_order", "order": ["squad", "hub"] }))
     );
+    assert_eq!(
+        home_command_to_json(HomeCommand::SpaceDrop("cles".into())),
+        Some(serde_json::json!({ "t": "space_drop", "slug": "cles" }))
+    );
     let friend: FriendPerson = serde_json::from_value(serde_json::json!({
         "id": "u1", "name": "Alice", "unread": 0, "lastAt": 1734789000000u64
     })).unwrap();

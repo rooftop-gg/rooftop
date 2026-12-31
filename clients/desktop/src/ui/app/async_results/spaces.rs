@@ -112,6 +112,9 @@ impl RooftopApp {
                 if is_hub {
                     self.store.hub_left = true;
                     self.store.save();
+                } else {
+                    // A regional server does not hold the list: said here too.
+                    let _ = self.home_cmd_tx.send(HomeCommand::SpaceDrop(slug.clone()));
                 }
                 if self.current_space_slug().as_deref() == Some(slug.as_str()) {
                     // Left from « Découvrir » or a conversation: we stay there.

@@ -44,5 +44,8 @@ class HomeRefusalTest {
         // The other requests still wait for it.
         home.leaveCall()
         assertEquals(1, queue.size)
+        // A server left while offline still goes off the list.
+        home.dropSpace("guild")
+        assertEquals("""{"t":"space_drop","slug":"guild"}""", queue.last())
     }
 }

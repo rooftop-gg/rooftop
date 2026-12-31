@@ -711,6 +711,19 @@ fn ui_guardrail_leave_and_rejoin_official_hub() {
             }
         }
         assert!(disconnected_view, "leaving Hub must send NetCommand::DisconnectView");
+        // A regional server does not hold the list: Home is told, for any server but the Hub.
+        let dropped = |b: &mut Bench| {
+            std::iter::from_fn(|| b.home_rx.try_recv().ok())
+                .filter_map(|cmd| if let HomeCommand::SpaceDrop(slug) = cmd { Some(slug) } else { None })
+                .collect::<Vec<_>>()
+        };
+        assert!(dropped(&mut b).is_empty(), "leaving Hub is not a dropped server");
+        b.window.update(|this, _, _| {
+            let cur_epoch = this.http.current_auth_epoch();
+            this.on_space_left("squad".into(), cur_epoch, Err("owner".into()));
+            this.on_space_left("squad".into(), cur_epoch, Ok(()));
+        });
+        assert_eq!(dropped(&mut b), ["squad"]);
         b.window.read(|this, _| {
             assert!(this.store.hub_left);
             assert!(this.active_server_url.is_empty());

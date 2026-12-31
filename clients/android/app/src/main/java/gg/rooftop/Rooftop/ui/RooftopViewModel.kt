@@ -494,7 +494,7 @@ internal fun RooftopUiState.withoutServer(slug: String): RooftopUiState {
     )
 }
 
-/** Oneself in a server, as last seen on this phone: on screen, else as [kept]. */
+/** Oneself in a server, as last seen: on screen, else as [kept]. */
 internal fun RooftopUiState.meIn(slug: String, kept: (String) -> ActiveSpaceState?): Member? {
     val space = activeSpace.takeIf { it.slug.equals(slug, ignoreCase = true) } ?: kept(slug)
     return space?.members?.firstOrNull { it.id == space.meMemberId }
@@ -2865,6 +2865,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         leavingServer = viewModelScope.launch {
             when (http.leavePlace(slug, base)) {
                 in 200..299 -> {
+                    if (!slug.equals(OFFICIAL_SLUG, ignoreCase = true)) homeSocket.dropSpace(slug)
                     serverGone(slug, base)
                     onDone(null)
                 }
@@ -2874,9 +2875,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun meIn(slug: String): Member? = _ui.value.meIn(slug) {
-        getSpaceMemoryCache(it) ?: hydrateSpaceFromDisk(currentAccountKey(), it.lowercase(), addressOf(it))
-    }
+    /** Asked while drawing: memory only, never the disk nor a message to decrypt. */
+    fun meIn(slug: String): Member? = _ui.value.meIn(slug, ::getSpaceMemoryCache)
 
     /** One is no longer in it: nothing is kept of it, nor left on screen. */
     private fun serverGone(slug: String, base: String) {
