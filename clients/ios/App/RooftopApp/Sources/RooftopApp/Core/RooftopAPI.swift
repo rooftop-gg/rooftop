@@ -829,7 +829,8 @@ public final class RooftopAPI: @unchecked Sendable {
         guard totalSize > 0 else {
             throw RooftopAPIError.upload(UploadRefusal.empty.text(L10n(store.effectiveLang)), .empty, 400)
         }
-        guard totalSize <= Int64(RooftopConfig.uploadMaxBytes) else {
+        let maxAllowed = max(Int64(RooftopConfig.uploadMaxBytes), Int64(10_240) * 1024 * 1024)
+        guard totalSize <= maxAllowed else {
             throw RooftopAPIError.upload(UploadRefusal.tooLarge.text(L10n(store.effectiveLang)), .tooLarge, 413)
         }
         let origin = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -1350,6 +1351,11 @@ public final class RooftopAPI: @unchecked Sendable {
             "passkey": auth.passkey,
         ])
         _ = try await hostingRequest(baseURL: baseURL, path: "/api/server/hosting/auth-methods", method: "POST", uploadToken: uploadToken, body: body)
+    }
+
+    public func saveHostingUploadLimit(baseURL: String, uploadToken: String, maxMb: Int) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["maxMb": maxMb])
+        _ = try await hostingRequest(baseURL: baseURL, path: "/api/server/hosting/upload-limit", method: "POST", uploadToken: uploadToken, body: body)
     }
 
     public func saveHostingSmtp(baseURL: String, uploadToken: String, req: HostingSmtpSaveRequest) async throws {

@@ -3609,25 +3609,35 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// Disk-backed file preparation (up to 500 MiB for videos, 100 MiB for other files): never buffers 500 MiB in RAM.
+    /// Effective per-file upload cap for public files on the active server (default 500 MiB; operator-configurable on self-hosted).
+    var activeUploadLimitBytes: Int64 {
+        if let configured = serverInfo.uploadMaxBytes, configured > 0 {
+            return configured
+        }
+        return Int64(RooftopConfig.uploadMaxBytes)
+    }
+
+    /// Disk-backed file preparation (unified server limit for all public files; default 500 MiB): never buffers large files in RAM.
     func sendableFile(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (kept: OutgoingFiles.Kept, name: String, mimeType: String) {
         let isVideo = mimeType.hasPrefix("video/")
-        let limit = isVideo ? RooftopConfig.uploadMaxBytes : RooftopConfig.uploadStandardMaxBytes
-        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        let isImage = mimeType.hasPrefix("image/")
+        let limit = isImage ? min(activeUploadLimitBytes, Int64(RooftopConfig.uploadStandardMaxBytes)) : activeUploadLimitBytes
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
         let ext = (name as NSString).pathExtension.lowercased()
         guard size > limit else {
             return (try OutgoingFiles.Kept(copyingFileAt: url, ext: ext), name, mimeType)
         }
+        let maxMb = max(1, Int(limit / (1024 * 1024)))
         guard isVideo else {
-            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max 100 Mo)", "File too large (max 100 MB)"))
+            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max \(maxMb) Mo)", "File too large (max \(maxMb) MB)"))
         }
         do {
-            let lighter = try await VideoFitter.fit(url, limit: limit - 4096, progress: progress)
+            let lighter = try await VideoFitter.fit(url, limit: Int(min(limit, Int64(Int.max))) - 4096, progress: progress)
             defer { try? FileManager.default.removeItem(at: lighter) }
             let mp4Name = (name as NSString).deletingPathExtension + ".mp4"
             return (try OutgoingFiles.Kept(copyingFileAt: lighter, ext: "mp4"), mp4Name, "video/mp4")
         } catch VideoFitter.Failure.tooLong {
-            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour 500 Mo", "Video too long for 500 MB"))
+            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour \(maxMb) Mo", "Video too long for \(maxMb) MB"))
         } catch VideoFitter.Failure.unreadable {
             throw RooftopAPIError.serverError(l10n.t("Impossible de lire la vidéo", "Could not read video"))
         }
@@ -3636,18 +3646,20 @@ public final class AppModel: ObservableObject {
     /// A file of the phone as it can leave: the video too heavy for the server made lighter, anything else as it is.
     func sendable(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (data: Data, name: String, mimeType: String) {
         let isVideo = mimeType.hasPrefix("video/")
-        let limit = isVideo ? RooftopConfig.uploadMaxBytes : RooftopConfig.uploadStandardMaxBytes
-        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        let isImage = mimeType.hasPrefix("image/")
+        let limit = isImage ? min(activeUploadLimitBytes, Int64(RooftopConfig.uploadStandardMaxBytes)) : activeUploadLimitBytes
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
         guard size > limit else { return (try Data(contentsOf: url), name, mimeType) }
+        let maxMb = max(1, Int(limit / (1024 * 1024)))
         guard isVideo else {
-            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max 100 Mo)", "File too large (max 100 MB)"))
+            throw RooftopAPIError.serverError(l10n.t("Fichier trop lourd (max \(maxMb) Mo)", "File too large (max \(maxMb) MB)"))
         }
         do {
-            let lighter = try await VideoFitter.fit(url, limit: limit - 4096, progress: progress)
+            let lighter = try await VideoFitter.fit(url, limit: Int(min(limit, Int64(Int.max))) - 4096, progress: progress)
             defer { try? FileManager.default.removeItem(at: lighter) }
             return (try Data(contentsOf: lighter), (name as NSString).deletingPathExtension + ".mp4", "video/mp4")
         } catch VideoFitter.Failure.tooLong {
-            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour 500 Mo", "Video too long for 500 MB"))
+            throw RooftopAPIError.serverError(l10n.t("Vidéo trop longue pour \(maxMb) Mo", "Video too long for \(maxMb) MB"))
         } catch VideoFitter.Failure.unreadable {
             throw RooftopAPIError.serverError(l10n.t("Impossible de lire la vidéo", "Could not read video"))
         }

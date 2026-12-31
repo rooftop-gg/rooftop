@@ -19,6 +19,7 @@ import {
   type Channel,
   type FileRef,
   type Message,
+  UPLOAD_E2EE_MAX,
   UPLOAD_MAX,
 } from '../../../../shared/protocol'
 import type { MessagePersona } from '../../../../shared/profiles'
@@ -1066,6 +1067,7 @@ export async function sendStagedWithE2ee(params: {
       blob: Blob
       meta: { name: string; mime: string; width?: number; height?: number; spoiler?: boolean; alt?: string }
     }> = []
+    const e2eeCap = Math.min(channel ? (net.info?.uploadMaxBytes ?? UPLOAD_MAX) : UPLOAD_MAX, UPLOAD_E2EE_MAX)
     for (const [index, item] of items.entries()) {
       let blob: Blob = item.file
       let width = item.width
@@ -1073,14 +1075,14 @@ export async function sendStagedWithE2ee(params: {
       let mime = item.file.type || 'application/octet-stream'
       let name = item.file.name
       if (item.image) {
-        if (width && height && item.file.size <= UPLOAD_MAX) {
+        if (width && height && item.file.size <= e2eeCap) {
           // Already prepared & EXIF-stripped by `file-outbox.ts:ready()`: avoid double compression.
           name = replaceFileExtensionForMime(name, mime)
         } else {
           // Re-encode & strip EXIF locally BEFORE client-side AES-256-GCM encryption!
           const picture = await prepare(item.file).catch((error: unknown) => about(index)(Object.assign(new Error(String(error)), { code: 'bad_picture' })))
           URL.revokeObjectURL(picture.url)
-          if (picture.blob.size > UPLOAD_MAX) throw Object.assign(new Error('too large'), { status: 413, index })
+          if (picture.blob.size > e2eeCap) throw Object.assign(new Error('too large'), { status: 413, max: e2eeCap, index })
           blob = picture.blob
           width = picture.width
           height = picture.height
@@ -1088,7 +1090,7 @@ export async function sendStagedWithE2ee(params: {
           name = replaceFileExtensionForMime(name, mime)
         }
       } else {
-        if (item.file.size > UPLOAD_MAX) throw Object.assign(new Error('too large'), { status: 413, index })
+        if (item.file.size > e2eeCap) throw Object.assign(new Error('too large'), { status: 413, max: e2eeCap, index })
         if (item.video && (!width || !height)) {
           const meta = await probeVideoMeta(item.file)
           if (meta.width && meta.height) { width = meta.width; height = meta.height }

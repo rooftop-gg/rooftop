@@ -2472,11 +2472,14 @@ public struct ChatView: View {
         let isVideo = mime.hasPrefix("video/")
         let symbol = mime.hasPrefix("image/") ? "photo" : isVideo ? "film" : mime.hasPrefix("audio/") ? "waveform" : "doc"
         let secured = url.startAccessingSecurityScopedResource()
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         if secured { url.stopAccessingSecurityScopedResource() }
-        let limit = isVideo ? RooftopConfig.uploadMaxBytes : RooftopConfig.uploadStandardMaxBytes
+        let limit = mime.hasPrefix("image/")
+            ? min(app.activeUploadLimitBytes, Int64(RooftopConfig.uploadStandardMaxBytes))
+            : app.activeUploadLimitBytes
         if size > limit, !isVideo, !(isCompressibleImage && size <= 64 * 1024 * 1024) {
-            app.showToast(app.l10n.t("Fichier trop lourd (max 100 Mo)", "File too large (max 100 MB)"))
+            let maxMb = max(1, Int(limit / (1024 * 1024)))
+            app.showToast(app.l10n.t("Fichier trop lourd (max \(maxMb) Mo)", "File too large (max \(maxMb) MB)"))
             return
         }
         attach(name: url.lastPathComponent, symbol: symbol) { [app] progress in

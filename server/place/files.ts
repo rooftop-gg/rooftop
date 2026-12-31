@@ -3,24 +3,26 @@ import { join } from 'node:path'
 import { stripImageMetadata } from '../../shared/image-meta'
 import {
   cleanFileName, fileExt, isImageType, isSpoilerFileName, isVideoType,
-  maxUploadBytesFor, UPLOAD_INFLIGHT_MAX, type FileRef,
+  maxUploadBytesFor, UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, type FileRef,
 } from '../../shared/protocol'
 import { acquireUploadSlot, mediaExtension } from '../files/blob'
-import { handleDirectUpload } from '../files/direct-upload'
+import { handleDirectUpload, handleLocalUploadPart } from '../files/direct-upload'
 import { attachmentType } from '../files/kinds'
 import { extractVideoPoster } from '../files/poster'
 import { probeVideoDimensions } from '../files/range'
 import { scanUpload } from '../files/scan'
 import { StorageCapGuard, UploadQuotaTracker, storageCapBytesFromEnv } from '../files/upload-quota'
 import { serverError } from '../services/zenhook'
-import { trustedRecordedClientIp } from './request'
+import { originOf, trustedRecordedClientIp } from './request'
 import type { Place } from './types'
 
 /** The files posted here: taken in, checked, kept, and served. */
 export const openFiles = (place: Place) => {
   const { given, store, filesDir, uploads } = place
+  const serverUploadMax = (): number => given.getUploadMaxBytes?.() ?? UPLOAD_MAX
 
   const quota = new UploadQuotaTracker({
+    getMaxFileBytes: serverUploadMax,
     readUsed30d: (author, sinceMs) => store.memberFileBytesSince(author, sinceMs),
   })
   const storageCap = new StorageCapGuard({
@@ -37,22 +39,36 @@ export const openFiles = (place: Place) => {
     return salt
   }
   /** A file posted by a connected member: kept under the digest of its bytes, so the same one is kept once. */
-  const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '86400' }
+  const CORS = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS',
+    'Access-Control-Expose-Headers': 'ETag',
+    'Access-Control-Max-Age': '86400',
+  }
   async function upload(request: Request, url: URL, opts?: { member?: string; allowDirect?: boolean }): Promise<Response> {
     const answer = (status: number, body: unknown): Response => Response.json(body, { status, headers: CORS })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+    if (request.method === 'PUT' && url.searchParams.get('upload_part') === '1') {
+      const partRes = await handleLocalUploadPart(request, url, {
+        namespace: given.blobNamespace,
+        secret: ensureFileSalt(),
+        corsHeaders: CORS,
+      })
+      if (partRes) return partRes
+    }
     if (request.method !== 'POST') return answer(405, { error: 'POST a file' })
     const member = opts?.member ?? uploads.get((request.headers.get('authorization') ?? '').replace(/^Bearer /, ''))
     if (!member) return answer(401, { error: 'not connected' })
     const agentMode = Boolean(opts?.member)
     const clientIp = trustedRecordedClientIp(request)
-    const memberAccount = store.member(member)?.account ?? ''
-    const trusted = given.uploadTrusted ? (memberAccount ? given.uploadTrusted(memberAccount) : false) : true
+    const serverMaxBytes = serverUploadMax()
     const isDirectOp = opts?.allowDirect !== false && !agentMode && (url.searchParams.get('presign') === '1'
       || url.searchParams.get('presign_part') === '1'
       || url.searchParams.get('abort') === '1'
       || url.searchParams.get('confirm') === '1')
     if (isDirectOp) {
+      const publicOrigin = (given.url?.replace(/\/$/, '') || originOf(request))
       const directRes = await handleDirectUpload(request, url, {
         blob: given.blob,
         namespace: given.blobNamespace,
@@ -61,7 +77,8 @@ export const openFiles = (place: Place) => {
         member,
         quota,
         storageCap,
-        isTrusted: () => trusted,
+        serverMaxBytes,
+        publicEndpointUrl: `${publicOrigin}${url.pathname}`,
         ...(clientIp ? { clientIp } : {}),
         canEncrypt: () => store.channels().some((ch) => ch.kind === 'text' && ch.encrypted && place.rights.mayIn(member, ch.id)),
         commitFile: (ref, size, author) => store.addFile(ref, size, author),
@@ -70,9 +87,10 @@ export const openFiles = (place: Place) => {
       if (directRes) return directRes
     }
     // Atomic reservation BEFORE reading body prevents concurrent-upload quota races.
-    const postMax = maxUploadBytesFor({ trusted, direct: false })
+    const encryptedPost = !agentMode && url.searchParams.get('encrypted') === '1'
+    const postMax = maxUploadBytesFor({ serverMaxBytes, encrypted: encryptedPost, direct: false })
     const declaredLen = Number(request.headers.get('content-length') ?? 0)
-    if (declaredLen > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
+    if (declaredLen > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax })
     const capCheck = storageCap.check(declaredLen > 0 ? declaredLen : 0)
     if (!capCheck.ok) return answer(507, { error: capCheck.error, code: 'storage_cap_reached' })
     const reserved = quota.reserve(member, declaredLen > 0 ? declaredLen : postMax, clientIp)
@@ -86,7 +104,7 @@ export const openFiles = (place: Place) => {
     try {
       const bytes = new Uint8Array(await request.arrayBuffer())
       if (!bytes.length) return answer(400, { error: 'empty file', code: 'file_empty' })
-      if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
+      if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax })
       const actualCheck = lease.checkActual(bytes.length)
       if (!actualCheck.ok) return answer(429, { error: actualCheck.error })
       if (!agentMode && url.searchParams.get('encrypted') === '1') {

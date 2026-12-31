@@ -417,6 +417,8 @@ public struct ServerInfo: Codable, Equatable, Sendable {
     public var regions: [VoiceRegion]?
     /// True only on single self-hosted VPS instances (`!hosted && !adminExtension`).
     public var standalone: Bool?
+    /// Effective max bytes allowed per uploaded public file on this server (default 500 MiB).
+    public var uploadMaxBytes: Int64?
 
     public init(name: String = "Rooftop", about: String? = nil, icon: String? = nil, standalone: Bool? = nil) {
         self.name = name
@@ -445,6 +447,7 @@ public struct ServerInfo: Codable, Equatable, Sendable {
         gifs = try? c.decodeIfPresent(Bool.self, forKey: .gifs)
         regions = try? c.decodeIfPresent([VoiceRegion].self, forKey: .regions)
         standalone = try? c.decodeIfPresent(Bool.self, forKey: .standalone)
+        uploadMaxBytes = try? c.decodeIfPresent(Int64.self, forKey: .uploadMaxBytes)
     }
 }
 
@@ -526,12 +529,19 @@ public struct HostingHealth: Codable, Equatable, Sendable {
     public var voiceNodes: [HostingVoiceNode]
 }
 
+public struct HostingUploadLimit: Codable, Equatable, Sendable {
+    public var maxMb: Int
+    public var maxBytes: Int64
+    public var source: String?
+}
+
 public struct HostingSnapshot: Codable, Equatable, Sendable {
     public var version: String
     public var url: String
     public var upgradeCommand: String
     public var authMethods: HostingAuthMethods
     public var smtp: HostingSmtpConfig
+    public var uploadLimit: HostingUploadLimit?
     public var health: HostingHealth
     public var accounts: [HostingAccount]
 }

@@ -381,10 +381,10 @@ test('direct public upload rejects spoofed EXE/HTML and active-JS PDFs fail-clos
   }
 })
 
-test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abort', async () => {
+test('unified 500 MiB public limits, custom server limits, resumable multipart upload, local-disk multipart, and abort', async () => {
   const { createServer } = await import('node:net')
-  const { scanStreamWithClamd, verifyLargeVideoContainer } = await import('./scan')
-  const { UPLOAD_MAX, UPLOAD_PART_SIZE, UPLOAD_STANDARD_MAX, UPLOAD_UNTRUSTED_MAX } = await import('../../shared/protocol')
+  const { scanLargeZipFromRanges, scanStreamWithClamd, verifyLargeVideoContainer } = await import('./scan')
+  const { UPLOAD_E2EE_MAX, UPLOAD_MAX, UPLOAD_PART_SIZE } = await import('../../shared/protocol')
 
   // Multipart-capable in-memory blob store
   const objects = new Map<string, Uint8Array>()
@@ -477,27 +477,47 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
     answer: (status: number, body: unknown) => Response.json(body, { status }),
   }
 
-  // 1. Untrusted account (< 7 days or unverified) is strictly capped at 25 MiB.
-  const untrustedRes = await handleDirectUpload(new Request(preUrl.toString(), {
+  // 1. Uniform 500 MiB limit for ALL public file types (including ZIP/PDF/audio/3D) from day one.
+  const bigZipOk = await handleDirectUpload(new Request(preUrl.toString(), {
     method: 'POST',
-    body: JSON.stringify({ size: UPLOAD_UNTRUSTED_MAX + 1, name: 'clip.mp4', contentType: 'video/mp4' }),
-  }), preUrl, { ...baseCtx, isTrusted: () => false })
-  expect(untrustedRes?.status).toBe(413)
-  expect(await untrustedRes!.json()).toMatchObject({ code: 'file_too_large', max: UPLOAD_UNTRUSTED_MAX, trusted: false })
-
-  // 2. Trusted account: PDF/ZIP capped at 100 MiB, videos allowed up to 500 MiB.
-  const bigZip = await handleDirectUpload(new Request(preUrl.toString(), {
+    body: JSON.stringify({ size: 250 * 1024 * 1024, name: 'pack.zip', contentType: 'application/zip', multipart: true }),
+  }), preUrl, baseCtx)
+  expect(bigZipOk?.status).toBe(200)
+  const bigZipGrant = await bigZipOk!.json() as { id: string; uploadId: string; contentType: string; expiresAt: number; confirmToken: string; direct: boolean; multipart: boolean }
+  expect(bigZipGrant.direct).toBe(true)
+  expect(bigZipGrant.multipart).toBe(true)
+  // Abort so quota stays clean for subsequent assertions.
+  await handleDirectUpload(new Request(abortUrl.toString(), {
     method: 'POST',
-    body: JSON.stringify({ size: UPLOAD_STANDARD_MAX + 1, name: 'pack.zip', contentType: 'application/zip' }),
-  }), preUrl, { ...baseCtx, isTrusted: () => true })
-  expect(bigZip?.status).toBe(413)
-  expect(await bigZip!.json()).toMatchObject({ code: 'file_too_large', max: UPLOAD_STANDARD_MAX, trusted: true })
+    body: JSON.stringify({
+      id: bigZipGrant.id, size: 250 * 1024 * 1024, uploadId: bigZipGrant.uploadId, contentType: bigZipGrant.contentType,
+      name: 'pack.zip', width: 0, height: 0, expiresAt: bigZipGrant.expiresAt, confirmToken: bigZipGrant.confirmToken,
+    }),
+  }), abortUrl, baseCtx)
 
+  // 2. Public files above serverMaxBytes are rejected, and E2EE stays capped at UPLOAD_E2EE_MAX (100 MiB).
   const hugeVid = await handleDirectUpload(new Request(preUrl.toString(), {
     method: 'POST',
     body: JSON.stringify({ size: UPLOAD_MAX + 1, name: 'too-big.mp4', contentType: 'video/mp4' }),
-  }), preUrl, { ...baseCtx, isTrusted: () => true })
+  }), preUrl, baseCtx)
   expect(hugeVid?.status).toBe(413)
+  expect(await hugeVid!.json()).toMatchObject({ code: 'file_too_large', max: UPLOAD_MAX })
+
+  const customCap = 50 * 1024 * 1024
+  const overCustom = await handleDirectUpload(new Request(preUrl.toString(), {
+    method: 'POST',
+    body: JSON.stringify({ size: customCap + 1, name: 'clip.mp4', contentType: 'video/mp4', multipart: true }),
+  }), preUrl, { ...baseCtx, serverMaxBytes: customCap })
+  expect(overCustom?.status).toBe(413)
+  expect(await overCustom!.json()).toMatchObject({ code: 'file_too_large', max: customCap })
+
+  const encUrl = new URL('https://hub.rooftop.gg/files?encrypted=1&presign=1')
+  const overE2ee = await handleDirectUpload(new Request(encUrl.toString(), {
+    method: 'POST',
+    body: JSON.stringify({ size: UPLOAD_E2EE_MAX + 1, multipart: true }),
+  }), encUrl, baseCtx)
+  expect(overE2ee?.status).toBe(413)
+  expect(await overE2ee!.json()).toMatchObject({ code: 'file_too_large', max: UPLOAD_E2EE_MAX })
 
   // 3. Resumable multipart upload (10 MiB = 2 parts: 8 MiB + 2 MiB) -> presign_part -> confirm -> promoted!
   const prevClamd = process.env.ROOFTOP_CLAMD
@@ -507,7 +527,7 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
     const mpPre = await handleDirectUpload(new Request(preUrl.toString(), {
       method: 'POST',
       body: JSON.stringify({ size: mpSize, name: 'clutch.mp4', contentType: 'video/mp4', width: 1920, height: 1080, multipart: true }),
-    }), preUrl, { ...baseCtx, isTrusted: () => true })
+    }), preUrl, baseCtx)
     expect(mpPre?.status).toBe(200)
     const grant = await mpPre!.json() as {
       direct: boolean; multipart: boolean; id: string; uploadId: string; partSize: number; partCount: number
@@ -526,7 +546,7 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
         id: grant.id, size: mpSize, uploadId: grant.uploadId, contentType: grant.contentType,
         name: 'clutch.mp4', width: 1920, height: 1080, expiresAt: grant.expiresAt, confirmToken: grant.confirmToken, partNumber: 2,
       }),
-    }), partUrl, { ...baseCtx, isTrusted: () => true })
+    }), partUrl, baseCtx)
     expect(rePart?.status).toBe(200)
     expect((await rePart!.json() as { partNumber: number; size: number }).size).toBe(2 * 1024 * 1024)
 
@@ -544,7 +564,7 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
         name: 'clutch.mp4', width: 1920, height: 1080, expiresAt: grant.expiresAt, confirmToken: grant.confirmToken,
         parts: [{ partNumber: 1, etag: '"e1"' }, { partNumber: 2, etag: '"e2"' }],
       }),
-    }), confUrl, { ...baseCtx, isTrusted: () => true })
+    }), confUrl, baseCtx)
     expect(mpConf?.status).toBe(200)
     expect(objects.has(`places/mp-guild/${grant.id}.mp4`)).toBe(true)
     expect(objects.has(`_staging/places/mp-guild/${grant.id}.mp4`)).toBe(false)
@@ -553,7 +573,7 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
     const abPre = await handleDirectUpload(new Request(preUrl.toString(), {
       method: 'POST',
       body: JSON.stringify({ size: mpSize, name: 'cancel.mp4', contentType: 'video/mp4', multipart: true }),
-    }), preUrl, { ...baseCtx, isTrusted: () => true })
+    }), preUrl, baseCtx)
     const abGrant = await abPre!.json() as typeof grant
     const abRes = await handleDirectUpload(new Request(abortUrl.toString(), {
       method: 'POST',
@@ -561,9 +581,38 @@ test('trust gate, 100 MiB vs 500 MiB limits, resumable multipart upload, and abo
         id: abGrant.id, size: mpSize, uploadId: abGrant.uploadId, contentType: abGrant.contentType,
         name: 'cancel.mp4', width: 0, height: 0, expiresAt: abGrant.expiresAt, confirmToken: abGrant.confirmToken,
       }),
-    }), abortUrl, { ...baseCtx, isTrusted: () => true })
+    }), abortUrl, baseCtx)
     expect(abRes?.status).toBe(200)
     expect(abortedIds).toContain(abGrant.uploadId)
+
+    // 4b. Range-based large ZIP scanner catches dangerous entries (.exe) and allows clean archives in constant memory.
+    const buildZip = (filename: string, encrypted = false): Uint8Array => {
+      const nameBytes = Buffer.from(filename, 'utf8')
+      const lh = Buffer.alloc(30 + nameBytes.length)
+      lh.writeUInt32LE(0x04034b50, 0)
+      lh.writeUInt16LE(encrypted ? 1 : 0, 6)
+      lh.writeUInt16LE(nameBytes.length, 26)
+      nameBytes.copy(lh, 30)
+      const cd = Buffer.alloc(46 + nameBytes.length)
+      cd.writeUInt32LE(0x02014b50, 0)
+      cd.writeUInt16LE(encrypted ? 1 : 0, 8)
+      cd.writeUInt32LE(1024, 24)
+      cd.writeUInt16LE(nameBytes.length, 28)
+      nameBytes.copy(cd, 46)
+      const eocd = Buffer.alloc(22)
+      eocd.writeUInt32LE(0x06054b50, 0)
+      eocd.writeUInt16LE(1, 8)
+      eocd.writeUInt16LE(1, 10)
+      eocd.writeUInt32LE(cd.length, 12)
+      eocd.writeUInt32LE(lh.length, 16)
+      return new Uint8Array(Buffer.concat([lh, cd, eocd]))
+    }
+    const cleanZip = buildZip('assets/map.txt')
+    const badExeZip = buildZip('payload.exe')
+    const encZip = buildZip('secret.txt', true)
+    expect((await scanLargeZipFromRanges(async (s, e) => cleanZip.subarray(s, e + 1), cleanZip.length, 100 * 1024 * 1024)).ok).toBe(true)
+    expect((await scanLargeZipFromRanges(async (s, e) => badExeZip.subarray(s, e + 1), badExeZip.length, 100 * 1024 * 1024)).ok).toBe(false)
+    expect((await scanLargeZipFromRanges(async (s, e) => encZip.subarray(s, e + 1), encZip.length, 100 * 1024 * 1024)).ok).toBe(false)
   } finally {
     if (prevClamd === undefined) delete process.env.ROOFTOP_CLAMD; else process.env.ROOFTOP_CLAMD = prevClamd
   }

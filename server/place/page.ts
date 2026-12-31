@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { cleanAbout, cleanRules, cleanSite, cleanTags, PROTOCOL, type ServerInfo } from '../../shared/protocol'
+import { cleanAbout, cleanRules, cleanSite, cleanTags, PROTOCOL, UPLOAD_MAX, type ServerInfo } from '../../shared/protocol'
 import { cleanPlaceAccess } from '../host/places'
 import { CARD, card, words, type Shown } from './card'
 import { langOf, originOf } from './request'
@@ -49,7 +49,8 @@ export const openPage = (place: Place) => {
     const auth = given.getAuthMethods?.()
     const hasHome = given.hasHome?.() === true
     const standalone = given.isStandalone?.() === true
-    return { app: 'rooftop', protocol: PROTOCOL, name: given.open ? 'Rooftop' : store.setting('name') ?? 'My server', password: password !== '', online: counted.online, voice: counted.voice, members: counted.members, rooms: store.voiceRoomCount(), access: placeAccess, tags: parsePlaceTags(store.setting('tags')), ...(about ? { about } : {}), ...(card && banner ? { banner } : {}), ...(card && site ? { site } : {}), ...(card && rules.length ? { rules } : {}), ...(!given.open && (given.byInvitation || placeAccess === 'private') ? { invitation: true } : {}), ...(given.open ? { open: true as const } : {}), ...(given.remove ? { removable: true as const } : {}), ...(place.door.hasMail() ? { mail: true } : {}), ...(icon ? { icon } : {}), ...(given.translateEnabled?.() ? { translate: true } : {}), ...(afkCh ? { afkChannelId: afkCh } : {}), ...(afkTimeout > 0 ? { afkTimeoutSecs: afkTimeout } : {}), gifs: gifsOn, feedback: feedbackOn, ...(regions ? { regions } : {}), ...(hasHome ? { home: true as const } : {}), ...(standalone ? { standalone: true as const } : {}), ...(auth ? { auth } : {}) }
+    const uploadMaxBytes = given.getUploadMaxBytes?.() ?? UPLOAD_MAX
+    return { app: 'rooftop', protocol: PROTOCOL, name: given.open ? 'Rooftop' : store.setting('name') ?? 'My server', password: password !== '', online: counted.online, voice: counted.voice, members: counted.members, rooms: store.voiceRoomCount(), access: placeAccess, tags: parsePlaceTags(store.setting('tags')), ...(about ? { about } : {}), ...(card && banner ? { banner } : {}), ...(card && site ? { site } : {}), ...(card && rules.length ? { rules } : {}), ...(!given.open && (given.byInvitation || placeAccess === 'private') ? { invitation: true } : {}), ...(given.open ? { open: true as const } : {}), ...(given.remove ? { removable: true as const } : {}), ...(place.door.hasMail() ? { mail: true } : {}), ...(icon ? { icon } : {}), ...(given.translateEnabled?.() ? { translate: true } : {}), ...(afkCh ? { afkChannelId: afkCh } : {}), ...(afkTimeout > 0 ? { afkTimeoutSecs: afkTimeout } : {}), gifs: gifsOn, feedback: feedbackOn, ...(regions ? { regions } : {}), ...(hasHome ? { home: true as const } : {}), ...(standalone ? { standalone: true as const } : {}), ...(auth ? { auth } : {}), uploadMaxBytes }
   }
   /**
    * The place as an invitation shows it. Only what the door already tells anyone who knocks:

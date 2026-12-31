@@ -1,6 +1,6 @@
 /** Files waiting to be sent, and wizz buttons. */
 import {
-  FILES_MAX, canAttachFile, UPLOAD_MAX, UPLOAD_STANDARD_MAX, isSpoilerFileName, fileBadge, cleanFileAlt, cleanFileName,
+  FILES_MAX, canAttachFile, UPLOAD_E2EE_MAX, UPLOAD_MAX, UPLOAD_POST_MAX, isSpoilerFileName, fileBadge, cleanFileAlt, cleanFileName,
 } from '../../../../shared/protocol'
 import { HEAVY } from '../../runtime/pictures'
 import { formatClock } from '../../runtime/recorder'
@@ -8,7 +8,7 @@ import { isGroupId } from '../../../../shared/home'
 import { icon } from '../../icons'
 import { lang, t } from '../../words'
 import {
-  fileKind, isImageFile, isVideoFile, make, probeVideoMeta, type StagedFile,
+  fileKind, isImageFile, isVideoFile, make, net, probeVideoMeta, type StagedFile,
   voice, voiceNet,
 } from '../core'
 import '../shell'
@@ -27,14 +27,18 @@ import type { Where } from './talk-view'
 export function stage(where: Where, files: readonly File[], opts?: { spoiler?: boolean }): boolean {
   const key = whereKey(where)
   if (!key || !files.length) return false
+  const serverLimit = where.channel ? (net.info?.uploadMaxBytes ?? UPLOAD_MAX) : UPLOAD_MAX
+  const encrypted = where.friend
+    ? home.isDmE2eeEnabled(where.friend)
+    : !!net.channels.find((ch) => ch.id === where.channel)?.encrypted
+  const cap = encrypted ? Math.min(serverLimit, UPLOAD_E2EE_MAX) : serverLimit
   let rejected = ''
   for (const file of files) {
     if (desk.files(key).length >= FILES_MAX) { rejected ||= t.tooManyFiles(FILES_MAX); break }
     if (!file.size || !canAttachFile(file)) { rejected ||= t.badFile; continue }
     const image = isImageFile(file)
     const video = !image && isVideoFile(file)
-    const cap = video ? UPLOAD_MAX : UPLOAD_STANDARD_MAX
-    if (!image && file.size > cap) { rejected ||= t.fileTooBig(Math.round(cap / 1048576)); continue }
+    if (!image && file.size > cap) { rejected ||= t.fileTooBig(Math.max(1, Math.round(cap / 1048576))); continue }
     const spoiler = Boolean(opts?.spoiler || isSpoilerFileName(file.name))
     const entry: StagedFile = { file, url: image ? URL.createObjectURL(file) : '', image, video, ...(spoiler ? { spoiler: true } : {}) }
     desk.add(key, entry)
@@ -56,7 +60,7 @@ export function stage(where: Where, files: readonly File[], opts?: { spoiler?: b
 }
 /** Whether a staged image would normally be smart-compressed (> 600 KB non-GIF) so HD/Original toggle is meaningful. */
 const isHdCandidate = (one: StagedFile): boolean =>
-  one.image && one.file.type !== 'image/gif' && one.file.size > HEAVY && one.file.size <= UPLOAD_STANDARD_MAX
+  one.image && one.file.type !== 'image/gif' && one.file.size > HEAVY && one.file.size <= UPLOAD_POST_MAX
 
 /** The file whose card was pressed, and its window. */
 let editing: { dlg: HTMLDialogElement; one: StagedFile; say: Composer } | null = null

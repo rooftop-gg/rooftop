@@ -106,7 +106,7 @@
   .ssm-host-btn:hover:not(:disabled) { background: var(--s3) }
   .ssm-host-btn:disabled { opacity: .55; cursor: default }
   .ssm-host-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
-  .ssm-host-btn.primary:hover:not(:disabled) { filter: brightness(1.08) }
+  .ssm-host-btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08) }
   .ssm-host-btn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent) }
   .ssm-host-btn.sm { height: 30px; padding: 0 10px; font-size: calc(12px * var(--font-scale, 1)) }
   .ssm-host-btn svg, .ssm-host-btn .ico { width: 13px; height: 13px }

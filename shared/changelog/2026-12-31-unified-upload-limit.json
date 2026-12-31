@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Envoi jusqu'à 500 Mo gratuit dès le jour 1 pour tous les fichiers, avec limite réglable en auto-hébergé.",
+      "en": "All public file types now upload up to 500 MB free from day one, with a custom limit on self-hosted servers.",
+      "es": "Todos los archivos públicos suben hasta 500 MB gratis desde el primer día, con límite configurable en servidores propios.",
+      "es-419": "Todos los archivos públicos suben hasta 500 MB gratis desde el primer día, con límite configurable en servidores propios.",
+      "pt": "Todos os arquivos públicos sobem até 500 MB grátis desde o primeiro dia, com limite configurável em servidores próprios.",
+      "pt-PT": "Todos os ficheiros públicos sobem até 500 MB grátis desde o primeiro dia, com limite configurável em servidores próprios.",
+      "de": "Alle öffentlichen Dateitypen laden ab dem ersten Tag kostenlos bis zu 500 MB hoch, mit einstellbarem Limit beim Self-Hosting.",
+      "ja": "初日からすべての公開ファイルを最大500 MBまで無料で送信でき、セルフホストでは上限も変更できます。",
+      "zh-CN": "所有公开文件类型从第一天起均可免费上传至 500 MB，自托管服务器支持自定义上限。",
+      "zh-TW": "所有公開檔案類型從第一天起均可免費上傳至 500 MB，自架伺服器支援自訂上限。",
+      "ar": "يمكن الآن رفع جميع أنواع الملفات العامة مجانًا حتى 500 ميجابايت من اليوم الأول، مع حد قابل للتخصيص على الخوادم الذاتية."
+    }
+  ]
+}

@@ -974,6 +974,7 @@ pub struct RooftopApp {
     pub hosting_smtp_pass_input: Entity<EditableTextState>,
     pub hosting_smtp_test_to_input: Entity<EditableTextState>,
     pub hosting_account_search_input: Entity<EditableTextState>,
+    pub hosting_upload_limit_input: Entity<EditableTextState>,
     pub pair_pending: Option<(String, String, Vec<String>)>,
     pub pair_allow_servers: bool,
     pub agent_tier: u8,

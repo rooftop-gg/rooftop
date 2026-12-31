@@ -2854,6 +2854,23 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { onDone(http.saveHostingAuth(space.baseUrl, token, auth)) }
     }
 
+    fun saveHostingUploadLimit(maxMb: Int, onDone: (Result<Unit>) -> Unit) {
+        val space = _ui.value.activeSpace
+        val token = space.uploadToken?.takeIf { it.isNotBlank() }
+            ?: return onDone(Result.failure(IllegalStateException("unauthorized")))
+        viewModelScope.launch {
+            val res = http.saveHostingUploadLimit(space.baseUrl, token, maxMb)
+            if (res.isSuccess) {
+                val nextBytes = maxMb.toLong() * 1024L * 1024L
+                _ui.update { st ->
+                    if (st.activeSpace.baseUrl.trimEnd('/') != space.baseUrl.trimEnd('/')) st
+                    else st.copy(activeSpace = st.activeSpace.copy(info = st.activeSpace.info.copy(uploadMaxBytes = nextBytes)))
+                }
+            }
+            onDone(res)
+        }
+    }
+
     fun saveHostingSmtp(req: HostingSmtpSaveRequest, onDone: (Result<Unit>) -> Unit) {
         val space = _ui.value.activeSpace
         val token = space.uploadToken?.takeIf { it.isNotBlank() }
@@ -3515,6 +3532,14 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun serverUploadLimitBytes(to: FileDestination): Long {
+        if (to.isHome) return UPLOAD_MAX_BYTES
+        val targetBase = to.baseUrl.trimEnd('/')
+        val configured = _ui.value.activeSpace.takeIf { it.baseUrl.trimEnd('/') == targetBase }?.info?.uploadMaxBytes
+            ?: _ui.value.voiceSpaceInfo.takeIf { _ui.value.voiceSpaceBaseUrl.trimEnd('/') == targetBase }?.uploadMaxBytes
+        return if (configured != null && configured > 0L) configured else UPLOAD_MAX_BYTES
+    }
+
     /** What a file is, before it is read: one too heavy says so already. */
     private suspend fun pickedFile(uri: Uri, to: FileDestination): OutgoingFile {
         val picked = withContext(Dispatchers.IO) { queryUriMeta(getApplication<Application>().contentResolver, uri) }
@@ -3522,11 +3547,12 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         val meta = if (picked.mime.lowercase() in PHONE_ONLY_PHOTOS) picked.copy(name = picked.name.substringBeforeLast('.') + ".jpg", mime = "image/jpeg") else picked
         val isCompressibleImage = meta.mime.startsWith("image/") && meta.mime != "image/svg+xml" && meta.mime != "image/gif"
         val isVideo = meta.mime.startsWith("video/")
+        val serverLimit = serverUploadLimitBytes(to)
         val limit = when {
-            to.encrypt -> UPLOAD_STANDARD_MAX_BYTES
-            isVideo -> UPLOAD_MAX_BYTES
+            to.encrypt -> minOf(serverLimit, UPLOAD_STANDARD_MAX_BYTES)
             isCompressibleImage -> 64L * 1024L * 1024L
-            else -> UPLOAD_STANDARD_MAX_BYTES
+            meta.mime.startsWith("image/") -> minOf(serverLimit, UPLOAD_STANDARD_MAX_BYTES)
+            else -> serverLimit
         }
         val tooHeavy = meta.sizeBytes > limit && !(isVideo && !to.encrypt)
         return OutgoingFile(uri = uri.toString(), fileName = meta.name, mimeType = meta.mime, sizeBytes = meta.sizeBytes, to = to, error = FILE_TOO_LARGE.takeIf { tooHeavy }, fresh = !tooHeavy)
@@ -3568,7 +3594,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         var name = item.fileName
         var mime = item.mimeType
         val isVideo = mime.startsWith("video/")
-        val maxCap = if (isVideo) UPLOAD_MAX_BYTES else UPLOAD_STANDARD_MAX_BYTES
+        val maxCap = serverUploadLimitBytes(item.to)
         val keptFile: File? = if (isVideo && item.sizeBytes > maxCap) {
             val lighter = lighterCopy(item.localId)
             try {
@@ -5981,7 +6007,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         val n = input.read(buf)
                         if (n < 0) break
                         total += n
-                        if (total > UPLOAD_MAX_BYTES) {
+                        if (total > 10_240L * 1024L * 1024L) {
                             copy.delete()
                             return@runCatching false
                         }
@@ -5998,11 +6024,12 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         val meta = if (picked.mime.lowercase() in PHONE_ONLY_PHOTOS) picked.copy(name = picked.name.substringBeforeLast('.') + ".jpg", mime = "image/jpeg") else picked
         val isCompressibleImage = meta.mime.startsWith("image/") && meta.mime != "image/svg+xml" && meta.mime != "image/gif"
         val isVideo = meta.mime.startsWith("video/")
+        val serverLimit = serverUploadLimitBytes(to)
         val limit = when {
-            to.encrypt -> UPLOAD_STANDARD_MAX_BYTES
-            isVideo -> UPLOAD_MAX_BYTES
+            to.encrypt -> minOf(serverLimit, UPLOAD_STANDARD_MAX_BYTES)
             isCompressibleImage -> 64L * 1024L * 1024L
-            else -> UPLOAD_STANDARD_MAX_BYTES
+            meta.mime.startsWith("image/") -> minOf(serverLimit, UPLOAD_STANDARD_MAX_BYTES)
+            else -> serverLimit
         }
         val tooHeavy = meta.sizeBytes > limit && !(isVideo && !to.encrypt)
         return OutgoingFile(uri = uri.toString(), fileName = meta.name, mimeType = meta.mime, sizeBytes = meta.sizeBytes, to = to, error = FILE_TOO_LARGE.takeIf { tooHeavy }, fresh = !tooHeavy)

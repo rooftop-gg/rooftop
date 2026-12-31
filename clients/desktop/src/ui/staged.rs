@@ -4,10 +4,10 @@ use super::*;
 /// Files per message, as the server keeps them (`shared/protocol/files.ts` `FILES_MAX`).
 pub const MAX_STAGED_FILES: usize = 10;
 
-/// Server upload limit matching `shared/protocol/files.ts` (`UPLOAD_MAX = 500 MiB` for trusted videos/E2EE).
+/// Default server upload limit matching `shared/protocol/files.ts` (`UPLOAD_MAX = 500 MiB`).
 pub const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024;
 
-/// Standard non-video public upload limit matching `shared/protocol/files.ts` (`UPLOAD_STANDARD_MAX = 100 MiB`).
+/// Single-request POST / one-shot E2EE cap matching `shared/protocol/files.ts` (`UPLOAD_E2EE_MAX = 100 MiB`).
 pub const MAX_STANDARD_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
 
 /// Above this size, keep files on disk and stream 8 MiB slices straight to R2 instead of holding 500 MiB in RAM.
@@ -186,11 +186,13 @@ fn probe_local_video_thumb(path: &std::path::Path) -> (Option<Arc<RenderImage>>,
     (None, 0, 0, read_mp4_duration_sec(path))
 }
 
-pub fn prepare_staged_attachments_from_paths(
+pub fn prepare_staged_attachments_from_paths_with_limit(
     paths: &[std::path::PathBuf],
     start_id: u64,
     slots: usize,
+    max_upload_bytes: u64,
 ) -> StagedBatch {
+    let effective_limit = if max_upload_bytes > 0 { max_upload_bytes } else { MAX_UPLOAD_BYTES };
     let mut batch = StagedBatch {
         items: Vec::new(),
         skipped_dirs: 0,
@@ -224,13 +226,12 @@ pub fn prepare_staged_attachments_from_paths(
         let is_image = raw_mime.starts_with("image/") && raw_mime != "image/svg+xml";
         let is_compressible_image = is_image && raw_mime != "image/gif";
         let is_video = raw_mime.starts_with("video/");
-        // Choose the exact per-type cap BEFORE rejecting by file length (fixes dead-code bug on compressible images!).
-        let pre_cap = if is_video {
-            MAX_UPLOAD_BYTES
-        } else if is_compressible_image {
-            MAX_STANDARD_UPLOAD_BYTES
+        // Images go through single-request POST for EXIF stripping (100 MiB cap);
+        // all other file types (video, audio, archives, PDFs, 3D, docs) use the unified server upload limit.
+        let pre_cap = if is_image {
+            MAX_STANDARD_UPLOAD_BYTES.min(effective_limit)
         } else {
-            MAX_STANDARD_UPLOAD_BYTES
+            effective_limit
         };
         if len > pre_cap {
             batch.skipped_too_big += 1;
@@ -311,7 +312,11 @@ pub fn prepare_staged_attachments_from_paths(
         } else {
             (raw_bytes, raw_name.clone(), raw_mime)
         };
-        let final_cap = if is_video { MAX_UPLOAD_BYTES } else { MAX_STANDARD_UPLOAD_BYTES };
+        let final_cap = if is_image {
+            MAX_STANDARD_UPLOAD_BYTES.min(effective_limit)
+        } else {
+            effective_limit
+        };
         if bytes.len() as u64 > final_cap {
             batch.skipped_too_big += 1;
             continue;

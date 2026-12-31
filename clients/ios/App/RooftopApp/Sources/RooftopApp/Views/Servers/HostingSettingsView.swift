@@ -17,6 +17,7 @@ final class HostingSettingsStore: ObservableObject {
     @Published var smtpUser = ""
     @Published var smtpPass = ""
     @Published var smtpTestTo = ""
+    @Published var uploadLimitMb = "500"
 
     private var loadedBase = ""
 
@@ -52,6 +53,7 @@ final class HostingSettingsStore: ObservableObject {
             smtpFrom = snap.smtp.from
             smtpUser = snap.smtp.user
             smtpPass = ""
+            uploadLimitMb = "\(snap.uploadLimit?.maxMb ?? 500)"
         } catch let err {
             error = friendlyError(err, l10n: app.l10n)
         }
@@ -69,6 +71,26 @@ final class HostingSettingsStore: ObservableObject {
         do {
             try await app.api.saveHostingAuth(baseURL: app.activeServerURL, uploadToken: token, auth: next)
             notice = (false, app.l10n.t("Méthodes de connexion enregistrées.", "Sign-in methods saved."))
+            await load(app: app, force: true)
+        } catch let err {
+            notice = (true, friendlyError(err, l10n: app.l10n))
+        }
+        busy = false
+    }
+
+    func saveUploadLimit(app: AppModel) async {
+        guard !busy, let token = app.serverUploadToken, !token.isEmpty else { return }
+        guard let maxMb = Int(uploadLimitMb.trimmingCharacters(in: .whitespacesAndNewlines)),
+              (1...10_240).contains(maxMb) else {
+            notice = (true, app.l10n.t("Limite invalide (1 à 10 240 Mo).", "Invalid limit (1 to 10,240 MB)."))
+            return
+        }
+        busy = true
+        notice = nil
+        do {
+            try await app.api.saveHostingUploadLimit(baseURL: app.activeServerURL, uploadToken: token, maxMb: maxMb)
+            app.serverInfo.uploadMaxBytes = Int64(maxMb) * 1024 * 1024
+            notice = (false, app.l10n.t("Limite de fichier mise à jour.", "Upload limit updated."))
             await load(app: app, force: true)
         } catch let err {
             notice = (true, friendlyError(err, l10n: app.l10n))
@@ -194,6 +216,8 @@ final class HostingSettingsStore: ObservableObject {
             return l10n.t("Impossible sur ton propre compte.", "Cannot perform this action on your own account.")
         case "protected_owner":
             return l10n.t("Le compte propriétaire est protégé.", "The owner account is protected.")
+        case "invalid_upload_limit":
+            return l10n.t("Limite invalide (1 à 10 240 Mo).", "Invalid limit (1 to 10,240 MB).")
         case "owner_required", "forbidden":
             return l10n.t("Réservé au propriétaire de ce VPS.", "Owner access required on this VPS.")
         case "unauthorized":
@@ -524,6 +548,32 @@ struct HostingHealthSettingsView: View {
                     statRow(app.l10n.t("En vocal", "In voice"), "\(h.voice)")
                     statRow(app.l10n.t("Comptes locaux", "Local accounts"), "\(h.accounts)")
                     statRow(app.l10n.t("Moteur vocal", "Voice engine"), h.voiceReady ? "OK" : app.l10n.t("Hors ligne", "Offline"))
+                }
+                .listRowBackground(palette.surface)
+
+                Section(app.l10n.t("Taille max par fichier", "Max upload size")) {
+                    HStack(spacing: 6) {
+                        ForEach([100, 500, 1024, 2048], id: \.self) { preset in
+                            let label = preset >= 1024 ? "\(preset / 1024) GB" : "\(preset) MB"
+                            Button(label) {
+                                store.uploadLimitMb = "\(preset)"
+                            }
+                            .font(.ui(.caption, .semibold))
+                            .buttonStyle(.bordered)
+                            .tint(store.uploadLimitMb == "\(preset)" ? palette.accent : palette.textMuted)
+                        }
+                    }
+                    HStack {
+                        TextField("500", text: $store.uploadLimitMb)
+                            .keyboardType(.numberPad)
+                            .foregroundColor(palette.textPrimary)
+                        Text("MB").foregroundColor(palette.textMuted)
+                        Spacer()
+                        Button(app.l10n.t("Enregistrer", "Save")) {
+                            Task { await store.saveUploadLimit(app: app) }
+                        }
+                        .disabled(store.busy)
+                    }
                 }
                 .listRowBackground(palette.surface)
 

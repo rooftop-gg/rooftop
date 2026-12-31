@@ -14,6 +14,7 @@ import { newKey } from '../place/keys'
 import { openStore, seedLang } from '../place/store'
 import { openGifs } from '../services/gifs'
 import { openAuthMethodsService } from '../services/auth-methods'
+import { openUploadLimitService } from '../services/upload-limit'
 import { openMailService } from '../services/mail'
 import { openPreviews } from '../services/preview'
 import { openSafety } from '../services/safety'
@@ -64,6 +65,7 @@ export function start(options: Options = {}) {
   const mail = mailService.getMailer()
   const domain = (options.places ?? process.env.ROOFTOP_PLACES ?? '').toLowerCase()
   const authMethodsService = openAuthMethodsService(store, !domain)
+  const uploadLimitService = openUploadLimitService(store)
   const media = typeof options.media === 'object' && options.media !== null
     ? options.media
     : startMedia({
@@ -113,7 +115,7 @@ export function start(options: Options = {}) {
         : []
   const accountKey: AccountVerifyKey = baseKeys
 
-  const host = { options, dataDir, store, media, mail, mailService, authMethodsService, file, accountKey, reports, blob, rootAddress, domain, appOrigin, extensionHost, allowedOrigins, main } as Host
+  const host = { options, dataDir, store, media, mail, mailService, authMethodsService, uploadLimitService, file, accountKey, reports, blob, rootAddress, domain, appOrigin, extensionHost, allowedOrigins, main } as Host
   const internal = host.internal = domain ? openInternal(join(dataDir, 'places')) : null
   const acctOpt = options.accountService
   const externalAccounts = Boolean(options.accountKey || envAccountKey)

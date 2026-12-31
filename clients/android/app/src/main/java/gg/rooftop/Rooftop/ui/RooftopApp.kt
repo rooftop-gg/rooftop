@@ -558,6 +558,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                     hostingActions = gg.rooftop.Rooftop.ui.screens.HostingActions(
                         fetch = viewModel::fetchHostingSnapshot,
                         saveAuth = viewModel::saveHostingAuth,
+                        saveUploadLimit = viewModel::saveHostingUploadLimit,
                         saveSmtp = viewModel::saveHostingSmtp,
                         clearSmtp = viewModel::clearHostingSmtp,
                         testSmtp = viewModel::testHostingSmtp,

@@ -365,8 +365,8 @@ export interface Given {
   onArrived?: (account: string, name: string) => void
   /** True when this account has platform staff inspection permission (`users.view`). */
   isStaff?: (account: string) => boolean
-  /** Whether an account meets trust criteria (verified email + >= 7 days old) for > 25 MiB uploads. */
-  uploadTrusted?: (account: string) => boolean
+  /** Hot-reloadable max bytes allowed per uploaded public file on this server (default 500 MiB). */
+  getUploadMaxBytes?: () => number
   /** True when this account is a Platform Owner (`owner` in admin_roles): full owner rights in every shared hub room. */
   isPlatformOwner?: (account: string) => boolean
   /** True when this verified account holds the permanent Early Adopter '26 badge. */

@@ -3483,5 +3483,10 @@
   "Free hue or swatches": "Tom livre ou amostras",
   "Auto-mirror (« → » · ✦ → ✦)": "Espelho auto (« → » · ✦ → ✦)",
   "Insert in 1 click": "Inserir em 1 clique",
-  "4 readable fonts": "4 fontes legíveis"
+  "4 readable fonts": "4 fontes legíveis",
+  "Invalid limit (1 to 10,240 MB).": "Limite inválido (1 a 10.240 MB).",
+  "Max upload size": "Tamanho máximo por arquivo",
+  "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "Tamanho máximo permitido por arquivo enviado neste servidor (1 a 10.240 MB). Aplica na hora.",
+  "Max size in MB": "Tamanho máx. em MB",
+  "Upload limit updated.": "Limite de arquivo atualizado."
 }

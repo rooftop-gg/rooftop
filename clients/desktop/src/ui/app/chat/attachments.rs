@@ -246,9 +246,10 @@ impl RooftopApp {
             return;
         };
         let start_id = self.alloc_staged_ids(paths.len());
+        let max_upload_bytes = self.active_upload_limit_bytes(at);
         let adding = self.files_adding(target_key, start_id);
         tokio::runtime::Handle::current().spawn_blocking(move || {
-            let mut batch = prepare_staged_attachments_from_paths(&paths, start_id, slots);
+            let mut batch = prepare_staged_attachments_from_paths_with_limit(&paths, start_id, slots, max_upload_bytes);
             if force_spoiler {
                 for item in &mut batch.items {
                     item.spoiler = true;
@@ -460,6 +461,7 @@ impl RooftopApp {
             return;
         };
         let start_id = self.alloc_staged_ids(MAX_STAGED_FILES);
+        let max_upload_bytes = self.active_upload_limit_bytes(at);
         let tx = self.account_tx();
         std::thread::spawn(move || {
             let paths = os_shell::pick_attachment_files();
@@ -468,8 +470,28 @@ impl RooftopApp {
             }
             let _ = tx.send(AsyncResult::FilesPicked { target_key: target_key.clone(), ticket: start_id });
             let adding = FilesAdding { tx, target_key, ticket: start_id, batch: StagedBatch::default() };
-            adding.done(prepare_staged_attachments_from_paths(&paths, start_id, slots));
+            adding.done(prepare_staged_attachments_from_paths_with_limit(&paths, start_id, slots, max_upload_bytes));
         });
+    }
+
+    pub(crate) fn active_upload_limit_bytes(&self, at: &At) -> u64 {
+        match self.view_at(at) {
+            ActiveView::Room { channel_id, .. } => {
+                let base = self
+                    .server_info
+                    .as_ref()
+                    .and_then(|i| i.upload_max_bytes)
+                    .filter(|&b| b > 0)
+                    .unwrap_or(MAX_UPLOAD_BYTES);
+                let encrypted = self.channels.iter().any(|c| c.id == channel_id && c.encrypted == Some(true));
+                if encrypted { base.min(MAX_STANDARD_UPLOAD_BYTES) } else { base }
+            }
+            ActiveView::Dm { with } => {
+                let encrypted = self.is_dm_e2ee_enabled(&with);
+                if encrypted { MAX_STANDARD_UPLOAD_BYTES } else { MAX_UPLOAD_BYTES }
+            }
+            _ => MAX_UPLOAD_BYTES,
+        }
     }
 }
 

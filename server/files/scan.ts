@@ -1305,8 +1305,19 @@ export async function scanStreamWithClamd(
   })
 }
 
+/** True when a trailing slice contains a ZIP End-of-Central-Directory (`PK\x05\x06`) signature. */
+export function hasZipEocdPolyglot(tailBytes?: Uint8Array | null): boolean {
+  if (!tailBytes || tailBytes.length < 22) return false
+  for (let i = tailBytes.length - 22; i >= 0; i -= 1) {
+    if (tailBytes[i] === 0x50 && tailBytes[i + 1] === 0x4b && tailBytes[i + 2] === 0x05 && tailBytes[i + 3] === 0x06) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
- * Validate structural container markers for large (> 100 MiB) trusted video uploads so disguised
+ * Validate structural container markers for large (> 100 MiB) video uploads so disguised
  * executables, ZIP polyglots (checked across a 70 KiB tail covering max 65,557-byte EOCD comments),
  * or scripts cannot bypass ClamAV's 100 MiB scan ceiling.
  */
@@ -1316,13 +1327,8 @@ export function verifyLargeVideoContainer(
   tailBytes?: Uint8Array | null,
 ): ScanResult {
   if (headBytes.length < 16) return { ok: false, code: 'archive_threat', detail: 'truncated video header' }
-  if (tailBytes && tailBytes.length >= 22) {
-    // Reject ZIP EOCD (`PK\x05\x06`) appended as a video/ZIP polyglot in the tail.
-    for (let i = tailBytes.length - 22; i >= 0; i -= 1) {
-      if (tailBytes[i] === 0x50 && tailBytes[i + 1] === 0x4b && tailBytes[i + 2] === 0x05 && tailBytes[i + 3] === 0x06) {
-        return { ok: false, code: 'archive_threat', detail: 'polyglot ZIP EOCD in large video tail' }
-      }
-    }
+  if (hasZipEocdPolyglot(tailBytes)) {
+    return { ok: false, code: 'archive_threat', detail: 'polyglot ZIP EOCD in large video tail' }
   }
   if (detectedType === 'video/mp4' || detectedType === 'video/quicktime') {
     // Valid ISO BMFF starts with an `ftyp` box (size >= 12, box type at offset 4..8).
@@ -1346,6 +1352,111 @@ export function verifyLargeVideoContainer(
     return { ok: true }
   }
   return { ok: false, code: 'archive_threat', detail: 'unsupported large video container' }
+}
+
+const LARGE_ZIP_MAX_CD_BYTES = 16 * 1024 * 1024
+
+/**
+ * Inspect a large (> 100 MiB) ZIP/Office archive strictly from bounded byte ranges (tail EOCD +
+ * Central Directory slice, <= 16 MiB RAM) so 500 MiB+ archives never spike server memory while
+ * still blocking encrypted entries, path traversal, Office macros, executables/scripts, and ZIP bombs.
+ */
+export async function scanLargeZipFromRanges(
+  readRange: (start: number, end: number) => Promise<Uint8Array | null>,
+  fileSize: number,
+  maxUncompressedBytes: number,
+): Promise<ScanResult> {
+  if (fileSize < 22) return { ok: false, code: 'archive_threat', detail: 'truncated zip archive' }
+  const tailLen = Math.min(fileSize, 70 * 1024)
+  const tailStart = fileSize - tailLen
+  const tail = await readRange(tailStart, fileSize - 1)
+  if (!tail || tail.length < 22) return { ok: false, code: 'archive_threat', detail: 'unreadable zip tail' }
+  const tailView = new DataView(tail.buffer, tail.byteOffset, tail.byteLength)
+  let relEocd = -1
+  for (let i = tail.length - 22; i >= 0; i -= 1) {
+    if (tailView.getUint32(i, true) === 0x06054b50) { relEocd = i; break }
+  }
+  if (relEocd < 0) return { ok: false, code: 'archive_threat', detail: 'invalid zip directory' }
+  const eocdOffset = tailStart + relEocd
+  const totalEntries = tailView.getUint16(relEocd + 10, true)
+  const cdSize = tailView.getUint32(relEocd + 12, true)
+  const cdOffset = tailView.getUint32(relEocd + 16, true)
+  // Reject ZIP64 sentinels (0xffff / 0xffffffff) or absurd central directories that cannot be bounded safely.
+  if (totalEntries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    return { ok: false, code: 'archive_threat', detail: 'uninspectable zip64 archive blocked' }
+  }
+  if (totalEntries > ZIP_MAX_ENTRIES) return { ok: false, code: 'archive_threat', detail: 'too many archive entries' }
+  if (cdSize > LARGE_ZIP_MAX_CD_BYTES || cdOffset + cdSize > eocdOffset) {
+    return { ok: false, code: 'archive_threat', detail: 'corrupt or oversized zip central directory' }
+  }
+  const cd = cdSize === 0
+    ? new Uint8Array(0)
+    : cdOffset >= tailStart && (cdOffset + cdSize) <= fileSize
+      ? tail.subarray(cdOffset - tailStart, cdOffset - tailStart + cdSize)
+      : await readRange(cdOffset, cdOffset + cdSize - 1)
+  if (!cd || cd.length < cdSize) return { ok: false, code: 'archive_threat', detail: 'unreadable zip central directory' }
+
+  const view = new DataView(cd.buffer, cd.byteOffset, cd.byteLength)
+  const decoder = new TextDecoder('utf-8', { fatal: false })
+  let pos = 0
+  let totalUncompressed = 0
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (pos + 46 > cd.length || view.getUint32(pos, true) !== 0x02014b50) {
+      return { ok: false, code: 'archive_threat', detail: 'corrupt zip entry header' }
+    }
+    const flags = view.getUint16(pos + 8, true)
+    if ((flags & 0x1) !== 0) return { ok: false, code: 'archive_threat', detail: 'encrypted archive blocked' }
+    const uncompressed = view.getUint32(pos + 24, true)
+    const nameLen = view.getUint16(pos + 28, true)
+    const extraLen = view.getUint16(pos + 30, true)
+    const commentLen = view.getUint16(pos + 32, true)
+    if (pos + 46 + nameLen + extraLen + commentLen > cd.length) {
+      return { ok: false, code: 'archive_threat', detail: 'truncated zip entry metadata' }
+    }
+    totalUncompressed += uncompressed
+    if (totalUncompressed > maxUncompressedBytes) {
+      return { ok: false, code: 'archive_threat', detail: 'archive uncompressed size limit exceeded' }
+    }
+    if (totalUncompressed > 10 * 1024 * 1024 && fileSize > 0 && totalUncompressed / fileSize > ZIP_MAX_RATIO) {
+      return { ok: false, code: 'archive_threat', detail: 'archive bomb ratio blocked' }
+    }
+    const entryName = decoder.decode(cd.subarray(pos + 46, pos + 46 + nameLen))
+    if (entryName.startsWith('/') || entryName.startsWith('\\') || /^[a-zA-Z]:/.test(entryName) || /(^|[\\/])\.\.([\\/]|$)/.test(entryName)) {
+      return { ok: false, code: 'archive_threat', detail: 'archive path traversal blocked' }
+    }
+    if (!entryName.endsWith('/') && !entryName.endsWith('\\')) {
+      const base = (entryName.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/[. ]+$/g, '')
+      if (base === 'vbaproject.bin') return { ok: false, code: 'archive_threat', detail: 'office macro blocked' }
+      const dot = base.lastIndexOf('.')
+      if (dot > 0 && dot < base.length - 1) {
+        const ext = base.slice(dot + 1)
+        if (DANGEROUS_ZIP_EXTS.has(ext)) {
+          return { ok: false, code: 'archive_threat', detail: `dangerous archive file (.${ext})` }
+        }
+      }
+    }
+    pos += 46 + nameLen + extraLen + commentLen
+  }
+  return { ok: true }
+}
+
+/**
+ * Inspect bounded head + tail slices of a large (> 100 MiB) PDF without buffering the whole file in RAM.
+ */
+export function scanLargePdfHeadTail(headBytes: Uint8Array, tailBytes?: Uint8Array | null): ScanResult {
+  const slices = tailBytes ? [headBytes, tailBytes] : [headBytes]
+  for (const slice of slices) {
+    const raw = Buffer.from(slice).toString('latin1')
+    if (raw.includes(EICAR)) return { ok: false, code: 'malware', detail: 'EICAR-Test-File' }
+    const norm = decodePdfNames(raw)
+    if (PDF_ACTIVE_KEY.test(norm) || PDF_OPEN_ACTION_DICT.test(norm)) {
+      return { ok: false, code: 'active_content', detail: 'PDF active content blocked' }
+    }
+    if (/\/EmbeddedFile(?=[\s/<>\[(\x00]|$)/.test(norm)) {
+      return { ok: false, code: 'active_content', detail: 'embedded file in large PDF blocked' }
+    }
+  }
+  return { ok: true }
 }
 
 /**

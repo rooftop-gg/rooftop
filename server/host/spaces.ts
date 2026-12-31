@@ -128,7 +128,7 @@ export const openSpaces = (host: Host) => {
     onProfile: host.accounts.onProfile,
     onArrived: host.accounts.onArrived,
     isStaff: host.accounts.isStaff,
-    ...(host.accountService ? { uploadTrusted: (account: string) => host.accountService!.isUploadTrusted(account) } : {}),
+    getUploadMaxBytes: () => host.uploadLimitService.maxBytes(),
     isPlatformOwner: host.accounts.isPlatformOwner,
     hasEarly26: host.accounts.hasEarly26,
     hasO4bBadge: host.accounts.hasO4bBadge,

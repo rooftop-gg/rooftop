@@ -295,9 +295,10 @@ async function go(one: Outgoing): Promise<void> {
     const files = one.files.filter((file) => !file.refused)
     const encrypted = await sealedSend(one, files)
     if (encrypted) { heard(); return }
+    const maxBytes = one.base ? (netOf(one.base)?.info?.uploadMaxBytes ?? UPLOAD_MAX) : UPLOAD_MAX
     const up = await uploadInLanes(files, async (file) => {
       if (file.id) return file.id
-      await ready(file)
+      await ready(file, maxBytes)
       const { id } = await way.uploadFile(file.file, file.file.name, file.width, file.height, (pct) => progress(one, file, pct))
       file.id = id
       progress(one, file, 100)
@@ -336,7 +337,7 @@ function settleErrors(one: Outgoing, errors: Array<{ file: OutFile | undefined; 
   return false
 }
 /** A picture made lighter, and anything measured. Once: what is kept is what leaves. */
-async function ready(file: OutFile): Promise<void> {
+async function ready(file: OutFile, maxBytes: number): Promise<void> {
   if (file.image && !file.width) {
     const picture = await prepare(file.file, { hd: file.hd }).catch(() => { throw Object.assign(new Error('not a picture'), { code: 'bad_picture' }) })
     const outType = picture.blob.type || file.file.type
@@ -352,7 +353,7 @@ async function ready(file: OutFile): Promise<void> {
     if (meta.width && meta.height) { file.width = meta.width; file.height = meta.height }
   }
   if (!file.file.size) throw Object.assign(new Error('empty'), { code: 'file_empty' })
-  if (file.file.size > UPLOAD_MAX) throw Object.assign(new Error('too large'), { status: 413 })
+  if (file.file.size > maxBytes) throw Object.assign(new Error('too large'), { status: 413, max: maxBytes })
 }
 /** To an encrypted conversation: false when it is not one. A handshake or a file that stops moving is a try that did not pass. */
 async function sealedSend(one: Outgoing, files: OutFile[]): Promise<boolean> {
@@ -399,7 +400,8 @@ export function sendFiles(message: { friend: string | null; channel: string | nu
   void (async () => {
     await mine(one)
     // Measured first, so that the line keeps its height, and lighter to keep.
-    for (const file of one.files) await ready(file).catch((error: unknown) => { file.refused = uploadErrorReason(error, file.image) })
+    const maxBytes = one.base ? (netOf(one.base)?.info?.uploadMaxBytes ?? UPLOAD_MAX) : UPLOAD_MAX
+    for (const file of one.files) await ready(file, maxBytes).catch((error: unknown) => { file.refused = uploadErrorReason(error, file.image) })
     if (over.has(one.nonce)) return
     keep(one, true)
     draw()

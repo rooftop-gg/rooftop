@@ -89,6 +89,19 @@ pub struct ServerInfo {
     /// True only on single self-hosted VPS instances (`!hosted && !adminExtension`); omitted on hosted multi-tenant servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standalone: Option<bool>,
+    /// Effective max bytes allowed per uploaded public file on this server (default 500 MiB).
+    #[serde(default, rename = "uploadMaxBytes", skip_serializing_if = "Option::is_none")]
+    pub upload_max_bytes: Option<u64>,
+}
+
+/// Server-configured per-file upload size limit returned by `/api/server/hosting` (`shared/protocol/rooms.ts`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostingUploadLimit {
+    pub max_mb: u32,
+    pub max_bytes: u64,
+    #[serde(default)]
+    pub source: String,
 }
 
 /// Login methods enabled on a standalone self-hosted server (`shared/protocol/rooms.ts`).
@@ -177,6 +190,8 @@ pub struct HostingSnapshot {
     pub upgrade_command: String,
     pub auth_methods: HostingAuthMethods,
     pub smtp: HostingSmtpConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload_limit: Option<HostingUploadLimit>,
     pub health: HostingHealth,
     pub accounts: Vec<HostingAccount>,
 }
@@ -197,6 +212,9 @@ pub struct FrontInfo {
     /// Whether the front has GIFs to offer (true when an older one does not say).
     #[serde(default = "default_true_flag")]
     pub gifs: bool,
+    /// Effective max bytes allowed per uploaded public file on this host (default 500 MiB).
+    #[serde(default, rename = "uploadMaxBytes", skip_serializing_if = "Option::is_none")]
+    pub upload_max_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -63,6 +63,7 @@ enum class HostingSubPage { AUTH, ACCOUNTS, HEALTH }
 data class HostingActions(
     val fetch: ((Result<HostingSnapshot>) -> Unit) -> Unit,
     val saveAuth: (HostingAuthMethods, (Result<Unit>) -> Unit) -> Unit,
+    val saveUploadLimit: (Int, (Result<Unit>) -> Unit) -> Unit,
     val saveSmtp: (HostingSmtpSaveRequest, (Result<Unit>) -> Unit) -> Unit,
     val clearSmtp: ((Result<Unit>) -> Unit) -> Unit,
     val testSmtp: (String, (Result<Unit>) -> Unit) -> Unit,
@@ -82,6 +83,7 @@ private fun friendlyHostingError(strings: UiStrings, raw: String): String = when
     "invalid_to" -> t(strings, "Indique une adresse destinataire valide.", "Enter a valid recipient email.")
     "self_action" -> t(strings, "Impossible sur ton propre compte.", "Cannot perform this action on your own account.")
     "protected_owner" -> t(strings, "Le compte propriétaire est protégé.", "The owner account is protected.")
+    "invalid_upload_limit" -> t(strings, "Limite invalide (1 à 10 240 Mo).", "Invalid limit (1 to 10,240 MB).")
     "owner_required", "forbidden" -> t(strings, "Réservé au propriétaire de ce VPS.", "Owner access required on this VPS.")
     "unauthorized" -> t(strings, "Session expirée : reconnecte-toi au serveur.", "Session expired: reconnect to this server.")
     else -> raw
@@ -113,6 +115,7 @@ internal fun HostingSettingsSubScreen(
     var smtpShowPass by remember { mutableStateOf(false) }
     var smtpExpanded by remember { mutableStateOf(false) }
     var smtpTestTo by remember { mutableStateOf("") }
+    var uploadLimitMb by remember { mutableStateOf("500") }
 
     var searchQuery by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<HostingAccount?>(null) }
@@ -135,6 +138,7 @@ internal fun HostingSettingsSubScreen(
                 smtpFrom = snap.smtp.from
                 smtpUser = snap.smtp.user
                 smtpPass = ""
+                uploadLimitMb = (snap.uploadLimit?.maxMb ?: 500).toString()
             }.onFailure { err ->
                 error = friendlyHostingError(strings, err.message.orEmpty())
             }
@@ -488,6 +492,43 @@ internal fun HostingSettingsSubScreen(
                         ValueRow(t(strings, "Comptes locaux", "Local accounts"), "${h.accounts}", onClick = null)
                         Rule()
                         ValueRow(t(strings, "Moteur vocal", "Voice engine"), if (h.voiceReady) "OK" else t(strings, "Hors ligne", "Offline"), onClick = null)
+                    }
+                    Part(t(strings, "Taille max par fichier", "Max upload size")) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(100, 500, 1024, 2048).forEach { preset ->
+                                    val label = if (preset >= 1024) "${preset / 1024} GB" else "$preset MB"
+                                    Act(label, !busy) { uploadLimitMb = preset.toString() }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(
+                                    value = uploadLimitMb,
+                                    onValueChange = { uploadLimitMb = it.filter(Char::isDigit).take(5) },
+                                    singleLine = true,
+                                    label = { Text(t(strings, "Taille max en Mo", "Max size in MB")) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Act(t(strings, "Enregistrer", "Save"), !busy) {
+                                    val maxMb = uploadLimitMb.trim().toIntOrNull()
+                                    if (maxMb == null || maxMb !in 1..10_240) {
+                                        notice = true to friendlyHostingError(strings, "invalid_upload_limit")
+                                    } else {
+                                        busy = true
+                                        notice = null
+                                        actions.saveUploadLimit(maxMb) { res ->
+                                            busy = false
+                                            res.onSuccess {
+                                                notice = false to t(strings, "Limite de fichier mise à jour.", "Upload limit updated.")
+                                                reload()
+                                            }.onFailure { err ->
+                                                notice = true to friendlyHostingError(strings, err.message.orEmpty())
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Part(t(strings, "Adresse & mise à jour Docker", "Address & Docker update")) {
                         CopyBlock(t(strings, "Adresse du serveur", "Server URL"), snap.url) {

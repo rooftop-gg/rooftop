@@ -28,6 +28,8 @@ export interface UploadQuotaOptions {
   maxBytes24h?: number
   maxBytes30d?: number
   maxIpBytes24h?: number
+  /** Optional resolver for the server's configured max file size so self-hosted caps > 500 MiB scale rolling budgets cleanly. */
+  getMaxFileBytes?: () => number
   /** Optional persistent reader returning bytes uploaded by `member` in the last 30 days (survives restarts). */
   readUsed30d?: (member: string, sinceMs: number) => number
   now?: () => number
@@ -53,6 +55,7 @@ export class UploadQuotaTracker {
   private readonly maxBytes24h: number
   private readonly maxBytes30d: number
   private readonly maxIpBytes24h: number
+  private readonly getMaxFileBytes?: () => number
   private readonly readUsed30d?: (member: string, sinceMs: number) => number
   private readonly clock: () => number
 
@@ -62,8 +65,30 @@ export class UploadQuotaTracker {
     this.maxBytes24h = opts.maxBytes24h ?? UPLOAD_MEMBER_BYTES_24H
     this.maxBytes30d = opts.maxBytes30d ?? UPLOAD_MEMBER_BYTES_30D
     this.maxIpBytes24h = opts.maxIpBytes24h ?? UPLOAD_IP_BYTES_24H
+    this.getMaxFileBytes = opts.getMaxFileBytes
     this.readUsed30d = opts.readUsed30d
     this.clock = opts.now ?? Date.now
+  }
+
+  private effectiveLimits(): { maxSingle: number; max10m: number; max24h: number; max30d: number; maxIp24h: number } {
+    const configured = this.getMaxFileBytes?.() ?? 0
+    if (!Number.isFinite(configured) || configured <= UPLOAD_MAX) {
+      return {
+        maxSingle: UPLOAD_MAX,
+        max10m: this.maxBytes10m,
+        max24h: this.maxBytes24h,
+        max30d: this.maxBytes30d,
+        maxIp24h: this.maxIpBytes24h,
+      }
+    }
+    const maxSingle = Math.floor(configured)
+    return {
+      maxSingle,
+      max10m: Math.max(this.maxBytes10m, maxSingle),
+      max24h: Math.max(this.maxBytes24h, maxSingle * 4),
+      max30d: Math.max(this.maxBytes30d, maxSingle * 20),
+      maxIp24h: Math.max(this.maxIpBytes24h, maxSingle * 5),
+    }
   }
 
   private getOrCreate(map: Map<string, MemberBucket>, key: string, now: number, windowMs: number): MemberBucket {
@@ -128,13 +153,14 @@ export class UploadQuotaTracker {
     const b = this.getOrCreate(this.buckets, member, now, UPLOAD_WINDOW_30D_MS)
     const cleanIp = ipKey?.trim() || ''
     const ipB = cleanIp ? this.getOrCreate(this.ipBuckets, cleanIp, now, UPLOAD_WINDOW_24H_MS) : null
-    const reserved = declaredBytes > 0 ? Math.min(declaredBytes, UPLOAD_MAX) : UPLOAD_MAX
+    const limits = this.effectiveLimits()
+    const reserved = declaredBytes > 0 ? Math.min(declaredBytes, limits.maxSingle) : limits.maxSingle
     const { files10m, bytes10m, bytes24h, bytes30d } = this.totals(b, member, now)
     if (files10m >= this.maxFiles10m) return { ok: false, error: 'too many files, wait a little' }
-    if (bytes10m + reserved > this.maxBytes10m) return { ok: false, error: 'upload quota reached, wait a little' }
-    if (bytes24h + reserved > this.maxBytes24h) return { ok: false, error: 'daily upload quota reached, try again later' }
-    if (bytes30d + reserved > this.maxBytes30d) return { ok: false, error: 'monthly upload quota reached, try again later' }
-    if (ipB && this.ipBytes24h(ipB, now) + reserved > this.maxIpBytes24h) {
+    if (bytes10m + reserved > limits.max10m) return { ok: false, error: 'upload quota reached, wait a little' }
+    if (bytes24h + reserved > limits.max24h) return { ok: false, error: 'daily upload quota reached, try again later' }
+    if (bytes30d + reserved > limits.max30d) return { ok: false, error: 'monthly upload quota reached, try again later' }
+    if (ipB && this.ipBytes24h(ipB, now) + reserved > limits.maxIp24h) {
       return { ok: false, error: 'network daily upload quota reached, try again later' }
     }
 
@@ -160,10 +186,11 @@ export class UploadQuotaTracker {
           return { ok: true }
         }
         const cur = this.totals(b, member, checkNow)
-        if (cur.bytes10m + delta > this.maxBytes10m) return { ok: false, error: 'upload quota reached, wait a little' }
-        if (cur.bytes24h + delta > this.maxBytes24h) return { ok: false, error: 'daily upload quota reached, try again later' }
-        if (cur.bytes30d + delta > this.maxBytes30d) return { ok: false, error: 'monthly upload quota reached, try again later' }
-        if (ipB && this.ipBytes24h(ipB, checkNow) + delta > this.maxIpBytes24h) {
+        const curLimits = this.effectiveLimits()
+        if (cur.bytes10m + delta > curLimits.max10m) return { ok: false, error: 'upload quota reached, wait a little' }
+        if (cur.bytes24h + delta > curLimits.max24h) return { ok: false, error: 'daily upload quota reached, try again later' }
+        if (cur.bytes30d + delta > curLimits.max30d) return { ok: false, error: 'monthly upload quota reached, try again later' }
+        if (ipB && this.ipBytes24h(ipB, checkNow) + delta > curLimits.maxIp24h) {
           return { ok: false, error: 'network daily upload quota reached, try again later' }
         }
         b.inflightBytes += delta

@@ -28,6 +28,8 @@ services:
       ROOFTOP_PASSWORD: "${ROOFTOP_PASSWORD:-}"
       # Optional: override enabled login methods (code,password,passkey). Configurable live in Server settings.
       ROOFTOP_AUTH_METHODS: "${ROOFTOP_AUTH_METHODS:-}"
+      # Optional: override max upload size per file in MB (1 to 10240; default 500). Configurable live in Server settings.
+      ROOFTOP_UPLOAD_MAX_MB: "${ROOFTOP_UPLOAD_MAX_MB:-}"
       # Optional: set to "off" to disable local server-side usage metrics in usage.db.
       ROOFTOP_METRICS_MODE: "${ROOFTOP_METRICS_MODE:-}"
       # Optional third-party & self-hosted integrations (all disabled by default):

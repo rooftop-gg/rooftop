@@ -757,6 +757,7 @@ impl RooftopApp {
             hosting_smtp_pass_input: inputs.hosting_smtp_pass_input,
             hosting_smtp_test_to_input: inputs.hosting_smtp_test_to_input,
             hosting_account_search_input: inputs.hosting_account_search_input,
+            hosting_upload_limit_input: inputs.hosting_upload_limit_input,
             pair_pending: None,
             pair_allow_servers: false,
             agent_tier: 2,
