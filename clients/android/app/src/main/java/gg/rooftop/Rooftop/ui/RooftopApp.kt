@@ -619,6 +619,8 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                         leave()
                     },
                     onOpenAddServer = { subScreen = ProfileSubScreen.ADD_SERVER },
+                    onLeaveServer = viewModel::leaveServer,
+                    meIn = viewModel::meIn,
                 )
             }
 
@@ -856,6 +858,8 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                 onMarkAllRead = viewModel::markActiveSpaceAllRead,
                                 onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
                                 onRemoveCustomServer = viewModel::removeCustomServer,
+                                onLeaveServer = viewModel::leaveServer,
+                                meIn = viewModel::meIn,
                                 onOpenRules = {
                                     rulesAt = ui.activeSpace.baseUrl
                                     rulesAsked = true

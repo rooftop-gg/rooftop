@@ -37,6 +37,15 @@ fun firstVoiceRoom(channels: List<Channel>, info: ServerInfo): Channel? =
 fun serversOneIsIn(spaces: List<SpaceEntry>, leftOfficial: Boolean): Set<String> =
     spaces.mapTo(HashSet()) { it.slug.lowercase() }.apply { if (!leftOfficial) add(OFFICIAL_SLUG) }
 
+/** Anyone may leave a server but who owns it. One added by its address is taken off the list instead. */
+fun SpaceEntry.mayBeLeft(me: Member? = null): Boolean =
+    !owner && me?.ownsIt() != true && customUrl == null && !isCustomSpaceSlug(slug)
+
+private fun Member.ownsIt() = admin || platformOwner || "owner" in roleIds
+
+/** Leaving takes it away: said before. */
+fun Member.leadsThere(): Boolean = mod || roleIds.any { it == "admin" || it == "mod" }
+
 data class DirectoryShown(val rows: List<PublicPlace>, val more: Boolean)
 
 /**

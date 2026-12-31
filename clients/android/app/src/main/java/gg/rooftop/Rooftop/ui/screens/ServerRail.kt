@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -116,6 +117,8 @@ private class RailActions(
     val onMarkRead: (List<String>) -> Unit,
     val onSettings: (SpaceFolder) -> Unit,
     val onRemoveCustom: (String) -> Unit,
+    val mayLeave: (SpaceEntry) -> Boolean,
+    val onLeave: (SpaceEntry) -> Unit,
 )
 
 /**
@@ -136,6 +139,8 @@ fun ServerRail(
     onToggleFolder: (String) -> Unit,
     onMarkRead: (List<String>) -> Unit,
     onRemoveCustomServer: (String) -> Unit = {},
+    mayLeave: (SpaceEntry) -> Boolean = { false },
+    onLeave: (SpaceEntry) -> Unit = {},
     before: LazyListScope.() -> Unit = {},
     after: LazyListScope.() -> Unit,
 ) {
@@ -148,7 +153,7 @@ fun ServerRail(
         if (onChange(next)) madeFolder(rail, next)?.let { settingsOf = OpenFolderSettings(it, unsaid = true) }
         Unit
     }
-    val actions = RailActions(onSelectSpace, change, onToggleFolder, onMarkRead, { settingsOf = OpenFolderSettings(it) }, onRemoveCustomServer)
+    val actions = RailActions(onSelectSpace, change, onToggleFolder, onMarkRead, { settingsOf = OpenFolderSettings(it) }, onRemoveCustomServer, mayLeave, onLeave)
     LaunchedEffect(layout) { settingsOf = settingsOf?.after(layout.folders, layout.changed) }
     val nameOf = { slug: String -> bySlug[slug]?.name ?: slug }
 
@@ -283,7 +288,7 @@ private fun ServerTile(
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = p.s2) {
-            ServerMenu(entry.slug, strings, rail, nameOf, actions) { menuOpen = false }
+            ServerMenu(entry, strings, rail, nameOf, actions) { menuOpen = false }
         }
     }
 }
@@ -300,9 +305,9 @@ private fun SelectedBar(modifier: Modifier) {
 }
 
 @Composable
-private fun MenuRow(label: String, icon: ImageVector?, enabled: Boolean = true, chosen: Boolean = false, onClick: () -> Unit) {
+private fun MenuRow(label: String, icon: ImageVector?, enabled: Boolean = true, chosen: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     val p = LocalRooftopPalette.current
-    val tint = if (enabled) p.t1 else p.t3.copy(alpha = 0.5f)
+    val tint = if (danger) p.redHi else if (enabled) p.t1 else p.t3.copy(alpha = 0.5f)
     DropdownMenuItem(
         text = { Text(label, color = tint, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) },
@@ -310,6 +315,12 @@ private fun MenuRow(label: String, icon: ImageVector?, enabled: Boolean = true, 
         modifier = if (chosen) Modifier.semantics { selected = true } else Modifier,
         onClick = onClick,
     )
+}
+
+/** The last line of a server's menu: leaving it, asked first. */
+@Composable
+internal fun LeaveServerRow(strings: UiStrings, onClick: () -> Unit) {
+    MenuRow(addServerWordsFor(strings).leaveServer, Icons.AutoMirrored.Rounded.Logout, danger = true, onClick = onClick)
 }
 
 /** « Move up » and « Move down », each off when there is nowhere to go. */
@@ -323,13 +334,14 @@ private fun MoveRows(ref: SpaceRef, rail: List<SpaceRailItem>, strings: UiString
 
 @Composable
 private fun ServerMenu(
-    slug: String,
+    entry: SpaceEntry,
     strings: UiStrings,
     rail: List<SpaceRailItem>,
     nameOf: (String) -> String,
     actions: RailActions,
     close: () -> Unit,
 ) {
+    val slug = entry.slug
     var choosing by remember { mutableStateOf(false) }
     val change = { next: List<SpaceRailItem>? ->
         close()
@@ -344,6 +356,10 @@ private fun ServerMenu(
                 close()
                 actions.onRemoveCustom(slug)
             }
+        }
+        if (remember(entry) { actions.mayLeave(entry) }) {
+            HorizontalDivider(color = LocalRooftopPalette.current.hairlineStrong)
+            LeaveServerRow(strings) { close(); actions.onLeave(entry) }
         }
         return
     }

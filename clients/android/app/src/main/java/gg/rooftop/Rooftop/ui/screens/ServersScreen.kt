@@ -89,12 +89,15 @@ import gg.rooftop.Rooftop.core.model.buildServerInviteUrl
 import gg.rooftop.Rooftop.core.model.canShareInvite
 import gg.rooftop.Rooftop.core.model.groupChannelsByCategories
 import gg.rooftop.Rooftop.core.model.isCustomSpaceSlug
+import gg.rooftop.Rooftop.core.model.leadsThere
+import gg.rooftop.Rooftop.core.model.mayBeLeft
 import gg.rooftop.Rooftop.ui.isSpaceMuted
 import gg.rooftop.Rooftop.core.model.serverRights
 import gg.rooftop.Rooftop.core.net.KeptSpaceLayout
 import gg.rooftop.Rooftop.ui.PersonTarget
 import gg.rooftop.Rooftop.ui.RooftopUiState
 import gg.rooftop.Rooftop.ui.components.AvatarView
+import gg.rooftop.Rooftop.ui.components.DialogButton
 import gg.rooftop.Rooftop.ui.components.RoomPicture
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.addServerWordsFor
@@ -134,6 +137,8 @@ fun ServersScreen(
     onMarkAllRead: () -> Unit = {},
     onOpenFeedback: () -> Unit = {},
     onRemoveCustomServer: (String) -> Unit = {},
+    onLeaveServer: (String, (String?) -> Unit) -> Unit = { _, _ -> },
+    meIn: (String) -> Member? = { null },
     onOpenRules: () -> Unit = {},
 ) {
     val p = LocalRooftopPalette.current
@@ -155,6 +160,11 @@ fun ServersScreen(
             .filterNot { it.slug.lowercase() in existing }
             .map { SpaceEntry(slug = it.slug, name = it.name, kind = "mine", added = it.addedAtMs, access = "private", icon = it.icon, customUrl = it.url) }
         hosted + customEntries
+    }
+
+    var leaving by remember { mutableStateOf<SpaceEntry?>(null) }
+    leaving?.let { entry ->
+        LeaveServerDialog(entry, remember(entry.slug) { meIn(entry.slug)?.leadsThere() == true }, strings, onLeaveServer) { leaving = null }
     }
 
     // It goes up with the rooms: the header alone stays.
@@ -213,6 +223,8 @@ fun ServersScreen(
             onToggleFolder = onToggleFolder,
             onMarkRead = onMarkSpacesRead,
             onRemoveCustomServer = onRemoveCustomServer,
+            mayLeave = { it.mayBeLeft(meIn(it.slug)) },
+            onLeave = { leaving = it },
             before = {
                 item {
                     Box(
@@ -254,6 +266,11 @@ fun ServersScreen(
 
         // Vertical divider
         Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(p.hairline))
+
+        if (sp.slug.isBlank() && ui.homeConnected) {
+            NoServerShown(strings, onOpenDiscover, Modifier.weight(1f))
+            return@Row
+        }
 
         // Right Channel Panel
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -323,7 +340,13 @@ fun ServersScreen(
                         Icon(Icons.Rounded.Add, contentDescription = smallWordsFor(strings).newRoom, tint = p.t2)
                     }
                 }
-                FeedbackMenu(strings, onOpenFeedback)
+                val here = spaces.firstOrNull { it.slug.equals(sp.slug, ignoreCase = true) }?.takeIf { it.mayBeLeft(meIn(it.slug)) }
+                FeedbackMenu(strings, onOpenFeedback) { close ->
+                    if (here != null) {
+                        HorizontalDivider(color = p.hairlineStrong)
+                        LeaveServerRow(strings) { close(); leaving = here }
+                    }
+                }
             }
             HorizontalDivider(color = p.hairline)
 
@@ -497,6 +520,18 @@ fun ServersScreen(
             onCopied = { onCopyNotice(strings.parity.inviteCopied) },
             onDismiss = { showInviteSheet = false },
         )
+    }
+}
+
+/** The server that was on screen was left. */
+@Composable
+private fun NoServerShown(strings: UiStrings, onOpenDiscover: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier = modifier.fillMaxHeight().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        DialogButton(discoverWordsFor(strings).discoverServers, onClick = onOpenDiscover)
     }
 }
 
