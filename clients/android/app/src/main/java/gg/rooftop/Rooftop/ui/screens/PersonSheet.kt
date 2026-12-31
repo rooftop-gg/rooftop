@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
@@ -133,12 +134,14 @@ internal fun PersonSheet(
     onRemove: () -> Unit,
     onBlock: (Boolean) -> Unit,
     onReport: (why: String, detail: String) -> Unit,
+    onToggleRole: (memberId: String, roleId: String) -> Unit = { _, _ -> },
     onEdit: () -> Unit,
     onClose: () -> Unit,
 ) {
     val p = LocalRooftopPalette.current
     val words = personWordsFor(strings)
     var step by remember { mutableStateOf(openAt) }
+    var rolesOpen by remember(card.memberId) { mutableStateOf(false) }
     val shown = if (card.blocked && (step == PersonStep.BLOCK || step == PersonStep.UNFRIEND)) PersonStep.CARD else step
     val avatarUrl = MediaUrls.fileUrl(if (card.avatarHome) frontUrl else baseUrl, card.avatarHome, card.avatar)
     val back = { step = PersonStep.CARD }
@@ -253,7 +256,17 @@ internal fun PersonSheet(
                     }
 
                     else -> {
-                        if (card.roles.isNotEmpty()) Section(words.roles) { Roles(card) }
+                        if (card.roles.isNotEmpty() || card.assignableRoles.isNotEmpty()) {
+                            Section(words.roles) {
+                                Roles(
+                                    card = card,
+                                    rolesOpen = rolesOpen,
+                                    manageLabel = words.roles,
+                                    onToggleOpen = { rolesOpen = !rolesOpen },
+                                    onToggleRole = onToggleRole,
+                                )
+                            }
+                        }
                         if (card.voiceId != null) Volume(heard, words.volume, words.back100, words.muteForMe, words.unmuteForMe, onHear)
                         MainActs(card, strings, words.write, words.cancelAsk, words.editProfile, onWrite, onCall, onAdd, onAccept, onRemove, onEdit)
                         if (card.relation != Relation.SELF && !card.official && !card.bot) {
@@ -328,10 +341,77 @@ private fun Tags(card: PersonCard) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Roles(card: PersonCard) {
+private fun Roles(
+    card: PersonCard,
+    rolesOpen: Boolean,
+    manageLabel: String,
+    onToggleOpen: () -> Unit,
+    onToggleRole: (memberId: String, roleId: String) -> Unit,
+) {
     val p = LocalRooftopPalette.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        card.roles.forEach { role -> Tag(role.name, round = true) { Box(Modifier.size(8.dp).clip(CircleShape).background(parseStyleHex(role.color, p.t2))) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            card.roles.forEach { role -> Tag(role.name, round = true) { Box(Modifier.size(8.dp).clip(CircleShape).background(parseStyleHex(role.color, p.t2))) } }
+            if (card.assignableRoles.isNotEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(if (rolesOpen) p.accent.copy(alpha = 0.18f) else p.s2)
+                        .border(1.dp, if (rolesOpen) p.accent else p.s3, CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = manageLabel, onClick = onToggleOpen),
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = manageLabel,
+                        tint = if (rolesOpen) p.t1 else p.t2,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        val memberId = card.memberId
+        if (rolesOpen && card.assignableRoles.isNotEmpty() && memberId != null) {
+            val held = remember(card.roles) { card.roles.mapTo(HashSet()) { it.id } }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(p.s1)
+                    .border(1.dp, p.s3, RoundedCornerShape(10.dp))
+                    .padding(6.dp),
+            ) {
+                card.assignableRoles.forEach { role ->
+                    val has = role.id in held
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (has) p.s2 else Color.Transparent)
+                            .clickable(role = Role.Checkbox) { onToggleRole(memberId, role.id) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(parseStyleHex(role.color, p.t2)))
+                        Text(
+                            role.name,
+                            color = if (has) p.t1 else p.t2,
+                            fontSize = 14.sp,
+                            fontWeight = if (has) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (has) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

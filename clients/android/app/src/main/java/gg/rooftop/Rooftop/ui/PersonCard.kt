@@ -37,6 +37,7 @@ data class PersonCard(
     val bot: Boolean,
     val badges: List<String>,
     val roles: List<Role>,
+    val assignableRoles: List<Role> = emptyList(),
     val relation: Relation,
     /** Their account, once known: only friends, requests, groups and blocked people give it. */
     val accountId: String?,
@@ -147,6 +148,10 @@ internal fun personCardOf(ui: RooftopUiState, voice: LiveVoiceState, target: Per
         bot = bot,
         badges = asMember?.let { memberProfileBadges(it, isSelf, ui.inventory) }.orEmpty(),
         roles = member?.takeIf { target.base == ui.activeSpace.baseUrl }?.let { memberProfileRoles(it, ui.activeSpace.roles) }.orEmpty(),
+        assignableRoles = if (member != null && target.base == ui.activeSpace.baseUrl && ui.activeSpace.connected) {
+            val actor = ui.activeSpace.members.firstOrNull { it.id == ui.activeSpace.meMemberId }
+            assignableRolesFor(actor, member, ui.activeSpace.roles)
+        } else emptyList(),
         relation = relation,
         accountId = accountId,
         addHandle = handle.takeIf { relation == Relation.NONE && !blocked && !official && !bot && member?.left != true && ui.homeConnected },
@@ -156,3 +161,79 @@ internal fun personCardOf(ui: RooftopUiState, voice: LiveVoiceState, target: Per
         memberId = member?.id,
     )
 }
+
+private const val ROLE_MANAGE_PERM = 1 shl 1
+private const val ROLE_GUEST_PERMS = (1 shl 4) or (1 shl 8) or (1 shl 9)
+private const val ROLE_MEMBER_PERMS = ROLE_GUEST_PERMS or (1 shl 2) or (1 shl 5)
+private const val ROLE_MOD_PERMS = ROLE_MEMBER_PERMS or (1 shl 0) or (1 shl 3) or (1 shl 6) or (1 shl 7) or (1 shl 10) or (1 shl 11) or (1 shl 13)
+private const val ROLE_ALL_SERVER_PERMS = ((1 shl 12) - 1) or (1 shl 13)
+
+private fun ownsServerForRoles(who: Member): Boolean =
+    who.platformOwner || who.admin || "owner" in who.roleIds
+
+private fun effectiveRoleIdsFor(who: Member, roles: List<Role>, overrideIds: List<String>? = null): Set<String> = buildSet {
+    if (overrideIds != null) {
+        addAll(overrideIds)
+        if (who.admin) add("owner")
+    } else {
+        addAll(who.roleIds)
+        if (who.admin) add("owner")
+        if (who.mod && "admin" !in this) add("mod")
+    }
+    if (who.player || isNotEmpty()) {
+        add(roles.firstOrNull { it.isDefault }?.id ?: "member")
+    }
+}
+
+private fun effectivePermsFor(who: Member, roles: List<Role>, overrideIds: List<String>? = null): Int {
+    val ids = effectiveRoleIdsFor(who, roles, overrideIds)
+    if (ownsServerForRoles(who) || "admin" in ids) return ROLE_ALL_SERVER_PERMS
+    if (ids.isEmpty()) return ROLE_GUEST_PERMS
+    val held = roles.filter { it.id in ids }
+    if (held.isEmpty()) return if ("mod" in ids) ROLE_MOD_PERMS else ROLE_MEMBER_PERMS
+    return held.fold(0) { acc, r -> acc or r.perms }
+}
+
+private fun highestRolePositionFor(who: Member, roles: List<Role>): Int {
+    if (who.platformOwner) return Int.MAX_VALUE
+    if (ownsServerForRoles(who)) return 100
+    val ids = effectiveRoleIdsFor(who, roles)
+    if (ids.isEmpty()) return -1
+    val top = roles.filter { it.id in ids }.maxOfOrNull { it.position } ?: 0
+    return when {
+        top > 0 -> top
+        "admin" in ids -> 80
+        "mod" in ids || who.mod -> 60
+        else -> 0
+    }
+}
+
+internal fun toggledRoleIds(target: Member, roleId: String): List<String> {
+    val base = if (target.roleIds.isNotEmpty()) target.roleIds else if (target.mod) listOf("mod") else emptyList()
+    val next = LinkedHashSet(base)
+    if (!next.add(roleId)) next.remove(roleId)
+    return next.toList()
+}
+
+/** Role assignment hierarchy matching `shared/roles.ts` (`canAssignRoleTo`). */
+internal fun canAssignRoleTo(actor: Member?, target: Member, targetRole: Role, roles: List<Role>): Boolean {
+    if (actor == null) return false
+    if (targetRole.id == "owner" || targetRole.isDefault || target.bot) return false
+    val holds = targetRole.id in target.roleIds || (targetRole.id == "mod" && target.mod && target.roleIds.isEmpty())
+    if ((target.left || target.banned) && !holds) return false
+    if (ownsServerForRoles(actor)) return true
+    val actorPerms = effectivePermsFor(actor, roles)
+    if (actorPerms and ROLE_MANAGE_PERM == 0) return false
+    val actorPos = highestRolePositionFor(actor, roles)
+    if (actorPos <= targetRole.position) return false
+    if (target.id != actor.id) return highestRolePositionFor(target, roles) < actorPos
+    val next = toggledRoleIds(target, targetRole.id)
+    val afterPerms = effectivePermsFor(actor, roles, overrideIds = next)
+    if (afterPerms and ROLE_MANAGE_PERM == 0) return false
+    return (afterPerms and actorPerms.inv() and ROLE_ALL_SERVER_PERMS) == 0
+}
+
+internal fun assignableRolesFor(actor: Member?, target: Member, roles: List<Role>): List<Role> =
+    roles
+        .filter { canAssignRoleTo(actor, target, it, roles) }
+        .sortedWith(compareByDescending<Role> { it.position }.thenBy { it.name.lowercase() })

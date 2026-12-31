@@ -1076,6 +1076,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                     onRemove = { card.accountId?.let(viewModel::removeFriend) },
                     onBlock = { on -> (if (on) card.blockId else card.accountId)?.let { viewModel.blockUser(it, on) } },
                     onReport = { why, detail -> viewModel.reportPerson(card.memberId, target.base, card.accountId, why, detail) },
+                    onToggleRole = viewModel::toggleMemberRole,
                     onEdit = {
                         person = null
                         subScreen = ProfileSubScreen.NONE

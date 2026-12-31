@@ -299,6 +299,7 @@ public struct L10n: Sendable {
         "Remove {0} from your friends?": .init(es: "¿Eliminar a {0} de tus amigos?", de: "{0} aus deinen Freunden entfernen?", pt: "Remover {0} dos seus amigos?", ja: "{0}をフレンドから削除しますか？", zh: "要将 {0} 从好友中移除吗？", zhTw: "要將 {0} 從好友中移除嗎？", ar: "هل تريد إزالة {0} من أصدقائك؟"),
         "Could not block right now. Try again.": .init(es: "No se ha podido bloquear ahora. Inténtalo de nuevo.", de: "Blockieren geht gerade nicht. Versuche es noch einmal.", pt: "Não foi possível bloquear agora. Tente de novo.", ja: "今はブロックできません。もう一度お試しください。", zh: "暂时无法屏蔽。请重试。", zhTw: "暫時無法封鎖。請再試一次。", ar: "تعذر الحظر الآن. حاول مرة أخرى."),
         "Roles": .init(es: "Roles", de: "Rollen", pt: "Cargos", ja: "ロール", zh: "身份组", zhTw: "身分組", ar: "الأدوار"),
+        "Manage roles": .init(es: "Gestionar roles", de: "Rollen verwalten", pt: "Gerenciar cargos", ja: "ロールを管理", zh: "管理身份组", zhTw: "管理身分組", ar: "إدارة الأدوار"),
         "About": .init(es: "Sobre mí", de: "Über mich", pt: "Sobre mim", ja: "自己紹介", zh: "关于", zhTw: "關於", ar: "نبذة"),
         "Owner": .init(es: "Propietario", de: "Besitzer", pt: "Dono", ja: "オーナー", zh: "所有者", zhTw: "擁有者", ar: "المالك"),
         "Moderator": .init(es: "Moderador", de: "Moderator", pt: "Moderador", ja: "モデレーター", zh: "管理员", zhTw: "管理員", ar: "مشرف"),

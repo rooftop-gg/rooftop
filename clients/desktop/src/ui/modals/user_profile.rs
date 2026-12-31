@@ -795,25 +795,36 @@ pub(super) fn render_user_profile(
     } else if let Some((ask, target)) = asking.zip(target.clone()) {
         body = body.child(question(app, ask, &display_name, target, is_friend, w, t, cx));
     } else {
-        // Server roles section
+        // Server roles section (always visible when member holds roles OR viewer may assign roles)
         if let Some(ref m) = member {
+            let now = std::time::Instant::now();
+            let cur_ids = crate::ui::menu::moderation::effective_pending_role_ids(
+                m,
+                app.pending_role_assign.as_ref(),
+                now,
+            );
             let mut assigned: Vec<_> = app
                 .roles
                 .iter()
                 .filter(|r| {
                     r.is_default != Some(true)
                         && ((r.id == "owner"
-                            && (m.admin || m.role_ids.as_ref().is_some_and(|v| v.iter().any(|x| x == "owner"))))
-                            || m.role_ids.as_ref().is_some_and(|v| v.iter().any(|x| x == &r.id))
-                            || (r.id == "mod"
-                                && m.is_mod == Some(true)
-                                && m.role_ids.as_ref().is_none_or(|v| v.is_empty())))
+                            && (m.admin || cur_ids.iter().any(|x| x == "owner")))
+                            || cur_ids.iter().any(|x| x == &r.id))
                 })
                 .cloned()
                 .collect();
             assigned.sort_by_key(|r| std::cmp::Reverse(r.position));
-            if !assigned.is_empty() {
-                let mut pills = div().flex().flex_wrap().gap(px(6.));
+            let assignable: Vec<_> = if app.conn_status == crate::net::ConnStatus::Online {
+                crate::ui::menu::moderation::assignable_roles_for(app, m)
+                    .into_iter()
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if !assigned.is_empty() || !assignable.is_empty() {
+                let mut pills = div().flex().flex_wrap().items_center().gap(px(6.));
                 for r in assigned {
                     let col_hex = crate::roles::parse_hex_rgb(&r.color).unwrap_or(crate::roles::WOW_UNCOMMON);
                     pills = pills.child(
@@ -837,16 +848,102 @@ pub(super) fn render_user_profile(
                             ),
                     );
                 }
-                body = body.child(
-                    div()
+                if !assignable.is_empty() {
+                    let open = app.profile_card.roles_open;
+                    let manage_lbl = w.t("Gérer les rôles", "Manage roles");
+                    pills = pills.child(
+                        icon_button(
+                            "up-roles-add",
+                            24.,
+                            icon("plus", 13., if open { t.c(t.t1) } else { t.c(t.t2) }),
+                            if open { t.ca(t.accent, 0x38) } else { t.c(t.s3) },
+                        )
+                        .role(gpui::Role::Button)
+                        .aria_label(manage_lbl)
+                        .rounded_full()
+                        .bg(if open { t.ca(t.accent, 0x29) } else { t.c(t.s2) })
+                        .border_1()
+                        .border_color(if open { t.c(t.accent) } else { t.hairline_strong() })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.profile_card.roles_open = !this.profile_card.roles_open;
+                            cx.notify();
+                        })),
+                    );
+                }
+                let mut sec = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.))
+                    .child(part_title(w.t("Rôles", "Roles"), t))
+                    .child(pills);
+                if app.profile_card.roles_open && !assignable.is_empty() {
+                    let mut picker = div()
                         .flex()
                         .flex_col()
-                        .gap(px(5.))
-                        .child(
-                            part_title(w.t("Rôles", "Roles"), t),
-                        )
-                        .child(pills),
-                );
+                        .gap(px(3.))
+                        .mt(px(2.))
+                        .p(px(6.))
+                        .rounded(px(12.))
+                        .bg(t.c(t.s1))
+                        .border_1()
+                        .border_color(t.hairline());
+                    for r in assignable {
+                        let has = cur_ids.iter().any(|x| x == &r.id);
+                        let col_hex = crate::roles::parse_hex_rgb(&r.color).unwrap_or(crate::roles::WOW_UNCOMMON);
+                        let role_name = crate::roles::role_display_name(&r, w).to_string();
+                        let mid_a = m.id.clone();
+                        let rid_a = r.id.clone();
+                        let mut row = div()
+                            .id(SharedString::from(format!("up-role-opt-{}", r.id)))
+                            .role(gpui::Role::CheckBox)
+                            .aria_label(format!("{} · {role_name}", m.name))
+                            .aria_toggled(if has { gpui::Toggled::True } else { gpui::Toggled::False })
+                            .w_full()
+                            .px(px(8.))
+                            .py(px(6.))
+                            .rounded(px(8.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .when(has, |el| el.bg(t.c(t.s2)))
+                            .hover(move |s| s.bg(if has { t.c(t.s3) } else { t.c(t.s2) }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let Some(cur_m) = this.members.get(&mid_a).cloned() else { return };
+                                let Some(cur_r) = this.roles.iter().find(|x| x.id == rid_a).cloned() else { return };
+                                if crate::roles::can_assign_role_to(this.my_member(), &cur_m, &cur_r, &this.roles) {
+                                    let next_ids = crate::ui::menu::moderation::compose_role_toggle(
+                                        &cur_m,
+                                        &rid_a,
+                                        &mut this.pending_role_assign,
+                                        std::time::Instant::now(),
+                                    );
+                                    this.send_server_raw(crate::protocol::ClientMessage::role_assign(
+                                        mid_a.clone(),
+                                        next_ids,
+                                    ));
+                                }
+                                cx.notify();
+                            }))
+                            .child(div().flex_none().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(col_hex)))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(crate::theme::fsz(12.5))
+                                    .font_weight(if has { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                                    .text_color(if has { t.c(t.t1) } else { t.c(t.t2) })
+                                    .child(role_name),
+                            );
+                        if has {
+                            row = row.child(icon("check", 14., t.c(t.accent)));
+                        }
+                        picker = picker.child(row);
+                    }
+                    sec = sec.child(picker);
+                }
+                body = body.child(sec);
             }
         }
     
@@ -1175,5 +1272,28 @@ mod tests {
         assert_eq!(profile_mutual_key(true, false, false, true, None, Some(&verified)), None);
         assert_eq!(profile_mutual_key(false, false, true, true, None, Some(&verified)), None);
         assert_eq!(profile_mutual_key(false, true, false, true, None, Some(&verified)), None);
+    }
+
+    #[test]
+    fn profile_card_roles_picker_starts_closed_and_allows_zero_role_promotion() {
+        assert!(!ProfileCard::default().roles_open);
+        let owner: Member = serde_json::from_value(serde_json::json!({
+            "id": "me", "name": "Alex", "admin": true, "player": true, "online": true
+        }))
+        .unwrap();
+        let jarvis: Member = serde_json::from_value(serde_json::json!({
+            "id": "m1", "name": "Jarvis", "admin": false, "player": true, "online": true, "roleIds": []
+        }))
+        .unwrap();
+        let roles: Vec<crate::protocol::Role> = serde_json::from_value(serde_json::json!([
+            { "id": "owner", "name": "Owner", "color": "#FF8000", "position": 100, "hoist": true, "perms": 12287, "isSystem": true },
+            { "id": "helper", "name": "Helper", "color": "#1EFF00", "position": 11, "hoist": true, "perms": 820 },
+            { "id": "member", "name": "Member", "color": "#FFFFFF", "position": 0, "hoist": false, "perms": 820, "isDefault": true, "isSystem": true }
+        ]))
+        .unwrap();
+        assert!(!crate::roles::can_assign_role_to(Some(&owner), &jarvis, &roles[0], &roles));
+        assert!(crate::roles::can_assign_role_to(Some(&owner), &jarvis, &roles[1], &roles));
+        assert!(!crate::roles::can_assign_role_to(Some(&owner), &jarvis, &roles[2], &roles));
+        assert!(!crate::roles::can_assign_role_to(Some(&jarvis), &owner, &roles[1], &roles));
     }
 }

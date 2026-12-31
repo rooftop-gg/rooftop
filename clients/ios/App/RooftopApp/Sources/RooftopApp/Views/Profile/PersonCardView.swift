@@ -15,6 +15,7 @@ struct PersonCard: View {
     @State private var waiting: String?
     @State private var refused = false
     @State private var detail = ""
+    @State private var rolesOpen = false
     @State private var photo: ViewerAlbum?
     @State private var height: CGFloat = 480
     @FocusState private var writing: Bool
@@ -201,7 +202,7 @@ struct PersonCard: View {
     }
 
     @ViewBuilder private func about(_ who: PersonFacts) -> some View {
-        if !who.roles.isEmpty {
+        if !who.roles.isEmpty || !who.assignableRoles.isEmpty {
             section(app.l10n.t("Rôles", "Roles")) {
                 PersonTags {
                     ForEach(who.roles) { role in
@@ -211,6 +212,58 @@ struct PersonCard: View {
                         }
                         .modifier(TagLook(round: true))
                     }
+                    if !who.assignableRoles.isEmpty {
+                        Button { rolesOpen.toggle() } label: {
+                            Image(systemName: "plus")
+                                .font(.icon(.caption, .bold))
+                                .foregroundColor(rolesOpen ? palette.textPrimary : palette.textSecondary)
+                                .frame(width: 30, height: 30)
+                                .background(
+                                    rolesOpen ? palette.accent.opacity(0.18) : palette.surfaceElevated,
+                                    in: Circle()
+                                )
+                                .overlay(
+                                    Circle().stroke(rolesOpen ? palette.accent : palette.border, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(app.l10n.t("Gérer les rôles", "Manage roles"))
+                        .accessibilityIdentifier("person-roles-add")
+                    }
+                }
+                if rolesOpen, !who.assignableRoles.isEmpty, let mid = who.memberID {
+                    let held = Set(who.roles.map(\.id))
+                    VStack(spacing: 4) {
+                        ForEach(who.assignableRoles) { role in
+                            let has = held.contains(role.id)
+                            Button { app.toggleMemberRole(memberID: mid, roleID: role.id) } label: {
+                                HStack(spacing: 8) {
+                                    Circle().fill(Color(hexString: role.color) ?? palette.textMuted).frame(width: 8, height: 8)
+                                    Text(name(of: role))
+                                        .font(.ui(.subheadline, has ? .semibold : .medium))
+                                        .foregroundColor(has ? palette.textPrimary : palette.textSecondary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if has {
+                                        Image(systemName: "checkmark")
+                                            .font(.icon(.caption, .bold))
+                                            .foregroundColor(palette.accent)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 34)
+                                .background(
+                                    has ? palette.surfaceElevated : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(6)
+                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(palette.border, lineWidth: 1))
                 }
             }
         }

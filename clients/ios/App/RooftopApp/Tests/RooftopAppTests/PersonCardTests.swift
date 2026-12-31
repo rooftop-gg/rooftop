@@ -204,4 +204,35 @@ final class PersonCardTests: XCTestCase {
         XCTAssertEqual(try word(#","online":true"#), "En ligne")
         XCTAssertEqual(try word(#","status":"away""#), "Hors ligne")
     }
+
+    func testProfileCardExposesAssignableRolesForPermittedViewerOnly() throws {
+        let app = model()
+        app.activeServerURL = ours
+        app.serverConnected = true
+        app.myMemberID = "me"
+        let owner = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"me","name":"Alex","admin":true,"online":true,"player":true}"#.utf8))
+        let jarvis = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"m1","name":"Jarvis","admin":false,"online":true,"player":true,"roleIds":[]}"#.utf8))
+        let bot = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"b1","name":"Bot","admin":false,"bot":true,"online":true}"#.utf8))
+        let roles = try JSONDecoder().decode([Role].self, from: Data(#"[
+            {"id":"owner","name":"Owner","color":"#FF8000","position":100,"hoist":true,"perms":12287,"isSystem":true},
+            {"id":"mod","name":"Mod","color":"#2E90FF","position":60,"hoist":true,"perms":3071,"isSystem":true},
+            {"id":"helper","name":"Helper","color":"#1EFF00","position":11,"hoist":true,"perms":820},
+            {"id":"member","name":"Member","color":"#FFFFFF","position":0,"hoist":false,"perms":820,"isDefault":true,"isSystem":true}
+        ]"#.utf8))
+        app.roles = roles
+        app.members = [owner, jarvis, bot]
+
+        let asOwner = app.facts(of: PersonCardTarget(jarvis, on: ours))
+        XCTAssertTrue(asOwner.roles.isEmpty)
+        XCTAssertEqual(asOwner.assignableRoles.map(\.id), ["mod", "helper"])
+        XCTAssertEqual(MemberRoles.toggledRoleIDs(of: jarvis, toggling: "helper"), ["helper"])
+        XCTAssertTrue(app.facts(of: PersonCardTarget(bot, on: ours)).assignableRoles.isEmpty)
+        // DM cards never expose server role pickers.
+        XCTAssertTrue(app.facts(of: PersonCardTarget(Person(id: "acc-1", name: "jarvis"))).assignableRoles.isEmpty)
+
+        // Regular member with no MANAGE_ROLES sees zero assignable roles.
+        let plain = try JSONDecoder().decode(Member.self, from: Data(#"{"id":"me","name":"Plain","admin":false,"online":true,"player":true,"roleIds":[]}"#.utf8))
+        app.members = [plain, jarvis]
+        XCTAssertTrue(app.facts(of: PersonCardTarget(jarvis, on: ours)).assignableRoles.isEmpty)
+    }
 }

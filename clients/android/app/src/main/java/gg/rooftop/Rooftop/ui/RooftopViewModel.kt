@@ -4929,6 +4929,17 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         showToast(if (on) personWordsFor(s).notBlocked else s.errorGeneric)
     }
 
+    /** Toggle one server role on a member from their profile card, matching `shared/roles.ts`. */
+    fun toggleMemberRole(memberId: String, roleId: String) {
+        val space = _ui.value.activeSpace
+        if (!space.connected) return
+        val actor = space.members.firstOrNull { it.id == space.meMemberId } ?: return
+        val target = space.members.firstOrNull { it.id == memberId } ?: return
+        val role = space.roles.firstOrNull { it.id == roleId } ?: return
+        if (!canAssignRoleTo(actor, target, role, space.roles)) return
+        viewPlaceSocket.assignRoles(memberId, toggledRoleIds(target, roleId))
+    }
+
     /** About someone, not a message: the server they were met on is told, or the private side. */
     fun reportPerson(memberId: String?, base: String, accountId: String?, why: String, detail: String) {
         if (memberId == null) {

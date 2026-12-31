@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "new",
+      "fr": "Attribuez ou retirez un rôle directement depuis la fiche d'un membre via le bouton +.",
+      "en": "Assign or remove server roles directly from a member's profile card using the + button.",
+      "es": "Asigna o quita roles del servidor directamente desde el perfil de un miembro con el botón +.",
+      "es-419": "Asigna o quita roles del servidor directamente desde el perfil de un miembro con el botón +.",
+      "pt": "Atribua ou remova cargos do servidor diretamente no perfil de um membro pelo botão +.",
+      "pt-PT": "Atribui ou remove cargos do servidor diretamente no perfil de um membro através do botão +.",
+      "de": "Weise Serverrollen direkt über die + Schaltfläche auf der Profilkarte eines Mitglieds zu.",
+      "ja": "メンバーのプロフィールカードの + ボタンから直接ロールを付与・解除できるようになりました。",
+      "zh-CN": "现在可以通过成员个人资料卡上的 + 按钮直接分配或移除服务器身份组。",
+      "zh-TW": "現在可以透過成員個人檔案卡上的 + 按鈕直接指派或移除伺服器身分組。",
+      "ar": "يمكنك الآن منح أو إزالة أدوار الخادم مباشرة من بطاقة ملف العضو عبر زر +."
+    }
+  ]
+}

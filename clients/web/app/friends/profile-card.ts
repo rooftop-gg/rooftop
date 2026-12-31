@@ -3,7 +3,7 @@ import type { Member } from '../../../../shared/protocol'
 import { type Person, personStatus } from '../../../../shared/home'
 import { BANNER_DEFAULT, bannerColor, bannerGradient } from '../../../../shared/banners'
 import { adaptTextColor } from '../../../../shared/profiles'
-import { memberDisplayRole, roleDisplayName } from '../../../../shared/roles'
+import { canAssignRoleTo, memberDisplayRole, roleDisplayName, toggledRoleIds } from '../../../../shared/roles'
 import { botPillEl, early26PillEl, o4bPillEl, officialPillEl, teamPillEl, werewolfPillEl } from '../../roles-ui'
 import { icon } from '../../icons'
 import { glyphButton, iconTextButton } from '../../buttons'
@@ -14,7 +14,7 @@ import { noteOf } from './friend-notes'
 import { snapVolume, verifiedHandle } from './blocked'
 import {
   activeProfileForContext, blockIdOf, blockPerson, callIn, face, friendNamed, friendState, home, isBlocked, isLightTheme,
-  isTrustedRooftopServer, menu, myStatus, myStatusLine, openDm, openSettingsAt, openSpace, personMenu, personOf,
+  isTrustedRooftopServer, me, menu, myStatus, myStatusLine, online, openDm, openSettingsAt, openSpace, personMenu, personOf,
   profileAvatarUrl, reportForm, resolveAvatarUrl, tr, unblockHomePerson, unblockMember,
 } from '../index'
 
@@ -118,6 +118,7 @@ export function openProfileCard(target: ProfileCardTarget): void {
   let lastPerson = target.friendId ? accountKnown(target.friendId) : undefined
   if (!lastMember && !lastPerson) return
   let asking: Asking = target.ask ?? null
+  let rolesOpen = false
   let drawn = ''
 
   const backdrop = make('div', 'pcard-backdrop')
@@ -215,10 +216,19 @@ export function openProfileCard(target: ProfileCardTarget): void {
           : tr('En ligne', 'Online')
     }
 
+    const self = me()
+    const assignableRoles = member && !member.bot && online()
+      ? net.roles
+          .filter((r) => canAssignRoleTo(self, member, r, net.roles))
+          .sort((a, b) => b.position - a.position || a.name.localeCompare(b.name))
+      : []
+    if (!assignableRoles.length) rolesOpen = false
+
     // Only what changed is drawn again: a volume being dragged is not taken from under the finger.
     const now = JSON.stringify([
-      asking, blocked, blockable, friend?.id, incoming?.id, outgoing?.id, heardId, displayName, rawHandle, avatarUrl, accentHex, statusClass, statusText,
-      moodText, isTeam, hasEarly26, hasO4b, hasWerewolf, member?.roleIds, member?.admin, member?.mod, net.roles.length, isLightTheme(),
+      asking, rolesOpen, blocked, blockable, friend?.id, incoming?.id, outgoing?.id, heardId, displayName, rawHandle, avatarUrl, accentHex, statusClass, statusText,
+      moodText, isTeam, hasEarly26, hasO4b, hasWerewolf, member?.roleIds, member?.admin, member?.mod,
+      assignableRoles.map((r) => r.id), net.roles.map((r) => `${r.id}:${r.position}:${r.name}:${r.color}`), isLightTheme(),
     ])
     if (now === drawn) return
     drawn = now
@@ -334,7 +344,7 @@ export function openProfileCard(target: ProfileCardTarget): void {
         body.append(noteSec)
       }
 
-      // Server roles section (all non-default assigned roles, highest rank first).
+      // Server roles section (all non-default assigned roles, highest rank first, plus inline + picker when permitted).
       if (member && net.roles.length) {
         const memberRoles = net.roles
           .filter((r) => !r.isDefault && (
@@ -343,7 +353,7 @@ export function openProfileCard(target: ProfileCardTarget): void {
             || (r.id === 'mod' && member.mod && !member.roleIds?.length)
           ))
           .sort((a, b) => b.position - a.position)
-        if (memberRoles.length) {
+        if (memberRoles.length || assignableRoles.length) {
           const roleSec = make('div', 'pcard-sec')
           roleSec.append(make('div', 'pcard-sec-lbl', tr('Rôles', 'Roles')))
           const rlist = make('div', 'pcard-roles')
@@ -355,7 +365,50 @@ export function openProfileCard(target: ProfileCardTarget): void {
             pill.style.borderColor = `${r.color}55`
             rlist.append(pill)
           }
+          if (assignableRoles.length) {
+            const addBtn = make('button', `pcard-role-add${rolesOpen ? ' open' : ''}`) as HTMLButtonElement
+            addBtn.type = 'button'
+            addBtn.innerHTML = icon('plus')
+            const lbl = tr('Gérer les rôles', 'Manage roles')
+            addBtn.title = lbl
+            addBtn.setAttribute('aria-label', lbl)
+            addBtn.setAttribute('aria-expanded', String(rolesOpen))
+            addBtn.addEventListener('click', on(() => {
+              rolesOpen = !rolesOpen
+              draw()
+            }))
+            rlist.append(addBtn)
+          }
           roleSec.append(rlist)
+          if (rolesOpen && assignableRoles.length) {
+            const picker = make('div', 'pcard-role-picker')
+            picker.setAttribute('role', 'group')
+            picker.setAttribute('aria-label', tr('Gérer les rôles', 'Manage roles'))
+            for (const r of assignableRoles) {
+              const has = Boolean(
+                member.roleIds?.includes(r.id)
+                || (r.id === 'mod' && member.mod && !member.roleIds?.length),
+              )
+              const row = make('button', `pcard-role-opt${has ? ' is-on' : ''}`) as HTMLButtonElement
+              row.type = 'button'
+              row.setAttribute('role', 'checkbox')
+              row.setAttribute('aria-checked', String(has))
+              const dot = make('i', 'pcard-role-dot')
+              dot.style.background = r.color
+              const nameEl = make('span', 'pcard-role-opt-name', roleDisplayName(r, uiLang))
+              const checkEl = make('span', 'pcard-role-check')
+              if (has) checkEl.innerHTML = icon('check')
+              row.append(dot, nameEl, checkEl)
+              row.addEventListener('click', on(() => {
+                const cur = net.members.get(member.id)
+                const actor = me()
+                if (!cur || !canAssignRoleTo(actor, cur, r, net.roles)) return
+                net.send({ t: 'role', op: 'assign', member: cur.id, roleIds: toggledRoleIds(cur, r.id) })
+              }))
+              picker.append(row)
+            }
+            roleSec.append(picker)
+          }
           body.append(roleSec)
         }
       }
@@ -460,7 +513,7 @@ export function openProfileCard(target: ProfileCardTarget): void {
     // The report's reasons, open over the card, close first.
     if (e.key !== 'Escape' || menu.open) return
     e.preventDefault()
-    if (asking) { asking = null; draw() } else closeProfileCard()
+    if (asking) { asking = null; draw() } else if (rolesOpen) { rolesOpen = false; draw() } else closeProfileCard()
   }
   document.addEventListener('keydown', onKey, true)
   const offs = [

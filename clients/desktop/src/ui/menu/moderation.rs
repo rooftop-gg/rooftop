@@ -306,7 +306,7 @@ fn in_room(
 }
 
 /// Roles the current user may assign or revoke on `m`, sorted highest rank first.
-fn assignable_roles_for<'a>(app: &'a RooftopApp, m: &Member) -> Vec<&'a Role> {
+pub(crate) fn assignable_roles_for<'a>(app: &'a RooftopApp, m: &Member) -> Vec<&'a Role> {
     let mut list: Vec<&Role> = app
         .roles
         .iter()

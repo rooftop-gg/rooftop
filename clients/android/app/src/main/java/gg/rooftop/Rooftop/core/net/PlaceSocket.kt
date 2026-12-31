@@ -518,6 +518,13 @@ class PlaceSocket(
     fun requestHistory(channelId: String, before: Long? = null, after: Long? = null, around: Long? = null) =
         send(buildPlaceHistoryPayload(channelId, before, after, around))
 
+    fun assignRoles(memberId: String, roleIds: List<String>): Boolean = send(buildJsonObject {
+        put("t", "role")
+        put("op", "assign")
+        put("member", memberId)
+        put("roleIds", buildJsonArray { roleIds.forEach { add(JsonPrimitive(it)) } })
+    })
+
     fun say(
         channelId: String,
         text: String,

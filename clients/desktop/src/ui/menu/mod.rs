@@ -12,7 +12,7 @@ mod invite;
 mod language;
 mod member;
 mod message;
-mod moderation;
+pub(crate) mod moderation;
 mod person;
 mod pins;
 mod pieces;

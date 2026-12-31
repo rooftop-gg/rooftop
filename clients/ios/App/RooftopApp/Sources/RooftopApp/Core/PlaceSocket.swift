@@ -918,6 +918,15 @@ public final class PlaceSocketManager: @unchecked Sendable {
         targetConnection(forVoice: false)?.send(msg)
     }
 
+    public func sendRoleAssign(memberID: String, roleIDs: [String]) {
+        targetConnection(forVoice: false)?.send([
+            "t": "role",
+            "op": "assign",
+            "member": memberID,
+            "roleIds": roleIDs,
+        ])
+    }
+
     public func sendVoice(state: VoiceState?, serverURL: String? = nil, resume: Bool = false) {
         var msg: [String: Any] = ["t": "voice"]
         if let state {

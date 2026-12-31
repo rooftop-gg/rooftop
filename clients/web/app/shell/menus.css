@@ -201,6 +201,37 @@
     font: 600 calc(11.5px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1);
   }
   html.sober .pcard-role-dot { width: 8px; height: 8px; border-radius: 50%; flex: none }
+  html.sober .pcard-role-add {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; padding: 0; border-radius: 999px;
+    background: var(--s2); border: 1px dashed var(--hairline-strong);
+    color: var(--t2); cursor: pointer;
+    transition: background-color .12s, border-color .12s, color .12s;
+  }
+  html.sober .pcard-role-add .ico { width: 13px; height: 13px }
+  html.sober .pcard-role-add:hover { background: var(--s3); border-color: var(--t3); color: var(--t1) }
+  html.sober .pcard-role-add.open {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border-style: solid; border-color: var(--accent); color: var(--t1);
+  }
+  html.sober .pcard-role-picker {
+    display: flex; flex-direction: column; gap: 3px;
+    margin-top: 2px; padding: 6px; border-radius: var(--r);
+    background: var(--s1); border: 1px solid var(--hairline);
+    max-height: 180px; overflow-y: auto;
+  }
+  html.sober .pcard-role-opt {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 6px 8px; border: 0; border-radius: var(--r-sm);
+    background: transparent; color: var(--t2); cursor: pointer; text-align: left;
+    font: 500 calc(12.5px * var(--font-scale, 1))/1.2 var(--body);
+    transition: background-color .1s, color .1s;
+  }
+  html.sober .pcard-role-opt:hover { background: var(--s2); color: var(--t1) }
+  html.sober .pcard-role-opt.is-on { background: var(--s2); color: var(--t1); font-weight: 600 }
+  html.sober .pcard-role-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  html.sober .pcard-role-check { display: inline-flex; width: 15px; height: 15px; align-items: center; justify-content: center; color: var(--accent); flex: none }
+  html.sober .pcard-role-check .ico { width: 14px; height: 14px }
   html.sober .pcard-mutuals { display: flex; flex-direction: column; gap: 10px }
   html.sober .pcard-mutuals:empty { display: none }
   html.sober .pcard-mut-list { display: flex; flex-wrap: wrap; gap: 6px }

@@ -28,6 +28,8 @@ pub struct ProfileCard {
     pub sending: Option<(String, bool, Instant)>,
     /// The server did not take the last block.
     pub refused: bool,
+    /// Whether the inline `+` server role picker is expanded inside the profile card.
+    pub roles_open: bool,
 }
 
 /// The blocked person an account id or a verified handle leads to. A name shown on a server never does.

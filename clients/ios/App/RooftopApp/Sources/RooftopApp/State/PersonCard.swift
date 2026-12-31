@@ -65,6 +65,102 @@ struct PersonCardTarget: Identifiable, Equatable {
     }
 }
 
+/// Role assignment rules matching `shared/roles.ts` (`canAssignRoleTo`, `toggledRoleIds`).
+enum MemberRoles {
+    private static let manageRoles = 1 << 1
+    private static let guestPerms = 1 << 4 | 1 << 8 | 1 << 9
+    private static let memberPerms = guestPerms | 1 << 2 | 1 << 5
+    private static let modPerms = memberPerms | 1 << 0 | 1 << 3 | 1 << 6 | 1 << 7 | 1 << 10 | 1 << 11 | 1 << 13
+    private static let allServerPerms = ((1 << 12) - 1) | (1 << 13)
+
+    private static func ownsServer(_ who: Member) -> Bool {
+        who.platformOwner == true || who.admin || who.roleIds?.contains("owner") == true
+    }
+
+    private static func effectiveRoleIDs(_ who: Member, roles: [Role]) -> Set<String> {
+        var ids = Set(who.roleIds ?? [])
+        if who.admin { ids.insert("owner") }
+        if who.mod == true, !ids.contains("admin") { ids.insert("mod") }
+        if who.player != false || !ids.isEmpty {
+            let def = roles.first(where: { $0.isDefault == true })?.id ?? "member"
+            ids.insert(def)
+        }
+        return ids
+    }
+
+    private static func effectivePerms(_ who: Member, roles: [Role], roleIDsOverride: [String]? = nil) -> Int {
+        var ids: Set<String>
+        if let override = roleIDsOverride {
+            ids = Set(override)
+            if who.admin { ids.insert("owner") }
+            if who.player != false || !ids.isEmpty {
+                let def = roles.first(where: { $0.isDefault == true })?.id ?? "member"
+                ids.insert(def)
+            }
+        } else {
+            ids = effectiveRoleIDs(who, roles: roles)
+        }
+        if ownsServer(who) || ids.contains("admin") { return allServerPerms }
+        if ids.isEmpty { return guestPerms }
+        let held = roles.filter { ids.contains($0.id) }
+        if held.isEmpty { return ids.contains("mod") ? modPerms : memberPerms }
+        return held.reduce(0) { $0 | $1.perms }
+    }
+
+    private static func highestPosition(_ who: Member, roles: [Role]) -> Int {
+        if who.platformOwner == true { return .max }
+        if ownsServer(who) { return 100 }
+        let ids = effectiveRoleIDs(who, roles: roles)
+        if ids.isEmpty { return -1 }
+        let top = roles.filter { ids.contains($0.id) }.map(\.position).max() ?? 0
+        if top > 0 { return top }
+        if ids.contains("admin") { return 80 }
+        if ids.contains("mod") || who.mod == true { return 60 }
+        return 0
+    }
+
+    static func toggledRoleIDs(of target: Member, toggling roleID: String) -> [String] {
+        var next = (target.roleIds?.isEmpty == false)
+            ? (target.roleIds ?? [])
+            : (target.mod == true ? ["mod"] : [])
+        if let idx = next.firstIndex(of: roleID) {
+            next.remove(at: idx)
+        } else {
+            next.append(roleID)
+        }
+        return next
+    }
+
+    static func canAssign(actor: Member?, target: Member, role: Role, roles: [Role]) -> Bool {
+        guard let actor else { return false }
+        if role.id == "owner" || role.isDefault == true || target.bot == true { return false }
+        let holds = target.roleIds?.contains(role.id) == true
+            || (role.id == "mod" && target.mod == true && (target.roleIds?.isEmpty ?? true))
+        if (target.left == true || target.banned == true) && !holds { return false }
+        if ownsServer(actor) { return true }
+        let actorPerms = effectivePerms(actor, roles: roles)
+        guard (actorPerms & manageRoles) != 0 else { return false }
+        let actorPos = highestPosition(actor, roles: roles)
+        guard actorPos > role.position else { return false }
+        if target.id != actor.id {
+            return highestPosition(target, roles: roles) < actorPos
+        }
+        let next = toggledRoleIDs(of: target, toggling: role.id)
+        let afterPerms = effectivePerms(actor, roles: roles, roleIDsOverride: next)
+        guard (afterPerms & manageRoles) != 0 else { return false }
+        return (afterPerms & ~actorPerms & allServerPerms) == 0
+    }
+
+    static func assignable(actor: Member?, target: Member, roles: [Role]) -> [Role] {
+        roles
+            .filter { canAssign(actor: actor, target: target, role: $0, roles: roles) }
+            .sorted {
+                if $0.position != $1.position { return $0.position > $1.position }
+                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+    }
+}
+
 /// What a card says of someone, now.
 struct PersonFacts: Equatable {
     enum Tie: Equatable { case me, friend(String), asks(String), asked(String), none }
@@ -74,6 +170,7 @@ struct PersonFacts: Equatable {
     var avatar: String?
     /// The server the picture comes from. Nil: their account's.
     var base: String?
+    var memberID: String?
     var color: String
     var status = "offline"
     var room: String?
@@ -83,6 +180,7 @@ struct PersonFacts: Equatable {
     var bot = false
     var official = false
     var roles: [Role] = []
+    var assignableRoles: [Role] = []
     var tie = Tie.none
     /// What a friend request is sent to. Nil: no account that is sure, so neither a friend nor a block.
     var account: String?
@@ -180,8 +278,14 @@ extension AppModel {
         facts.team = trusted && member.rooftopTeam == true
         facts.bot = member.bot == true
         if here {
+            facts.memberID = member.id
             let worn = Set(member.roleIds ?? [])
-            facts.roles = roles.filter { $0.isDefault != true && (worn.contains($0.id) || ($0.id == "owner" && member.admin) || ($0.id == "mod" && member.mod == true && worn.isEmpty)) }
+            facts.roles = roles
+                .filter { $0.isDefault != true && (worn.contains($0.id) || ($0.id == "owner" && member.admin) || ($0.id == "mod" && member.mod == true && worn.isEmpty)) }
+                .sorted { $0.position > $1.position }
+            if serverConnected, !roles.isEmpty {
+                facts.assignableRoles = MemberRoles.assignable(actor: self.member(for: myMemberID), target: member, roles: roles)
+            }
         }
         facts.blocked = PersonBlocks.find(PersonBlocks.said(of: member), in: blockedUsers)
         facts.tie = here && member.id == myMemberID ? .me : handle.map { tie(id: nil, handle: $0) } ?? .none
@@ -192,6 +296,17 @@ extension AppModel {
             if call.isHome, let friend, isIn(call, friend.id) { facts.voiceID = friend.id }
         }
         return facts
+    }
+
+    /// Toggles one server role on a member from their profile card, matching `shared/roles.ts`.
+    func toggleMemberRole(memberID: String, roleID: String) {
+        guard serverConnected,
+              let actor = member(for: myMemberID),
+              let target = member(for: memberID),
+              let role = roles.first(where: { $0.id == roleID }),
+              MemberRoles.canAssign(actor: actor, target: target, role: role, roles: roles) else { return }
+        let next = MemberRoles.toggledRoleIDs(of: target, toggling: roleID)
+        placeSocket.sendRoleAssign(memberID: memberID, roleIDs: next)
     }
 
     private func isIn(_ call: ActiveVoiceSession, _ account: String) -> Bool {

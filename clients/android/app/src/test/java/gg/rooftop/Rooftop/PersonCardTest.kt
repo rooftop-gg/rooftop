@@ -4,6 +4,7 @@ import gg.rooftop.Rooftop.core.model.ChatMessage
 import gg.rooftop.Rooftop.core.model.InCall
 import gg.rooftop.Rooftop.core.model.Member
 import gg.rooftop.Rooftop.core.model.Person
+import gg.rooftop.Rooftop.core.model.Role
 import gg.rooftop.Rooftop.core.model.VoiceState
 import gg.rooftop.Rooftop.core.net.blockMessage
 import gg.rooftop.Rooftop.ui.ActiveSpaceState
@@ -18,6 +19,7 @@ import gg.rooftop.Rooftop.ui.screens.colorOfName
 import gg.rooftop.Rooftop.ui.screens.volumeUnderFinger
 import gg.rooftop.Rooftop.ui.silencedVoices
 import gg.rooftop.Rooftop.ui.statusWord
+import gg.rooftop.Rooftop.ui.toggledRoleIds
 import gg.rooftop.Rooftop.voice.HeardVoice
 import gg.rooftop.Rooftop.voice.LiveVoiceState
 import gg.rooftop.Rooftop.voice.VoiceChoices
@@ -261,5 +263,35 @@ class PersonCardTest {
         assertTrue(chat.contains("PersonStep.BLOCK"))
         val vm = File(main, "java/gg/rooftop/Rooftop/ui/RooftopViewModel.kt").readText()
         assertTrue("what one chose to hear leaves with the account", vm.contains("hearing.clear()"))
+    }
+
+    @Test
+    fun profileCardExposesAssignableRolesForPermittedViewerOnly() {
+        val roles = listOf(
+            Role("owner", "Owner", "#FF8000", position = 100, hoist = true, perms = 12287, isSystem = true),
+            Role("mod", "Mod", "#2E90FF", position = 60, hoist = true, perms = 3071, isSystem = true),
+            Role("helper", "Helper", "#1EFF00", position = 11, hoist = true, perms = 820),
+            Role("member", "Member", "#FFFFFF", position = 0, hoist = false, perms = 820, isDefault = true, isSystem = true),
+        )
+        val owner = Member("me", "Alex", admin = true, player = true)
+        val jarvis = Member("m1", "Jarvis", player = true, roleIds = emptyList())
+        val bot = Member("b1", "Bot", bot = true)
+        val ownerUi = RooftopUiState(
+            activeSpace = ActiveSpaceState(baseUrl = base, connected = true, meMemberId = "me", members = listOf(owner, jarvis, bot), roles = roles),
+            homeConnected = true,
+            meAccountId = "a-me",
+        )
+        val onMember = card(ownerUi, id = "m1")
+        assertTrue(onMember.roles.isEmpty())
+        assertEquals(listOf("mod", "helper"), onMember.assignableRoles.map { it.id })
+        assertEquals(listOf("helper"), toggledRoleIds(jarvis, "helper"))
+        assertTrue(card(ownerUi, id = "b1").assignableRoles.isEmpty())
+        // DM cards never expose server role pickers.
+        val dmUi = ownerUi.copy(friends = listOf(Person("a-j", "jarvis")))
+        assertTrue(personCardOf(dmUi, LiveVoiceState(), PersonTarget(accountId = "a-j"))!!.assignableRoles.isEmpty())
+
+        // Regular member sees no assignable roles.
+        val plainUi = ownerUi.copy(activeSpace = ownerUi.activeSpace.copy(members = listOf(owner.copy(admin = false), jarvis)))
+        assertTrue(card(plainUi, id = "m1").assignableRoles.isEmpty())
     }
 }
