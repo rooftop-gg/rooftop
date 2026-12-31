@@ -164,7 +164,7 @@ try {
       await next(behind, 'hang', 'hang')
       await cut(behind)
       check('never an answer: the app shows it', !!(await until(async () => { const s = await state(behind); return !s.said && s.muted && !s.talks }, 50_000)), JSON.stringify(await state(behind)))
-      const said = (await reports(behind)).slice(told)
+      const said = await until(async () => { const all = (await reports(behind)).slice(told); return all.length ? all : null }, 5000) ?? []
       check('and it is reported once', said.length === 1 && /why=Timeout tries=2 after=4\d{4}ms/.test(said[0]), JSON.stringify(said))
     })(),
   ])
