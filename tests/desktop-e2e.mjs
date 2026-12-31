@@ -118,13 +118,13 @@ try {
   await desk.click({ id: 'space-srv-head' })
   const leave = await desk.click({ id: 'ms-leave' })
   check('its menu says « Quitter le serveur »', leave.label === 'Quitter le serveur', leave.label)
+  await desk.click({ id: 'leave-space-yes' })
   check('the desktop left Garage', !!(await desk.until((s) => !s.voice && s.space?.replace(/\/$/, '') !== String(garage).replace(/\/$/, ''))), JSON.stringify(await desk.state().then((s) => ({ space: s.space, voice: s.voice }))))
   check('the browser no longer sees the desktop in voice in Garage', !!(await until(async () => !(await seenInVoice()), 10_000)))
   check('nor in the members of Garage', !!(await until(() => nina.page.evaluate((id) => !window.__rooftop.net.members.get(id)?.online, inGarage?.me), 10_000)))
   desk.shot(join(shots, 'garage-left.png'))
 
-  // 5. A public server one only talked in is not one's own: its menu takes it off the list, as on the site, and never
-  // says « Quitter le serveur » while one stays in its voice.
+  // 5. A public server one only talked in is left like the others: one is a member there too.
   await nina.page.click('#spacerail .sr-add')
   await until(() => nina.page.isVisible('#addspacemodal #asm-name'), 5000)
   await nina.page.fill('#addspacemodal #asm-name', 'Atelier')
@@ -138,8 +138,8 @@ try {
   const atelierSlug = new URL(String(atelier)).hostname.split('.')[0]
   check('Atelier is a recent server on the desktop', !!(await desk.until((s) => s.spaces.find((sp) => sp.slug === atelierSlug && sp.kind === 'recent'), 15_000)))
   await desk.click({ id: 'space-srv-head' })
-  const drop = await desk.find({ id: 'ms-leave' })
-  check('its menu says « Retirer de la liste », as on the site', drop?.label === 'Retirer de la liste', drop?.label)
+  const recent = await desk.find({ id: 'ms-leave' })
+  check('its menu says « Quitter le serveur » too', recent?.label === 'Quitter le serveur', recent?.label)
   desk.key('Escape')
 } catch (error) {
   check('the run went to its end', false, error.stack)

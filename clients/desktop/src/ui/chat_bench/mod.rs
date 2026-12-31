@@ -33,6 +33,7 @@ mod feedback;
 mod folders;
 mod custom_servers;
 mod delete_account;
+mod leave_server;
 mod viewer;
 
 const ROOM: &str = "room-bench";

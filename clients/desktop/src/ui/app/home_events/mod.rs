@@ -255,7 +255,7 @@ impl RooftopApp {
                 }
                 HomeEvent::SpaceLayout(layout) => self.on_space_layout(layout, false),
                 HomeEvent::Spaces { list, space_order, hub_left } => {
-                    self.spaces = list;
+                    self.take_spaces(list);
                     // A server that keeps folders says the order with them (`SpaceLayout`).
                     // A change made here and about to go is the last word.
                     if !self.space_layout_on_account && self.space_layout_due.is_none() && !space_order.is_empty() && self.store.space_order != space_order {
@@ -431,7 +431,7 @@ impl RooftopApp {
             self.store.first_launch_choice_seen = true;
             self.store.save();
         }
-        self.spaces = spaces;
+        self.take_spaces(spaces);
         self.space_layout_on_account = space_layout.is_some();
         if let Some(layout) = space_layout {
             self.on_space_layout(layout, true);

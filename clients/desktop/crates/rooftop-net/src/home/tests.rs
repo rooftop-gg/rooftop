@@ -23,10 +23,6 @@ fn spaces_read_as_the_hub_sends_them() {
     assert!(!list[0].is_recent() && !list[0].is_public() && list[0].owner == Some(true));
     assert!(list[1].is_recent() && list[1].is_public() && list[1].owner.is_none());
     assert_eq!(
-        home_command_to_json(HomeCommand::SpaceDrop("cles".into())),
-        Some(serde_json::json!({ "t": "space_drop", "slug": "cles" }))
-    );
-    assert_eq!(
         home_command_to_json(HomeCommand::SpaceOrder(vec!["squad".into(), "hub".into()])),
         Some(serde_json::json!({ "t": "space_order", "order": ["squad", "hub"] }))
     );

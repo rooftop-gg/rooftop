@@ -204,8 +204,6 @@ pub enum HomeCommand {
     PushTest,
     /// `rate_check`, `rate` or `rate_skip`, worded as for a rooms server.
     Rate(rooftop_core::protocol::ClientMessage),
-    /// Off one's list of spaces: a Récent, or one's own after leaving it (`space_drop`).
-    SpaceDrop(String),
     /// Mark every readable text channel of a space as read without switching to it (`space_read`).
     SpaceRead(String),
     /// Save custom drag-and-drop server rail order so every device shows spaces in the exact same order (`space_order`).
@@ -365,7 +363,6 @@ pub(super) fn home_command_to_json(cmd: HomeCommand) -> Option<serde_json::Value
         HomeCommand::DmPinsShown(with) => serde_json::json!({ "t": "dm_pins", "with": with, "shown": true }),
         HomeCommand::StartDm(name) => serde_json::json!({ "t": "dm_start", "name": name }),
         HomeCommand::Mutuals(person) => serde_json::json!({ "t": "mutuals", "person": person }),
-        HomeCommand::SpaceDrop(slug) => serde_json::json!({ "t": "space_drop", "slug": slug }),
         HomeCommand::SpaceRead(slug) => serde_json::json!({ "t": "space_read", "slug": slug }),
         HomeCommand::SpaceLayout { order, folders } => serde_json::json!({ "t": "space_layout", "order": order, "folders": folders }),
         HomeCommand::SpaceOrder(order) => serde_json::json!({ "t": "space_order", "order": order }),

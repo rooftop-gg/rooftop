@@ -7,6 +7,7 @@ pub(in crate::ui) mod delete_account;
 pub(in crate::ui) mod events;
 mod feedback;
 mod group_dm;
+mod leave_space;
 mod picker;
 mod report;
 mod rooms;
@@ -123,6 +124,14 @@ pub fn render_active_modal(
         ModalKind::VideoClip => video_clip::render_video_clip(app, max_w, t, cx),
         ModalKind::Feedback => feedback::render_feedback_modal(app, max_w, vp_h, t, cx).into_any_element(),
         ModalKind::DeleteAccount => delete_account::render(app, max_w, t, cx).into_any_element(),
+        ModalKind::LeaveSpace { slug, name } => {
+            // Left meanwhile from another device, or ours now: nothing to ask any more.
+            if !app.can_leave_space(&slug) {
+                app.active_modal = None;
+                return None;
+            }
+            leave_space::render(app, slug, &name, max_w, t, cx).into_any_element()
+        }
         ModalKind::WhatsNew => whats_new::render_whats_new(app, max_w, t, cx).into_any_element(),
         ModalKind::ServerOptions => {
             server_options::render_server_options(app, max_w, vp_h, t, window, cx).into_any_element()

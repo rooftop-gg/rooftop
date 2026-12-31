@@ -315,6 +315,8 @@ pub enum ModalKind {
     /// Trim, preview, save locally, or send a video clip directly into chat.
     VideoClip,
     Feedback,
+    /// The question before leaving a server.
+    LeaveSpace { slug: String, name: String },
     /// The last question before one's account is deleted.
     DeleteAccount,
     WhatsNew,
