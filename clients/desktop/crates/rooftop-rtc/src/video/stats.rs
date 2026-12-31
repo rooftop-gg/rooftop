@@ -195,19 +195,18 @@ pub(super) fn should_emit_local_preview(
         return None;
     }
     // Skip conversion when GPUI already has queued self-preview frames waiting to be painted.
-    if stats.local_preview_pending.load(Ordering::Acquire) >= MAX_LOCAL_PREVIEW_PENDING {
-        return None;
-    }
+    let full = stats.local_preview_pending.load(Ordering::Acquire) >= MAX_LOCAL_PREVIEW_PENDING;
     match stats.preview_mode.load(Ordering::Relaxed) {
-        PREVIEW_MODE_ACTIVE => Some((1280, 720)),
+        PREVIEW_MODE_ACTIVE => (!full).then_some((1280, 720)),
         PREVIEW_MODE_BACKGROUND => {
             let now = Instant::now();
             let mut last = stats.background_preview_at.lock();
             if last.is_some_and(|at| now.duration_since(at) < BACKGROUND_PREVIEW_GAP) {
                 return None;
             }
+            // A skipped picture takes its turn too: otherwise the capture would stop resting just when the UI lags.
             *last = Some(now);
-            Some(BACKGROUND_PREVIEW_MAX)
+            (!full).then_some(BACKGROUND_PREVIEW_MAX)
         }
         _ => None,
     }
@@ -304,6 +303,24 @@ mod tests {
         stats.clips.set_on(false);
         stats.preview_mode.store(PREVIEW_MODE_ACTIVE, Ordering::Relaxed);
         assert!(stats.rest_before_next_preview().is_none(), "Rooftop has the focus");
+    }
+
+    /// A UI that lags drops pictures: the capture must not go back to its full rate then.
+    #[test]
+    fn the_capture_still_rests_when_the_ui_lags() {
+        let stats = VideoStats::new();
+        stats.preview_mode.store(PREVIEW_MODE_BACKGROUND, Ordering::Relaxed);
+        stats.unwatched.store(true, Ordering::Relaxed);
+        for _ in 0..MAX_LOCAL_PREVIEW_PENDING {
+            stats.acquire_local_preview_slot();
+        }
+        for turn in 0..3 {
+            assert!(should_emit_local_preview(true, &stats).is_none(), "turn {turn}: the UI has not caught up");
+            assert!(stats.rest_before_next_preview().is_some(), "turn {turn}: the capture rests all the same");
+            std::thread::sleep(BACKGROUND_PREVIEW_GAP);
+        }
+        stats.release_local_preview_slot();
+        assert_eq!(should_emit_local_preview(true, &stats), Some(BACKGROUND_PREVIEW_MAX), "caught up, it goes on");
     }
 
     #[test]

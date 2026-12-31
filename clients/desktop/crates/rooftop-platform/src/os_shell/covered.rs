@@ -74,9 +74,17 @@ mod x11 {
     /// Asked again after this long: each answer is a few round trips to the X server.
     const GOOD_FOR: Duration = Duration::from_millis(250);
 
+    struct Server {
+        conn: RustConnection,
+        root: u32,
+        active: u32,
+        window_type: u32,
+        desktop: u32,
+    }
+
     struct Asked {
-        /// The X server, its root window and its atom for the window in front; none when it cannot be reached.
-        server: Option<(RustConnection, u32, u32)>,
+        /// None when the X server cannot be reached.
+        server: Option<Server>,
         last: Option<(Instant, bool)>,
     }
 
@@ -95,20 +103,24 @@ mod x11 {
             if let Some((_, said)) = asked.last.filter(|(at, _)| at.elapsed() < GOOD_FOR) {
                 return said;
             }
-            let said = asked.server.as_ref().and_then(|(conn, root, atom)| under(conn, *root, *atom, id)).unwrap_or(false);
+            let said = asked.server.as_ref().and_then(|server| under(server, id)).unwrap_or(false);
             asked.last = Some((Instant::now(), said));
             said
         })
     }
 
-    fn connect() -> Option<(RustConnection, u32, u32)> {
+    fn connect() -> Option<Server> {
         let (conn, screen) = x11rb::connect(None).ok()?;
         let root = conn.setup().roots.get(screen)?.root;
-        let atom = conn.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok()?.reply().ok()?.atom;
-        Some((conn, root, atom))
+        let atom = |name: &[u8]| Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
+        let active = atom(b"_NET_ACTIVE_WINDOW")?;
+        let window_type = atom(b"_NET_WM_WINDOW_TYPE")?;
+        let desktop = atom(b"_NET_WM_WINDOW_TYPE_DESKTOP")?;
+        Some(Server { conn, root, active, window_type, desktop })
     }
 
-    fn under(conn: &RustConnection, root: u32, active: u32, ours: u32) -> Option<bool> {
+    fn under(server: &Server, ours: u32) -> Option<bool> {
+        let &Server { ref conn, root, active, window_type, desktop } = server;
         let named = conn.get_property(false, root, active, AtomEnum::WINDOW, 0, 1).ok()?.reply().ok()?;
         let front = match named.value32().and_then(|mut v| v.next()) {
             Some(front) if front != 0 => front,
@@ -117,6 +129,11 @@ mod x11 {
         };
         // 0 and 1: nobody has the focus, or whoever is under the pointer.
         if front <= 1 || front == ours || front == root {
+            return None;
+        }
+        // The desktop (KDE, XFCE) is under every window, though as large as the screen.
+        let types = conn.get_property(false, front, window_type, AtomEnum::ATOM, 0, 16).ok()?.reply().ok()?;
+        if types.value32().is_some_and(|mut types| types.any(|one| one == desktop)) {
             return None;
         }
         let place = |id: u32| {
