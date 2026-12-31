@@ -238,7 +238,7 @@ In the configuration of each remote `livekit-server`, set the same levels as the
 ```yaml
 audio:
   active_level: 50
-  min_percentile: 15
+  min_percentile: 40
   update_interval: 300
 ```
 

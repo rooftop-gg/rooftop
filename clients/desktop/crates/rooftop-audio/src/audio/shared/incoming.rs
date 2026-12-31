@@ -8,6 +8,7 @@ use crate::audio::peer::{
         MAX_PEER_BUFFER_SAMPLES, PEER_PREBUFFER_FRAMES, PEER_REPRIME_SILENCE_FRAMES,
         PEER_TRIM_FRAMES, PeerAudioBuf,
     },
+    speaking::is_loud,
 };
 use rooftop_core::store::ListenPrefs;
 use super::AudioShared;
@@ -78,9 +79,11 @@ impl AudioShared {
             buf.push(samples, src_rate, ch);
             self.trim(buf);
         } else {
+            // Before the lock: the loudspeaker waits for it.
+            let loud = is_loud(samples);
             let mut mixer = self.mixer.lock();
             let PeerVoice { buf, speaking, .. } = mixer.entry(peer_id.to_string()).or_default();
-            speaking.hear(samples, Instant::now());
+            speaking.hear(loud, Instant::now());
             buf.push(samples, src_rate, ch);
             self.trim(buf);
         }
@@ -89,9 +92,11 @@ impl AudioShared {
         self.frames_recv.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Is this friend's voice arriving now, or was it a moment ago?
-    pub fn peer_is_speaking(&self, peer_id: &str) -> bool {
-        self.mixer.lock().get(peer_id).is_some_and(|p| p.speaking.is_on(Instant::now()))
+    /// The friends whose voice arrives now, or did a moment ago.
+    pub fn who_is_speaking(&self) -> HashSet<String> {
+        let now = Instant::now();
+        let mixer = self.mixer.lock();
+        mixer.iter().filter(|(_, p)| p.speaking.is_on(now)).map(|(id, _)| id.clone()).collect()
     }
 
     /// Too much sound is waiting: the friend would be heard late.

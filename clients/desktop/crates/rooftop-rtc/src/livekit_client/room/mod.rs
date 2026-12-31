@@ -295,9 +295,10 @@ impl RoomListener {
 
     /// Lights whoever is heard, from the sound that arrives and not from the media server's list.
     fn look_who_speaks(&mut self) {
+        let heard = self.audio_shared.who_is_speaking();
         let mut changed = false;
         for peer in self.peers.values_mut() {
-            let speaking = self.audio_shared.peer_is_speaking(&peer.id);
+            let speaking = heard.contains(&peer.id);
             changed |= speaking != peer.speaking;
             peer.speaking = speaking;
         }

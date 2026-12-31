@@ -844,9 +844,9 @@ export function startMedia(options: MediaOptions): Media {
         'audio:',
         '  active_red_encoding: true',
         // Who the phones show speaking. By default a voice under -35 dBFS never is, though everyone hears it: one
-        // cleaned of the noise behind it often is. Each app already sends silence when nobody speaks.
+        // cleaned of the noise behind it often is. Loud for 40 % of the 300 ms, or it is a click or a key, not a voice.
         '  active_level: 50',
-        '  min_percentile: 15',
+        '  min_percentile: 40',
         '  update_interval: 300',
         'video:',
         '  dynacast_pause_delay: 3s',
