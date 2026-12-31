@@ -60,7 +60,7 @@ function isStillPhoto(bytes: Uint8Array): boolean {
 }
 
 /** What an uploaded chat file really is, read from its bytes (and safe extension for text/OOXML): never HTML, SVG, or executables. */
-export function attachmentType(bytes: Uint8Array, rawName?: string): string | null {
+export function attachmentType(bytes: Uint8Array, rawName?: string, totalSize?: number): string | null {
   const picture = pictureType(bytes)
   if (picture) return picture
   const starts = (...head: number[]): boolean => bytes.length >= head.length && head.every((byte, index) => bytes[index] === byte)
@@ -84,7 +84,8 @@ export function attachmentType(bytes: Uint8Array, rawName?: string): string | nu
       || starts(0xfe, 0xed, 0xfa, 0xce) || starts(0xfe, 0xed, 0xfa, 0xcf) // Mach-O BE
       || starts(0xce, 0xfa, 0xed, 0xfe) || starts(0xcf, 0xfa, 0xed, 0xfe) // Mach-O LE
       || starts(0xca, 0xfe, 0xba, 0xbe) // Mach-O fat / Java class
-    if (looksLikeText(bytes) || (!execMagic && bytes.length >= 84 && 84 + new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true) * 50 === bytes.length)) return 'model/stl'
+    const expectedLen = typeof totalSize === 'number' && totalSize >= bytes.length ? totalSize : bytes.length
+    if (looksLikeText(bytes) || (!execMagic && bytes.length >= 84 && 84 + new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true) * 50 === expectedLen)) return 'model/stl'
   }
   // Phone photos (HEIC, AVIF) share the container of MP4 but are no video, and most screens cannot show them: a file to download.
   if (isStillPhoto(bytes)) return 'application/octet-stream'

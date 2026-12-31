@@ -3,7 +3,7 @@ import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { start } from '../../host/start'
-import { PROTOCOL, type ServerInfo } from '../../../shared/protocol'
+import { PROTOCOL, UPLOAD_MAX, type ServerInfo } from '../../../shared/protocol'
 import { openSteps, printed } from '../../counts/steps'
 import { openStore } from '../../place/store'
 import { adminKey, DOT, folder, folders, pass, passKey, person, post, welcomeOf } from './kit'
@@ -89,7 +89,7 @@ test('a server that hosts places: a name creates one at its own address, with it
     at('new.places.test', '/api/places', { method: 'POST', headers: { 'content-type': 'application/json', ...(account ? { authorization: `Bearer ${await pass(account, 'Maker', { aud: 'new.places.test' })}` } : {}) }, body: JSON.stringify({ name, access: 'private' }) })
 
   // The front desk says what it is; a browser that comes there goes on to the site.
-  expect(await (await at('new.places.test', '/api/info')).json()).toEqual({ app: 'rooftop', protocol: PROTOCOL, places: 'places.test', gifs: false, feedback: false, auth: { emailCode: true, emailPassword: false, passkey: true, emailCodeReady: false } })
+  expect(await (await at('new.places.test', '/api/info')).json()).toEqual({ app: 'rooftop', protocol: PROTOCOL, places: 'places.test', gifs: false, feedback: false, auth: { emailCode: true, emailPassword: false, passkey: true, emailCodeReady: false }, uploadMaxBytes: UPLOAD_MAX })
   const sent = await at('new.places.test', '/anything', { redirect: 'manual' })
   expect(sent.status).toBe(301)
   expect(sent.headers.get('location')).toBe('https://places.test/')

@@ -26,8 +26,9 @@ export const openFront = (host: Host, hosted: Hosted) => {
       const gifsOn = Boolean(process.env.ROOFTOP_KLIPY_KEY?.trim())
       const feedbackOn = extFeedback || Boolean(process.env.FEEDBACK_MAIL_TO?.trim() || process.env.ZENHOOK_FEEDBACK_URL?.trim() || process.env.ZENHOOK_FEEDBACK_SERVER_KEY?.trim())
       const auth = host.accountService?.authMethods() ?? toPublicAuthMethods(host.authMethodsService.current(), Boolean(host.mailService.getMailer() || (process.env.RESEND_API_KEY ?? '').trim() || process.env.ROOFTOP_MAIL_LOG === '1'))
+      const uploadMaxBytes = host.uploadLimitService.maxBytes()
       const hostRegions = host.placeHosts && host.placeHosts.regions.length > 1 ? [...host.placeHosts.regions] : null
-      return Response.json({ app: 'rooftop', protocol: PROTOCOL, places: hosted.domain, ...(hosted.main ? { main: host.spaces.placeAddress(request, url, hosted.main) } : {}), ...(translator.enabled() ? { translate: true } : {}), gifs: gifsOn, feedback: feedbackOn, auth, ...(hostRegions ? { hostRegions } : {}) } satisfies FrontInfo, { headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } })
+      return Response.json({ app: 'rooftop', protocol: PROTOCOL, places: hosted.domain, ...(hosted.main ? { main: host.spaces.placeAddress(request, url, hosted.main) } : {}), ...(translator.enabled() ? { translate: true } : {}), gifs: gifsOn, feedback: feedbackOn, auth, uploadMaxBytes, ...(hostRegions ? { hostRegions } : {}) } satisfies FrontInfo, { headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } })
     }
     // An error on someone's screen, for the errors channel. Plain text, so no browser asks first.
     if (url.pathname === '/api/report' && request.method === 'POST') return screenError(request, trustedClientIp(request, bun))

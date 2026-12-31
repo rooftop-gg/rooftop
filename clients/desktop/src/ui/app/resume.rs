@@ -163,10 +163,12 @@ impl RooftopApp {
                 }
             }
         } else if r.kind == "settings" {
-            if let Some(ref tab) = r.settings_tab {
-                self.settings_tab = settings_tab_from_str(tab);
-            }
-            self.active_view = ActiveView::Settings;
+            let tab = r
+                .settings_tab
+                .as_deref()
+                .map(settings_tab_from_str)
+                .unwrap_or(self.settings_tab);
+            self.open_settings(tab);
         } else if matches!(r.kind.as_str(), "home" | "hall") {
             self.active_view = ActiveView::Home;
         }
@@ -223,10 +225,12 @@ impl RooftopApp {
                         }
                     }
                 } else if r.kind == "settings" {
-                    if let Some(ref tab) = r.settings_tab {
-                        self.settings_tab = settings_tab_from_str(tab);
-                    }
-                    self.active_view = ActiveView::Settings;
+                    let tab = r
+                        .settings_tab
+                        .as_deref()
+                        .map(settings_tab_from_str)
+                        .unwrap_or(self.settings_tab);
+                    self.open_settings(tab);
                 } else if matches!(r.kind.as_str(), "home" | "hall") {
                     self.active_view = ActiveView::Home;
                 } else if r.kind == "room_peek" {

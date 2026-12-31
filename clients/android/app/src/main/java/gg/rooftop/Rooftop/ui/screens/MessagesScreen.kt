@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -276,6 +277,14 @@ fun MessagesScreen(
     }
     var subTab by remember { mutableIntStateOf(0) } // 0 = Chats, 1 = Friends
     var searchQuery by remember { mutableStateOf("") }
+    val chatsListState = rememberLazyListState()
+    val friendsListState = rememberLazyListState()
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isNotEmpty()) {
+            chatsListState.scrollToItem(0)
+            friendsListState.scrollToItem(0)
+        }
+    }
     var showAddFriend by remember { mutableStateOf(false) }
     var showNewGroup by remember { mutableStateOf(false) }
     var menuTarget by remember { mutableStateOf<ConversationSheetTarget?>(null) }
@@ -824,6 +833,7 @@ fun MessagesScreen(
                 )
             }
             LazyColumn(
+                state = chatsListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
@@ -928,11 +938,12 @@ fun MessagesScreen(
             val offline = filteredFriends.filter { !it.online && !it.official }.sortedBy { it.shownName.lowercase() }
             val sortedGroups = filteredGroups.sortedByDescending { it.lastAt }
             LazyColumn(
+                state = friendsListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 if (ui.friendAsks.isNotEmpty() && cleanQuery.isEmpty()) {
-                    item {
+                    item(key = "friend-asks-header") {
                         Text(
                             strings.friendRequests.uppercase(),
                             color = p.accentSoft,
@@ -954,7 +965,7 @@ fun MessagesScreen(
                         }
                     }
                 }
-                item {
+                item(key = "online-header") {
                     Text(
                         "${strings.online.uppercase()} (${online.size})",
                         color = p.green,
@@ -964,7 +975,7 @@ fun MessagesScreen(
                     )
                 }
                 items(online, key = { "fon:${it.id}" }) { f -> FriendPresenceRow(f) }
-                item {
+                item(key = "offline-header") {
                     Text(
                         "${strings.offline.uppercase()} (${offline.size})",
                         color = p.t3,
@@ -975,7 +986,7 @@ fun MessagesScreen(
                 }
                 items(offline, key = { "foff:${it.id}" }) { f -> FriendPresenceRow(f) }
                 if (sortedGroups.isNotEmpty()) {
-                    item {
+                    item(key = "groups-header") {
                         Text(
                             "${msgStrings.groups.uppercase()} (${sortedGroups.size})",
                             color = p.t3,

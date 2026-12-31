@@ -71,10 +71,18 @@ pub(in super::super) fn message_reactions(
                 )
             };
             let glyph_el: AnyElement = if let Some(im) = custom_img {
-                img(im)
-                    .w(crate::theme::fsz(18.)) // design-ok: scales reaction icon with font_scale
-                    .h(crate::theme::fsz(18.)) // design-ok: scales reaction icon with font_scale
-                    .object_fit(ObjectFit::Contain)
+                div()
+                    .w(crate::theme::fsz(16.)) // design-ok: matches Unicode reaction glyph slot
+                    .h(crate::theme::fsz(18.)) // design-ok: matches Unicode reaction line_height
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        img(im)
+                            .w(crate::theme::fsz(crate::theme::glyph::EMOJI_REACT))
+                            .h(crate::theme::fsz(crate::theme::glyph::EMOJI_REACT))
+                            .object_fit(ObjectFit::Contain),
+                    )
                     .into_any_element()
             } else {
                 div()
@@ -469,8 +477,8 @@ pub(in super::super) fn message_hover_actions(
             && let Some(im) = app.custom_emoji_image(&ce.file_id)
         {
             img(im)
-                .w(px(17.))
-                .h(px(17.))
+                .w(crate::theme::fsz(crate::theme::glyph::EMOJI_QUICK))
+                .h(crate::theme::fsz(crate::theme::glyph::EMOJI_QUICK))
                 .object_fit(ObjectFit::Contain)
                 .into_any_element()
         } else {

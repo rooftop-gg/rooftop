@@ -619,7 +619,7 @@ pub(super) fn render_rich_text(
         None => (text.to_string(), Vec::new()),
     };
 
-    // Inline custom server emoji rendering (`:name:` -> 22px image with `:name:` tooltip).
+    // Inline custom server emoji rendering (`:name:` -> inline emoji sized to match Unicode glyphs within body line-height).
     if allow_custom_emojis
         && !app.custom_emojis.is_empty()
         && text_owned.contains(':')
@@ -658,18 +658,19 @@ pub(super) fn render_rich_text(
             i += 1;
         }
         if !custom_spans.is_empty() {
-            let mut row = div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_x(px(2.))
-                .gap_y(px(2.))
-                .when(!hug_content, |d| d.w_full().max_w(px(680.)))
-                .min_w_0()
-                .text_size(body_sz)
-                .line_height(body_lh)
-                .text_color(t.c(t.t1))
-                .when_some(chat_font.clone(), |d, f| d.font(f));
+            let emoji_sz = px(crate::theme::glyph::EMOJI_INLINE * font_scale);
+            let make_line = || {
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .when(!hug_content, |d| d.w_full().max_w(px(680.)))
+                    .min_w_0()
+                    .text_size(body_sz)
+                    .line_height(body_lh)
+                    .text_color(t.c(t.t1))
+                    .when_some(chat_font.clone(), |d, f| d.font(f))
+            };
             let styled_piece = |seg: &str| -> AnyElement {
                 let hls = build_expressive_highlights(seg, persona, surfaces, style_view, t);
                 let st = if hls.is_empty() {
@@ -679,34 +680,57 @@ pub(super) fn render_rich_text(
                 };
                 div().min_w_0().child(st).into_any_element()
             };
+            let mut lines: Vec<gpui::Div> = vec![make_line()];
             if let Some((pre, _)) = frame_glyphs && !pre.is_empty() {
-                row = row.child(
-                    div()
-                        .flex_none()
-                        .text_color(t.c(resolved_style.frame_color))
-                        .child(pre.to_string()),
-                );
+                if let Some(first) = lines.last_mut() {
+                    *first = std::mem::replace(first, make_line()).child(
+                        div()
+                            .flex_none()
+                            .text_color(t.c(resolved_style.frame_color))
+                            .child(pre.to_string()),
+                    );
+                }
             }
+            let push_text_seg = |lines: &mut Vec<gpui::Div>, seg: &str| {
+                for (li, line_part) in seg.split('\n').enumerate() {
+                    if li > 0 {
+                        lines.push(make_line());
+                    }
+                    if line_part.is_empty() {
+                        continue;
+                    }
+                    for word in line_part.split_inclusive(' ') {
+                        if !word.is_empty()
+                            && let Some(cur_line) = lines.last_mut()
+                        {
+                            *cur_line = std::mem::replace(cur_line, make_line()).child(styled_piece(word));
+                        }
+                    }
+                }
+            };
             let mut cur = 0usize;
             for (ei, (s, e, ename, fid)) in custom_spans.into_iter().enumerate() {
                 if s > cur {
-                    let seg = &text_owned[cur..s];
-                    if !seg.is_empty() {
-                        row = row.child(styled_piece(seg));
-                    }
+                    push_text_seg(&mut lines, &text_owned[cur..s]);
                 }
                 let tip = format!(":{ename}:");
                 let emoji_el: AnyElement = if let Some(im) = app.custom_emoji_image(&fid) {
                     div()
                         .id(SharedString::from(format!("ce-{msg_id}-{ei}-{ename}")))
-                        .w(px(22.))
-                        .h(px(22.))
+                        .w(emoji_sz)
+                        .h(body_lh)
+                        .mx(px(1.))
                         .flex_shrink_0()
                         .flex()
                         .items_center()
                         .justify_center()
                         .tooltip(tooltip_pill(tip, t))
-                        .child(img(im).w(px(22.)).h(px(22.)).object_fit(ObjectFit::Contain))
+                        .child(
+                            img(im)
+                                .w(emoji_sz)
+                                .h(emoji_sz)
+                                .object_fit(ObjectFit::Contain),
+                        )
                         .into_any_element()
                 } else {
                     div()
@@ -715,34 +739,46 @@ pub(super) fn render_rich_text(
                         .child(tip)
                         .into_any_element()
                 };
-                row = row.child(emoji_el);
+                if let Some(cur_line) = lines.last_mut() {
+                    *cur_line = std::mem::replace(cur_line, make_line()).child(emoji_el);
+                }
                 cur = e;
             }
             if cur < text_owned.len() {
-                let tail = &text_owned[cur..];
-                if !tail.is_empty() {
-                    row = row.child(styled_piece(tail));
-                }
+                push_text_seg(&mut lines, &text_owned[cur..]);
             }
             if let Some((_, suf)) = frame_glyphs && !suf.is_empty() {
-                row = row.child(
-                    div()
-                        .flex_none()
-                        .text_color(t.c(resolved_style.frame_color))
-                        .child(suf.to_string()),
-                );
+                if let Some(last) = lines.last_mut() {
+                    *last = std::mem::replace(last, make_line()).child(
+                        div()
+                            .flex_none()
+                            .text_color(t.c(resolved_style.frame_color))
+                            .child(suf.to_string()),
+                    );
+                }
             }
             if let Some(ed) = inline_edited {
-                row = row.child(
-                    div()
-                        .flex_none()
-                        .ml(px(4.))
-                        .text_size(crate::theme::fsz(10.5))
-                        .text_color(t.ca(t.t3, 0xB0))
-                        .child(ed.trim().to_string()),
-                );
+                if let Some(last) = lines.last_mut() {
+                    *last = std::mem::replace(last, make_line()).child(
+                        div()
+                            .flex_none()
+                            .ml(px(4.))
+                            .text_size(crate::theme::fsz(10.5))
+                            .text_color(t.ca(t.t3, 0xB0))
+                            .child(ed.trim().to_string()),
+                    );
+                }
             }
-            return row.into_any_element();
+            if lines.len() == 1 {
+                return lines.pop().unwrap().into_any_element();
+            }
+            return div()
+                .flex()
+                .flex_col()
+                .when(!hug_content, |d| d.w_full().max_w(px(680.)))
+                .min_w_0()
+                .children(lines)
+                .into_any_element();
         }
     }
     let mut ts_highlights: Vec<(Range<usize>, HighlightStyle)> = Vec::new();

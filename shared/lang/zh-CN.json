@@ -3484,5 +3484,10 @@
   "Free hue or swatches": "自由色相或色板",
   "Auto-mirror (« → » · ✦ → ✦)": "自动镜像（« → » · ✦ → ✦）",
   "Insert in 1 click": "一键插入",
-  "4 readable fonts": "4款清晰字体"
+  "4 readable fonts": "4款清晰字体",
+  "Invalid limit (1 to 10,240 MB).": "无效上限（1 到 10,240 MB）。",
+  "Max upload size": "单文件上传上限",
+  "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "此服务器允许上传的单个文件最大大小（1 到 10,240 MB）。立即生效。",
+  "Max size in MB": "最大大小 (MB)",
+  "Upload limit updated.": "上传上限已更新。"
 }

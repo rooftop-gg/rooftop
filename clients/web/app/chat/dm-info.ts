@@ -14,6 +14,14 @@ import { noteOf } from '../friends/friend-notes'
 import '../shell'
 import { askFirst } from '../shell/small-window'
 import {
+  applySurfaceScroll,
+  captureSurfaceScroll,
+  captureVisibleChatScroll,
+  chatScrollScope,
+  enterSurfaceScroll,
+  isProgrammaticScroll,
+} from '../shell/viewport-scroll'
+import {
   awayFromPresent, hasActiveJumpForView, buildE2eeInfoSection, cancelSmoothJump, decryptDmMessageForUi, dismissNew, distFromBottom, e2eeUiRev, friendState, groupAvatarEl,
   groupDisplayName, home, iconButton, inviteScope, isAfk, linesBox, menu, myName, newWrap, online,
   openGroupModal, paint, paintLines, presenceOf, readServerText, resolveAttachmentUrl, roomIsNew, roomMembers, rooms, searchState,
@@ -346,7 +354,17 @@ export function paintDmInfo(person: Person | undefined, group: Group | undefined
     const leaveBtn = iconTextButton('b b-sm grp-leave-btn', 'log-out', tr('Quitter le groupe', 'Leave group'), () => askInPanel({ group: group.id, what: 'leave' }))
     body.append((dmInfoState.ask?.what === 'leave' && askBox(group)) || leaveBtn)
   }
+  const prevBody = panel.querySelector<HTMLElement>('.dminfo-body')
+  const prevScope = panel.dataset.scrollScope ?? ''
+  if (prevBody && prevScope) captureSurfaceScroll('dminfo', prevScope, prevBody)
+  const nextScope = person ? `dm:${person.id}` : group ? `grp:${group.id}` : ''
+  panel.dataset.scrollScope = nextScope
+  const nextScroll = nextScope ? enterSurfaceScroll('dminfo', nextScope) : 0
   panel.replaceChildren(head, body)
+  if (nextScroll > 0) applySurfaceScroll(body, nextScroll)
+  body.addEventListener('scroll', () => {
+    if (nextScope) captureSurfaceScroll('dminfo', nextScope, body)
+  }, { passive: true })
 }
 
 /** Room picker anchored under `#dminvite` when inviting a DM friend while not currently in voice. */
@@ -422,6 +440,7 @@ export function paintNewBanner(messages: readonly Message[], mine: string | unde
 export function wireReading(view: TalkView, seen: () => void): void {
   const { lines, state } = view
   lines.addEventListener('scroll', () => {
+    if (lines.clientHeight <= 0 || isProgrammaticScroll(lines)) return
     if (!state.holdingEnd) {
       // On its way there by its button, it was counted at the end before it was.
       const wasAtEnd = state.atTheEnd && !view.scroll.smooth
@@ -437,6 +456,11 @@ export function wireReading(view: TalkView, seen: () => void): void {
         state.atTheEnd = dist < 24
         if (state.atTheEnd && state.unreadBelow > 0) state.unreadBelow = 0
         syncJumpBottom(view)
+      }
+      if (view.main && !view.scroll.smooth) {
+        const { friend, channel, base } = view.where()
+        const scope = friend ? chatScrollScope(true, '', friend) : channel ? chatScrollScope(false, base, channel) : ''
+        if (scope) captureVisibleChatScroll(lines, scope, state.atTheEnd)
       }
       if (!wasAtEnd && state.atTheEnd && !awayFromPresent(view) && document.hasFocus()) seen()
     }

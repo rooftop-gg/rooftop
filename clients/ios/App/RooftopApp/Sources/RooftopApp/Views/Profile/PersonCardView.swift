@@ -44,7 +44,12 @@ struct PersonCard: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(palette.surface.ignoresSafeArea())
-        .onPreferenceChange(CardHeight.self) { if $0 > 0 { height = $0 } }
+        .onPreferenceChange(CardHeight.self) { next in
+            guard next > 0, abs(next - height) > 1 else { return }
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) { height = next }
+        }
         .presentationDetents([.height(min(height, UIScreen.main.bounds.height * 0.9))])
         .presentationDragIndicator(.visible)
         .fullScreenCover(item: $photo) { MediaViewer(album: $0, app: app, serverBase: who.base, isHome: who.base == nil) }

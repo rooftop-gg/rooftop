@@ -545,6 +545,18 @@ class RooftopHttp(
         }.toString(),
     ).map { }
 
+    suspend fun saveHostingUploadLimit(
+        baseUrl: String,
+        uploadToken: String,
+        maxMb: Int,
+    ): Result<Unit> = hostingRequest(
+        baseUrl,
+        "/api/server/hosting/upload-limit",
+        "POST",
+        uploadToken,
+        buildJsonObject { put("maxMb", maxMb) }.toString(),
+    ).map { }
+
     suspend fun saveHostingSmtp(
         baseUrl: String,
         uploadToken: String,

@@ -134,6 +134,12 @@ impl RooftopApp {
                 self.hosting_smtp_from_input.update(cx, |s, cx| s.emplace(&snap.smtp.from, cx));
                 self.hosting_smtp_user_input.update(cx, |s, cx| s.emplace(&snap.smtp.user, cx));
                 self.hosting_smtp_pass_input.update(cx, |s, cx| s.emplace("", cx));
+                let limit_mb = snap
+                    .upload_limit
+                    .as_ref()
+                    .map(|l| l.max_mb)
+                    .unwrap_or(500);
+                self.hosting_upload_limit_input.update(cx, |s, cx| s.emplace(&limit_mb.to_string(), cx));
                 self.hosting_panel.smtp_security = if snap.smtp.secure {
                     "tls".to_string()
                 } else if snap.smtp.require_tls == Some(true) {
@@ -234,6 +240,12 @@ impl RooftopApp {
                     "The owner account is protected.",
                 )
                 .to_string(),
+            "invalid_upload_limit" => w
+                .t(
+                    "Limite invalide (1 à 10 240 Mo).",
+                    "Invalid limit (1 to 10,240 MB).",
+                )
+                .to_string(),
             "owner_required" | "forbidden" => w
                 .t("Réservé au propriétaire de ce VPS.", "Owner access required on this VPS.")
                 .to_string(),
@@ -276,6 +288,60 @@ impl RooftopApp {
         let tx = self.account_tx();
         self.rt_handle.spawn(async move {
             let res = rooftop_net::hosting::save_hosting_auth(&base, &token, &lang, &next)
+                .await
+                .map(|_| ())
+                .map_err(|e| format!("{e:#}"));
+            let _ = tx.send(AsyncResult::HostingActionDone {
+                server_base: base,
+                req_gen,
+                notice_ok: ok_msg,
+                reload: true,
+                res,
+            });
+        });
+        cx.notify();
+    }
+
+    pub fn hosting_save_upload_limit(&mut self, cx: &mut Context<Self>) {
+        if !self.can_manage_hosting() || self.hosting_panel.busy {
+            return;
+        }
+        let w = Words::new(self.store.lang);
+        let raw = self.hosting_upload_limit_input.read(cx).as_str().trim().to_string();
+        let Ok(max_mb) = raw.parse::<u32>() else {
+            self.hosting_panel.notice = Some((
+                true,
+                w.t("Limite invalide (1 à 10 240 Mo).", "Invalid limit (1 to 10,240 MB).").to_string(),
+            ));
+            cx.notify();
+            return;
+        };
+        if !(1..=10_240).contains(&max_mb) {
+            self.hosting_panel.notice = Some((
+                true,
+                w.t("Limite invalide (1 à 10 240 Mo).", "Invalid limit (1 to 10,240 MB).").to_string(),
+            ));
+            cx.notify();
+            return;
+        }
+        let Some(token) = self.server_upload_token.clone().filter(|t| !t.trim().is_empty()) else {
+            return;
+        };
+        let base = self.active_server_url.trim_end_matches('/').to_string();
+        let req_gen = self.hosting_panel.req_gen.wrapping_add(1);
+        self.hosting_panel.req_gen = req_gen;
+        self.hosting_panel.busy = true;
+        self.hosting_panel.notice = None;
+        if let Some(ref mut info) = self.server_info {
+            info.upload_max_bytes = Some(u64::from(max_mb) * 1024 * 1024);
+        }
+        let lang = crate::i18n::active_code(self.store.lang).to_string();
+        let ok_msg = w
+            .t("Limite de fichier mise à jour.", "Upload limit updated.")
+            .to_string();
+        let tx = self.account_tx();
+        self.rt_handle.spawn(async move {
+            let res = rooftop_net::hosting::save_hosting_upload_limit(&base, &token, &lang, max_mb)
                 .await
                 .map(|_| ())
                 .map_err(|e| format!("{e:#}"));

@@ -994,6 +994,89 @@ pub(super) fn health_pane(
             )
     };
 
+    let cur_limit_mb = app.hosting_upload_limit_input.read(cx).as_str().trim().parse::<u32>().ok();
+    let upload_source = snap.upload_limit.as_ref().map(|l| l.source.as_str()).unwrap_or("default");
+    let preset_btn = |id: &'static str, mb: u32, label: &'static str| {
+        let active = cur_limit_mb == Some(mb);
+        text_button(
+            id,
+            if active { Kind::Primary } else { Kind::Soft },
+            label,
+            t,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.hosting_upload_limit_input.update(cx, |s, cx| s.emplace(&mb.to_string(), cx));
+            cx.notify();
+        }))
+    };
+    let upload_card = section_card("so-host-upload-card", t)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(heading(w.t("Taille max par fichier", "Max upload size"), t))
+                .child(
+                    div()
+                        .px(px(8.))
+                        .py(px(2.))
+                        .rounded_full()
+                        .bg(t.c(t.s3))
+                        .text_size(fsz(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(t.c(t.t2))
+                        .child(if upload_source == "admin" {
+                            w.t("Personnalisé", "Custom")
+                        } else {
+                            w.t("Par défaut", "Default")
+                        }),
+                ),
+        )
+        .child(line(
+            w.t(
+                "Taille maximale autorisée par fichier envoyé sur ce serveur (1 à 10 240 Mo). Effet immédiat.",
+                "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.",
+            )
+            .to_string(),
+            t,
+        ))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(preset_btn("so-host-ul-100", 100, "100 MB"))
+                .child(preset_btn("so-host-ul-500", 500, "500 MB"))
+                .child(preset_btn("so-host-ul-1024", 1024, "1 GB"))
+                .child(preset_btn("so-host-ul-2048", 2048, "2 GB")),
+        )
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .items_end()
+                .gap_2()
+                .child(
+                    div().w(px(140.)).flex_none().child(input_field(
+                        "so-host-upload-limit-mb",
+                        w.t("Taille max en Mo", "Max size in MB"),
+                        "500",
+                        &app.hosting_upload_limit_input,
+                        t,
+                    )),
+                )
+                .child(
+                    text_button(
+                        "so-host-upload-limit-save",
+                        Kind::Primary,
+                        w.t("Enregistrer", "Save"),
+                        t,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.hosting_save_upload_limit(cx))),
+                ),
+        );
+
     let update_card = section_card("so-host-update-card", t)
         .child(heading(w.t("Adresse et mise à jour Docker", "Address & Docker update"), t))
         .child(line(
@@ -1017,6 +1100,6 @@ pub(super) fn health_pane(
             cmd_copy,
         ));
 
-    pane = pane.child(status_card).child(update_card);
+    pane = pane.child(status_card).child(upload_card).child(update_card);
     pane
 }

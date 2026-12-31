@@ -31,6 +31,8 @@
     "test:iso": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tests/iso.mjs && node tests/iso.mjs --gifs",
     "test:phones": "node tests/phones.mjs",
     "design": "node tools/design-tokens.mjs",
+    "check:glyphs": "node tools/check-glyph-parity.mjs",
+    "test:glyphs": "node tools/build-web.mjs web && bun tools/build-server.ts && cargo build --manifest-path clients/desktop/Cargo.toml -p rooftop-native && node tools/check-glyph-parity.mjs --live --desktop",
     "test:stream": "node tools/build-web.mjs web && bun tools/build-server.ts && node tests/stream.mjs",
     "test:home": "node tools/build-web.mjs web && node tests/home.mjs",
     "test:ambiances": "node tools/build-web.mjs web && bun tools/build-server.ts && node tests/ambiances.mjs",

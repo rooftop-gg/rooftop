@@ -933,13 +933,14 @@ public struct MediaSkeletonPlaceholder: View {
 public struct RoomPicture: View {
     let fileID: String?
     let serverBase: String?
-    var size: CGFloat = 24
+    var size: CGFloat = RooftopGlyph.channelIcon
 
     public var body: some View {
         if let fileID, let url = RooftopConfig.fileURL(fileID: fileID, serverBase: serverBase, isHome: false) {
-            CachedAsyncImage(url: url, maxPixelSize: 128) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+            let radius: CGFloat = size <= 18 ? 4 : 6
+            CachedAsyncImage(url: url, maxPixelSize: 128) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .accessibilityHidden(true)
         }
     }

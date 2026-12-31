@@ -3,6 +3,25 @@ use crate::ui::*;
 
 pub(crate) const CHAT_SCROLL_MEMORY_CAP: usize = 256;
 pub(crate) const ROOMS_SCROLL_MEMORY_CAP: usize = 128;
+/// Measure every row up front for ordinary chat pages so the scrollbar thumb is exact from frame 1.
+pub(crate) const CHAT_MEASURE_ALL_CAP: usize = 250;
+/// Fallback row height estimate for ultra-deep scrollback lists (> `CHAT_MEASURE_ALL_CAP` rows).
+pub(crate) const CHAT_ESTIMATED_ROW_H: f32 = 46.0;
+
+/// Resolves a saved anchor message ID against ordered message IDs, falling back to the nearest
+/// surviving neighbor after it (or the last message before it) when the exact anchor was deleted.
+pub(crate) fn resolve_anchor_message_id(visible_ids: &[u64], anchor_id: u64) -> Option<(u64, bool)> {
+    if visible_ids.is_empty() {
+        return None;
+    }
+    if visible_ids.contains(&anchor_id) {
+        return Some((anchor_id, true));
+    }
+    if let Some(&after) = visible_ids.iter().find(|&&id| id > anchor_id) {
+        return Some((after, false));
+    }
+    visible_ids.last().copied().map(|id| (id, false))
+}
 
 /// Saved viewport position for a conversation, anchored to the top visible row key so new
 /// messages arriving while away never drift the reader's place.
@@ -272,6 +291,14 @@ impl RooftopApp {
         if key.is_empty() {
             return;
         }
+        // Never overwrite a saved offset if the outgoing server never synced its channels yet.
+        if self
+            .pending_rooms_scroll_restore
+            .as_ref()
+            .is_some_and(|(k, _)| k == &key)
+        {
+            return;
+        }
         let y = (-f32::from(self.rooms_scroll.offset().y)).max(0.0);
         self.rooms_scroll_seq = self.rooms_scroll_seq.wrapping_add(1);
         insert_bounded_lru(
@@ -290,7 +317,107 @@ impl RooftopApp {
             .get(&key)
             .map(|(off, _)| *off)
             .unwrap_or(0.0);
-        self.rooms_scroll.set_offset(point(px(0.), px(-y)));
+        let handle = self.rooms_scroll.clone();
+        if self.rooms_synced && !self.channels.is_empty() {
+            self.pending_rooms_scroll_restore = None;
+            self.set_scroll_handle_programmatic("rooms", &handle, y);
+        } else {
+            // Defer non-zero restore until `Welcome` populates channels so loading frames
+            // (`max_offset == 0`) never clamp the offset back to 0.
+            self.pending_rooms_scroll_restore = (y > 0.5 && !key.is_empty()).then_some((key, y));
+            self.set_scroll_handle_programmatic("rooms", &handle, 0.0);
+        }
+    }
+
+    pub fn save_members_scroll(&mut self) {
+        let key = normalize_server_scroll_key(&self.active_server_url);
+        if key.is_empty() {
+            return;
+        }
+        if self
+            .pending_members_scroll_restore
+            .as_ref()
+            .is_some_and(|(k, _)| k == &key)
+        {
+            return;
+        }
+        let base_handle = self.members_scroll.0.borrow().base_handle.clone();
+        let y = (-f32::from(base_handle.offset().y)).max(0.0);
+        self.members_scroll_seq = self.members_scroll_seq.wrapping_add(1);
+        insert_bounded_lru(
+            &mut self.members_scroll_memory,
+            key,
+            (y, self.members_scroll_seq),
+            ROOMS_SCROLL_MEMORY_CAP,
+            |v| v.1,
+        );
+    }
+
+    pub fn restore_members_scroll(&mut self) {
+        let key = normalize_server_scroll_key(&self.active_server_url);
+        let y = self
+            .members_scroll_memory
+            .get(&key)
+            .map(|(off, _)| *off)
+            .unwrap_or(0.0);
+        let base_handle = self.members_scroll.0.borrow().base_handle.clone();
+        if self.rooms_synced && !self.members.is_empty() {
+            self.pending_members_scroll_restore = None;
+            self.set_scroll_handle_programmatic("members", &base_handle, y);
+        } else {
+            self.pending_members_scroll_restore = (y > 0.5 && !key.is_empty()).then_some((key, y));
+            self.set_scroll_handle_programmatic("members", &base_handle, 0.0);
+        }
+    }
+
+    /// Applies deferred per-server sidebar restores once channels and members are hydrated.
+    pub(in crate::ui) fn flush_pending_server_scrolls(&mut self) {
+        let key = normalize_server_scroll_key(&self.active_server_url);
+        if let Some((pending_key, y)) = self.pending_rooms_scroll_restore.clone() {
+            if pending_key == key && !self.channels.is_empty() {
+                self.pending_rooms_scroll_restore = None;
+                let handle = self.rooms_scroll.clone();
+                self.set_scroll_handle_programmatic("rooms", &handle, y);
+            } else if pending_key != key {
+                self.pending_rooms_scroll_restore = None;
+            }
+        }
+        if let Some((pending_key, y)) = self.pending_members_scroll_restore.clone() {
+            if pending_key == key && !self.members.is_empty() {
+                self.pending_members_scroll_restore = None;
+                let base_handle = self.members_scroll.0.borrow().base_handle.clone();
+                self.set_scroll_handle_programmatic("members", &base_handle, y);
+            } else if pending_key != key {
+                self.pending_members_scroll_restore = None;
+            }
+        }
+    }
+
+    /// Isolates `dm_info_scroll` per DM target so switching conversations never leaks panel scroll.
+    pub(in crate::ui) fn switch_dm_info_scroll(&mut self, target_dm: &str) {
+        if self.dm_info_scroll_conv == target_dm {
+            return;
+        }
+        if !self.dm_info_scroll_conv.is_empty() {
+            let prev_key = self.dm_info_scroll_conv.clone();
+            let y = (-f32::from(self.dm_info_scroll.offset().y)).max(0.0);
+            self.dm_info_scroll_seq = self.dm_info_scroll_seq.wrapping_add(1);
+            insert_bounded_lru(
+                &mut self.dm_info_scroll_memory,
+                prev_key,
+                (y, self.dm_info_scroll_seq),
+                ROOMS_SCROLL_MEMORY_CAP,
+                |v| v.1,
+            );
+        }
+        self.dm_info_scroll_conv = target_dm.to_string();
+        let next_y = self
+            .dm_info_scroll_memory
+            .get(target_dm)
+            .map(|(off, _)| *off)
+            .unwrap_or(0.0);
+        let handle = self.dm_info_scroll.clone();
+        self.set_scroll_handle_programmatic("dm-info", &handle, next_y);
     }
 
     pub fn pin_chat_to_bottom(&mut self) {
@@ -330,7 +457,21 @@ impl RooftopApp {
         let style = (font_scale.to_bits(), english);
         if conv != self.chat_list_conv {
             self.save_current_chat_scroll();
-            self.chat_list.reset(rows.len());
+            self.chat_list = if rows.len() <= CHAT_MEASURE_ALL_CAP {
+                gpui::ListState::new(
+                    rows.len(),
+                    gpui::ListAlignment::Bottom,
+                    px(CHAT_OVERDRAW),
+                )
+                .measure_all()
+            } else {
+                gpui::ListState::new(
+                    rows.len(),
+                    gpui::ListAlignment::Bottom,
+                    px(CHAT_OVERDRAW),
+                )
+                .with_uniform_item_height(px(CHAT_ESTIMATED_ROW_H))
+            };
             self.chat_list_conv = conv.clone();
             self.chat_list_rows = rows;
             self.chat_list_style = style;
@@ -411,11 +552,17 @@ impl RooftopApp {
         if self.chat_list.viewport_bounds().size.height <= px(0.) || ix >= self.chat_list.item_count() {
             return None;
         }
+        let was_top = self.chat_list.logical_scroll_top();
+        let was_tail = was_top.item_ix >= self.chat_list.item_count();
         let was = self.chat_list.scroll_px_offset_for_scrollbar();
         self.chat_list.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: px(0.) });
         let top = -f32::from(self.chat_list.scroll_px_offset_for_scrollbar().y);
         let height = self.chat_list.bounds_for_item(ix).map(|b| f32::from(b.size.height));
-        self.chat_list.set_offset_from_scrollbar(was);
+        if was_tail {
+            self.chat_list.scroll_to_end();
+        } else {
+            self.chat_list.set_offset_from_scrollbar(was);
+        }
         height.map(|h| (top, h))
     }
 

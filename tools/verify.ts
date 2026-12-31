@@ -60,8 +60,8 @@ const depLicenseCmd = !webOnly && !serverOnly && !elsewhere && Boolean(Bun.which
   : 'node tools/check-dep-licenses.mjs'
 
 steps.push({
-  name: 'Parity, protocol TS<->Rust, changelog, dependency licenses, dead-code gate, modal safety, 0-click media & WebRTC patch contract tests',
-  cmd: ['sh', '-c', `node tools/check-web-gate.mjs && ${depLicenseCmd} && node tools/check-changelog.mjs && node tools/check-readme-shots.mjs && bun tools/check-dead-code.ts && bun test shared/parity.test.ts shared/zero-click-media-guard.test.ts server/tests/notes.test.ts tools/check-live-versions.test.ts tools/changelog.test.ts tools/check-dep-licenses.test.ts tools/check-dead-code.test.ts tools/check-readme-shots.test.ts`],
+  name: 'Parity, glyph sizing, protocol TS<->Rust, changelog, dependency licenses, dead-code gate, modal safety, 0-click media & WebRTC patch contract tests',
+  cmd: ['sh', '-c', `node tools/check-web-gate.mjs && node tools/check-glyph-parity.mjs && ${depLicenseCmd} && node tools/check-changelog.mjs && node tools/check-readme-shots.mjs && bun tools/check-dead-code.ts && bun test shared/parity.test.ts shared/zero-click-media-guard.test.ts server/tests/notes.test.ts tools/check-live-versions.test.ts tools/check-glyph-parity.test.ts tools/changelog.test.ts tools/check-dep-licenses.test.ts tools/check-dead-code.test.ts tools/check-readme-shots.test.ts`],
 })
 
 // The screens map (tools/screens) reads the code of the four apps, so any change to one can put it out of step. Always run,
@@ -103,6 +103,7 @@ if (runE2e) {
     { name: 'Playwright E2E: emerald voice return banner & OS safe areas', cmd: ['node', 'tests/voice-banner.mjs'] },
     { name: 'Playwright E2E: cross-platform layout & regression guardrails', cmd: ['node', 'tests/e2e-guardrails.mjs'] },
     { name: 'Playwright E2E: jump-to-message centering & reaction layout/dismissal guardrails', cmd: ['node', 'tests/chat-jump-reactions.mjs'] },
+    { name: 'Playwright E2E: cross-screen scroll stability frame-trace guardrails', cmd: ['node', 'tests/scroll-stability.mjs'] },
     { name: 'Playwright E2E: Ambiances presets in Appearance, custom auto-contrast & mobile containment', cmd: ['node', 'tests/ambiances.mjs'] },
     { name: 'Playwright E2E: open-core chat translation (desktop, mobile, SQLite cache)', cmd: ['node', 'tests/translate-e2e.mjs'] },
     { name: 'Playwright E2E: a wizz is a line of the room chat', cmd: ['node', 'tests/wizz-line.mjs'] },

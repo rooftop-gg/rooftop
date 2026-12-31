@@ -75,6 +75,7 @@ impl RooftopApp {
             &self.hosting_smtp_pass_input,
             &self.hosting_smtp_test_to_input,
             &self.hosting_account_search_input,
+            &self.hosting_upload_limit_input,
             &self.event_title_input,
             &self.event_desc_input,
             &self.event_date_input,

@@ -569,8 +569,10 @@ export function createLootPanel(host: HTMLElement, deps: LootUiDeps): LootPanel 
     pills.append(el('span', 'lp-pill', tr(`${visibleOwnedCount} / ${visibleCount} ${visibleCount > 1 ? 'badges' : 'badge'}`, `${visibleOwnedCount} / ${visibleCount} ${visibleCount > 1 ? 'badges' : 'badge'}`)))
     head.append(titles, pills)
 
+    const prevScroll = host.clientHeight > 0 ? host.scrollTop : 0
     wrap.append(head, renderHero(inv), renderCollection(inv))
     host.replaceChildren(wrap)
+    if (prevScroll > 0) host.scrollTop = Math.min(prevScroll, Math.max(0, host.scrollHeight - host.clientHeight))
   }
 
   const resetState = (): void => {
@@ -590,9 +592,13 @@ export function createLootPanel(host: HTMLElement, deps: LootUiDeps): LootPanel 
     open(): void {
       const entering = !opened
       opened = true
-      if (entering) deps.onRefresh()
+      if (entering) {
+        deps.onRefresh()
+        host.scrollTop = 0
+      }
       renderedSig = ''
       paint()
+      if (entering) host.scrollTop = 0
       deps.onChange()
     },
     close(): void {

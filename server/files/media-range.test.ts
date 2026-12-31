@@ -6,7 +6,7 @@ import { probeVideoDimensions, serveStoredFile } from './range'
 import { attachmentType } from './kinds'
 import {
   canAttachFile, downloadDisposition, fileBadge, isModel3dType, isVideoType,
-  UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, UPLOAD_MEMBER_BYTES_10M, UPLOAD_STANDARD_MAX, UPLOAD_UNTRUSTED_MAX,
+  UPLOAD_E2EE_MAX, UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, UPLOAD_MEMBER_BYTES_10M, UPLOAD_POST_MAX,
 } from '../../shared/protocol'
 import { acquireUploadSlot } from './blob'
 import { buildRecordingFilename, formatClock, formatSavedText, hasSavedText, isVideoClip, pickRecorderMime } from '../../shared/recorder'
@@ -113,8 +113,8 @@ describe('HTTP Range / 206 media serving (inline clips & iOS Safari seeking)', (
     expect(canAttachFile({ name: 'synth.aiff', type: '' })).toBe(true)
 
     expect(UPLOAD_MAX).toBe(500 * 1024 * 1024)
-    expect(UPLOAD_STANDARD_MAX).toBe(100 * 1024 * 1024)
-    expect(UPLOAD_UNTRUSTED_MAX).toBe(25 * 1024 * 1024)
+    expect(UPLOAD_E2EE_MAX).toBe(100 * 1024 * 1024)
+    expect(UPLOAD_POST_MAX).toBe(100 * 1024 * 1024)
     expect(UPLOAD_MEMBER_BYTES_10M).toBe(600 * 1024 * 1024)
     expect(UPLOAD_INFLIGHT_MAX).toBe(128 * 1024 * 1024)
     const s1 = acquireUploadSlot(64 * 1024 * 1024, UPLOAD_INFLIGHT_MAX)

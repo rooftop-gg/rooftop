@@ -24,6 +24,7 @@ import {
 import type { TrayTile } from './attachments'
 import { type Bar, drawBar } from './bar'
 import type { TalkView, Where } from './talk-view'
+import { currentChatScrollGen, withProgrammaticScroll } from '../shell/viewport-scroll'
 import { writingDesk } from './writing-desk'
 import {
   computeComposerMaxHeight, computeLayoutViewportShrink, computeMobileKeyboardInset, computeViewportKeyboardHeight,
@@ -670,10 +671,18 @@ function cancelKbScrollPin(): void {
 function scheduleKbScrollPin(): void {
   cancelKbScrollPin()
   searchState.atTheEnd = true
+  const pinGen = currentChatScrollGen()
   const pin = (): void => {
-    if (!searchState.atTheEnd) return
+    if (!searchState.atTheEnd || currentChatScrollGen() !== pinGen) {
+      cancelKbScrollPin()
+      return
+    }
     const box = document.getElementById('lines')
-    if (box && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight
+    if (box && box.clientHeight > 0 && box.scrollHeight > box.clientHeight) {
+      withProgrammaticScroll(box, () => {
+        box.scrollTop = box.scrollHeight
+      })
+    }
   }
   requestAnimationFrame(pin)
   // Re-pin across keyboard opening transitions so the newest messages stay above the composer.

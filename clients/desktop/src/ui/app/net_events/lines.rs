@@ -696,6 +696,7 @@ impl RooftopApp {
                     let conv = self.chat_conv_key(false, &channel);
                     if self.is_viewing_room_text(&channel)
                         && (was_empty || was_at_bottom)
+                        && !self.new_jump_pending
                         && !self.has_active_jump_for(&channel)
                         && !self.has_saved_scroll_up_for(&conv)
                     {
@@ -749,6 +750,7 @@ impl RooftopApp {
                     let conv = self.chat_conv_key(false, &channel);
                     if self.is_viewing_room_text(&channel)
                         && (was_empty || was_at_bottom)
+                        && !self.new_jump_pending
                         && !self.has_active_jump_for(&channel)
                         && !self.has_saved_scroll_up_for(&conv)
                     {

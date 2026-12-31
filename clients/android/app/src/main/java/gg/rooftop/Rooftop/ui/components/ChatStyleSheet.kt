@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -323,10 +324,11 @@ fun ChatStyleSheet(
             }
 
             // 4) Compact Tab Body (fits cleanly in one screen; scrolls only on tiny devices while preview stays pinned!)
+            val tabScrollState = key(activeTab) { rememberScrollState() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(tabScrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (activeTab) {

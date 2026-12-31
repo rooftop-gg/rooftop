@@ -48,7 +48,7 @@ const readObjectBody = async (request: Request): Promise<{ ok: true; data: Recor
  *   2. A signed standalone ES256 pass belonging to a verified owner account.
  */
 export const openHosting = (host: Host) => {
-  const { root, reports, accountService, mailService, authMethodsService, media, numbers, accountKey, rootAddress, home } = host
+  const { root, reports, accountService, mailService, authMethodsService, uploadLimitService, media, numbers, accountKey, rootAddress, home } = host
 
   async function resolveOwner(request: Request, url: URL): Promise<{ ok: true; account: string; memberId: string } | { ok: false; status: 401 | 403; error: string }> {
     const auth = request.headers.get('authorization') ?? ''
@@ -158,6 +158,7 @@ export const openHosting = (host: Host) => {
       upgradeCommand: 'cd ~/rooftop && docker compose pull && docker compose up -d',
       authMethods: authMethodsService.status(),
       smtp: mailService.status(),
+      uploadLimit: uploadLimitService.status(),
       health: {
         online: liveSnap.totals.users,
         voice: liveSnap.totals.voice,
@@ -209,6 +210,16 @@ export const openHosting = (host: Host) => {
       ].filter(Boolean).join(',')
       logHost('hosting_auth', summary)
       return json({ ok: true, authMethods: res.status })
+    }
+
+    // POST /api/server/hosting/upload-limit — update per-file max upload size live (1 to 10240 MiB)
+    if (path === '/api/server/hosting/upload-limit' && request.method === 'POST') {
+      const body = await readObjectBody(request)
+      if (!body.ok) return json({ error: body.error }, body.status)
+      const res = uploadLimitService.save({ maxMb: body.data.maxMb })
+      if (!res.ok) return json({ ok: false, error: res.error }, 400)
+      logHost('hosting_upload_limit', `${res.status.maxMb} MiB`)
+      return json({ ok: true, uploadLimit: res.status })
     }
 
     // POST /api/server/hosting/smtp — save SMTP configuration live

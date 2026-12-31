@@ -18,6 +18,7 @@ import type { Store } from '../place/store'
 import type { Live } from '../place/types'
 import type { openGifs } from '../services/gifs'
 import type { AuthMethodsService } from '../services/auth-methods'
+import type { UploadLimitService } from '../services/upload-limit'
 import type { Mailer, MailService } from '../services/mail'
 import type { openPreviews } from '../services/preview'
 import type { Push } from '../services/push'
@@ -141,6 +142,7 @@ export interface Host {
   mail: Mailer | null
   mailService: MailService
   authMethodsService: AuthMethodsService
+  uploadLimitService: UploadLimitService
   /** One of the client's files. */
   file: (path: string) => Promise<Response | null>
   accountKey: AccountVerifyKey

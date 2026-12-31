@@ -194,8 +194,12 @@ impl RooftopApp {
         };
         self.record_recent_room(channel_id);
         self.auto_focus_chat = Some(At::Main);
-        self.pin_chat_to_bottom();
-        self.clear_room_unread(channel_id);
+        let restored_up = self.restore_or_pin_room_chat_scroll(channel_id);
+        if restored_up {
+            self.clear_room_unread_in_place(channel_id);
+        } else {
+            self.clear_room_unread(channel_id);
+        }
         if let Some(text_ch) = self.text_channel_for_room(channel_id) {
             if self.is_scope_translate_on(false, &text_ch) {
                 self.backfill_scope_translations(false, &text_ch);
@@ -243,6 +247,9 @@ impl RooftopApp {
         self.rejoin_prompt = None;
         if self.active_voice_is_home && self.active_voice_channel.as_deref() == Some(with) {
             self.active_view = ActiveView::Dm { with: with.to_string() };
+            self.switch_dm_info_scroll(with);
+            let conv = self.chat_conv_key(true, with);
+            self.restore_or_pin_chat_scroll(&conv);
             if !self.livekit_connected {
                 if self.livekit_channel.as_deref() == Some(with) {
                     self.livekit_connected = true;
@@ -314,6 +321,9 @@ impl RooftopApp {
         self.mic_switch_undo = None;
         self.active_sound_cues.clear();
         self.active_view = ActiveView::Dm { with: with.to_string() };
+        self.switch_dm_info_scroll(with);
+        let conv = self.chat_conv_key(true, with);
+        self.restore_or_pin_chat_scroll(&conv);
         self.send_dm_history(with.to_string(), None);
         let _ = self.home_cmd_tx.send(HomeCommand::MarkRead(with.to_string()));
         let _ = self.home_cmd_tx.send(HomeCommand::Voice {

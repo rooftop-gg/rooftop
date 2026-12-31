@@ -102,8 +102,9 @@ button { cursor: pointer; white-space: nowrap }
 .invite, .controls button { transition: box-shadow .16s, transform .12s }
 .controls button:active { transform: translateY(1px) }
 
-.col { position: absolute; left: var(--inset); top: clamp(100px, calc(30vh - 110px), 148px); bottom: calc(var(--inset) + 2px); width: 296px; display: flex; flex-direction: column; gap: 8px; transition: top .54s var(--ease), left .54s var(--ease) }
+.col { position: absolute; left: var(--inset); top: clamp(100px, calc(30vh - 110px), 148px); bottom: calc(var(--inset) + 2px); width: 296px; display: flex; flex-direction: column; gap: 8px }
 #win.extended .col { top: 80px; width: 302px }
+#win.extended :is(#homeview, #discoverpanel, #lootpanel, #memberspanel, #contactbook .cb-scroll, #settings .secs) { scrollbar-gutter: stable }
 #win.compact:not(.inroom):not(.dm) .talk, #win.hall .talk { display: none !important }
 .server { flex: none; display: flex; align-items: center; gap: var(--gap); height: 44px; padding: 0 8px }
 #home { flex: none; display: grid; place-items: center; width: 30px; height: 30px; color: var(--muted) }

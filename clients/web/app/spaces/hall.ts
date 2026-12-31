@@ -127,7 +127,7 @@ export function openSettingsAt(sec: SettingsSection): void {
   if (!settingsControlsState.prefs) setPrefs(true)
   else {
     accountState.pendingSettingsSec = null
-    paintSettings({ scrollTo: activeSettingsTab(), smooth: true })
+    paintSettings({ scrollTo: activeSettingsTab(), smooth: false })
     runMeters()
   }
   syncRoute('push')

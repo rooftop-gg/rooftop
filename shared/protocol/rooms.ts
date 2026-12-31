@@ -267,6 +267,8 @@ export interface ServerInfo {
   standalone?: true
   /** Server-configured authentication methods enabled on this host. */
   auth?: AuthMethodsInfo
+  /** Effective max bytes allowed per uploaded public file on this server (default 500 MiB; operator-configurable on self-hosted). */
+  uploadMaxBytes?: number
 }
 
 /** Public snapshot of a standalone self-hosted VPS managed directly inside Server settings. */
@@ -286,6 +288,12 @@ export interface HostingAuthMethods {
   emailCode: boolean
   emailPassword: boolean
   passkey: boolean
+  source: 'admin' | 'env' | 'default'
+}
+
+export interface HostingUploadLimit {
+  maxMb: number
+  maxBytes: number
   source: 'admin' | 'env' | 'default'
 }
 
@@ -314,6 +322,7 @@ export interface HostingSnapshot {
   upgradeCommand: string
   authMethods: HostingAuthMethods
   smtp: HostingSmtpConfig
+  uploadLimit?: HostingUploadLimit
   health: {
     online: number
     voice: number
@@ -344,6 +353,8 @@ export interface FrontInfo {
   feedback?: boolean
   /** Server-configured authentication methods enabled on this host. */
   auth?: AuthMethodsInfo
+  /** Effective max bytes allowed per uploaded public file on this host (default 500 MiB). */
+  uploadMaxBytes?: number
   /** Selectable regional place hosts advertised when this front desk spans multiple autonomous regional servers. */
   hostRegions?: VoiceRegion[]
 }

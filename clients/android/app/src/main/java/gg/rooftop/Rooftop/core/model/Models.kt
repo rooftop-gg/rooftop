@@ -778,6 +778,8 @@ data class ServerInfo(
     val regions: List<VoiceRegion> = emptyList(),
     /** True only on single self-hosted VPS instances (`!hosted && !adminExtension`). */
     val standalone: Boolean = false,
+    /** Effective max bytes allowed per uploaded public file on this server (default 500 MiB). */
+    val uploadMaxBytes: Long? = null,
 )
 
 @Serializable
@@ -845,12 +847,20 @@ data class HostingHealth(
 )
 
 @Serializable
+data class HostingUploadLimit(
+    val maxMb: Int = 500,
+    val maxBytes: Long = UPLOAD_MAX_BYTES,
+    val source: String = "default",
+)
+
+@Serializable
 data class HostingSnapshot(
     val version: String = "",
     val url: String = "",
     val upgradeCommand: String = "",
     val authMethods: HostingAuthMethods,
     val smtp: HostingSmtpConfig,
+    val uploadLimit: HostingUploadLimit? = null,
     val health: HostingHealth,
     val accounts: List<HostingAccount> = emptyList(),
 )

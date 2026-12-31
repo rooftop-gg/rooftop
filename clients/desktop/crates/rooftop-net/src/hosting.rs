@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::time::Duration;
 
 use rooftop_core::protocol::{
-    HostingAuthMethods, HostingSmtpConfig, HostingSnapshot, app_version,
+    HostingAuthMethods, HostingSmtpConfig, HostingSnapshot, HostingUploadLimit, app_version,
 };
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -139,6 +139,30 @@ pub async fn save_hosting_auth(
     }
     let v: serde_json::Value = serde_json::from_str(&body).context("parse auth-methods response")?;
     serde_json::from_value(v["authMethods"].clone()).context("parse updated HostingAuthMethods")
+}
+
+pub async fn save_hosting_upload_limit(
+    base: &str,
+    token: &str,
+    lang: &str,
+    max_mb: u32,
+) -> Result<HostingUploadLimit> {
+    let origin = canonical_base(base)?;
+    let client = hosting_client()?;
+    let res = client
+        .post(format!("{origin}/api/server/hosting/upload-limit"))
+        .headers(hosting_headers(token, lang)?)
+        .json(&serde_json::json!({ "maxMb": max_mb }))
+        .send()
+        .await
+        .context("POST /api/server/hosting/upload-limit")?;
+    let status = res.status().as_u16();
+    let body = res.text().await.unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(anyhow!("{}", parse_error(status, &body)));
+    }
+    let v: serde_json::Value = serde_json::from_str(&body).context("parse upload-limit response")?;
+    serde_json::from_value(v["uploadLimit"].clone()).context("parse updated HostingUploadLimit")
 }
 
 pub async fn save_hosting_smtp(

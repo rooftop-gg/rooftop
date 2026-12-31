@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les icônes de salon égalent exactement la taille des emojis sans cadre gris ni masquer # ou le vocal.",
+      "en": "Channel icons now match emoji sizing 1:1 with transparent framing while keeping # and voice icons visible.",
+      "es": "Los iconos de canal igualan el tamaño de los emojis sin recuadro gris y mantienen visibles # y el icono de voz.",
+      "es-419": "Los íconos de canal igualan el tamaño de los emojis sin recuadro gris y mantienen visibles # y el ícono de voz.",
+      "pt": "Ícones de canal agora igualam o tamanho dos emojis sem fundo cinza, mantendo # e o ícone de voz visíveis.",
+      "pt-PT": "Ícones de canal agora igualam o tamanho dos emojis sem fundo cinzento, mantendo # e o ícone de voz visíveis.",
+      "de": "Kanal-Icons entsprechen jetzt exakt der Emoji-Größe ohne grauen Kasten, # und Sprachsymbol bleiben sichtbar.",
+      "ja": "チャンネルアイコンを絵文字と完全同サイズにし、背景枠なしで # と通話アイコンを表示します。",
+      "zh-CN": "频道图标现与表情尺寸完全一致并去除灰框，同时保持 # 和语音图标可见。",
+      "zh-TW": "頻道圖示現與表情尺寸完全一致並移除灰框，同時保持 # 與語音圖示可見。",
+      "ar": "أصبحت أيقونات القنوات بنفس حجم الرموز تماماً بدون إطار رمادي مع بقاء # والصوت ظاهرين."
+    }
+  ]
+}

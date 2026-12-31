@@ -234,11 +234,11 @@ function formatReleaseDate(iso: string, l: Lang): string {
     ? `${day} ${RELEASE_MONTHS_FR[monthIdx]} ${year}`
     : `${RELEASE_MONTHS_EN[monthIdx]} ${day}, ${year}`
 }
-function paintNotes(): void {
+function paintNotes(resetScroll = false): void {
   const box = $('#notes')
   if (box.hidden) return
   const prevBody = box.querySelector<HTMLElement>('.notes-body')
-  const scrolled = prevBody?.scrollTop ?? 0
+  const scrolled = resetScroll ? 0 : (prevBody?.scrollTop ?? 0)
   const card = make('div', 'notes-card')
   const top = make('div', 'top')
   const heading = make('h3')
@@ -276,9 +276,7 @@ function paintNotes(): void {
     btn.addEventListener('click', () => {
       if (notesFilter === id) return
       notesFilter = id
-      paintNotes()
-      const nextBody = box.querySelector<HTMLElement>('.notes-body')
-      if (nextBody) nextBody.scrollTop = 0
+      paintNotes(true)
     })
     return btn
   }

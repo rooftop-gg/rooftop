@@ -13,6 +13,12 @@ import { win } from '../../scene'
 import { $, addresses, kept, make, net, voice, voiceNet } from '../core'
 import { shell } from '../shell'
 import {
+  applySurfaceScroll,
+  captureSurfaceScroll,
+  enterSurfaceScroll,
+  normalizeScrollServerKey,
+} from '../shell/viewport-scroll'
+import {
   accountState, buildUserDock, categoryMenu, cbFriendSearch, cbFriendsPart, channelCaps, closeMenu,
   collapsedCategories, conversation, copyInvite, face, friendsState, home, iconButton, inboxState,
   inVoiceHere, inviteLink, listedRooms, marksOn, me, menu, myPhoto, myStatus, navigationState, online,
@@ -81,11 +87,23 @@ export function paintContactBook(visible: boolean): void {
   if (sig === roomModalState.contactBookSig) return
   roomModalState.contactBookSig = sig
 
-  const prevScroll = host.querySelector<HTMLElement>('.cb-scroll')?.scrollTop ?? 0
+  const prevScrollEl = host.querySelector<HTMLElement>('.cb-scroll')
+  const prevScrollScope = prevScrollEl?.dataset.scrollScope ?? ''
+  if (prevScrollEl && prevScrollScope) {
+    captureSurfaceScroll('contactbook', prevScrollScope, prevScrollEl)
+  }
+  const nextScrollScope = inboxState.tab === 'friends'
+    ? 'friends'
+    : `server:${normalizeScrollServerKey(net.base || activeSlug || '')}`
+  const targetScroll = enterSurfaceScroll('contactbook', nextScrollScope)
   const activeInput = document.activeElement instanceof HTMLInputElement && host.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null
   const focused = activeInput ? { id: activeInput.id, at: [activeInput.selectionStart ?? activeInput.value.length, activeInput.selectionEnd ?? activeInput.value.length] as const } : null
 
   const scroll = make('div', 'cb-scroll')
+  scroll.dataset.scrollScope = nextScrollScope
+  scroll.addEventListener('scroll', () => {
+    captureSurfaceScroll('contactbook', nextScrollScope, scroll)
+  }, { passive: true })
   if (inboxState.tab === 'friends') scroll.append(cbFriendsPart(conv))
   else scroll.append(cbRoomsPart())
 
@@ -138,11 +156,11 @@ export function paintContactBook(visible: boolean): void {
   children.push(buildUserDock())
 
   host.replaceChildren(...children)
-  scroll.scrollTop = prevScroll
+  applySurfaceScroll(scroll, targetScroll)
   if (focused) {
     const inp = host.querySelector<HTMLInputElement>(`#${focused.id}`)
     if (inp) {
-      inp.focus()
+      inp.focus({ preventScroll: true })
       inp.setSelectionRange(focused.at[0], focused.at[1])
     }
   }
@@ -471,9 +489,9 @@ function cbRoomsPart(): HTMLElement {
     const nameWrap = make('span', 'cb-room-name-wrap')
     const rName = make('span', 'cb-room-name')
     setEmojiText(rName, room.name)
-    nameWrap.append(rName)
-    if (pic) go.append(typeIco, pic, nameWrap)
-    else go.append(typeIco, nameWrap)
+    if (pic) nameWrap.append(pic, rName)
+    else nameWrap.append(rName)
+    go.append(typeIco, nameWrap)
     if (muted && isText) {
       const mutIco = make('i', 'cb-room-muted')
       mutIco.innerHTML = icon('bell-off')

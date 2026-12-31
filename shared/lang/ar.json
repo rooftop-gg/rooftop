@@ -3477,5 +3477,10 @@
   "Free hue or swatches": "لون حر أو عينات",
   "Auto-mirror (« → » · ✦ → ✦)": "انعكاس تلقائي (« → » · ✦ → ✦)",
   "Insert in 1 click": "إدراج بنقرة",
-  "4 readable fonts": "4 خطوط واضحة"
+  "4 readable fonts": "4 خطوط واضحة",
+  "Invalid limit (1 to 10,240 MB).": "حد غير صالح (من 1 إلى 10,240 ميجابايت).",
+  "Max upload size": "الحد الأقصى لحجم الملف",
+  "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "الحد الأقصى المسموح به لحجم كل ملف يُرفع على هذا الخادم (من 1 إلى 10,240 ميجابايت). يسري فورًا.",
+  "Max size in MB": "الحد الأقصى بالميجابايت",
+  "Upload limit updated.": "تم تحديث حد رفع الملفات."
 }

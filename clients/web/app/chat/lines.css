@@ -4,9 +4,10 @@
   /* the conversation in blocks, grouped by author: a face, a name and the time once, then that
  person's lines under them; a label per day, « new » in red where reading resumes. The desktop app's (chat_line/): a face
  of 36 px, 8 px in and 10 px from the words; a small window says its own three numbers. */
-  html.sober .lines { font: 400 calc(14.5px * var(--font-scale, 1))/calc(21px * var(--font-scale, 1)) var(--body); color: var(--t1); padding-bottom: 16px; overflow-x: hidden; /* design-ok: the desktop app's size (chat_line/words.rs) */
+  html.sober .lines { font: 400 calc(14.5px * var(--font-scale, 1))/calc(21px * var(--font-scale, 1)) var(--body); color: var(--t1); padding-bottom: 16px; overflow-x: hidden; overflow-anchor: none; /* design-ok: the desktop app's size (chat_line/words.rs) */
     text-rendering: geometricPrecision; /* A browser on Linux rounds each letter to a pixel: a line came out 2 % wider than the desktop app's. */
     --line-in: 8px; --line-face: 36px; --line-gap: 10px }
+  html.sober #win.extended .lines { scrollbar-gutter: stable }
   html.sober .lines p { position: relative; min-width: 0; padding-block: 3px; padding-inline: calc(var(--line-in) + var(--line-face) + var(--line-gap)) 8px; border-radius: var(--r-sm) }
   html.sober .lines p:hover { background: color-mix(in srgb, var(--s2) 69%, transparent) }
   html.sober .lines p.opens { margin-top: 8px; padding-block: 5px; min-height: calc(var(--line-face) + 12px) }

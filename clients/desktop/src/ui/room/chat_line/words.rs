@@ -514,7 +514,11 @@ pub(in super::super) fn add_message_text(
     cx: &mut Context<RooftopApp>,
 ) -> gpui::Div {
     if let Some(gif_url) = line_gif(&m.text, m.encrypted) {
-        app.fetch_remote_image(gif_url.clone());
+        if parse_gif_url_dims(&gif_url).is_some() {
+            app.fetch_remote_image(gif_url.clone());
+        } else {
+            app.fetch_remote_image_for_chat(gif_url.clone());
+        }
         let max_gif_w = if chat_media_max_w.is_finite() && chat_media_max_w > 0.0 {
             chat_media_max_w.clamp(120.0, 300.0)
         } else {

@@ -22,11 +22,13 @@ impl RooftopApp {
             self.stop_mic_test();
         }
         self.settings_smooth_scroll.cancel();
-        self.settings_scroll.set_offset(gpui::point(px(0.), px(0.)));
+        let handle = self.settings_scroll.clone();
+        self.set_scroll_handle_programmatic("settings", &handle, 0.0);
     }
 
     pub fn leave_settings_if_needed(&mut self) {
         if self.active_view == ActiveView::Settings {
+            self.settings_smooth_scroll.cancel();
             self.stop_mic_test();
             self.stop_cam_preview();
             self.set_hotkey_capture(None);
@@ -44,6 +46,7 @@ impl RooftopApp {
 
     pub fn open_settings(&mut self, tab: SettingsTab) {
         if self.active_view != ActiveView::Settings {
+            self.detach_chat_scroll_for_navigation();
             self.settings_prev_view = Some(self.active_view.clone());
         }
         self.active_view = ActiveView::Settings;

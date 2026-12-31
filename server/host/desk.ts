@@ -63,7 +63,7 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         }),
     onTelemetry: (event, detail) => { steps?.telemetry(event, 'server', detail ?? '') },
     internal: (account) => host.internal?.has(account) ?? false,
-    ...(host.accountService ? { uploadTrusted: (account: string) => host.accountService!.isUploadTrusted(account) } : {}),
+    getUploadMaxBytes: () => host.uploadLimitService.maxBytes(),
     onAvatar: (account, avatar) => {
       root.syncAvatar(account, avatar)
       for (const live of hosted?.each() ?? []) live.syncAvatar(account, avatar)

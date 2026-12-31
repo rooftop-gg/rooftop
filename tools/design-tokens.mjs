@@ -79,6 +79,42 @@ export function render(tokens, read) {
   out.desktop = region(out.desktop, '// <rail> written by tools/design-tokens.mjs', '// </rail>', [
     '/// The left rail, the same on the web (`--rail-*`).', 'pub mod rail {',
     ...rail.map(([k, v]) => `    pub const ${snake(k).toUpperCase()}: f32 = ${v}.0;`), '}'].join('\n'))
+  const g = tokens.glyph
+  const webGlyph = [
+    `--glyph-channel-type: ${g.channelType}px;`,
+    `--glyph-channel-icon: ${g.channelIcon}px;`,
+    `--glyph-channel-header-icon: ${g.channelHeaderIcon}px;`,
+    `--glyph-emoji-inline: ${g.emojiInlineEm}em;`,
+    `--glyph-emoji-react: ${g.emojiReactWeb}px;`,
+    `--glyph-emoji-suggest: ${g.emojiSuggestWeb}px;`,
+    `--glyph-emoji-picker: ${g.emojiPickerWeb}px;`,
+  ]
+  out.web = region(out.web, '/* <glyph> written by tools/design-tokens.mjs */', '    /* </glyph> */', `    ${webGlyph.join(' ')}`)
+  const rustGlyph = [
+    ['CHANNEL_TYPE', g.channelType],
+    ['CHANNEL_ICON', g.channelIcon],
+    ['CHANNEL_HEADER_ICON', g.channelHeaderIcon],
+    ['EMOJI_INLINE', g.emojiInline],
+    ['EMOJI_REACT', g.emojiReact],
+    ['EMOJI_QUICK', g.emojiQuick],
+    ['EMOJI_SUGGEST', g.emojiSuggest],
+    ['EMOJI_PICKER', g.emojiPicker],
+  ]
+  out.desktop = region(out.desktop, '// <glyph> written by tools/design-tokens.mjs', '// </glyph>', [
+    '/// Canonical channel-icon and emoji sizes, shared across all four apps (`--glyph-*`).', 'pub mod glyph {',
+    ...rustGlyph.map(([k, v]) => `    pub const ${k}: f32 = ${v}.0;`), '}'].join('\n'))
+  out.ios = region(out.ios, '// <glyph> written by tools/design-tokens.mjs', '// </glyph>', [
+    '/// Canonical channel-icon and emoji sizes from shared/design/tokens.json.', 'public enum RooftopGlyph {',
+    `    public static let channelIcon: CGFloat = ${g.channelIconMobile}`,
+    `    public static let channelHeaderIcon: CGFloat = ${g.channelHeaderIcon}`,
+    `    public static let emojiReact: CGFloat = ${g.emojiReact}`,
+    `    public static let emojiPicker: CGFloat = ${g.emojiPickerMobile}`,
+    '}'].join('\n'))
+  out.android = region(out.android, '// <glyph> written by tools/design-tokens.mjs', '// </glyph>', [
+    '/** Canonical channel-icon sizes from shared/design/tokens.json. */', 'object RooftopGlyph {',
+    `    val channelIcon = ${g.channelIconMobile}.dp`,
+    `    val channelHeaderIcon = ${g.channelHeaderIcon}.dp`,
+    '}'].join('\n'))
   return out
 }
 

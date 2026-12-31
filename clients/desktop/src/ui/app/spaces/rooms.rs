@@ -131,6 +131,7 @@ impl RooftopApp {
         self.leave_settings_if_needed();
         self.show_friends_tab();
         if !matches!(self.active_view, ActiveView::Dm { .. }) {
+            self.detach_chat_scroll_for_navigation();
             self.active_view = ActiveView::Place;
         }
     }
@@ -151,7 +152,10 @@ impl RooftopApp {
             if self.active_voice_is_home {
                 self.left_tab = LeftTab::Friends;
                 self.last_dm = Some(ch_id.clone());
-                self.active_view = ActiveView::Dm { with: ch_id };
+                self.active_view = ActiveView::Dm { with: ch_id.clone() };
+                self.switch_dm_info_scroll(&ch_id);
+                let conv = self.chat_conv_key(true, &ch_id);
+                self.restore_or_pin_chat_scroll(&conv);
             } else {
                 self.active_view = ActiveView::Room {
                     channel_id: ch_id.clone(),

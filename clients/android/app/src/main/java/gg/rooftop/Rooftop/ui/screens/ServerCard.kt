@@ -94,6 +94,8 @@ internal fun ServerCardBody(space: ActiveSpaceState, strings: UiStrings, onMembe
                 Text(memberCount(numbers.members, strings), color = p.t3, fontSize = 12.sp)
                 Text(words.voice.replace("{0}", "${numbers.voice}"), color = p.t3, fontSize = 12.sp)
             }
+        } else if (!space.connected) {
+            Box(modifier = Modifier.height(32.dp))
         }
         if (site != null || info.rules.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

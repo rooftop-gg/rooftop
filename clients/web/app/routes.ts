@@ -19,6 +19,7 @@ import { lang, locale, t } from '../words'
 import { win } from '../scene'
 import { addresses, isUniversalLobbyRoom, kept, make, net, rooftop, spacePool, voice, voiceNet } from './core'
 import { shell } from './shell'
+import { resetAllViewportScrolls } from './shell/viewport-scroll'
 import {
   accountState, activeSettingsTab, applySettingsSection, askFreshCode, cancelDeferredHubBoot, checkVoiceMicError, clearAllE2eeOnLogout, clearAvatarCache, clearBookmarksOnLogout, clearPendingSpaceAction, clearPeople, closeDm,
   closeSpaces, conversationsState, desk, discoverPanel, drafts, DRAFTS, enter, feedbackUi, friendNamed, heldHere, home, inboxState, isStandaloneServer, lootPanel,
@@ -110,7 +111,7 @@ export function applyUrlRoute(route: AppRoute, fromPop = false, stateBase = ''):
       if (!settingsControlsState.prefs) setPrefs(true)
       else {
         accountState.pendingSettingsSec = null
-        paintSettings({ scrollTo: activeSettingsTab(), smooth: true })
+        paintSettings({ scrollTo: activeSettingsTab(), smooth: false })
         runMeters()
       }
     } else if (route.kind === 'messages') {
@@ -522,6 +523,7 @@ export async function switchAccount(): Promise<void> {
 /** Nothing of the account stays here, and the page starts again, `after` that long at least. */
 export function leaveNothing(after = 0): void {
   forgetVoiceNote()
+  resetAllViewportScrolls()
   feedbackUi.reset()
   resetTranslationSession()
   accountState.mailing = ''

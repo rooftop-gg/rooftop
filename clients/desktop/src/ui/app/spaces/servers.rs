@@ -319,6 +319,7 @@ impl RooftopApp {
         self.send_telemetry("feat_space_switch", "sidebar".to_string());
         self.detach_chat_scroll_for_navigation();
         self.save_rooms_scroll();
+        self.save_members_scroll();
         self.reset_msg_search_for_navigation(true);
         self.pending_space_landing = true;
         self.active_view = ActiveView::Place;
@@ -329,6 +330,7 @@ impl RooftopApp {
             self.connect_server(url, name, None);
         }
         self.restore_rooms_scroll();
+        self.restore_members_scroll();
         // If `connect_server` unparked an already-synced space, call `peek_room` directly.
         // If it restored an in-memory snapshot while reconnecting, land on the room visually on
         // frame 0 without touching unread counts yet; existing `NetEvent::Welcome` (which sends
@@ -398,7 +400,8 @@ impl RooftopApp {
         let entering = self.active_view != ActiveView::Discover;
         self.active_view = ActiveView::Discover;
         if entering {
-            self.discover_scroll.set_offset(gpui::point(px(0.), px(0.)));
+            let handle = self.discover_scroll.clone();
+            self.set_scroll_handle_programmatic("discover-page", &handle, 0.0);
             if self.directory.places.is_none() {
                 self.directory.places = self.directory.known.clone();
             }
@@ -421,6 +424,8 @@ impl RooftopApp {
         self.active_view = ActiveView::Loot;
         let _ = self.home_cmd_tx.send(HomeCommand::InventoryRefresh);
         if entering {
+            let handle = self.loot_scroll.clone();
+            self.set_scroll_handle_programmatic("loot-page", &handle, 0.0);
             self.send_telemetry("feat_loot", "loot_open".to_string());
         }
     }
@@ -448,7 +453,8 @@ impl RooftopApp {
         self.loot_open_confirmed = false;
         self.loot_anim_done = false;
         self.loot_phase = LootPhase::Shaking;
-        self.loot_scroll.set_offset(gpui::point(px(0.), px(0.)));
+        let handle = self.loot_scroll.clone();
+        self.set_scroll_handle_programmatic("loot-page", &handle, 0.0);
         self.play_ui_cue("online");
         cx.notify();
 

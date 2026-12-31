@@ -473,6 +473,8 @@ impl RooftopApp {
         self.hosting_panel.smtp_show_pass = false;
         self.hosting_panel.notice = None;
         self.role_drafts.clear();
+        self.roles_matrix_scroll_x.set_offset(point(px(0.), px(0.)));
+        self.roles_matrix_head_scroll_x.set_offset(point(px(0.), px(0.)));
         self.leave_server_crop();
         self.server_audit_filter = "all";
         if self.place_caps().view_audit_log {

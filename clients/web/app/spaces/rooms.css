@@ -66,10 +66,12 @@
     background: color-mix(in oklab, var(--green) 16%, var(--s2)); color: var(--green) }
   html.sober .hall-chan .roomico .ico { width: 15px; height: 15px }
   /* A room's picture, where its icon would be: on its card, at the head of its text, in its settings. */
-  html.sober .roomimg { flex: none; display: block; object-fit: cover; overflow: hidden; background: var(--s2) }
-  html.sober .hall-chan .roomimg { width: 32px; height: 32px; border-radius: 9px }
-  html.sober #contactbook .cb-room-go > .roomimg { width: 22px; height: 22px; border-radius: 6px }
-  html.sober #talklabel .roomimg { width: 22px; height: 22px; border-radius: 6px }
+  html.sober .roomimg { flex: none; display: block; object-fit: contain; overflow: hidden; background: transparent }
+  html.sober .hall-chan .roomimg { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; background: var(--s2) }
+  html.sober #contactbook .cb-room-go .roomimg { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); border-radius: 4px }
+  html.sober #contactbook .cb-room-name .rt-emoji { width: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-icon) * var(--font-scale, 1)); vertical-align: -0.18em }
+  html.sober #talklabel .roomimg { width: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); border-radius: 4px }
+  html.sober #talklabel .rt-emoji { width: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); height: calc(var(--glyph-channel-header-icon) * var(--font-scale, 1)); vertical-align: -0.18em }
   html.sober #talklabel .roomimg.editable, html.sober #talklabel .roomico.editable { cursor: pointer; transition: transform .12s ease, box-shadow .12s ease }
   html.sober #talklabel .roomimg.editable:hover, html.sober #talklabel .roomico.editable:hover { transform: scale(1.08); box-shadow: 0 0 0 2px var(--accent-soft) }
   html.sober .hc-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start }

@@ -246,6 +246,8 @@ impl RooftopApp {
         let Some(mut kept) = self.voice_space.take() else {
             return;
         };
+        self.save_rooms_scroll();
+        self.save_members_scroll();
         if self.rooms_synced {
             if let Some(prev_slug) = self.current_space_slug() {
                 let u = self.room_unread.values().copied().fold(0u32, u32::saturating_add);
@@ -274,6 +276,8 @@ impl RooftopApp {
         }
         kept.swap_with(self);
         self.finish_activated_space();
+        self.restore_rooms_scroll();
+        self.restore_members_scroll();
     }
 
     /// True ONLY when the currently viewed server has a live or connecting socket that was ACTUALLY dispatched

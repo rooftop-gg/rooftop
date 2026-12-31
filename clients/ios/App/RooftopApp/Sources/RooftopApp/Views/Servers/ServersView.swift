@@ -327,6 +327,7 @@ public struct ServersView: View {
                     .padding(.vertical, 10)
                     .padding(.bottom, app.voice.session != nil ? 76 : 16)
                 }
+                .id(app.selectedSpaceSlug)
                 .scrollBounceBasedOnSize()
             }
         }
@@ -397,7 +398,9 @@ public struct ServersView: View {
         let unread = muted ? 0 : (app.channelReads[ch.id]?.unread ?? 0)
         let tagged = muted ? 0 : (app.channelReads[ch.id]?.tagged ?? 0)
         return Button {
-            activeChat = .channel(serverURL: app.activeServerURL, channelID: ch.id, title: "#\(ch.name)")
+            let dest = ChatDestination.channel(serverURL: app.activeServerURL, channelID: ch.id, title: "#\(ch.name)")
+            app.prehydrateChat(dest)
+            activeChat = dest
         } label: {
             HStack(spacing: 10) {
                 let chIcon: String = {
@@ -414,11 +417,13 @@ public struct ServersView: View {
                     .font(.icon(size: 13, weight: .medium))
                     .foregroundColor(iconColor)
                     .frame(width: 18)
-                RoomPicture(fileID: ch.image, serverBase: app.activeServerURL)
-                Text(ch.name)
-                    .font(.ui(.subheadline, unread > 0 ? .bold : .medium))
-                    .foregroundColor(unread > 0 ? palette.textPrimary : palette.textSecondary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: RooftopGlyph.channelIcon)
+                    Text(ch.name)
+                        .font(.ui(.subheadline, unread > 0 ? .bold : .medium))
+                        .foregroundColor(unread > 0 ? palette.textPrimary : palette.textSecondary)
+                        .lineLimit(1)
+                }
                 Spacer()
                 if tagged > 0 {
                     Text("@\(tagged)")
@@ -468,11 +473,13 @@ public struct ServersView: View {
                             .font(.icon(size: 14, weight: .semibold))
                             .foregroundColor(isActive ? palette.success : palette.textMuted)
                             .frame(width: 18)
-                        RoomPicture(fileID: ch.image, serverBase: app.activeServerURL)
-                        Text(ch.name)
-                            .font(.ui(.subheadline, isHere ? .bold : .medium))
-                            .foregroundColor(isHere ? palette.success : palette.textPrimary)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: RooftopGlyph.channelIcon)
+                            Text(ch.name)
+                                .font(.ui(.subheadline, isHere ? .bold : .medium))
+                                .foregroundColor(isHere ? palette.success : palette.textPrimary)
+                                .lineLimit(1)
+                        }
                         Spacer()
                         if !seated.isEmpty {
                             Text("\(seated.count)")

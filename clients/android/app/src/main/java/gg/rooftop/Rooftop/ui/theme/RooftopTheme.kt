@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import gg.rooftop.Rooftop.R
 
@@ -216,3 +217,11 @@ fun parseHexColor(raw: String?, fallback: Color): Color {
         else -> fallback
     }
 }
+
+// <glyph> written by tools/design-tokens.mjs
+/** Canonical channel-icon sizes from shared/design/tokens.json. */
+object RooftopGlyph {
+    val channelIcon = 15.dp
+    val channelHeaderIcon = 16.dp
+}
+// </glyph>

@@ -72,6 +72,25 @@ export const openRights = (place: Place) => {
     return caps
   }
 
+  /** Single Source of Truth for changing a room's picture: matches `caps.edit`, plus AFK voice channels for staff/channel managers. */
+  const canEditChannelImage = (
+    memberId: string,
+    room: Channel,
+    opts?: {
+      member?: RichMember | null
+      roles?: readonly Role[]
+      overrides?: readonly ChannelOverride[]
+      chCaps?: ChannelCapabilities
+      pCaps?: PlaceCapabilities
+    },
+  ): boolean => {
+    const chCaps = opts?.chCaps ?? channelCaps(memberId, room, opts)
+    if (chCaps.edit) return true
+    if (room.kind !== 'voice' || !place.voice.isAfk(room)) return false
+    const pCaps = opts?.pCaps ?? placeCaps(memberId, opts?.member, opts?.roles)
+    return chCaps.moderate || (!room.owner && pCaps.manageChannels)
+  }
+
   /** Push fresh server-authoritative `PlaceCapabilities` to connected sockets (all or a scoped subset). */
   const broadcastCaps = (onlyMembers?: ReadonlySet<string>): void => {
     const roles = store.roles()
@@ -183,7 +202,7 @@ export const openRights = (place: Place) => {
   const seenAlikeRoom = (room: Channel): boolean => seenAlike(room, store.channelOverrides(room.id))
 
   return {
-    placeCaps, channelCaps, broadcastCaps, enters, sameName, roomOf, keptOut, mayIn, leadsHere,
+    placeCaps, channelCaps, canEditChannelImage, broadcastCaps, enters, sameName, roomOf, keptOut, mayIn, leadsHere,
     mayWrite, writesIn, changed, setWho, maySpeak, mayStream, openToAllRoom, seenAlikeRoom, canReadServerAudit,
     serverAuditFor, mayInvite,
   }

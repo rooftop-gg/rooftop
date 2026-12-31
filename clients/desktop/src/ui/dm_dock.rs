@@ -723,14 +723,7 @@ fn render_window(
         Some(wr) => (wr.window_rect.clone(), wr.lines_rect.clone()),
         None => (menu::new_anchor_slot(), menu::new_anchor_slot()),
     };
-    let dock_scroll_key: &'static str = match slot {
-        0 => "dm-dock-0",
-        1 => "dm-dock-1",
-        2 => "dm-dock-2",
-        3 => "dm-dock-3",
-        4 => "dm-dock-4",
-        _ => "dm-dock-other",
-    };
+    let dock_scroll_key = format!("dm-dock:{id}");
     // Scrolled up, the way back to the last line, as in Messages.
     let far = app.dm_dock_scrolls.get(id).is_some_and(|s| f32::from(s.max_offset().y) + f32::from(s.offset().y) > 110.0);
     let back_to_end = (!app.dm_dock_pinned.contains(id) && (far || app.dm_dock_is_away(id))).then(|| {

@@ -31,7 +31,8 @@ export {
   VOICE_BITRATE_DEFAULT, VOICE_BITRATE_PRESETS, type VoiceRegion, cleanVoiceRegion,
 } from './protocol/voice'
 export {
-  UPLOAD_MAX, UPLOAD_STANDARD_MAX, UPLOAD_POST_MAX, UPLOAD_UNTRUSTED_MAX, UPLOAD_TRUST_AGE_MS,
+  UPLOAD_MAX, UPLOAD_E2EE_MAX, UPLOAD_STANDARD_MAX, UPLOAD_POST_MAX,
+  UPLOAD_LIMIT_MIN_MB, UPLOAD_LIMIT_MAX_MB, UPLOAD_LIMIT_DEFAULT_MB,
   UPLOAD_MULTIPART_THRESHOLD, UPLOAD_PART_SIZE,
   UPLOAD_MEMBER_BYTES_10M, UPLOAD_MEMBER_BYTES_24H, UPLOAD_MEMBER_BYTES_30D, UPLOAD_INFLIGHT_MAX,
   maxUploadBytesFor, FILES_MAX, FILE_NAME_MAX, FILE_ALT_MAX, cleanFileAlt,
@@ -62,7 +63,7 @@ export {
 export {
   ROOM_TAGS, type RoomTag, isRoomTag, MAX_CUSTOM_TAGS, cleanTags, type PlaceCapabilities, type ChannelCapabilities,
   type Category, type Channel, type AuthMethodsInfo, type ServerInfo, type FrontInfo, tokenRoom,
-  type HostingSmtpConfig, type HostingAuthMethods, type HostingVoiceNode, type HostingAccount, type HostingSnapshot,
+  type HostingSmtpConfig, type HostingAuthMethods, type HostingUploadLimit, type HostingVoiceNode, type HostingAccount, type HostingSnapshot,
 } from './protocol/rooms'
 export {
   type WebhookEmbedField, type WebhookWorkflowState, type WebhookWorkflowStepState, type WebhookWorkflowStep,

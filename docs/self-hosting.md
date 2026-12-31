@@ -219,6 +219,7 @@ Everything stays self-contained unless you opt in via `.env` (every variable bel
 
 - `ROOFTOP_KLIPY_KEY`: enables GIF search via KLIPY on `/api/gifs` (button is hidden when unset).
 - `ROOFTOP_TRANSLATE_URL` + `ROOFTOP_TRANSLATE_KEY`: enables message translation (works with any OpenAI-compatible endpoint, including local Ollama/vLLM).
+- `ROOFTOP_UPLOAD_MAX_MB`: optional per-file upload size limit in MB (`1` to `10240`, default `500`; also editable live inside **Server settings**). Large files (`>= 16 MiB`) upload in resumable 8 MiB chunks straight to disk with minimal RAM usage.
 - `ROOFTOP_CLAMD`: optional ClamAV daemon (`host:port` or Unix socket path) to scan uploaded non-E2EE files before storing them.
 - `ROOFTOP_MEDIA_IP`: explicit public IPv4 for LiveKit (recommended behind cloud NAT and disables LiveKit STUN auto-discovery).
 - `ROOFTOP_METRICS_MODE=off`: disables local `usage.db` aggregate counters completely.

@@ -82,7 +82,7 @@ fn prepare_staged_attachments_enforces_cap_skips_dirs_and_empty_files() {
         extra_c.clone(),
     ];
 
-    let batch = prepare_staged_attachments_from_paths(&paths, 10, 2);
+    let batch = prepare_staged_attachments_from_paths_with_limit(&paths, 10, 2, MAX_UPLOAD_BYTES);
     let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(batch.skipped_dirs, 1);

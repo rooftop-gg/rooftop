@@ -1,5 +1,8 @@
 /** Self-hosted VPS management tabs inside Server settings (Login & SMTP, Local accounts, Health & update). */
-import type { HostingAccount, HostingSnapshot } from '../../../../shared/protocol'
+import {
+  UPLOAD_LIMIT_DEFAULT_MB, UPLOAD_LIMIT_MAX_MB, UPLOAD_LIMIT_MIN_MB,
+  type HostingAccount, type HostingSnapshot,
+} from '../../../../shared/protocol'
 import { icon } from '../../icons'
 import { baseKey } from '../../spaces'
 import { net, rooftop } from '../core'
@@ -24,6 +27,7 @@ type HostingState = {
   // Local form drafts so live reloads never wipe what the owner is typing
   authDraft: { emailCode: boolean; emailPassword: boolean; passkey: boolean } | null
   smtpDraft: { host: string; port: string; secure: 'starttls' | 'tls' | 'none'; from: string; user: string; pass: string; clearPass: boolean; testTo: string } | null
+  uploadLimitMbDraft: string | null
 }
 
 const state: HostingState = {
@@ -37,6 +41,7 @@ const state: HostingState = {
   smtpExpanded: false,
   authDraft: null,
   smtpDraft: null,
+  uploadLimitMbDraft: null,
 }
 
 let activeAgain: (() => void) | null = null
@@ -52,6 +57,7 @@ export function resetHostingPanel(): void {
   state.smtpExpanded = false
   state.authDraft = null
   state.smtpDraft = null
+  state.uploadLimitMbDraft = null
   activeAgain = null
 }
 
@@ -96,6 +102,9 @@ function syncDrafts(snap: HostingSnapshot, force = false): void {
       testTo: state.smtpDraft?.testTo ?? '',
     }
   }
+  if (force || state.uploadLimitMbDraft === null) {
+    state.uploadLimitMbDraft = String(snap.uploadLimit?.maxMb ?? UPLOAD_LIMIT_DEFAULT_MB)
+  }
 }
 
 export function onHostingTokenReady(): void {
@@ -128,6 +137,7 @@ async function fetchHosting(force = false): Promise<void> {
     state.snapshot = null
     state.authDraft = null
     state.smtpDraft = null
+    state.uploadLimitMbDraft = null
     state.smtpExpanded = false
     state.confirmDeleteId = null
   }
@@ -186,6 +196,7 @@ function errorLabel(code: unknown): string {
     case 'smtp_test_failed': return tr('L’envoi de l’e-mail test a échoué. Vérifie tes identifiants SMTP.', 'Test email delivery failed. Check your SMTP credentials.')
     case 'self_action': return tr('Impossible sur ton propre compte.', 'Cannot perform this action on your own account.')
     case 'protected_owner': return tr('Le compte propriétaire est protégé.', 'The owner account is protected.')
+    case 'invalid_upload_limit': return tr('Limite invalide (1 à 10 240 Mo).', 'Invalid limit (1 to 10,240 MB).')
     default: return tr('Action impossible sur le serveur.', 'Server request failed.')
   }
 }
@@ -627,6 +638,67 @@ export function buildHostingHealthTab(again: () => void): HTMLElement[] {
   )
   healthCard.append(stats)
 
+  // Upload limit card (self-hosted configurable per-file limit, default 500 MB)
+  syncDrafts(snap, false)
+  const currentLimitMb = snap.uploadLimit?.maxMb ?? UPLOAD_LIMIT_DEFAULT_MB
+  const uploadCard = el('section', 'ssm-host-card')
+  const uploadHead = el('div', 'ssm-host-head')
+  uploadHead.append(
+    el('h3', '', tr('Taille max par fichier', 'Max upload size')),
+    el('span', 'ssm-host-badge', snap.uploadLimit?.source === 'admin' ? tr('Personnalisé', 'Custom') : tr('Par défaut', 'Default')),
+  )
+  uploadCard.append(
+    uploadHead,
+    el('p', 'ssm-host-muted', tr(
+      'Taille maximale autorisée par fichier envoyé sur ce serveur (1 à 10 240 Mo). Effet immédiat.',
+      'Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.',
+    )),
+  )
+  const presets = el('div', 'ssm-host-acts')
+  for (const presetMb of [100, 500, 1024, 2048]) {
+    const pBtn = el('button', `ssm-host-btn sm${Number(state.uploadLimitMbDraft) === presetMb ? ' primary' : ''}`, presetMb >= 1024 ? `${presetMb / 1024} GB` : `${presetMb} MB`)
+    pBtn.type = 'button'
+    pBtn.addEventListener('click', () => {
+      state.uploadLimitMbDraft = String(presetMb)
+      again()
+    })
+    presets.append(pBtn)
+  }
+  uploadCard.append(presets)
+  const limitRow = el('div', 'ssm-host-copy-line')
+  const limitInput = document.createElement('input')
+  limitInput.type = 'number'
+  limitInput.min = String(UPLOAD_LIMIT_MIN_MB)
+  limitInput.max = String(UPLOAD_LIMIT_MAX_MB)
+  limitInput.step = '1'
+  limitInput.value = state.uploadLimitMbDraft ?? String(currentLimitMb)
+  limitInput.setAttribute('aria-label', tr('Taille max en Mo', 'Max size in MB'))
+  limitInput.addEventListener('input', () => { state.uploadLimitMbDraft = limitInput.value })
+  const saveLimit = el('button', 'ssm-host-btn primary', tr('Enregistrer', 'Save'))
+  saveLimit.type = 'button'
+  saveLimit.disabled = state.busyAction
+  saveLimit.addEventListener('click', async () => {
+    const maxMb = Number((state.uploadLimitMbDraft ?? '').trim())
+    if (!Number.isInteger(maxMb) || maxMb < UPLOAD_LIMIT_MIN_MB || maxMb > UPLOAD_LIMIT_MAX_MB) {
+      showNoticeToast(errorLabel('invalid_upload_limit'), 'warn')
+      return
+    }
+    state.busyAction = true
+    again()
+    const res = await hostingRequest('/api/server/hosting/upload-limit', 'POST', { maxMb })
+    state.busyAction = false
+    if (!res.ok) {
+      showNoticeToast(errorLabel(res.data.error), 'warn')
+      again()
+      return
+    }
+    if (net.info) net.info.uploadMaxBytes = maxMb * 1024 * 1024
+    showNoticeToast(tr('Limite de fichier mise à jour.', 'Upload limit updated.'))
+    await fetchHosting(true)
+  })
+  limitRow.append(limitInput, saveLimit)
+  uploadCard.append(limitRow)
+
   const addrCard = el('section', 'ssm-host-card')
   addrCard.append(
     el('h3', '', tr('Adresse et mise à jour', 'Server address & upgrade')),
@@ -666,5 +738,5 @@ export function buildHostingHealthTab(again: () => void): HTMLElement[] {
     el('p', 'ssm-host-muted', tr('Toutes tes données vivent dans un seul dossier SQLite (/data) sur ton VPS. Zéro appel vers rooftop.gg.', 'All data lives in one SQLite folder (/data) on your VPS. Zero calls to rooftop.gg.')),
   )
 
-  return [healthCard, addrCard]
+  return [healthCard, uploadCard, addrCard]
 }

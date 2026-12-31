@@ -274,8 +274,8 @@ export interface Options {
   onArrived?: (account: string, name: string) => void
   /** True when this account has platform staff inspection permission (`users.view`). */
   isStaff?: (account: string) => boolean
-  /** Whether an account meets trust criteria (verified email + >= 7 days old) for > 25 MiB uploads. */
-  uploadTrusted?: (account: string) => boolean
+  /** Hot-reloadable max bytes allowed per uploaded public file on this server (default 500 MiB). */
+  getUploadMaxBytes?: () => number
   /** Permanent Early Adopter '26 profile badge check. */
   hasEarly26?: (account: string) => boolean
   /** Out 4 Blood profile badge check. */

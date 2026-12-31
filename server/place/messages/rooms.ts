@@ -192,8 +192,8 @@ export const roomsMessages = (place: Place) => {
         && message.bitrate === undefined && message.stylePolicy === undefined && message.tag === undefined
         && message.tags === undefined && message.image === undefined && message.banner === undefined && message.bg === undefined
       if (pinOnly && room.kind !== 'text') return fail(ws, 'bad')
-      const canEditAfkImage = isAfkVoice && (chCaps.moderate || (!room.owner && place.rights.placeCaps(id, me, curRoles).manageChannels))
-      if (pinOnly ? !chCaps.pinMessages : isAfkVoice ? !canEditAfkImage : !chCaps.edit) return fail(ws, 'forbidden')
+      const canEditImage = isAfkVoice && place.rights.canEditChannelImage(id, room, { member: me, roles: curRoles, overrides, chCaps })
+      if (pinOnly ? !chCaps.pinMessages : isAfkVoice ? !canEditImage : !chCaps.edit) return fail(ws, 'forbidden')
       const roomOwner = room.owner ? place.members.roleOf(room.owner) : null
       const adminRoom = canAdminOwnedRoom(room, me, roomOwner, curRoles)
       // An app from before « Accès »: « no guests » is the guests' line « Voir », for the owner or the admins.

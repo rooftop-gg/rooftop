@@ -206,16 +206,18 @@ public struct MessagesView: View {
 
     public var body: some View {
         NavigationStack {
-            List {
-                // Segmented switch matching Desktop/Web (Récents / En ligne) & Android (Discussions / Amis)
+            VStack(spacing: 0) {
+                // Segmented switch pinned above the list so sub-tab switches cleanly isolate scroll identity.
                 Picker("", selection: $subTab) {
                     Text(app.l10n.t("Discussions", "Chats")).tag(0)
                     Text("\(app.l10n.friends) (\(app.friends.filter { $0.official != true }.count))").tag(1)
                 }
                 .pickerStyle(.segmented)
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+
+                List {
 
                 // Pending Friend Requests
                 if !app.incomingAsks.isEmpty {
@@ -286,7 +288,9 @@ public struct MessagesView: View {
                     Section {
                         ForEach(history) { row in
                             Button {
-                                activeChat = .direct(targetID: row.from, title: row.name, isGroup: false)
+                                let dest = ChatDestination.direct(targetID: row.from, title: row.name, isGroup: false)
+                                app.prehydrateChat(dest)
+                                activeChat = dest
                             } label: {
                                 Label(row.name, systemImage: row.mode == "history" ? "clock" : "bubble.left")
                             }
@@ -384,8 +388,10 @@ public struct MessagesView: View {
                         .listRowSeparator(.hidden)
                 }
             }
+            .id(subTab)
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            }
             .screenGround()
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: app.l10n.searchPlaceholder)
             .safeAreaInset(edge: .bottom) {
@@ -413,6 +419,7 @@ public struct MessagesView: View {
             )) {
                 if let dest = activeChat {
                     ChatView(destination: dest)
+                        .id(dest.id)
                 }
             }
             .sheet(isPresented: $showAddFriend) {
@@ -474,6 +481,7 @@ public struct MessagesView: View {
 
     private func consumePendingDirectNavigation() {
         if case .direct = app.pendingChatNavigation, let dest = app.pendingChatNavigation {
+            app.prehydrateChat(dest)
             activeChat = dest
             app.pendingChatNavigation = nil
         }
@@ -655,7 +663,9 @@ public struct MessagesView: View {
         let inCall = app.activeDMCalls[group.id]?.isEmpty == false
 
         return Button {
-            activeChat = .direct(targetID: group.id, title: group.displayTitle, isGroup: true)
+            let dest = ChatDestination.direct(targetID: group.id, title: group.displayTitle, isGroup: true)
+            app.prehydrateChat(dest)
+            activeChat = dest
         } label: {
             HStack(spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
@@ -782,7 +792,9 @@ public struct MessagesView: View {
         let inCall = app.activeDMCalls[friend.id]?.isEmpty == false
 
         return Button {
-            activeChat = .direct(targetID: friend.id, title: friend.homeName, isGroup: false)
+            let dest = ChatDestination.direct(targetID: friend.id, title: friend.homeName, isGroup: false)
+            app.prehydrateChat(dest)
+            activeChat = dest
         } label: {
             HStack(spacing: 12) {
                 RooftopAvatarView(
@@ -922,7 +934,9 @@ public struct MessagesView: View {
         let subtitle = friendPresenceSubtitle(friend)
         let muted = app.isDmMuted(friend.id)
         return Button {
-            activeChat = .direct(targetID: friend.id, title: friend.homeName, isGroup: false)
+            let dest = ChatDestination.direct(targetID: friend.id, title: friend.homeName, isGroup: false)
+            app.prehydrateChat(dest)
+            activeChat = dest
         } label: {
             HStack(spacing: 12) {
                 RooftopAvatarView(

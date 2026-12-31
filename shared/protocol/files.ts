@@ -1,21 +1,23 @@
 /** Files sent in a message: what may be sent, how big, how it is named and shown. */
 
-/** A file in a message or as someone's photo: its largest size, and how many one message carries. */
+/** Default max file size per attachment on hosted & self-hosted servers (500 MiB). */
 export const UPLOAD_MAX = 500 * 1024 * 1024
 
-/** Standard cap for synchronous POST uploads and non-video public files (images, PDFs, archives, docs, audio, 3D). */
-export const UPLOAD_STANDARD_MAX = 100 * 1024 * 1024
+/** Bounds (in MiB) for operator-configured per-file upload limits on self-hosted servers (`ROOFTOP_UPLOAD_MAX_MB`). */
+export const UPLOAD_LIMIT_MIN_MB = 1
+export const UPLOAD_LIMIT_MAX_MB = 10_240
+export const UPLOAD_LIMIT_DEFAULT_MB = 500
 
-/** Maximum HTTP body accepted on the origin POST fallback (kept at 100 MiB for Cloudflare proxy compatibility). */
+/** Max size for one-shot client-side AES-256-GCM encrypted attachments (prevents browser/mobile OOM). */
+export const UPLOAD_E2EE_MAX = 100 * 1024 * 1024
+
+/** Backwards-compatible alias for `UPLOAD_E2EE_MAX`. */
+export const UPLOAD_STANDARD_MAX = UPLOAD_E2EE_MAX
+
+/** Maximum HTTP body accepted on the single-request POST fallback (kept at 100 MiB for reverse-proxy/RAM safety; files >= 16 MiB stream in 8 MiB multipart chunks). */
 export const UPLOAD_POST_MAX = 100 * 1024 * 1024
 
-/** Anti-abuse cap for accounts younger than 7 days or without a verified email. */
-export const UPLOAD_UNTRUSTED_MAX = 25 * 1024 * 1024
-
-/** Minimum account age (with verified email) required to unlock > 25 MiB uploads. */
-export const UPLOAD_TRUST_AGE_MS = 7 * 24 * 3600 * 1000
-
-/** Direct-to-R2 files above this size can negotiate resumable S3 multipart upload. */
+/** Files above this size negotiate resumable 8 MiB multipart uploads (both direct-to-R2 and local-disk self-hosted). */
 export const UPLOAD_MULTIPART_THRESHOLD = 16 * 1024 * 1024
 
 /** Resumable multipart part size (8 MiB >= S3/R2 5 MiB minimum; 500 MiB = 63 parts). */
@@ -35,21 +37,22 @@ export const FILE_NAME_MAX = 120
 
 export const FILE_ALT_MAX = 1000
 
-/** Effective per-file byte limit enforced by both server and clients.
- * E2EE currently uses one-shot AES-256-GCM (100 MiB ceiling in rooftop-crypto & WebCrypto to prevent OOM).
- * Trusted public videos unlock up to 500 MiB via direct-to-R2 resumable multipart upload.
+/** Effective per-file byte limit enforced by server and clients:
+ * - Public files (all types, from day one): `serverMaxBytes` (default 500 MiB; operator-configurable on self-hosted).
+ * - Encrypted E2EE files: capped at `min(serverMaxBytes, 100 MiB)` for one-shot AES-256-GCM memory safety.
+ * - Single-request non-multipart POST fallback: capped at `min(serverMaxBytes, 100 MiB)` (larger files use 8 MiB multipart).
  */
 export function maxUploadBytesFor(opts: {
-  trusted?: boolean
+  serverMaxBytes?: number
   encrypted?: boolean
-  isVideo?: boolean
   direct?: boolean
 } = {}): number {
-  if (opts.trusted === false) return UPLOAD_UNTRUSTED_MAX
-  if (opts.direct === false) return UPLOAD_POST_MAX
-  if (opts.encrypted) return UPLOAD_STANDARD_MAX
-  if (opts.isVideo) return UPLOAD_MAX
-  return UPLOAD_STANDARD_MAX
+  const base = typeof opts.serverMaxBytes === 'number' && Number.isFinite(opts.serverMaxBytes) && opts.serverMaxBytes > 0
+    ? Math.floor(opts.serverMaxBytes)
+    : UPLOAD_MAX
+  if (opts.encrypted) return Math.min(base, UPLOAD_E2EE_MAX)
+  if (opts.direct === false) return Math.min(base, UPLOAD_POST_MAX)
+  return base
 }
 
 /** Clean optional attachment alt-text description, clamped to FILE_ALT_MAX. */

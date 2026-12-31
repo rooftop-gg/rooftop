@@ -3,16 +3,16 @@ import { join } from 'node:path'
 import { stripImageMetadata } from '../../shared/image-meta'
 import {
   cleanFileName, fileExt, isImageType, isSpoilerFileName, isVideoType,
-  maxUploadBytesFor, UPLOAD_INFLIGHT_MAX, type FileRef,
+  maxUploadBytesFor, UPLOAD_INFLIGHT_MAX, UPLOAD_MAX, type FileRef,
 } from '../../shared/protocol'
 import { SOUND_BYTES, SOUND_SECONDS, SOUNDS_MAX, wavSeconds } from '../../shared/soundbox'
 import { acquireUploadSlot, mediaExtension } from '../files/blob'
-import { handleDirectUpload } from '../files/direct-upload'
+import { handleDirectUpload, handleLocalUploadPart } from '../files/direct-upload'
 import { extractVideoPoster } from '../files/poster'
 import { probeVideoDimensions } from '../files/range'
 import { scanUpload } from '../files/scan'
 import { StorageCapGuard, UploadQuotaTracker, storageCapBytesFromEnv } from '../files/upload-quota'
-import { trustedRecordedClientIp } from '../place/request'
+import { originOf, trustedRecordedClientIp } from '../place/request'
 import { serverError } from '../services/zenhook'
 import type { Home } from './types'
 
@@ -20,7 +20,9 @@ import type { Home } from './types'
 export const openFiles = (home: Home) => {
   const { blob, filesDir, db, homeFileSalt, uploads } = home
   const { pictureType, fileType } = home.given
+  const serverUploadMax = (): number => home.given.getUploadMaxBytes?.() ?? UPLOAD_MAX
   const quota = new UploadQuotaTracker({
+    getMaxFileBytes: serverUploadMax,
     readUsed30d: (author, sinceMs) => {
       const row = db.query('SELECT COALESCE(SUM(size), 0) AS total FROM files WHERE author = ? AND at >= ?').get(author, sinceMs) as { total: number } | null
       return row?.total ?? 0
@@ -60,9 +62,23 @@ export const openFiles = (home: Home) => {
 
   /** A file for a conversation: posted over HTTP by a connection (or authenticated agent), served to whoever has its address. */
   async function upload(request: Request, url: URL, opts?: { member?: string; allowDirect?: boolean }): Promise<Response> {
-    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '86400' }
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'authorization, content-type',
+      'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS',
+      'Access-Control-Expose-Headers': 'ETag',
+      'Access-Control-Max-Age': '86400',
+    }
     const answer = (status: number, body: unknown): Response => Response.json(body, { status, headers })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+    if (request.method === 'PUT' && url.searchParams.get('upload_part') === '1') {
+      const partRes = await handleLocalUploadPart(request, url, {
+        namespace: 'home',
+        secret: homeFileSalt,
+        corsHeaders: headers,
+      })
+      if (partRes) return partRes
+    }
     if (request.method !== 'POST') return answer(405, { error: 'POST a file' })
     const member = opts?.member ?? uploads.get((request.headers.get('authorization') ?? '').replace(/^Bearer /, ''))
     if (!member) {
@@ -71,7 +87,7 @@ export const openFiles = (home: Home) => {
     }
     const agentMode = Boolean(opts?.member)
     const clientIp = trustedRecordedClientIp(request)
-    const trusted = home.given.uploadTrusted ? home.given.uploadTrusted(member) : true
+    const serverMaxBytes = serverUploadMax()
     const isDirectOp = opts?.allowDirect !== false && !agentMode && (url.searchParams.get('presign') === '1'
       || url.searchParams.get('presign_part') === '1'
       || url.searchParams.get('abort') === '1'
@@ -85,7 +101,8 @@ export const openFiles = (home: Home) => {
         member,
         quota,
         storageCap,
-        isTrusted: () => trusted,
+        serverMaxBytes,
+        publicEndpointUrl: `${originOf(request)}${url.pathname}`,
         ...(clientIp ? { clientIp } : {}),
         commitFile: (ref, bytesLen, author) => {
           if (ref.encrypted) {
@@ -100,9 +117,10 @@ export const openFiles = (home: Home) => {
     }
     // Atomic reservation BEFORE reading body prevents concurrent-upload quota races.
     const now = Date.now()
-    const postMax = maxUploadBytesFor({ trusted, direct: false })
+    const encryptedPost = !agentMode && !url.searchParams.has('sound') && url.searchParams.get('encrypted') === '1'
+    const postMax = maxUploadBytesFor({ serverMaxBytes, encrypted: encryptedPost, direct: false })
     const declaredLen = Number(request.headers.get('content-length') ?? 0)
-    if (declaredLen > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
+    if (declaredLen > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax })
     const capCheck = storageCap.check(declaredLen > 0 ? declaredLen : 0)
     if (!capCheck.ok) return answer(507, { error: capCheck.error, code: 'storage_cap_reached' })
     const reserved = quota.reserve(member, declaredLen > 0 ? declaredLen : postMax, clientIp)
@@ -116,7 +134,7 @@ export const openFiles = (home: Home) => {
     try {
       const bytes = new Uint8Array(await request.arrayBuffer())
       if (!bytes.length) return answer(400, { error: 'empty file', code: 'file_empty' })
-      if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax, trusted })
+      if (bytes.length > postMax) return answer(413, { error: 'too large', code: 'file_too_large', max: postMax })
       const actualCheck = lease.checkActual(bytes.length)
       if (!actualCheck.ok) return answer(429, { error: actualCheck.error })
       // A sound of the soundbox: a WAV the app made, five seconds at most.

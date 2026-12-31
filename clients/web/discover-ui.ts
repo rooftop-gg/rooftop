@@ -47,6 +47,8 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
   let asked = 0
   let debounceTimer = 0
   let mounted = false
+  let dynamicSig = ''
+  let savedScrollTop = 0
 
   // Persistent DOM nodes so typing in the search bar never loses focus or cursor position.
   let titleEl!: HTMLElement
@@ -89,6 +91,9 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
   const mount = (): void => {
     if (mounted) return
     mounted = true
+    host.addEventListener('scroll', () => {
+      if (opened && !host.hidden && host.clientHeight > 0) savedScrollTop = host.scrollTop
+    }, { passive: true })
     host.replaceChildren()
     const wrap = el('div', 'dp-wrap')
 
@@ -153,7 +158,7 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
       searchInput.value = ''
       clearTimeout(debounceTimer)
       void fetchPlaces('')
-      searchInput.focus()
+      searchInput.focus({ preventScroll: true })
     })
     searchWrap.append(searchIcon, searchInput, searchClearBtn)
 
@@ -248,6 +253,23 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     const hubLeft = deps.hubLeft()
     const isJoined = (slug: string): boolean => (slug === 'hub' ? !hubLeft : mine.has(slug))
 
+    const list = places ?? []
+    const sig = JSON.stringify([
+      tr('fr', 'en'),
+      hubLeft,
+      [...mine].sort(),
+      query,
+      sort,
+      activeTag ?? '',
+      loading,
+      failed,
+      places === null,
+      list.map((p) => `${p.slug}:${p.name}:${p.online}:${p.members}:${p.voice ?? 0}:${p.icon ?? ''}:${p.about ?? ''}:${(p.tags ?? []).join(',')}`),
+    ])
+    if (sig === dynamicSig) return
+    dynamicSig = sig
+    const prevScroll = host.clientHeight > 0 ? host.scrollTop : savedScrollTop
+
     titleEl.textContent = tr('Découvrir', 'Discover')
     searchInput.placeholder = tr('Rechercher un serveur', 'Search servers')
     searchInput.setAttribute('aria-label', searchInput.placeholder)
@@ -258,7 +280,6 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     refreshBtn.disabled = loading
     createBtn.innerHTML = `${icon('plus')}<span>${tr('Créer un serveur', 'Create a server')}</span>`
 
-    const list = places ?? []
     const res = discoverFilterAndSort(list, { query, sort, tag: activeTag })
     const waiting = places === null && !failed
 
@@ -354,6 +375,10 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
       }
       listBox.append(box)
     }
+    if (host.clientHeight > 0 && prevScroll > 0) {
+      host.scrollTop = Math.min(prevScroll, Math.max(0, host.scrollHeight - host.clientHeight))
+      savedScrollTop = host.scrollTop
+    }
   }
 
   return {
@@ -365,7 +390,9 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
       if (places === null && known !== null) places = known
       renderDynamic()
       if (entering) {
-        host.scrollTop = 0
+        host.scrollTop = savedScrollTop > 0
+          ? Math.min(savedScrollTop, Math.max(0, host.scrollHeight - host.clientHeight))
+          : 0
         deps.onTelemetry?.('discover_open')
         void fetchPlaces(query.trim())
       }
@@ -373,6 +400,7 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     },
     close() {
       if (!opened) return
+      if (!host.hidden && host.clientHeight > 0) savedScrollTop = host.scrollTop
       opened = false
       host.hidden = true
     },
@@ -387,6 +415,8 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
       known = null
       failed = false
       loading = false
+      dynamicSig = ''
+      savedScrollTop = 0
       asked += 1
       if (mounted) searchInput.value = ''
     },
