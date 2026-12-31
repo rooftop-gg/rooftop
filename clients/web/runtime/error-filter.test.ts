@@ -97,8 +97,8 @@ describe('client error filter & scrubber', () => {
   })
 
   test('still reports explicit internal errors without own-origin stack frames (non-page channels)', () => {
-    expect(prepareClientErrorReport('voice_web', new Error('mic_track_ended: hidden=false'), undefined, OWN)).toBe(
-      'mic_track_ended: hidden=false',
+    expect(prepareClientErrorReport('voice_web', new Error('mic_track_ended: not taken again'), undefined, OWN)).toBe(
+      'mic_track_ended: not taken again',
     )
     // Dynamic chunk import & WebAssembly load faults must NOT be suppressed as generic "Failed to fetch" noise.
     const chunkErr = new TypeError('Failed to fetch dynamically imported module: https://rooftop.gg/app/assets/room-abc.js')

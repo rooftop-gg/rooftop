@@ -17,10 +17,18 @@ async function talker(name, noise) {
   await one.page.evaluate((noise) => {
     window.__mics = []
     window.__noMic = false
+    /** What the next openings do instead, in order: 'dead' (gone while it opens), 'slow', 'busy' (held by another app). */
+    window.__next = []
+    window.__reports = []
+    window.__rooftop.voice.onError((where, error) => window.__reports.push(`${where} ${error.message}`))
     const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia = async (asked) => {
       if (window.__noMic) throw new DOMException('Requested device not found', 'NotFoundError')
+      const how = asked.audio?.deviceId ? undefined : window.__next.shift()
+      if (how === 'busy') throw new DOMException('Could not start audio source', 'NotReadableError')
       const stream = await open(asked)
+      if (how === 'slow') await new Promise((done) => setTimeout(done, 600))
+      if (how === 'dead') for (const track of stream.getTracks()) track.stop()
       // The call's own: the app also tries the other microphones by name for a moment when it hears nothing.
       if (!asked.audio?.deviceId) window.__mics.push(...stream.getAudioTracks())
       return stream
@@ -59,9 +67,36 @@ try {
   check('and see who is back unmuted', (await until(async () => (await seenMuted(ai, behind)) === false && (await seenMuted(ai, plain)) === false, 5000)) === true)
   check('and who is not, muted', (await until(async () => (await seenMuted(ai, last)) === true, 5000)) === true)
 
+  const reports = (one) => one.page.evaluate(() => window.__reports.filter((said) => said.includes('mic_track_ended')))
+  const said = await until(async () => { const all = await reports(last); return all.length ? all : null }, 5000) ?? []
+  check('a microphone not taken again is reported once, with why', said.length === 1 && /^voice_web mic_track_ended: not taken again more: why=NotFound tries=2 after=\d+ms mics=\d+ allowed=\w+ hidden=no$/.test(said[0]), JSON.stringify(said))
+  const spared = (await Promise.all([ai, plain, behind].map(reports))).flat()
+  check('one taken again is not', !spared.length, JSON.stringify(spared))
+
   await last.page.evaluate(() => { window.__noMic = false })
   await last.page.locator('[data-feature="dock.mic"]').filter({ visible: true }).first().click({ timeout: 5000 })
   check('plugged in again, a press on the mic is enough', !!(await back(last)), JSON.stringify(await state(last)))
+
+  // The system changes its microphone while the lost one is taken again: whichever of the two fails, one is left.
+  // Past the 15 s within which a second loss waits longer.
+  await wait(15_000)
+  await cut(plain)
+  await plain.page.evaluate(async () => {
+    window.__next = ['slow', 'busy']
+    const list = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
+    navigator.mediaDevices.enumerateDevices = async () => (await list()).map((one) => ({ deviceId: one.deviceId, groupId: `${one.groupId}-moved`, kind: one.kind, label: one.label }))
+    await new Promise((done) => setTimeout(done, 450))
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  })
+  await wait(700)
+  check('the system changes microphone meanwhile, and that one is busy: taken again', !!(await back(plain)), JSON.stringify(await state(plain)))
+  check('and the others hear them', !!(await until(() => behind.page.evaluate((id) => window.__rooftop.voice.speaking(id), plain.placeId), 10_000)))
+  // Gone while it was being opened: it had not reached the call yet, and nobody opened another one.
+  for (const [one, how] of [[ai, 'with the AI suppression'], [plain, 'without it']]) {
+    const before = await one.page.evaluate(() => { window.__next = ['dead']; return window.__mics.length })
+    await one.page.evaluate(() => window.__rooftop.voice.setSettings({ gain: !window.__rooftop.voice.settings.gain }))
+    check(`gone while it opens, taken again (${how})`, !!(await back(one)) && (await one.page.evaluate(() => window.__mics.length)) >= before + 2, JSON.stringify(await state(one)))
+  }
 
   // What the person chose stays theirs: muted before the cut, muted after it.
   await ai.page.evaluate(() => window.__rooftop.voice.mute(true))

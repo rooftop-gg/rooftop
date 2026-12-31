@@ -3,9 +3,31 @@ import { safeResumeAudioContext } from './audio'
 import { classifyMicLabel, cleanMicLabel } from './mic-names'
 import type { Call, OpenedMic } from './types'
 
+/** A lost microphone is taken again this many times in this long: a system that refuses it is not fought for ever. */
+const RECOVER_AT_MOST = 2
+const RECOVER_WINDOW_MS = 15_000
+
+export interface MicLostFacts {
+  /** The error of the last opening, or `ended` when it opened and was lost once more. */
+  why: string
+  tries: number; afterMs: number
+  /** Microphones still listed. */
+  mics: number
+  allowed: string; hidden: boolean
+}
+
+/**
+ * A microphone lost in a call and not taken again, said without its name. Null when nothing is wrong: the last one was
+ * unplugged, or the person took the permission back.
+ */
+export const micLostWords = (f: MicLostFacts): string | null =>
+  !f.mics || f.allowed === 'denied' || /^(?:NotAllowed|PermissionDenied|Security)Error$/.test(f.why)
+    ? null
+    : `mic_track_ended: not taken again more: why=${f.why.replace(/Error$/, '')} tries=${f.tries} after=${f.afterMs}ms mics=${f.mics} allowed=${f.allowed} hidden=${f.hidden ? 'yes' : 'no'}`
+
 /** The microphone under the call: opened again, swapped for another, followed when the system's changes. */
 export const openMics = (call: Call) => {
-  const { devices, phone, changed, emitTelemetry, reportDeviceOpenError } = call
+  const { devices, phone, changed, emitTelemetry, emitError, reportDeviceOpenError } = call
 
   /** The microphone in use still gives sound. Under the AI suppression the track we send never ends: the capture behind it is asked. */
   const micAlive = (): boolean => !!call.mic && hasLiveAudioTrack(call.mic.getAudioTracks()) && !call.micWasTaken?.()
@@ -29,6 +51,49 @@ export const openMics = (call: Call) => {
     loseMic()
   }
 
+  const reportLost = async (why: string): Promise<void> => {
+    const tries = call.fgMicRecoverAttempts
+    const afterMs = Date.now() - call.fgMicRecoverWindowAt
+    const hidden = document.hidden
+    const mics = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'audioinput').length
+    // Not every browser answers for the microphone.
+    const allowed = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((one) => one.state, () => 'unknown') ?? 'unknown'
+    const words = micLostWords({ why, tries, afterMs, mics, allowed, hidden })
+    if (words) emitError('voice_web', new Error(words))
+  }
+
+  /** The call taking its microphone again: once at a time, and an opening left without an answer never holds back the next call. */
+  let recoveringCall = -1
+
+  /** The microphone in use was lost: taken again by itself, or given up, said and shown. Nothing to do while it is alive. */
+  const recoverMic = (why = 'ended'): void => {
+    if (!call.on || !call.mic || micAlive()) return
+    if (document.hidden) micWatch()
+    // A phone gives the microphone back only to the page in front: coming back opens it again (micWatch). On a
+    // computer the page is often behind a game: it is taken again at once.
+    if ((document.hidden && phone) || recoveringCall === call.callGen) return
+    if (call.mute.isDeaf()) { dropDeadMic(); return }
+    const now = Date.now()
+    if (now - call.fgMicRecoverWindowAt > RECOVER_WINDOW_MS) {
+      call.fgMicRecoverWindowAt = now
+      call.fgMicRecoverAttempts = 0
+    }
+    if (call.fgMicRecoverAttempts >= RECOVER_AT_MOST) { void reportLost(why); dropDeadMic(); return }
+    call.fgMicRecoverAttempts += 1
+    const gen = recoveringCall = call.callGen
+    setTimeout(() => {
+      if (gen !== call.callGen) return
+      // Looked at again whatever came of it: the new one may be lost already, or given way to another that failed.
+      const done = (error?: unknown): void => {
+        if (gen !== call.callGen) return
+        recoveringCall = -1
+        recoverMic((error as { name?: string })?.name)
+      }
+      if (!call.mic || micAlive() || call.mute.isDeaf() || (document.hidden && phone)) done()
+      else void swapMic().then(() => done(), done)
+    }, call.fgMicRecoverAttempts === 1 ? 250 : 1000)
+  }
+
   const recordOpenedMic = (opened: OpenedMic, reportOpen: boolean): void => {
     call.micLostForeground = false
     // The others saw us muted while it was lost.
@@ -49,6 +114,8 @@ export const openMics = (call: Call) => {
             : 'mic_open_default'
       emitTelemetry(ev, cat)
     }
+    // Lost while it was being opened: the call did not have it yet, and nobody heard it end.
+    if (opened.taken()) setTimeout(() => recoverMic())
   }
 
   /** The voice given in a moderated room: the microphone sent again (the media server took it back), or opened and sent
@@ -182,6 +249,7 @@ export const openMics = (call: Call) => {
     }
     if (!call.mic) return
     const now = await defaultInput()
+    if (!micAlive()) { call.lastDefault = now; recoverMic(); return }
     const chosenGone = !!devices.input && !(await navigator.mediaDevices.enumerateDevices()).some((d) => d.deviceId === devices.input)
     if ((devices.input && !chosenGone) || now === call.lastDefault) return
     call.lastDefault = now
@@ -190,5 +258,5 @@ export const openMics = (call: Call) => {
 
   navigator.mediaDevices?.addEventListener?.('devicechange', () => void onDeviceChange().catch((error) => console.warn('[voice] devices', error)))
 
-  return { micAlive, dropDeadMic, recordOpenedMic, micBack, swapMic, micWatch, defaultInput }
+  return { micAlive, recoverMic, recordOpenedMic, micBack, swapMic, micWatch, defaultInput }
 }

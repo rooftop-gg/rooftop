@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Un micro perdu au mauvais moment est repris tout seul : tu ne parles plus dans le vide.",
+      "en": "A microphone lost at the wrong moment is picked up again on its own: you no longer talk to nobody.",
+      "es": "Un micrófono perdido en mal momento se recupera solo: ya no hablas sin que nadie te oiga.",
+      "es-419": "Un micrófono perdido en mal momento se recupera solo: ya no hablas sin que nadie te oiga.",
+      "pt": "Um microfone perdido na hora errada volta sozinho: você não fala mais sem ninguém ouvir.",
+      "pt-PT": "Um microfone perdido no momento errado volta sozinho: já não falas sem ninguém te ouvir.",
+      "de": "Ein im falschen Moment verlorenes Mikrofon kommt von selbst zurück: Du sprichst nicht mehr ins Leere.",
+      "ja": "接続中などに途切れたマイクが自動で復帰し、誰にも声が届かないまま話し続けることがなくなりました。",
+      "zh-CN": "麦克风在不巧的时刻断开后会自动恢复，你不会再对着空气说话。",
+      "zh-TW": "麥克風在不巧的時刻中斷後會自動恢復，你不會再對著空氣說話。",
+      "ar": "الميكروفون الذي ينقطع في لحظة غير مناسبة يعود من تلقاء نفسه، فلا تتحدث بعد الآن دون أن يسمعك أحد."
+    }
+  ]
+}

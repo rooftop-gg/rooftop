@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { isIosDevice, needsGainNodeRouting, prepareCaptureSession, safeCloseAudioContext, safeResumeAudioContext } from './audio'
-import { buildMicConstraints, openDefaultMicStream, openMicStreamForDevice, shouldReportMicTrackEnded } from './capture'
+import { buildMicConstraints, openDefaultMicStream, openMicStreamForDevice } from './capture'
 import { shouldCheckAudioTx } from './health'
+import { micLostWords } from './mics'
 import { buildMicPublishOptions } from './sending'
+import { prepareClientErrorReport } from '../error-filter'
 import { iosAudioSessionType, shouldEagerUnlockAudio, syncIosAudioSession } from '../sounds'
 
 describe('iOS WebRTC audio pipeline safeguards', () => {
@@ -169,14 +171,19 @@ describe('iOS WebRTC audio pipeline safeguards', () => {
     expect(deniedCalls).toHaveLength(1)
   })
 
-  test('shouldReportMicTrackEnded suppresses expected background suspension (hidden=true) and reports foreground drops', () => {
-    expect(shouldReportMicTrackEnded(true, true)).toBe(false)
-    expect(shouldReportMicTrackEnded(false, false)).toBe(false)
-    expect(shouldReportMicTrackEnded(false, true)).toBe(false)
-    expect(shouldReportMicTrackEnded(true, false)).toBe(true)
+  test('a lost microphone is reported only when it is wrong, without its name, and as one cause', () => {
+    const lost = { why: 'NotReadableError', tries: 2, afterMs: 1300, mics: 2, allowed: 'granted', hidden: false }
+    expect(micLostWords(lost)).toBe('mic_track_ended: not taken again more: why=NotReadable tries=2 after=1300ms mics=2 allowed=granted hidden=no')
+    expect(micLostWords({ ...lost, why: 'ended', allowed: 'unknown', hidden: true })).toContain('why=ended tries=2 after=1300ms mics=2 allowed=unknown hidden=yes')
+    // The last one unplugged, or the permission taken back: the app shows it, nothing is broken.
+    expect(micLostWords({ ...lost, mics: 0 })).toBeNull()
+    expect(micLostWords({ ...lost, allowed: 'denied' })).toBeNull()
+    expect(micLostWords({ ...lost, why: 'NotAllowedError', allowed: 'unknown' })).toBeNull()
+    // The browser's own word would have the report dropped as noise.
+    expect(prepareClientErrorReport('voice_web', new Error(micLostWords({ ...lost, why: 'AbortError' })!), undefined, '')).toContain('why=Abort ')
   })
 
-  test('shouldCheckAudioTx ignores ended/muted mic tracks so mic_track_ended never cascades into audio_tx_silent', () => {
+  test('shouldCheckAudioTx ignores ended/muted mic tracks so a lost mic never cascades into audio_tx_silent', () => {
     const live = {
       on: true,
       hasMic: true,
