@@ -456,6 +456,9 @@ class PlaceSocketPool(
     fun requestHistory(channelId: String, before: Long? = null, after: Long? = null, around: Long? = null): Boolean =
         activeSocket()?.requestHistory(channelId, before, after, around) ?: false
 
+    fun assignRoles(memberId: String, roleIds: List<String>): Boolean =
+        activeSocket()?.assignRoles(memberId, roleIds) ?: false
+
     fun say(
         channelId: String,
         text: String,
