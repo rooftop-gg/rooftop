@@ -46,9 +46,9 @@ impl RooftopApp {
         }
         // Keep SFU video subscriptions synchronized with tray visibility and open popouts.
         self.sync_hidden_video();
-        // Disable local screen-share self-preview whenever Rooftop is unfocused, hidden, or on
-        // another tab (unless "self" is popped out) so gaming pays zero self-preview GPU/CPU cost.
-        self.gate_self_preview(focused);
+        // Our own share is shown while Rooftop is in sight, in fewer pictures beside a game, and not at all
+        // (unless "self" is popped out) under the game, hidden, or on another tab: the game keeps its power.
+        self.gate_self_preview(focused, window);
         // Cap remote decoded video rasterization height to what can actually be seen:
         // 0 = skip BGRA entirely (hidden with no popouts), 2160 = single/focused/popout, 720 = multi-grid.
         self.cap_remote_video_height();
@@ -309,27 +309,31 @@ impl RooftopApp {
         dirty
     }
 
+    /// Whether our own share is the small floating picture, as on the home or in the settings.
+    fn floats_own_share(&self) -> bool {
+        self.active_pip_source().is_some_and(|(key, _, _, is_screen, is_local, _)| {
+            is_screen && is_local && self.in_app_pip.should_show(self.is_viewing_active_voice_stage(), Some(&key))
+        })
+    }
+
     /// Turns our own screen-share preview on only while it can be seen.
-    fn gate_self_preview(&mut self, focused: bool) {
-        let in_view = !self.window_hidden_to_tray
-            && matches!(
-                self.active_view,
-                ActiveView::Room { .. } | ActiveView::Dm { .. }
-            );
-        let preview_mode = if self.sharing_screen
-            && self.watching_streams.contains("self")
-            && (self.stream_popouts.contains_key("self")
-                || previews_own_share(in_view, focused, self.watched_videos.contains_key("self")))
-        {
+    fn gate_self_preview(&mut self, focused: bool, window: &Window) {
+        let preview_mode = if !self.sharing_screen || !self.watching_streams.contains("self") {
+            PREVIEW_MODE_OFF
+        } else if self.stream_popouts.contains_key("self") {
             PREVIEW_MODE_ACTIVE
         } else {
-            PREVIEW_MODE_OFF
+            let in_view = !self.window_hidden_to_tray
+                && (matches!(self.active_view, ActiveView::Room { .. } | ActiveView::Dm { .. })
+                    || self.floats_own_share());
+            let in_sight = window.is_visible() && (focused || !os_shell::under_window_in_front(window));
+            own_preview_mode(in_view, focused, in_sight, self.watched_videos.contains_key("self"))
         };
         let prev_preview_mode = self
             .video_stats
             .preview_mode
             .swap(preview_mode, Ordering::Relaxed);
-        if preview_mode == PREVIEW_MODE_ACTIVE && prev_preview_mode != PREVIEW_MODE_ACTIVE {
+        if preview_mode != PREVIEW_MODE_OFF && prev_preview_mode == PREVIEW_MODE_OFF {
             self.video_stats.capture_gate.set_active(true);
         }
     }
@@ -1412,23 +1416,40 @@ fn keep_only<T>(list: &mut Vec<T>, keep: impl FnMut(&T) -> bool) -> bool {
     list.len() != before
 }
 
-/// Whether pictures of our own share are made for the main window. A game played has all the power: none while
-/// Rooftop is without the focus, but the first one, or the share has no tile and no button to stop it.
-fn previews_own_share(in_view: bool, focused: bool, has_picture: bool) -> bool {
-    in_view && (focused || !has_picture)
+/// The pictures of our own share made for the main window. Beside a game, on another screen, one still sees what
+/// friends see, in fewer pictures; a game over Rooftop has all the power: none but the first one, or the share has
+/// no tile and no button to stop it.
+fn own_preview_mode(in_view: bool, focused: bool, in_sight: bool, has_picture: bool) -> u8 {
+    if !in_view {
+        PREVIEW_MODE_OFF
+    } else if focused || !has_picture {
+        PREVIEW_MODE_ACTIVE
+    } else if in_sight {
+        PREVIEW_MODE_BACKGROUND
+    } else {
+        PREVIEW_MODE_OFF
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{call_upload_target, previews_own_share};
+    use super::{
+        PREVIEW_MODE_ACTIVE, PREVIEW_MODE_BACKGROUND, PREVIEW_MODE_OFF, call_upload_target, own_preview_mode,
+    };
 
     /// Dec. 2026: a game took the focus before the first picture, and one's own share had no tile to stop it from.
     #[test]
     fn ones_own_share_gets_its_first_picture_without_the_focus() {
-        assert!(previews_own_share(true, false, false), "no picture yet");
-        assert!(!previews_own_share(true, false, true), "a game is played: the picture it has stays");
-        assert!(previews_own_share(true, true, true));
-        assert!(!previews_own_share(false, true, false), "another page, or down by the clock");
+        assert_eq!(own_preview_mode(true, false, false, false), PREVIEW_MODE_ACTIVE, "no picture yet");
+        assert_eq!(own_preview_mode(true, false, false, true), PREVIEW_MODE_OFF, "a game over it: the picture stays");
+        assert_eq!(own_preview_mode(true, true, true, true), PREVIEW_MODE_ACTIVE);
+        assert_eq!(own_preview_mode(false, true, true, false), PREVIEW_MODE_OFF, "another page, or down by the clock");
+    }
+
+    /// Dec. 2026: Rooftop on a second screen, one's own share stood still as soon as the game was clicked.
+    #[test]
+    fn ones_own_share_goes_on_beside_a_game() {
+        assert_eq!(own_preview_mode(true, false, true, true), PREVIEW_MODE_BACKGROUND);
     }
 
     #[test]

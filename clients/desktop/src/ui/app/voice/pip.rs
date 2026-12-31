@@ -123,6 +123,7 @@ impl RooftopApp {
         let dismiss_key = pip_key.clone();
         const WIDTH: f32 = 260.;
         const HEIGHT: f32 = 146.;
+        const PICTURE_CORNER: f32 = 11.;
         let travel = std::rc::Rc::new(std::cell::Cell::new((0_f32, 0_f32)));
         let measured = travel.clone();
         let card = div()
@@ -152,12 +153,20 @@ impl RooftopApp {
                     this.open_active_voice_room();
                     cx.notify();
                 }))
-                .child(
+                // A screen is shown whole, whatever its shape; a face fills the card.
+                .child(if is_screen {
+                    crate::video::record_stream_picture(
+                        div().absolute().inset_0().child(crate::video::whole_picture(image).rounded(px(PICTURE_CORNER))),
+                        &peer_name,
+                    )
+                    .into_any_element()
+                } else {
                     gpui::img(image)
                         .size_full()
-                        .rounded(px(11.))
-                        .object_fit(gpui::ObjectFit::Cover),
-                )
+                        .rounded(px(PICTURE_CORNER))
+                        .object_fit(gpui::ObjectFit::Cover)
+                        .into_any_element()
+                })
                 // Top-left live/cam pill + streamer name
                 .child(
                     div()

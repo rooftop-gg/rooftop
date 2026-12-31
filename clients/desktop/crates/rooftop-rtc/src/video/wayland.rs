@@ -18,7 +18,7 @@ use super::{
     picture::{DecodedVideoFrame, bgra_to_render_image},
     pipewire_pods::{build_pw_buffers_pod, build_pw_enum_format_pod, init_pipewire_for_linux},
     pixels::{fit_aspect_even, i420_to_bgra, packed4_to_scaled_i420},
-    stats::{PREVIEW_MODE_ACTIVE, VideoStats, encode_i420_preview_jpeg, should_emit_local_preview},
+    stats::{PREVIEW_MODE_OFF, VideoStats, encode_i420_preview_jpeg, should_emit_local_preview},
 };
 
 pub struct WaylandPortalSession {
@@ -466,12 +466,15 @@ pub(super) fn run_linux_wayland_portal_capture(
                 }
                 // Zero-CPU drop when 0 viewers are subscribed AND local preview is off.
                 if !stats_cb.capture_gate.is_active()
-                    && stats_cb.preview_mode.load(Ordering::Relaxed) != PREVIEW_MODE_ACTIVE
+                    && stats_cb.preview_mode.load(Ordering::Relaxed) == PREVIEW_MODE_OFF
                 {
                     stats_cb.outbound_fps.store(0, Ordering::Relaxed);
                     user_data.fps_window_start = Instant::now();
                     user_data.fps_window_frames = 0;
                     user_data.pacer.reset();
+                    return;
+                }
+                if stats_cb.rest_before_next_preview().is_some() {
                     return;
                 }
                 let datas = buffer.datas_mut();

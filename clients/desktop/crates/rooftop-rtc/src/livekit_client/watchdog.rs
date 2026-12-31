@@ -13,7 +13,7 @@ use std::{
 use tokio::sync::mpsc;
 
 use super::messages::InternalMediaEvt;
-use crate::video::{PREVIEW_MODE_ACTIVE, VideoStats};
+use crate::video::{PREVIEW_MODE_OFF, VideoStats};
 
 pub(super) fn spawn_camera_hw_watchdog(
     pub_track: livekit::publication::LocalTrackPublication,
@@ -162,10 +162,11 @@ pub(super) fn spawn_screen_watcher(
         loop {
             tick.tick().await;
             let preview_active =
-                vstats_watch.preview_mode.load(Ordering::Relaxed) == PREVIEW_MODE_ACTIVE;
+                vstats_watch.preview_mode.load(Ordering::Relaxed) != PREVIEW_MODE_OFF;
             let dc_viewers = !watchers_ref.lock().is_empty();
             let layers = local_video_track.publishing_layers();
             let sfu_active = layers.is_empty() || layers.iter().any(|l| l.active);
+            vstats_watch.unwatched.store(!dc_viewers && !sfu_active, Ordering::Relaxed);
             let should_capture = preview_active || dc_viewers || sfu_active;
             if should_capture != was_active {
                 was_active = should_capture;

@@ -137,7 +137,7 @@ use crate::{
     theme::ThemeTokens,
     updater::{self, UpdateManifest, UpdateStatus},
     video::{
-        CameraDevice, CaptureTarget, DecodedVideoFrame, PREVIEW_MODE_ACTIVE, PREVIEW_MODE_OFF,
+        CameraDevice, CaptureTarget, DecodedVideoFrame, PREVIEW_MODE_ACTIVE, PREVIEW_MODE_BACKGROUND, PREVIEW_MODE_OFF,
         VideoStats, list_cameras,
         list_capture_targets,
     },

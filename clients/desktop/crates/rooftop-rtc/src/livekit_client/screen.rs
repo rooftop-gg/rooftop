@@ -185,6 +185,7 @@ async fn publish_screen_share(
             call.remote_tasks.push(err_fwd);
             let start_outbound_frames = video_stats.outbound_frames.load(Ordering::Relaxed);
             video_stats.capture_gate.set_active(true);
+            video_stats.unwatched.store(false, Ordering::Relaxed);
             call.screen_handle = Some(start_screen_capture(
                 video_source,
                 local_id,

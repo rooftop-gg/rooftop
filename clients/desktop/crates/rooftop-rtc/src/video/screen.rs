@@ -24,7 +24,7 @@ use super::{
     picture::{DecodedVideoFrame, bgra_to_render_image},
     pixels::{fit_aspect_even, i420_to_bgra, packed4_to_scaled_i420, rgba_to_i420},
     stats::{
-        CaptureGate, PREVIEW_MODE_ACTIVE, VideoStats, encode_i420_preview_jpeg,
+        CaptureGate, PREVIEW_MODE_OFF, VideoStats, encode_i420_preview_jpeg,
         should_emit_local_preview,
     },
     targets::{is_target_window_alive, is_target_window_minimized},
@@ -361,7 +361,7 @@ pub fn start_screen_capture(
                 if !synthetic
                     && !need_idle_hover_jpeg
                     && !stats.capture_gate.is_active()
-                    && stats.preview_mode.load(Ordering::Relaxed) != PREVIEW_MODE_ACTIVE
+                    && stats.preview_mode.load(Ordering::Relaxed) == PREVIEW_MODE_OFF
                 {
                     stats.outbound_fps.store(0, Ordering::Relaxed);
                     fps_window_start = Instant::now();
@@ -369,6 +369,10 @@ pub fn start_screen_capture(
                     stats.capture_gate.wait_active_timeout(Duration::from_millis(120));
                     beat.restart(Instant::now());
                     continue;
+                }
+                if !synthetic && !away.is_down() && let Some(rest) = stats.rest_before_next_preview() {
+                    std::thread::sleep(rest);
+                    beat.restart(Instant::now());
                 }
                 let tick_start = Instant::now();
                 let mut captured: Option<I420Buffer> = None;

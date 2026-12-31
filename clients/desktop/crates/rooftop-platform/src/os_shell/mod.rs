@@ -2,6 +2,7 @@
 
 mod badge;
 mod clipboard;
+mod covered;
 mod feedback;
 mod files;
 mod idle;
@@ -18,6 +19,7 @@ mod window;
 
 pub use badge::{clear_unread_badge_sync, set_unread_badge};
 pub use clipboard::read_clipboard_html;
+pub use covered::under_window_in_front;
 pub use feedback::{
     MAX_FEEDBACK_SHOTS, MAX_FEEDBACK_VIDEO_BYTES, capture_feedback_screenshot, encode_feedback_image, decode_feedback_image, feedback_window,
     load_feedback_image_bytes, load_feedback_image_path, load_feedback_video_path,

@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Tu vois ton propre partage en direct tant que Rooftop est à l'écran, même pendant que tu joues.",
+      "en": "You see your own share live as long as Rooftop is on screen, even while you play.",
+      "es": "Ves tu propia pantalla compartida en directo mientras Rooftop esté a la vista, incluso mientras juegas.",
+      "es-419": "Ves tu propia pantalla compartida en vivo mientras Rooftop esté a la vista, incluso mientras juegas.",
+      "pt": "Você vê o seu próprio compartilhamento ao vivo enquanto o Rooftop estiver visível, mesmo jogando.",
+      "pt-PT": "Vês a tua própria partilha em direto enquanto o Rooftop estiver visível, mesmo enquanto jogas.",
+      "de": "Du siehst deine eigene Übertragung live, solange Rooftop zu sehen ist, auch während du spielst.",
+      "ja": "Rooftopが画面に見えていれば、プレイ中でも自分の共有画面をライブで確認できます。",
+      "zh-CN": "只要 Rooftop 在屏幕上可见，即使在玩游戏，你也能实时看到自己的共享画面。",
+      "zh-TW": "只要 Rooftop 在螢幕上可見，即使在玩遊戲，你也能即時看到自己的分享畫面。",
+      "ar": "ترى مشاركتك مباشرة ما دام Rooftop ظاهرًا على الشاشة، حتى أثناء اللعب."
+    },
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "La petite fenêtre flottante d'un partage montre tout l'écran, sans couper les bords.",
+      "en": "The small floating picture of a share shows the whole screen, with no edge cut off.",
+      "es": "La ventanita flotante de una pantalla compartida la muestra entera, sin cortar los bordes.",
+      "es-419": "La ventanita flotante de una pantalla compartida la muestra completa, sin cortar los bordes.",
+      "pt": "A janelinha flutuante de um compartilhamento mostra a tela inteira, sem cortar as bordas.",
+      "pt-PT": "A pequena janela flutuante de uma partilha mostra o ecrã inteiro, sem cortar as margens.",
+      "de": "Das kleine schwebende Bild einer Übertragung zeigt den ganzen Bildschirm, ohne die Ränder abzuschneiden.",
+      "ja": "共有画面の小さなフローティング表示で、端が切れずに画面全体が見えるようになりました。",
+      "zh-CN": "共享画面的悬浮小窗现在会显示完整画面，不再裁掉边缘。",
+      "zh-TW": "分享畫面的懸浮小視窗現在會顯示完整畫面，不再裁掉邊緣。",
+      "ar": "تعرض النافذة العائمة الصغيرة للمشاركة الشاشة كاملة دون قص الحواف."
+    }
+  ]
+}

@@ -690,6 +690,44 @@ fn ui_guardrail_two_cameras_enlarge_side_by_side_in_server_grid() {
     });
 }
 
+/// Dec. 2026: a game in 4:3 lost its bottom in the small floating picture.
+#[test]
+fn the_floating_picture_shows_a_screen_whole() {
+    on_big_stack(|| {
+        for (img_w, img_h) in [(1920u32, 1080u32), (640, 480), (3440, 1440), (1080, 1920)] {
+            let mut b = open_room_sized(1, 1280., 800.);
+            let image = crate::video::bgra_to_render_image(img_w, img_h, vec![0; (img_w * img_h * 4) as usize])
+                .expect("a test picture");
+            b.frame(|this| {
+                this.active_voice_channel = Some(ROOM.into());
+                this.active_view = ActiveView::Home;
+                this.sharing_screen = true;
+                this.watching_streams.insert("self".into());
+                this.watched_videos.insert(
+                    "self".into(),
+                    crate::video::DecodedVideoFrame {
+                        peer_id: "me".into(),
+                        peer_name: "Ayk".into(),
+                        height: img_h,
+                        fps: 60,
+                        image,
+                        is_local: true,
+                        is_camera: false,
+                    },
+                );
+            });
+            crate::video::STREAM_PICTURES.with(|p| p.borrow_mut().clear());
+            b.frame(|_| {});
+            let pictures = crate::video::STREAM_PICTURES.with(|p| p.borrow().clone());
+            let (_, at) = pictures.last().expect("the small floating picture");
+            assert!(
+                at.size.width <= px(260.) && at.size.height <= px(146.),
+                "{img_w}x{img_h}: {at:?} goes past its card"
+            );
+        }
+    });
+}
+
 #[test]
 fn stream_preview_drops_expired_pictures_and_clears_on_space_change() {
     on_big_stack(|| {
