@@ -263,4 +263,48 @@ class AndroidErrorReporterTest {
             offenders.isEmpty(),
         )
     }
+
+    @Test
+    fun aFrozenAppSaysWhatItsMainThreadWasAt() {
+        val trace = """
+            ----- pid 4242 at 2026-12-31 08:12:01 -----
+            Cmd line: gg.rooftop.Rooftop
+            Build fingerprint: 'brand/phone:16/ABC/1:user/release-keys'
+
+            suspend all histogram: Sum: 1ms
+
+            "Signal Catcher" daemon prio=10 tid=6 Runnable
+              at dalvik.system.VMStack.getThreadStackTrace(Native method)
+
+            "main" prio=5 tid=1 Blocked
+              | group="main" sCount=1 ucsCount=0 flags=1 obj=0x72a1 self=0xb4
+              native: #00 pc 0004f0ac  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+28)
+              at android.app.SharedPreferencesImpl.awaitLoadedLocked(SharedPreferencesImpl.java:288)
+              - waiting to lock <0x0a1b2c3d> (a java.lang.Object) held by thread 12
+              at a.One.run(One.java:1)
+              at a.Two.run(Two.java:2)
+              at a.Three.run(Three.java:3)
+              at java.lang.reflect.Method.invoke(Native method)
+              at a.Six.run(Six.java:6)
+              at gg.rooftop.Rooftop.RooftopApplication.onCreate(RooftopApplication.kt:22)
+              at gg.rooftop.Rooftop.Other.onCreate(Other.kt:9)
+
+            "OkHttp secret.example" prio=5 tid=12 Native
+              at gg.rooftop.Rooftop.Elsewhere.run(Elsewhere.kt:5)
+        """.trimIndent()
+        val said = AndroidErrorReporter.mainThreadOf(trace)
+        assertEquals("RooftopApplication.onCreate more: Blocked < SharedPreferencesImpl.awaitLoadedLocked:288 < One.run:1 < Two.run:2 < Three.run:3 < Method.invoke", said)
+        val msg = AndroidErrorReporter.formatHistoricalExitMessage(
+            where = "android_anr", status = 0, importance = 400, pssKb = 101_376, rssKb = 133_120,
+            description = "bg anr: Broadcast of Intent { act=com.google.android.c2dm.intent.RECEIVE flg=0x11000010 pkg=gg.rooftop.Rooftop }",
+            traceHead = said,
+        )
+        assertTrue(msg, msg.contains("c2dm.intent.RECEIVE") && msg.contains("at=RooftopApplication.onCreate more: Blocked"))
+        // The same freeze on another phone: only what follows "more:" differs, and the server does not group on it.
+        val elsewhere = AndroidErrorReporter.mainThreadOf(trace.replace(":288)", ":301)").replace("tid=1 Blocked", "tid=1 Waiting"))
+        assertEquals(said?.substringBefore(" more: "), elsewhere?.substringBefore(" more: "))
+        // None of our calls: the top one names the freeze.
+        assertEquals("MessageQueue.nativePollOnce more: Native < MessageQueue.nativePollOnce", AndroidErrorReporter.mainThreadOf("\"main\" prio=5 tid=1 Native\n  at android.os.MessageQueue.nativePollOnce(Native method)\n"))
+        assertEquals(null, AndroidErrorReporter.mainThreadOf("Cmd line: gg.rooftop.Rooftop\n"))
+    }
 }
