@@ -1387,7 +1387,7 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                 .gap(px(8.))
                 .child(icon(
                     if is_e2ee_chan { "lock" } else { "hash" },
-                    17.,
+                    crate::theme::glyph::CHANNEL_TYPE,
                     if is_e2ee_chan { t.c(t.green) } else { t.c(t.t3) },
                 ))
                 .child(
@@ -1401,8 +1401,8 @@ pub(super) fn text_room_head(app: &RooftopApp, rc: &RoomCtx, cx: &mut Context<Ro
                             row.child(
                                 div()
                                     .flex_shrink_0()
-                                    .w(px(18.))
-                                    .h(px(18.))
+                                    .w(px(crate::theme::glyph::CHANNEL_HEADER_ICON))
+                                    .h(px(crate::theme::glyph::CHANNEL_HEADER_ICON))
                                     .rounded(px(4.))
                                     .overflow_hidden()
                                     .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))

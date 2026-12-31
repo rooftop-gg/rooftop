@@ -658,7 +658,7 @@ pub(super) fn render_rich_text(
             i += 1;
         }
         if !custom_spans.is_empty() {
-            let emoji_sz = px(18. * font_scale);
+            let emoji_sz = px(crate::theme::glyph::EMOJI_INLINE * font_scale);
             let make_line = || {
                 div()
                     .flex()

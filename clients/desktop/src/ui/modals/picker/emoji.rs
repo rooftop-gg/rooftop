@@ -201,8 +201,8 @@ fn render_custom_emoji_cell(
     let tip = token.clone();
     let child_el: AnyElement = if let Some(im) = app.custom_emoji_image(&ce.file_id) {
         img(im)
-            .w(crate::theme::fsz(20.)) // design-ok: matches Unicode picker glyph size
-            .h(crate::theme::fsz(20.)) // design-ok: matches Unicode picker glyph size
+            .w(crate::theme::fsz(crate::theme::glyph::EMOJI_PICKER))
+            .h(crate::theme::fsz(crate::theme::glyph::EMOJI_PICKER))
             .object_fit(ObjectFit::Contain)
             .into_any_element()
     } else {
@@ -428,8 +428,8 @@ fn category_emojis(
                     if let Some(ce) = server_emojis.iter().find(|c| c.name == cn) {
                         if let Some(im) = app.custom_emoji_image(&ce.file_id) {
                             img(im)
-                                .w(crate::theme::fsz(20.)) // design-ok: matches Unicode picker glyph size
-                                .h(crate::theme::fsz(20.)) // design-ok: matches Unicode picker glyph size
+                                .w(crate::theme::fsz(crate::theme::glyph::EMOJI_PICKER))
+                                .h(crate::theme::fsz(crate::theme::glyph::EMOJI_PICKER))
                                 .object_fit(ObjectFit::Contain)
                                 .into_any_element()
                         } else {

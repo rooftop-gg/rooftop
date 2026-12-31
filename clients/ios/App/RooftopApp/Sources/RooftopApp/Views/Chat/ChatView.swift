@@ -642,7 +642,7 @@ public struct ChatView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 1) {
                     HStack(spacing: 5) {
-                        RoomPicture(fileID: roomPicture, serverBase: serverBase, size: 18)
+                        RoomPicture(fileID: roomPicture, serverBase: serverBase, size: RooftopGlyph.channelHeaderIcon)
                         Text(destination.title)
                             .font(.ui(.headline))
                             .foregroundColor(palette.textPrimary)

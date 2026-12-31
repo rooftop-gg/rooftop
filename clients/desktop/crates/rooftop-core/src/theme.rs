@@ -27,6 +27,20 @@ pub mod rail {
 }
 // </rail>
 
+// <glyph> written by tools/design-tokens.mjs
+/// Canonical channel-icon and emoji sizes, shared across all four apps (`--glyph-*`).
+pub mod glyph {
+    pub const CHANNEL_TYPE: f32 = 17.0;
+    pub const CHANNEL_ICON: f32 = 16.0;
+    pub const CHANNEL_HEADER_ICON: f32 = 18.0;
+    pub const EMOJI_INLINE: f32 = 18.0;
+    pub const EMOJI_REACT: f32 = 15.0;
+    pub const EMOJI_QUICK: f32 = 16.0;
+    pub const EMOJI_SUGGEST: f32 = 17.0;
+    pub const EMOJI_PICKER: f32 = 20.0;
+}
+// </glyph>
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum PaletteId {

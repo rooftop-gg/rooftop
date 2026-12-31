@@ -107,7 +107,7 @@ struct ReactionRow: View {
                     .font(.ui(.caption2))
                     .foregroundColor(palette.textSecondary)
             }
-            .frame(width: 15, height: 15)
+            .frame(width: RooftopGlyph.emojiReact, height: RooftopGlyph.emojiReact)
         } else {
             Text(raw)
                 .font(.ui(.footnote))

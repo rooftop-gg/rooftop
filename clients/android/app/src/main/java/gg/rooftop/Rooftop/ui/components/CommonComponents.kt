@@ -66,6 +66,7 @@ import gg.rooftop.Rooftop.ui.assets.RooftopAssets
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.voiceBarWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
+import gg.rooftop.Rooftop.ui.theme.RooftopGlyph
 import gg.rooftop.Rooftop.ui.theme.greenInk
 import gg.rooftop.Rooftop.voice.LiveVoiceState
 import java.text.SimpleDateFormat
@@ -220,7 +221,7 @@ fun ConfirmDialog(title: String, label: String, cancel: String, about: String? =
 
 /** A room's picture, beside its name: square, rounded. Nothing for a room without one. */
 @Composable
-fun RoomPicture(url: String?, size: Dp = 17.dp, modifier: Modifier = Modifier) {
+fun RoomPicture(url: String?, size: Dp = RooftopGlyph.channelIcon, modifier: Modifier = Modifier) {
     if (url == null) return
     val radius = if (size <= 18.dp) 4.dp else 6.dp
     AsyncImage(

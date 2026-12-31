@@ -933,7 +933,7 @@ public struct MediaSkeletonPlaceholder: View {
 public struct RoomPicture: View {
     let fileID: String?
     let serverBase: String?
-    var size: CGFloat = 17
+    var size: CGFloat = RooftopGlyph.channelIcon
 
     public var body: some View {
         if let fileID, let url = RooftopConfig.fileURL(fileID: fileID, serverBase: serverBase, isHome: false) {

@@ -172,8 +172,8 @@ fn reactions(app: &RooftopApp, l: &Line, t: ThemeTokens, cx: &mut Context<Roofto
             && let Some(im) = app.custom_emoji_image(&ce.file_id)
         {
             gpui::img(im)
-                .w(crate::theme::fsz(16.)) // design-ok: matches Unicode quick-react emoji size
-                .h(crate::theme::fsz(16.)) // design-ok: matches Unicode quick-react emoji size
+                .w(crate::theme::fsz(crate::theme::glyph::EMOJI_QUICK))
+                .h(crate::theme::fsz(crate::theme::glyph::EMOJI_QUICK))
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element()
         } else {

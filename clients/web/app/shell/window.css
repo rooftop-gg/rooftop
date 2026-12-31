@@ -214,7 +214,7 @@
   html.sober .room[data-new]::before { content: ''; position: absolute; left: 0; top: 50%; width: 3px; height: 14px; margin-top: -7px; border-radius: 999px; background: var(--t1) }
   html.sober .room > .roomico { order: -1; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--t3); font-style: normal }
   html.sober .room > .roomico.has-img { width: 24px; height: 24px }
-  html.sober .room > .roomico > .roomimg { width: 18px; height: 18px; border-radius: 4px; overflow: hidden }
+  html.sober .room > .roomico > .roomimg { width: var(--glyph-channel-header-icon); height: var(--glyph-channel-header-icon); border-radius: 4px; overflow: hidden }
   html.sober .roomimg[data-tone="dark-on-transparent"] { background: var(--t1); padding: 1.5px; box-sizing: border-box; object-fit: contain }
   html.sober.paper .roomimg[data-tone="dark-on-transparent"] { background: transparent; padding: 0; object-fit: cover }
   html.sober.paper .roomimg[data-tone="light-on-transparent"] { background: var(--t1); padding: 1.5px; box-sizing: border-box; object-fit: contain }

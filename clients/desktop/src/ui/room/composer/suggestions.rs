@@ -336,14 +336,14 @@ pub(in super::super) fn emoji_suggestions_box(
                     .justify_center()
                     .child(if let Some(im) = im {
                         img(im)
-                            .w(px(17.))
-                            .h(px(17.))
+                            .w(px(crate::theme::glyph::EMOJI_SUGGEST))
+                            .h(px(crate::theme::glyph::EMOJI_SUGGEST))
                             .object_fit(ObjectFit::Contain)
                             .into_any_element()
                     } else {
                         div()
-                            .w(px(17.))
-                            .h(px(17.))
+                            .w(px(crate::theme::glyph::EMOJI_SUGGEST))
+                            .h(px(crate::theme::glyph::EMOJI_SUGGEST))
                             .rounded(px(4.))
                             .bg(t.c(t.s3))
                             .into_any_element()

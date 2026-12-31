@@ -265,10 +265,10 @@ test('custom channel icons keep text/voice type icons visible and stay emoji-siz
   const iosServers = readFileSync(join(ROOT, 'clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Servers/ServersView.swift'), 'utf8')
   const androidServers = readFileSync(join(ROOT, 'clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/screens/ServersScreen.kt'), 'utf8')
 
-  // Desktop sidebar keeps `#` and voice speaker icons and renders room images at 16px beside the name
-  expect(desktopRows).toContain('.child(icon("hash", 17., hash_color))')
+  // Desktop sidebar keeps `#` and voice speaker icons and renders room images via canonical glyph token
+  expect(desktopRows).toContain('.child(icon("hash", crate::theme::glyph::CHANNEL_TYPE, hash_color))')
   expect(desktopRows).toContain('voice_room_icon(app.is_afk_channel(ch))')
-  expect(desktopRows).toContain('.w(px(16.))')
+  expect(desktopRows).toContain('.w(px(crate::theme::glyph::CHANNEL_ICON))')
   expect(desktopRows).not.toMatch(/when_some\(room_img[\s\S]{0,300}\.w\(px\(24\.\)\)/)
 
   // Desktop text & voice headers keep `#`/`lock` and `volume-2`/`audio-lines` even when a room image is set
@@ -277,14 +277,14 @@ test('custom channel icons keep text/voice type icons visible and stay emoji-siz
   expect(desktopVoiceHead).toContain('"room-head-type-icon"')
   expect(desktopVoiceHead).toContain('.when_some(room_img')
 
-  // Web sidebar keeps typeIco first and groups 16px roomimg with the room name
-  expect(webRoomsCss).toContain('.cb-room-go .roomimg { width: 16px; height: 16px; border-radius: 4px }')
+  // Web sidebar keeps typeIco first and groups glyph-sized roomimg with the room name
+  expect(webRoomsCss).toContain('.cb-room-go .roomimg { width: var(--glyph-channel-icon); height: var(--glyph-channel-icon); border-radius: 4px }')
   expect(webContactBook).toContain('if (pic) nameWrap.append(pic, rName)')
   expect(webContactBook).toContain('go.append(typeIco, nameWrap)')
 
-  // iOS & Android sidebars keep type icons and render 17pt/17dp channel pictures
-  expect(iosServers).toContain('RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: 17)')
-  expect(androidServers).toContain('RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = 17.dp)')
+  // iOS & Android sidebars keep type icons and bind channel pictures to RooftopGlyph.channelIcon
+  expect(iosServers).toContain('RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: RooftopGlyph.channelIcon)')
+  expect(androidServers).toContain('RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = RooftopGlyph.channelIcon)')
 })
 
 test('custom emojis match Unicode emoji sizing without inflating line height or shifting rows', () => {
@@ -295,16 +295,16 @@ test('custom emojis match Unicode emoji sizing without inflating line height or 
   const webCss = readFileSync(join(ROOT, 'clients/web/app/chat/composer.css'), 'utf8')
 
   // Desktop inline custom emojis scale with font_scale inside body_lh and wrap word-by-word
-  expect(richText).toContain('let emoji_sz = px(18. * font_scale);')
+  expect(richText).toContain('let emoji_sz = px(crate::theme::glyph::EMOJI_INLINE * font_scale);')
   expect(richText).toContain('.h(body_lh)')
   expect(richText).toContain("line_part.split_inclusive(' ')")
 
-  // Desktop autocomplete, reactions, and picker match Unicode emoji dimensions
-  expect(suggestions).toContain('.w(px(17.))')
-  expect(actions).toContain('.w(crate::theme::fsz(15.))')
-  expect(picker).toContain('.w(crate::theme::fsz(20.))')
+  // Desktop autocomplete, reactions, and picker bind to canonical glyph tokens
+  expect(suggestions).toContain('.w(px(crate::theme::glyph::EMOJI_SUGGEST))')
+  expect(actions).toContain('.w(crate::theme::fsz(crate::theme::glyph::EMOJI_REACT))')
+  expect(picker).toContain('.w(crate::theme::fsz(crate::theme::glyph::EMOJI_PICKER))')
 
-  // Web inline custom emojis use the exact same em sizing & baseline as .rt-emoji
-  expect(webCss).toMatch(/\.custom-emoji\s*\{[^}]*width:\s*1\.28em;[^}]*height:\s*1\.28em;[^}]*vertical-align:\s*-0\.24em;/s)
-  expect(webCss).toMatch(/\.tagbox-emoji-img\s*\{[^}]*width:\s*20px;[^}]*height:\s*20px;/s)
+  // Web inline custom emojis share the exact same CSS variable & baseline as .rt-emoji
+  expect(webCss).toMatch(/\.custom-emoji\s*\{[^}]*width:\s*var\(--glyph-emoji-inline\);[^}]*height:\s*var\(--glyph-emoji-inline\);[^}]*vertical-align:\s*-0\.24em;/s)
+  expect(webCss).toMatch(/\.tagbox-emoji-img\s*\{[^}]*width:\s*var\(--glyph-emoji-suggest\);[^}]*height:\s*var\(--glyph-emoji-suggest\);/s)
 })

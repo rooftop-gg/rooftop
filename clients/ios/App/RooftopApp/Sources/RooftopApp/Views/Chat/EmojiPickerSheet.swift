@@ -276,7 +276,7 @@ struct EmojiPickerSheet: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 28, height: 28)
+            .frame(width: RooftopGlyph.emojiPicker, height: RooftopGlyph.emojiPicker)
             .frame(maxWidth: .infinity)
             .frame(height: 40)
             .contentShape(Rectangle())

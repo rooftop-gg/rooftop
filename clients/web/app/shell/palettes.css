@@ -46,6 +46,9 @@
     /* <rail> written by tools/design-tokens.mjs */
     --rail-width: 60px; --rail-pad-y: 8px; --rail-gap: 8px; --rail-tile: 40px; --rail-radius: 20px; --rail-radius-on: 13px; --rail-icon: 18px; --rail-mark-width: 4px; --rail-mark-on: 30px; --rail-mark-unread: 10px; --rail-top-bar: 40px;
     /* </rail> */
+    /* <glyph> written by tools/design-tokens.mjs */
+    --glyph-channel-type: 17px; --glyph-channel-icon: 16px; --glyph-channel-header-icon: 18px; --glyph-emoji-inline: 1.28em; --glyph-emoji-react: 18px; --glyph-emoji-suggest: 20px; --glyph-emoji-picker: 24px;
+    /* </glyph> */
     /* clean rounded corners */
     --r-sm: 8px; --r: 14px;
     --text: var(--t1); --muted: var(--t2); --crimson: var(--red); --ember: var(--red-hi);

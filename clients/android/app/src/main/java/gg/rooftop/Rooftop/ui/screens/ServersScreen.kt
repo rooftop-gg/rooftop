@@ -104,6 +104,7 @@ import gg.rooftop.Rooftop.ui.i18n.discoverWordsFor
 import gg.rooftop.Rooftop.ui.i18n.roomWordsFor
 import gg.rooftop.Rooftop.ui.i18n.smallWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
+import gg.rooftop.Rooftop.ui.theme.RooftopGlyph
 
 internal const val SERVER_BANNER_HEIGHT_DP = 120
 
@@ -547,7 +548,7 @@ private fun TextChannelRow(
         )
         Spacer(Modifier.width(10.dp))
         ch.image?.let {
-            RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = 17.dp)
+            RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = RooftopGlyph.channelIcon)
             Spacer(Modifier.width(5.dp))
         }
         Text(
@@ -605,7 +606,7 @@ private fun VoiceChannelRow(
             )
             Spacer(Modifier.width(10.dp))
             ch.image?.let {
-                RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = 17.dp)
+                RoomPicture(MediaUrls.fileUrl(baseUrl, false, it), size = RooftopGlyph.channelIcon)
                 Spacer(Modifier.width(5.dp))
             }
             Text(

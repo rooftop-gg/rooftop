@@ -277,22 +277,22 @@
 /* Custom Server Emojis & :shortcode: Autocomplete */
 .custom-emoji {
   display: inline-block;
-  width: 1.28em;
-  height: 1.28em;
+  width: var(--glyph-emoji-inline);
+  height: var(--glyph-emoji-inline);
   object-fit: contain;
   vertical-align: -0.24em;
   margin: 0 0.04em;
   user-select: text;
 }
 .custom-emoji.react-emoji {
-  width: 18px;
-  height: 18px;
+  width: var(--glyph-emoji-react);
+  height: var(--glyph-emoji-react);
   vertical-align: middle;
   margin: 0;
 }
 .custom-emoji.picker-emoji {
-  width: 24px;
-  height: 24px;
+  width: var(--glyph-emoji-picker);
+  height: var(--glyph-emoji-picker);
   vertical-align: middle;
   margin: 0;
 }
@@ -300,8 +300,8 @@
 /* Cross-platform Rooftop DA Unicode Emoji Sprites (Web, iOS, Android) */
 .rt-emoji {
   display: inline-block;
-  width: 1.28em;
-  height: 1.28em;
+  width: var(--glyph-emoji-inline);
+  height: var(--glyph-emoji-inline);
   vertical-align: -0.24em;
   margin: 0 0.04em;
   background-repeat: no-repeat;
@@ -325,9 +325,9 @@
 .rt-sk-2 { background-image: var(--rt-sk-2); }
 .rt-sk-3 { background-image: var(--rt-sk-3); }
 .rt-sk-4 { background-image: var(--rt-sk-4); }
-.rt-emoji:is(.react-emoji, .dock-emoji, .quick-emoji) { width: 18px; height: 18px; vertical-align: middle; margin: 0; pointer-events: none; }
-.rt-emoji.picker-emoji { width: 24px; height: 24px; vertical-align: middle; margin: 0; pointer-events: none; }
-.rt-emoji:is(.menu-rt-emoji, .tagbox-emoji-img, .sound-emoji, .grp-rt-emoji) { width: 20px; height: 20px; vertical-align: middle; margin: 0; pointer-events: none; }
+.rt-emoji:is(.react-emoji, .dock-emoji, .quick-emoji) { width: var(--glyph-emoji-react); height: var(--glyph-emoji-react); vertical-align: middle; margin: 0; pointer-events: none; }
+.rt-emoji.picker-emoji { width: var(--glyph-emoji-picker); height: var(--glyph-emoji-picker); vertical-align: middle; margin: 0; pointer-events: none; }
+.rt-emoji:is(.menu-rt-emoji, .tagbox-emoji-img, .sound-emoji, .grp-rt-emoji) { width: var(--glyph-emoji-suggest); height: var(--glyph-emoji-suggest); vertical-align: middle; margin: 0; pointer-events: none; }
 .menu.sheet .rt-emoji.menu-rt-emoji { width: 24px; height: 24px; }
 .rt-emoji.jumbo-emoji { width: 1em; height: 1em; vertical-align: -0.14em; margin: 0 2px; }
 .emoji-custom-btn {
@@ -336,8 +336,8 @@
   justify-content: center;
 }
 .tagbox-emoji-img {
-  width: 20px;
-  height: 20px;
+  width: var(--glyph-emoji-suggest);
+  height: var(--glyph-emoji-suggest);
   margin: 0;
   vertical-align: middle;
   flex-shrink: 0;

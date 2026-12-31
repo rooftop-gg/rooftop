@@ -282,6 +282,7 @@ import gg.rooftop.Rooftop.ui.navigationSwipe
 import gg.rooftop.Rooftop.ui.replyOffset
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 import gg.rooftop.Rooftop.ui.theme.RooftopBarlowFamily
+import gg.rooftop.Rooftop.ui.theme.RooftopGlyph
 import gg.rooftop.Rooftop.ui.theme.parseHexColor
 import gg.rooftop.Rooftop.ui.viewer.ViewerAlbum
 import gg.rooftop.Rooftop.ui.viewer.viewerAlbumOf
@@ -1922,7 +1923,7 @@ private fun ChatScaffoldBody(
                 Spacer(Modifier.width(4.dp))
             }
             if (pictureUrl != null) {
-                RoomPicture(pictureUrl, size = 18.dp)
+                RoomPicture(pictureUrl, size = RooftopGlyph.channelHeaderIcon)
                 Spacer(Modifier.width(5.dp))
             }
             Column(modifier = Modifier.weight(1f)) {

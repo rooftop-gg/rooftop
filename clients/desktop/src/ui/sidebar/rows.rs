@@ -389,7 +389,7 @@ pub(super) fn render_text_channel_row(
             this.peek_room(&cid_open);
             cx.notify();
         }))
-        .child(icon("hash", 17., hash_color))
+        .child(icon("hash", crate::theme::glyph::CHANNEL_TYPE, hash_color))
         .child(
             div()
                 .flex_1()
@@ -402,8 +402,8 @@ pub(super) fn render_text_channel_row(
                     row.child(
                         div()
                             .flex_shrink_0()
-                            .w(px(16.))
-                            .h(px(16.))
+                            .w(px(crate::theme::glyph::CHANNEL_ICON))
+                            .h(px(crate::theme::glyph::CHANNEL_ICON))
                             .rounded(px(4.))
                             .overflow_hidden()
                             .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))
@@ -754,7 +754,7 @@ pub(super) fn push_voice_channel_rows(
             }))
             .child(icon(
                 voice_room_icon(app.is_afk_channel(ch)),
-                17.,
+                crate::theme::glyph::CHANNEL_TYPE,
                 if in_voice_here {
                     t.c(t.green)
                 } else if unread {
@@ -775,8 +775,8 @@ pub(super) fn push_voice_channel_rows(
                         row.child(
                             div()
                                 .flex_shrink_0()
-                                .w(px(16.))
-                                .h(px(16.))
+                                .w(px(crate::theme::glyph::CHANNEL_ICON))
+                                .h(px(crate::theme::glyph::CHANNEL_ICON))
                                 .rounded(px(4.))
                                 .overflow_hidden()
                                 .when_some(plate, |el, bg_hex| el.bg(rgb(bg_hex)).p(px(1.5)))

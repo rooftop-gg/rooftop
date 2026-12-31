@@ -79,8 +79,8 @@ pub(in super::super) fn message_reactions(
                     .justify_center()
                     .child(
                         img(im)
-                            .w(crate::theme::fsz(15.)) // design-ok: scales reaction icon with font_scale
-                            .h(crate::theme::fsz(15.)) // design-ok: scales reaction icon with font_scale
+                            .w(crate::theme::fsz(crate::theme::glyph::EMOJI_REACT))
+                            .h(crate::theme::fsz(crate::theme::glyph::EMOJI_REACT))
                             .object_fit(ObjectFit::Contain),
                     )
                     .into_any_element()
@@ -477,8 +477,8 @@ pub(in super::super) fn message_hover_actions(
             && let Some(im) = app.custom_emoji_image(&ce.file_id)
         {
             img(im)
-                .w(crate::theme::fsz(16.)) // design-ok: matches Unicode quick-react emoji size
-                .h(crate::theme::fsz(16.)) // design-ok: matches Unicode quick-react emoji size
+                .w(crate::theme::fsz(crate::theme::glyph::EMOJI_QUICK))
+                .h(crate::theme::fsz(crate::theme::glyph::EMOJI_QUICK))
                 .object_fit(ObjectFit::Contain)
                 .into_any_element()
         } else {

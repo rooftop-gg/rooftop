@@ -434,7 +434,7 @@ public struct ServersView: View {
                     .foregroundColor(iconColor)
                     .frame(width: 18)
                 HStack(spacing: 5) {
-                    RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: 17)
+                    RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: RooftopGlyph.channelIcon)
                     Text(ch.name)
                         .font(.ui(.subheadline, unread > 0 ? .bold : .medium))
                         .foregroundColor(unread > 0 ? palette.textPrimary : palette.textSecondary)
@@ -490,7 +490,7 @@ public struct ServersView: View {
                             .foregroundColor(isActive ? palette.success : palette.textMuted)
                             .frame(width: 18)
                         HStack(spacing: 5) {
-                            RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: 17)
+                            RoomPicture(fileID: ch.image, serverBase: app.activeServerURL, size: RooftopGlyph.channelIcon)
                             Text(ch.name)
                                 .font(.ui(.subheadline, isHere ? .bold : .medium))
                                 .foregroundColor(isHere ? palette.success : palette.textPrimary)
