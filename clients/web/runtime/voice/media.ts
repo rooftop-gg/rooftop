@@ -4,6 +4,7 @@ import { tokenRoom } from '../../../../shared/protocol'
 import { shouldIgnoreLocalTrackMutedEvent } from '../call-mode'
 import { createLiveKitSFrameKeyProvider, REPORTED_NOTES, VoiceCryptoMissingError, VoiceMlsController } from '../crypto/voice-mls'
 import { canEncodeAv1 } from './codecs'
+import { keyTroubleOf } from './health'
 import { loadKit } from './kit'
 import { comesBack } from './pace'
 import type { Call, Line, LivePeer, VoiceMediaState } from './types'
@@ -478,7 +479,7 @@ export const openMedia = (call: Call) => {
       .on(RoomEvent.EncryptionError, (err: Error, who?: Participant) => {
         if (call.room !== next) return
         console.warn('[voice-e2ee] sframe notice', who?.identity ?? 'local', err?.message ?? err)
-        if (who && who !== next.localParticipant) call.mlsController?.cannotRead(who.identity)
+        if (who && who !== next.localParticipant) call.mlsController?.cannotRead(who.identity, keyTroubleOf(err?.message ?? ''))
       })
       .on(RoomEvent.TrackSubscribed, call.people.arrived)
       .on(RoomEvent.TrackPublished, (publication: RemoteTrackPublication, who: RemoteParticipant) => {

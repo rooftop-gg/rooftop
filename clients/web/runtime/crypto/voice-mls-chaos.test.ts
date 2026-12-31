@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { openMlsDeliveryService, type MlsRoomSnapshot } from '../../../../server/calls/mls-ds'
 import { voiceMlsScope, type MlsClientOp } from '../../../../shared/mls'
+import type { KeyTrouble } from '../voice/health'
 import type { RawHkdfKeyEnvelope } from './sframe-key-wire'
 import { createLiveKitSFrameKeyProvider, ensureVoiceCryptoWasm, VoiceMlsController } from './voice-mls'
 
@@ -207,7 +208,7 @@ async function playCall(seed: number, trouble: Trouble, told = false) {
   }
   /** As the media worker does: about once a second, it says who it cannot read. */
   const complain = (): void => {
-    for (const a of peers.values()) for (const b of peers.values()) if (a !== b && b.sends && a.controller && !hears(a, b)) a.controller.cannotRead(b.id)
+    for (const a of peers.values()) for (const b of peers.values()) if (a !== b && b.sends && a.controller && !hears(a, b)) a.controller.cannotRead(b.id, 'missing')
     clock.in(1000, complain)
   }
 
@@ -303,7 +304,7 @@ test('the server crashes and forgets the call: its people find each other again 
 test('whatever goes wrong unseen, the call repairs itself: nobody stays deaf', () => play((roll) => ({ joins: Math.floor(roll() * 2), leaves: 0, cuts: Math.floor(roll() * 2), reloads: 0, restarts: Math.floor(roll() * 2), faults: 1 + Math.floor(roll() * 2) }), 15_000), SLOW)
 
 /** Two people with the same keys, then one of them says at each of these moments (ms) that the other cannot be read. How often it asks for new keys in 20 s. */
-async function asksAfterUnreadableAt(moments: number[]): Promise<number> {
+async function asksAfterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missing'): Promise<number> {
   const clock = new Clock()
   clock.install()
   const people = new Map<string, VoiceMlsController>()
@@ -323,7 +324,7 @@ async function asksAfterUnreadableAt(moments: number[]): Promise<number> {
     const from = clock.now
     expect(people.get('alice')!.currentSnapshot?.members).toEqual(['alice', 'bob'])
     expect(asked).toBe(0)
-    for (const at of moments) clock.in(at, () => people.get('alice')!.cannotRead('bob'))
+    for (const at of moments) clock.in(at, () => people.get('alice')!.cannotRead('bob', trouble))
     await clock.until(from + 20_000, () => {})
     return asked
   } finally {
@@ -336,4 +337,10 @@ test('someone who goes quiet on a word that came before its key is not unreadabl
   expect(await asksAfterUnreadableAt([0])).toBe(0)
   // The media worker says it six times, a second apart, then keeps quiet for a minute.
   expect(await asksAfterUnreadableAt([0, 1_020, 2_040, 3_060, 4_080, 5_100])).toBe(1)
+})
+
+test('a decoding error that is not about the keys does not make the call take them again', async () => {
+  const moments = [0, 1_020, 2_040, 3_060, 4_080, 5_100]
+  expect(await asksAfterUnreadableAt(moments, 'invalid')).toBe(1)
+  expect(await asksAfterUnreadableAt(moments, 'other')).toBe(0)
 })

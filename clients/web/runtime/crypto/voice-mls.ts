@@ -16,6 +16,7 @@ import {
   type VoiceE2eeState,
 } from '../../../../shared/mls'
 import initWasm, { WasmVoiceCall } from './wasm/rooftop_crypto'
+import type { KeyTrouble } from '../voice/health'
 import { wrapRawHkdfKey } from './sframe-key-wire'
 
 export interface SenderMediaKeySnapshot {
@@ -251,9 +252,10 @@ export class VoiceMlsController {
 
   /**
    * Something of theirs arrived that we cannot read. The media worker says it again about once a second while it lasts,
-   * and never says that it is over.
+   * and never says that it is over. What no key explains is left alone: new keys would not repair it.
    */
-  cannotRead(id: string): void {
+  cannotRead(id: string, trouble: KeyTrouble): void {
+    if (trouble === 'other') return
     const already = this.unread.get(id)
     if (already) clearTimeout(already)
     this.unread.set(id, setTimeout(() => { this.unread.delete(id); this.feed({ on: 'heard', id, ok: true }) }, READ_AGAIN_MS))
