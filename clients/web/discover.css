@@ -124,6 +124,7 @@
   html.sober #discoverpanel .dp-act {
     flex: none; min-width: 88px; height: 32px; padding: 0 14px; border-radius: 8px;
     font-size: calc(12.5px * var(--font-scale, 1)); font-weight: 600 }
+  html.sober #discoverpanel .dp-more { flex: none; width: 32px; height: 32px; margin-inline: -6px }
 
   html.sober #discoverpanel .dp-empty {
     padding: 36px 20px; text-align: center; display: flex; flex-direction: column;

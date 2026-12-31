@@ -39,6 +39,8 @@ export interface MenuItemOptions {
   badge?: string
   shortcut?: string
   danger?: boolean
+  /** What it runs asks first, in a window of its own: no « Sûr ? » here, and the focus back on the opener, where that window returns it. */
+  asks?: boolean
   checked?: boolean
   active?: boolean
   disabled?: boolean
@@ -777,14 +779,14 @@ export function createMenuController(menuEl: HTMLElement, onChange?: () => void)
 
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation()
-      if (opts.danger && !btn.classList.contains('sure')) {
+      if (opts.danger && !opts.asks && !btn.classList.contains('sure')) {
         btn.classList.add('sure')
         const lbl = btn.querySelector('.mi-lbl')
         if (lbl) lbl.textContent = t.sure
         else btn.textContent = t.sure
         return
       }
-      if (!opts.keepOpen) close(false)
+      if (!opts.keepOpen) close(!!opts.asks)
       void opts.run(btn, ev)
     })
     return btn

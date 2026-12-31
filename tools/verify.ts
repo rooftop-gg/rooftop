@@ -130,6 +130,7 @@ if (runE2e) {
     { name: 'Playwright E2E: menus, camera and recording', cmd: ['node', 'tests/sota-menus-cam-rec.mjs'] },
     { name: "Playwright E2E: the team's page", cmd: ['node', 'tests/admin-page.mjs'] },
     { name: 'Playwright E2E: administration on a self-hosted server', cmd: ['node', 'tests/self-hosted-admin.mjs'] },
+    { name: 'Playwright E2E: leaving any server, from its menu and from Discover', cmd: ['node', 'tests/leave-server.mjs'] },
     { name: 'Playwright E2E: account deletion end to end', cmd: ['node', 'tests/delete-account.mjs'] },
     { name: 'Playwright E2E: agent pairing card stays pinned and anchored on load', cmd: ['node', 'tests/agent-pairing-ui.mjs'] },
     { name: 'Playwright E2E: the AI suppression comes once signed in, not with the first screen', cmd: ['node', 'tests/ai-files-later.mjs'] },

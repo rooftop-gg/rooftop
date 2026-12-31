@@ -10,6 +10,7 @@
     box-shadow: 0 18px 44px color-mix(in oklab, var(--s0) 65%, transparent) }
   html.sober .fwd-modal-head { display: flex; align-items: center; justify-content: space-between }
   html.sober .fwd-modal-head h3 { margin: 0; font-size: calc(15px * var(--font-scale, 1)); font-weight: 700 }
+  html.sober .small-about { margin: 0; font: 400 calc(13px * var(--font-scale, 1))/1.45 var(--body); color: var(--t2) }
   html.sober .small-foot { display: flex; gap: 8px }
   html.sober .small-foot > .b { flex: 1; min-height: 36px }
   html.sober .small-field {

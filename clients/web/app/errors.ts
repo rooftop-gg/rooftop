@@ -14,7 +14,7 @@ import { soundsOn, soundCategoryOn, soundVolume } from '../runtime/sounds'
 import { lang } from '../words'
 import { $, addresses, kept, net, rooftop, voice, voiceNet } from './core'
 import './shell'
-import { accountState, clearSoundGlow, isFrontInfoResolved, isStandaloneServer, openAddSpaceModal, openSpace, paint, shared, showNoticeToast, tr } from './index'
+import { accountState, canLeaveSpace, clearSoundGlow, isFrontInfoResolved, isStandaloneServer, leaveSpaceItem, menu, openAddSpaceModal, openSpace, paint, shared, showNoticeToast, tr } from './index'
 
 // ---- an error on this screen goes to the errors channel: its words, the version and the system, nothing of the person's
 const reportedErrors = new Map<string, number>()
@@ -207,6 +207,8 @@ export const discoverPanel = createDiscoverPanel($('#discoverpanel'), {
     discoverPanel.close()
     openSpace(place.address)
   },
+  canLeave: (slug) => canLeaveSpace(slug),
+  onMore: (slug, from) => menu.openFrom(from, (box) => box.append(leaveSpaceItem(slug, () => document.querySelector(`#discoverpanel .dp-row[data-slug="${slug}"] .dp-more`))), { tag: `discover:${slug}` }),
   onRejoinHub: () => {
     const hubUrl = shared || spaceBase(addresses.front, 'hub')
     if (!hubUrl) return

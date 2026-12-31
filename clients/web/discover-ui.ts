@@ -5,7 +5,7 @@
 import { discoverFilterAndSort, type DiscoverSort } from '../../shared/spaces'
 import { el } from './element'
 import { icon } from './icons'
-import { textButton } from './buttons'
+import { glyphButton, textButton } from './buttons'
 import { fetchWithTimeout } from './app/spaces/create-space-error'
 import type { PublicPlace } from './app/spaces/directory'
 
@@ -17,6 +17,9 @@ export interface DiscoverUiDeps {
   hubUrl: () => string
   tile: (name: string) => HTMLElement
   onOpenPlace: (place: PublicPlace) => void
+  canLeave: (slug: string) => boolean
+  /** The « … » of a server one is in: leaving it. */
+  onMore: (slug: string, from: HTMLElement) => void
   onRejoinHub: () => void
   onCreateServer: () => void
   onTelemetry?: (action: string) => void
@@ -228,6 +231,13 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     btn.setAttribute('aria-label', `${label} : ${p.name}`)
 
     row.append(picture, info, stats, btn)
+    if (joined && deps.canLeave(p.slug)) {
+      const more = glyphButton('b b-quiet b-icon dp-more', 'more', `${tr('Plus', 'More')} : ${p.name}`)
+      // A click that goes on to the page closes the menu it opens.
+      more.addEventListener('click', (ev) => { ev.stopPropagation(); deps.onMore(p.slug, more) })
+      more.setAttribute('aria-haspopup', 'menu')
+      row.append(more)
+    }
     return row
   }
 
@@ -304,9 +314,15 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     }
 
     // Rows / empty / error / loading
+    // Drawn again at each paint of the app: the button the keyboard is on keeps it.
+    const on = document.activeElement
+    const onSlug = on && listBox.contains(on) ? on.closest<HTMLElement>('.dp-row')?.dataset.slug : undefined
+    const onMore = !!on?.classList.contains('dp-more')
     listBox.replaceChildren()
     for (const p of res.rows) {
-      listBox.append(buildRow(p, isJoined(p.slug)))
+      const row = buildRow(p, isJoined(p.slug))
+      listBox.append(row)
+      if (p.slug === onSlug) (onMore && row.querySelector<HTMLElement>('.dp-more') || row.querySelector<HTMLElement>('.dp-act'))?.focus({ preventScroll: true })
     }
     if (failed && res.rows.length === 0) {
       const box = el('div', 'dp-empty')
