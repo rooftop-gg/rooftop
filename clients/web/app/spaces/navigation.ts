@@ -84,12 +84,15 @@ let frontGifsSaid: boolean | null = null
 export let frontFeedbackAvailable = true
 let frontInfoResolved = false
 let standaloneFront = false
+let selfHostedFront = false
 let standaloneName = ''
 let standaloneIcon = ''
 let standaloneHasRules = false
 let frontAuthMethods: AuthMethodsInfo = { emailCode: true, emailPassword: false, passkey: true, emailCodeReady: true }
 export const isFrontInfoResolved = (): boolean => frontInfoResolved
 export const isStandaloneServer = (): boolean => standaloneFront
+/** The team's page (`/admin`): only for the team, and closed on a self-hosted server, whose owner has Server settings instead. */
+export const mayOpenTeamPage = (): boolean => home.staff && !selfHostedFront
 export const standaloneServerMeta = (): { name: string; icon: string; hasRules: boolean } => ({ name: standaloneName, icon: standaloneIcon, hasRules: standaloneHasRules })
 export const frontAuthMethodsInfo = (): AuthMethodsInfo => frontAuthMethods
 
@@ -145,6 +148,7 @@ export async function findShared(): Promise<void> {
     return
   }
   frontInfoResolved = true
+  selfHostedFront = said.standalone === true
   frontInfoRetryAttempt = 0
   if (frontInfoRetryTimer !== null) {
     clearTimeout(frontInfoRetryTimer)

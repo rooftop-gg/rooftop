@@ -19,7 +19,7 @@ import { t, lang, locale } from '../../words'
 import { $, addresses, kept, make, net, rooftop, viewer, voice } from '../core'
 import {
   activeMediaContext, openTeamPage, callIn, cameraState, canSendMediaToChat, channelCaps, closeMenu, conversation, friendNamed,
-  friendsState, home, inboxState, isAfk, isBlocked, isTrustedRooftopServer, me, mediaChatTarget, menu, myRoom, navigationState,
+  friendsState, home, inboxState, isAfk, isBlocked, isTrustedRooftopServer, mayOpenTeamPage, me, mediaChatTarget, menu, myRoom, navigationState,
   online, openDm, openProfileCard, openSettingsAt, outranks, paint, paintContactBook, paintControls, paintHomeDock, personFace,
   personHead, personOf, photoItems, placeCaps, popoutStream, recorder, reportTelemetry, rolesModal, rooms, screensState, searchState, sendInviteTo, sendSavedMediaToChat,
   setWatching, showNoticeToast,
@@ -685,7 +685,7 @@ export function personMenu(id: string, x: number, y: number, anchor?: Element | 
         box.append(menu.item({ icon: 'ban', label: t.ban, danger: true, run: () => net.send({ t: 'moderate', op: 'ban', member: id }) }))
       }
     }
-    if (home.staff && member && !member.bot) {
+    if (mayOpenTeamPage() && member && !member.bot) {
       box.append(
         menu.sep(),
         menu.item({

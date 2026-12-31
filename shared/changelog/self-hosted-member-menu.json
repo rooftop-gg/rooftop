@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur ton propre serveur, le menu d'un membre ne propose plus une fiche admin qui n'existe pas.",
+      "en": "On your own server, a member's menu no longer offers an admin profile that does not exist.",
+      "es": "En tu propio servidor, el menú de un miembro ya no ofrece una ficha de administración que no existe.",
+      "es-419": "En tu propio servidor, el menú de un miembro ya no ofrece una ficha de administración que no existe.",
+      "pt": "No seu próprio servidor, o menu de um membro não oferece mais uma ficha de administração inexistente.",
+      "pt-PT": "No teu próprio servidor, o menu de um membro já não propõe uma ficha de administração inexistente.",
+      "de": "Auf deinem eigenen Server zeigt das Menü eines Mitglieds kein Admin-Profil mehr, das es nicht gibt.",
+      "ja": "自分で運用するサーバーで、メンバーのメニューに存在しない管理者用プロフィールが表示されなくなりました。",
+      "zh-CN": "在自建服务器上，成员菜单不再显示不存在的管理员资料。",
+      "zh-TW": "在自架伺服器上，成員選單不再顯示不存在的管理員資料。",
+      "ar": "على خادمك الخاص، لم تعد قائمة العضو تعرض ملف إدارة غير موجود."
+    }
+  ]
+}

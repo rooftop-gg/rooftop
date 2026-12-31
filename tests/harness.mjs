@@ -14,7 +14,7 @@ export const until = async (fn, ms = 20_000) => { const end = Date.now() + ms; f
 /** The cards of what just came, and the first line over a bubble, are gone from the screen. */
 export const cardsGone = (page) => until(() => page.evaluate(() => ![...document.querySelectorAll('#toaststack > *, #dmdock .dmd-tip')].some((one) => one.checkVisibility())), 20_000)
 /** Never one the system lends to outgoing lines (32768 and up): a server that restarts would find it taken by one of them. */
-const freePort = async () => {
+export const freePort = async () => {
   for (;;) {
     const port = 20_000 + Math.floor(Math.random() * 12_000)
     if (await new Promise((resolve) => { const s = netServer().once('error', () => resolve(false)).listen(port, () => s.close(() => resolve(true))) })) return port

@@ -14,7 +14,7 @@ import { $, act, addresses, kept, make, net, norm, rooftop, voice } from '../cor
 import {
   accountState, openTeamPage, askNotifyLater, callIn, closeDm, conversation, copyInvite, face, fold,
   friendSearchBar, friendState, goToFriend, hallState, hangUp, home, inboxState, isAfk, lastNoteWith,
-  leads, marksOn, me, menu, moreButton, myRoom, named, NOTIFY_ASKED, openDm, openProfileCard, outranks, paint,
+  leads, marksOn, mayOpenTeamPage, me, menu, moreButton, myRoom, named, NOTIFY_ASKED, openDm, openProfileCard, outranks, paint,
   quickAddSuggestionRows, readLastNotes, reportItem, hearingItems, reportTelemetry, resolveAvatarUrl,
   roomModalState, screensState, sendInviteTo, showNoticeToast,
   statusDotClass, tr, unblockHomePerson,
@@ -716,7 +716,7 @@ export function friendMenu(id: string, x: number, y: number, anchor?: Element | 
         }),
       )
     }
-    if (home.staff) {
+    if (mayOpenTeamPage()) {
       box.append(
         menu.sep(),
         menu.item({
