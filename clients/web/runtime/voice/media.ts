@@ -2,12 +2,16 @@ import type { Participant, RemoteParticipant, RemoteTrackPublication, RoomOption
 import { EMPTY_VOICE_E2EE_STATE, VOICE_MLS_SUITE, voiceMlsScope, type MlsServerOp } from '../../../../shared/mls'
 import { tokenRoom } from '../../../../shared/protocol'
 import { shouldIgnoreLocalTrackMutedEvent } from '../call-mode'
-import { createLiveKitSFrameKeyProvider, REPORTED_NOTES, VoiceCryptoMissingError, VoiceMlsController } from '../crypto/voice-mls'
+import { createLiveKitSFrameKeyProvider, VoiceCryptoMissingError, VoiceMlsController } from '../crypto/voice-mls'
 import { canEncodeAv1 } from './codecs'
 import { keyTroubleOf } from './health'
 import { loadKit } from './kit'
 import { comesBack } from './pace'
 import type { Call, Line, LivePeer, VoiceMediaState } from './types'
+
+/** How the page stood when the keys went wrong: how long its server said nothing at all, and whether anyone looked at it. */
+export const pageWords = (line: Pick<Line, 'heardAt'>, now = performance.now(), hidden = document.hidden): string =>
+  `line=${line.heardAt ? `${Math.round(now - line.heardAt)}ms` : 'never'} hidden=${hidden ? 'yes' : 'no'}`
 
 /** The error of a call ended because its encryption could not be loaded: the app asks to reload the page. */
 export const VOICE_CRYPTO_UNAVAILABLE = 'voice_crypto_unavailable'
@@ -415,9 +419,9 @@ export const openMedia = (call: Call) => {
               publishVisibleE2eeState(st)
             },
             onUnreadable: () => through.check?.(),
+            onRepaired: (words) => emitError('voice_web', new Error(`voice_keys: ${words} ${pageWords(through)}`)),
             onError: (reason, err) => {
               console.warn(`[voice-e2ee] ${reason}`, err)
-              if (REPORTED_NOTES.has(reason)) emitError('voice_web', new Error(`voice_keys: ${reason}`))
               // Without its encryption this call can never open: say so now, not after the handshake deadline.
               if (reason === 'wasm_init_failed' && mlsController && call.mlsController === mlsController && call.on) {
                 emitError('voice_web', new Error(`${VOICE_CRYPTO_UNAVAILABLE}: ${err instanceof VoiceCryptoMissingError ? 'missing' : 'not loaded'}`))

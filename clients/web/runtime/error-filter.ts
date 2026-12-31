@@ -153,6 +153,9 @@ export function inspectErrorStack(stack: string, ownOrigin: string, strictPageOr
   return { foreignOrInjected: false, ownLoc }
 }
 
+/** Two reports with the same key are the same trouble: the numbers after « more: » change with each one. */
+export const reportKey = (where: string, message: string): string => `${where}:${message.replace(/ more: .*$/, '').slice(0, 96)}`
+
 export function prepareClientErrorReport(
   where: string,
   error: unknown,

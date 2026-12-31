@@ -8,6 +8,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { openMlsDeliveryService, type MlsRoomSnapshot } from '../../../../server/calls/mls-ds'
+import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { voiceMlsScope, type MlsClientOp } from '../../../../shared/mls'
 import type { KeyTrouble } from '../voice/health'
 import type { RawHkdfKeyEnvelope } from './sframe-key-wire'
@@ -303,13 +304,14 @@ test('people come, leave, reload, lose their network while the server restarts: 
 test('the server crashes and forgets the call: its people find each other again by themselves', () => play((roll) => ({ joins: Math.floor(roll() * 2), leaves: 0, cuts: Math.floor(roll() * 3), reloads: Math.floor(roll() * 2), restarts: Math.floor(roll() * 2), crashes: 1 + Math.floor(roll() * 2) }), 8_000), SLOW)
 test('whatever goes wrong unseen, the call repairs itself: nobody stays deaf', () => play((roll) => ({ joins: Math.floor(roll() * 2), leaves: 0, cuts: Math.floor(roll() * 2), reloads: 0, restarts: Math.floor(roll() * 2), faults: 1 + Math.floor(roll() * 2) }), 15_000), SLOW)
 
-/** Two people with the same keys, then one of them says at each of these moments (ms) that the other cannot be read. How often it asks for new keys in 20 s, and when it has the line to the server checked. */
-async function afterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missing'): Promise<{ asked: number; checked: number[] }> {
+/** Two people with the same keys, then one of them says at each of these moments (ms) that the other cannot be read. How often it asks for new keys in 20 s, when it has the line to the server checked, and what it reports. */
+async function afterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missing'): Promise<{ asked: number; checked: number[]; reports: string[] }> {
   const clock = new Clock()
   clock.install()
   const people = new Map<string, VoiceMlsController>()
   let asked = 0
   const checked: number[] = []
+  const reports: string[] = []
   let from = 0
   const ds = openMlsDeliveryService({ send(_room, to, op) { clock.in(10, () => people.get(to)?.handleServerOp(op)) } }, () => clock.now)
   try {
@@ -318,18 +320,20 @@ async function afterUnreadableAt(moments: number[], trouble: KeyTrouble = 'missi
         send(op: MlsClientOp) { if (id === 'alice' && op.op === 'rekey') asked += 1; clock.in(10, () => { ds.handle(ROOM, id, op) }) },
         onEpochKeys() {}, onStateChange() {},
         onUnreadable() { checked.push(clock.now - from) },
+        onRepaired(words) { reports.push(words) },
       })
       people.set(id, one)
       ds.seatEntered(ROOM, id)
       await one.start()
       await clock.until(clock.now + 1_000, () => {})
     }
+    people.get('alice')!.setLivePeers(['alice', 'bob', 'carol'])
     from = clock.now
     expect(people.get('alice')!.currentSnapshot?.members).toEqual(['alice', 'bob'])
     expect(asked).toBe(0)
     for (const at of moments) clock.in(at, () => people.get('alice')!.cannotRead('bob', trouble))
     await clock.until(from + 20_000, () => {})
-    return { asked, checked }
+    return { asked, checked, reports }
   } finally {
     for (const one of people.values()) one.dispose()
     clock.uninstall()
@@ -345,10 +349,19 @@ test('someone who goes quiet on a word that came before its key is not unreadabl
 test('a decoding error that is not about the keys does not make the call take them again', async () => {
   const moments = [0, 1_020, 2_040, 3_060, 4_080, 5_100]
   expect((await afterUnreadableAt(moments, 'invalid')).asked).toBe(1)
-  expect(await afterUnreadableAt(moments, 'other')).toEqual({ asked: 0, checked: [] })
+  expect(await afterUnreadableAt(moments, 'other')).toEqual({ asked: 0, checked: [], reports: [] })
 })
 
 test('the line to the server is checked at the first voice that cannot be read, once until all can be again', async () => {
   expect((await afterUnreadableAt([0, 1_020, 2_040, 3_060])).checked).toEqual([0])
   expect((await afterUnreadableAt([0, 9_000])).checked).toEqual([0, 9_000])
+})
+
+test('what it repaired is reported with where the call stood before it asked again, and no name', async () => {
+  const { reports } = await afterUnreadableAt([0, 1_020, 2_040, 3_060, 4_080, 5_100])
+  expect(reports).toHaveLength(1)
+  expect(reports[0]).toMatch(/^mls_unreadable more: seen=yes committer=(yes|no) rekeys=0 group=\S+ pending=0 back=never said=\d+ states=\d+ backs=0 open=\d+s word=\d+ms keys=\d+ms unread=1\/2 trouble=missing$/)
+  expect(reports[0]).not.toMatch(/alice|bob|carol/)
+  // The server counts it as the same trouble as the short report.
+  expect(appErrorDedupKey('voice_web', `voice_keys: ${reports[0]} line=120ms hidden=no (index-a.js:1:2)`)).toBe(appErrorDedupKey('voice_web', 'voice_keys: mls_unreadable'))
 })

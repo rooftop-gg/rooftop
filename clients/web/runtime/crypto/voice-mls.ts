@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/mls'
 import initWasm, { WasmVoiceCall } from './wasm/rooftop_crypto'
 import type { KeyTrouble } from '../voice/health'
+import { ServerWord } from './server-word'
 import { wrapRawHkdfKey } from './sframe-key-wire'
 
 export interface SenderMediaKeySnapshot {
@@ -97,13 +98,15 @@ export interface VoiceMlsCallbacks {
   onError?(reason: string, err?: unknown): void
   /** Everyone could be read, and someone no longer can: keys may have changed on a line that died unseen. */
   onUnreadable?(): void
+  /** What the call repaired by itself and should never have had to, in words for an error report. */
+  onRepaired?(words: string): void
 }
 
 /** The media worker reports what it cannot read about once a second: silent this long, it reads again. */
 const READ_AGAIN_MS = 5000
 
 /** What the call logic repairs by itself and yet should never have to: worth a report. */
-export const REPORTED_NOTES: ReadonlySet<string> = new Set(['mls_unreadable', 'mls_back_unanswered', 'mls_commit_refused', 'mls_op_error_exhausted', 'mls_scope_mismatch'])
+const REPORTED_NOTES: ReadonlySet<string> = new Set(['mls_unreadable', 'mls_back_unanswered', 'mls_commit_refused', 'mls_op_error_exhausted', 'mls_scope_mismatch'])
 
 /** What the shared call logic is told, and what it answers: `CallEvent` and `CallAct` in rooftop-crypto/src/voice_call.rs. */
 type CallEvent =
@@ -151,7 +154,8 @@ export class VoiceMlsController {
   private feeding = false
   private lastError = 'none'
   private epochWaiters: Array<(ready: boolean) => void> = []
-  private readonly unread = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly unread = new Map<string, { trouble: KeyTrouble; over: ReturnType<typeof setTimeout> }>()
+  private word = new ServerWord(performance.now())
 
   constructor(private readonly identity: string, private readonly scope: string, callbacks: VoiceMlsCallbacks) {
     this.callbacks = { ...callbacks, onError: (reason, err) => { this.lastError = reason; callbacks.onError?.(reason, err) } }
@@ -205,6 +209,7 @@ export class VoiceMlsController {
       await load()
       if (this.closed) return
       this.call = new WasmVoiceCall(this.identity, this.scope, false)
+      this.word = new ServerWord(performance.now())
       this.failed = false
     } catch (err) {
       this.failed = true
@@ -260,16 +265,23 @@ export class VoiceMlsController {
     if (trouble === 'other') return
     const first = this.unread.size === 0
     const already = this.unread.get(id)
-    if (already) clearTimeout(already)
-    this.unread.set(id, setTimeout(() => { this.unread.delete(id); this.feed({ on: 'heard', id, ok: true }) }, READ_AGAIN_MS))
+    if (already) clearTimeout(already.over)
+    this.unread.set(id, { trouble, over: setTimeout(() => { this.unread.delete(id); this.feed({ on: 'heard', id, ok: true }) }, READ_AGAIN_MS) })
     if (!already) this.feed({ on: 'heard', id, ok: false })
     if (first) this.callbacks.onUnreadable?.()
+  }
+
+  /** How many cannot be read, of how many others in the room, and why. */
+  private unreadWords(): string {
+    const others = this.livePeers?.filter((id) => id !== this.identity).length ?? 0
+    const troubles = new Set([...this.unread.values()].map((one) => one.trouble))
+    return `unread=${this.unread.size}/${others} trouble=${[...troubles].sort().join(',') || 'none'}`
   }
 
   dispose(): void {
     if (this.closed) return
     this.closed = true
-    for (const timer of this.unread.values()) clearTimeout(timer)
+    for (const { over } of this.unread.values()) clearTimeout(over)
     this.unread.clear()
     this.answerWaiters(false)
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
@@ -293,9 +305,13 @@ export class VoiceMlsController {
     let next: number | null = null
     try {
       for (let e = this.events.shift(); e && !this.closed; e = this.events.shift()) {
-        const step = JSON.parse(this.call.feed(performance.now(), JSON.stringify(e))) as { acts: CallAct[]; next: number | null }
+        const now = performance.now()
+        if (e.on === 'back') this.word.back(now)
+        else if (e.on === 'server') this.word.heard(now, e.op)
+        const standing = this.call.report()
+        const step = JSON.parse(this.call.feed(now, JSON.stringify(e))) as { acts: CallAct[]; next: number | null }
         next = step.next
-        for (const act of step.acts) if (!this.closed) this.obey(act)
+        for (const act of step.acts) if (!this.closed) this.obey(act, standing, now)
       }
     } finally {
       this.feeding = false
@@ -306,7 +322,7 @@ export class VoiceMlsController {
     this.timer = next === null ? null : setTimeout(() => { this.timer = null; this.feed({ on: 'tick' }) }, next)
   }
 
-  private obey(act: CallAct): void {
+  private obey(act: CallAct, standing: string, now: number): void {
     switch (act.act) {
       case 'send':
         if (this.callbacks.send(act.op) === false) this.feed({ on: 'send_failed' })
@@ -325,6 +341,7 @@ export class VoiceMlsController {
       }
       case 'note':
         this.callbacks.onError?.(act.reason, act.reason === 'sframe_key_install_failed' ? this.installError : act.detail || undefined)
+        if (REPORTED_NOTES.has(act.reason)) this.callbacks.onRepaired?.(`${this.word.report(act.reason, standing, now)} ${this.unreadWords()}`)
         break
       case 'encrypt':
         // The page reads it from the state: `off` is a call in clear.
@@ -334,6 +351,8 @@ export class VoiceMlsController {
 
   private install(seq: number, snapshot: VoiceEpochSnapshot): void {
     const done = (ok: boolean, err?: unknown): void => {
+      // The same keys put in place again are not new ones.
+      if (ok && this.installed?.epoch !== snapshot.epoch) this.word.newKeys(performance.now())
       if (ok) this.installed = snapshot
       else this.installError = err
       this.feed({ on: 'installed', seq, ok })

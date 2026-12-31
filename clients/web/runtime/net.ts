@@ -172,6 +172,8 @@ export interface Net {
   trySend(message: ClientMessage): boolean
   /** Make sure the server still answers, without waiting for the next ping. */
   check(): void
+  /** When the server last said anything, by `performance.now()`; 0 before it did. */
+  readonly heardAt: number
   on(handler: (message: ServerMessage) => void): () => void
   onStatus(handler: (status: Status) => void): () => void
   onChange(handler: () => void): () => void
@@ -258,6 +260,7 @@ export function createNet(identity: Identity): Net {
   let probeTimer: ReturnType<typeof setTimeout> | null = null
   let pongTimer: ReturnType<typeof setTimeout> | null = null
   let pongSupported = false
+  let heardAt = 0
   const clearHeartbeat = (): void => {
     if (pingTimer) clearInterval(pingTimer)
     if (probeTimer) clearTimeout(probeTimer)
@@ -385,6 +388,7 @@ export function createNet(identity: Identity): Net {
   async function receive(message: ServerMessage): Promise<void> {
     if (!message || typeof message !== 'object' || typeof (message as { t?: unknown }).t !== 'string') return
     clearPong()
+    heardAt = performance.now()
     if (message.t === 'pong') { pongSupported = true; return }
     switch (message.t) {
       case 'challenge': {
@@ -1059,6 +1063,7 @@ export function createNet(identity: Identity): Net {
     send,
     trySend,
     check,
+    get heardAt() { return heardAt },
     on(handler) { messageHandlers.add(handler); return () => messageHandlers.delete(handler) },
     onStatus(handler) { statusHandlers.add(handler); return () => statusHandlers.delete(handler) },
     onChange(handler) { changeHandlers.add(handler); return () => changeHandlers.delete(handler) },

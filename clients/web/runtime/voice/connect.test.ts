@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ServerMessage } from '../../../../shared/protocol'
-import { deriveVoiceMediaState, openMedia } from './media'
+import { deriveVoiceMediaState, openMedia, pageWords } from './media'
 import type { Call } from './types'
 
 describe('voice media connection state', () => {
@@ -56,4 +56,9 @@ describe('a room that refuses us', () => {
     live.say({ t: 'error', code: 'private_room' })
     expect(live.call.channel).toBe('den')
   })
+})
+
+test('a report on the keys says how long the server said nothing, and whether the page was hidden', () => {
+  expect(pageWords({ heardAt: 1_000 }, 12_400.4, true)).toBe('line=11400ms hidden=yes')
+  expect(pageWords({ heardAt: 0 }, 12_400, false)).toBe('line=never hidden=no')
 })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { prepareClientErrorReport, scrubClientErrorText } from './error-filter'
+import { prepareClientErrorReport, reportKey, scrubClientErrorText } from './error-filter'
 
 const OWN = 'https://rooftop.gg'
 
@@ -121,5 +121,10 @@ describe('client error filter & scrubber', () => {
     expect(clean).toContain('Bearer [redacted]')
     expect(clean).toContain('https://hub.rooftop.gg/i/x')
     expect(clean).toContain('wss://hub.rooftop.gg/ws')
+  })
+
+  test('the same trouble with the keys is one report, whatever its numbers', () => {
+    expect(reportKey('voice_web', 'voice_keys: mls_unreadable more: seen=yes rekeys=0 back=never said=3')).toBe(reportKey('voice_web', 'voice_keys: mls_unreadable more: seen=yes rekeys=2 back=81ms said=9'))
+    expect(reportKey('voice_web', 'voice_keys: mls_unreadable more: seen=yes')).not.toBe(reportKey('voice_web', 'voice_keys: mls_back_unanswered more: seen=yes'))
   })
 })

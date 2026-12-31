@@ -144,6 +144,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
   let probeTimer: ReturnType<typeof setTimeout> | undefined
   let pongTimer: ReturnType<typeof setTimeout> | undefined
   let pongSupported = false
+  let heardAt = 0
   let passRefreshTimer: ReturnType<typeof setTimeout> | undefined
   let passRefreshResolve: ((ok: boolean) => void) | null = null
   let passRefreshSeq = 0
@@ -347,6 +348,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
   function heard(message: HomeServer): void {
     if (!message || typeof message !== 'object' || typeof (message as { t?: unknown }).t !== 'string') return
     clearPong()
+    heardAt = performance.now()
     if (message.t === 'pong') { pongSupported = true; return }
     switch (message.t) {
       case 'welcome': {
@@ -1042,6 +1044,8 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     get connected() { return !!me },
     /** Make sure the front desk still answers, without waiting for the next ping. */
     check,
+    /** When the front desk last said anything, by `performance.now()`; 0 before it did. */
+    get heardAt() { return heardAt },
     /** Signed in here, be its line up or cut for a moment: `me` is empty while it is cut. */
     get signedIn() { return wanted },
     /** True only when the current front-desk WebSocket is open and has completed `welcome` authentication. */
