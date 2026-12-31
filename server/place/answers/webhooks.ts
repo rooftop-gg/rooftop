@@ -6,6 +6,8 @@ import {
   safeGithubAvatarUrl,
   safeJsonParse,
   WEBHOOK_AUTHOR_PREFIX,
+  WEBHOOK_GITHUB_MAX_BODY_BYTES,
+  WEBHOOK_MAX_BODY_BYTES,
 } from '../../../shared/webhooks'
 import { trustedClientIp } from '../request'
 import type { Listener, Place } from '../types'
@@ -184,7 +186,8 @@ export const webhookAnswers = (place: Place) => {
     if (request.method !== 'POST') return webhookJson(405, { error: 'Method not allowed' }, rlHeaders)
     const ctype = (request.headers.get('content-type') ?? '').toLowerCase()
     if (!ctype.startsWith('application/json')) return webhookJson(415, { error: 'Content-Type must be application/json' }, rlHeaders)
-    const body = await readBoundedBody(request)
+    const maxBodyBytes = route.kind === 'github' ? WEBHOOK_GITHUB_MAX_BODY_BYTES : WEBHOOK_MAX_BODY_BYTES
+    const body = await readBoundedBody(request, maxBodyBytes)
     if (!body.ok) return webhookJson(body.status, { error: body.error }, rlHeaders)
     const stale = reverifyHook()
     if (stale) return stale

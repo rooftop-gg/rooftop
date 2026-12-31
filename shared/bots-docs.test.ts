@@ -14,6 +14,7 @@ import {
   WEBHOOK_EMBED_TITLE_MAX,
   WEBHOOK_EMBED_TOTAL_CHARS_MAX,
   WEBHOOK_EMBEDS_MAX,
+  WEBHOOK_GITHUB_MAX_BODY_BYTES,
   WEBHOOK_ICONS,
   WEBHOOK_MAX_BODY_BYTES,
   WEBHOOK_MAX_PER_CHANNEL,
@@ -44,6 +45,7 @@ describe('docs/bots-and-migration.md parity', () => {
   test('matches shared/webhooks.ts constants and curated icon allowlist (field-anchored)', () => {
     const doc = readFileSync(DOC_PATH, 'utf8')
     expect(doc).toMatch(new RegExp(`max\\s+\\*{0,2}32 KB\\*{0,2}\\s*\\(\`${WEBHOOK_MAX_BODY_BYTES}\`\\s+bytes\\)`))
+    expect(doc).toMatch(new RegExp(`\\*{0,2}1 MB\\*{0,2}\\s*\\(\`${WEBHOOK_GITHUB_MAX_BODY_BYTES}\`\\s+bytes\\)\\s+for\\s+\`/github\``))
     expect(doc).toMatch(new RegExp(`max\\s+\\*{0,2}${WEBHOOK_MAX_PER_CHANNEL}\\*{0,2}\\s+webhooks per channel`))
     expect(doc).toMatch(new RegExp(`\\*{0,2}${WEBHOOK_MAX_PER_SPACE}\\*{0,2}\\s+per server`))
     expect(doc).toMatch(new RegExp(`\`username\`[^\\n]*<=\\s*\\*{0,2}${WEBHOOK_NAME_MAX}\\*{0,2}`))
