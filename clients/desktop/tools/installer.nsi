@@ -53,6 +53,27 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_LANGUAGE "English"
 
+!macro ForgetEndedSession
+  ; Ended by this program (a window that only goes down when it is closed): not a crash to report.
+  ; One whose window was frozen (two looks missed or more) stays to be told at the next launch.
+  ClearErrors
+  FileOpen $R7 "$APPDATA\rooftop-native\session_alive.json" r
+  ${IfNot} ${Errors}
+    FileRead $R7 $1
+    FileClose $R7
+    StrCpy $R5 0
+    look_ui_missed:
+      StrCpy $2 $1 14 $R5
+      ${If} $2 == '"ui_missed":0,'
+      ${OrIf} $2 == '"ui_missed":1,'
+        Delete "$APPDATA\rooftop-native\session_alive.json"
+      ${ElseIf} $2 != ""
+        IntOp $R5 $R5 + 1
+        Goto look_ui_missed
+      ${EndIf}
+  ${EndIf}
+!macroend
+
 Function .onInit
   ; When invoked by Rooftop's updater, install directly into the running binary's folder ONLY if
   ; that folder already contains Rooftop's own uninstaller (never override $INSTDIR to Downloads/Desktop).
@@ -148,24 +169,7 @@ Section "Install"
     Pop $0
     ${If} $0 == 0
       Sleep 350
-      ; Ended by this installer (a window that only goes down when it is closed): not a crash to report.
-      ; One whose window was frozen (two looks missed or more) stays to be told at the next launch.
-      ClearErrors
-      FileOpen $R7 "$APPDATA\rooftop-native\session_alive.json" r
-      ${IfNot} ${Errors}
-        FileRead $R7 $1
-        FileClose $R7
-        StrCpy $R5 0
-        look_ui_missed:
-          StrCpy $2 $1 14 $R5
-          ${If} $2 == '"ui_missed":0,'
-          ${OrIf} $2 == '"ui_missed":1,'
-            Delete "$APPDATA\rooftop-native\session_alive.json"
-          ${ElseIf} $2 != ""
-            IntOp $R5 $R5 + 1
-            Goto look_ui_missed
-          ${EndIf}
-      ${EndIf}
+      !insertmacro ForgetEndedSession
     ${EndIf}
   ${EndIf}
 
@@ -334,6 +338,9 @@ Section "Uninstall"
   nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
   Pop $0
   Sleep 250
+  ${If} $0 == 0
+    !insertmacro ForgetEndedSession
+  ${EndIf}
   Delete "$SMPROGRAMS\Rooftop.lnk"
   Delete "$DESKTOP\Rooftop.lnk"
   Delete "$INSTDIR\Rooftop.exe"
