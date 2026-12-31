@@ -6,8 +6,8 @@ import type { Call, OpenedMic } from './types'
 /** A lost microphone is taken again this many times in this long: a system that refuses it is not fought for ever. */
 const RECOVER_AT_MOST = 2
 const RECOVER_WINDOW_MS = 15_000
-/** An opening with no answer in this long gives way to another one. */
-const OPEN_MS = 8_000
+/** An opening with no answer in this long gives way to another one: some Bluetooth headsets take close to ten seconds. */
+const OPEN_MS = 20_000
 /** Longer when the browser may be asking the person. */
 const ASK_MS = 60_000
 
@@ -59,13 +59,14 @@ export const openMics = (call: Call) => {
   const micAllowed = async (): Promise<string> =>
     await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((one) => one.state, () => 'unknown') ?? 'unknown'
 
-  /** The microphone lost was reported: once, however many times it is tried again. */
-  let lostReported = false
+  let lostAt = 0
+  /** The call whose lost microphone was reported: once, however many times it is tried again. */
+  let reportedIn = -1
   const reportLost = async (why: string): Promise<void> => {
-    if (lostReported) return
-    lostReported = true
+    if (reportedIn === call.callGen) return
+    reportedIn = call.callGen
     const tries = call.fgMicRecoverAttempts
-    const afterMs = Date.now() - call.fgMicRecoverWindowAt
+    const afterMs = Date.now() - lostAt
     const hidden = document.hidden
     const mics = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'audioinput').length
     const words = micLostWords({ why, tries, afterMs, mics, allowed: await micAllowed(), hidden })
@@ -128,7 +129,7 @@ export const openMics = (call: Call) => {
     if (call.mute.isDeaf()) { dropDeadMic(); return }
     const now = Date.now()
     if (now - call.fgMicRecoverWindowAt > RECOVER_WINDOW_MS) {
-      call.fgMicRecoverWindowAt = now
+      call.fgMicRecoverWindowAt = lostAt = now
       call.fgMicRecoverAttempts = 0
     }
     if (call.fgMicRecoverAttempts >= RECOVER_AT_MOST) { void reportLost(why); dropDeadMic(); return }
@@ -158,7 +159,7 @@ export const openMics = (call: Call) => {
     }
     // Lost while it was being opened: the call did not have it yet, and nobody heard it end.
     if (opened.taken()) setTimeout(() => recoverMic())
-    else lostReported = false
+    else reportedIn = -1
   }
 
   /** The voice given in a moderated room: the microphone sent again (the media server took it back), or opened and sent

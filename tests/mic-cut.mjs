@@ -123,7 +123,7 @@ try {
     (async () => {
       await next(ai, 'hang')
       await cut(ai)
-      check('an opening without an answer gives way to another', !!(await until(async () => { const s = await state(ai); return s.said && s.talks }, 15_000)), JSON.stringify(await state(ai)))
+      check('an opening without an answer gives way to another', !!(await until(async () => { const s = await state(ai); return s.said && s.talks }, 27_000)), JSON.stringify(await state(ai)))
       await ai.page.evaluate(() => window.__answer())
       check('and answered too late, it is closed', !!(await until(() => ai.page.evaluate(() => window.__late.readyState === 'ended'), 5000)) && (await state(ai)).said && await alone(ai))
     })(),
@@ -163,9 +163,9 @@ try {
       await behind.page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, value: false }))
       await next(behind, 'hang', 'hang')
       await cut(behind)
-      check('never an answer: the app shows it', !!(await until(async () => { const s = await state(behind); return !s.said && s.muted && !s.talks }, 25_000)), JSON.stringify(await state(behind)))
+      check('never an answer: the app shows it', !!(await until(async () => { const s = await state(behind); return !s.said && s.muted && !s.talks }, 50_000)), JSON.stringify(await state(behind)))
       const said = (await reports(behind)).slice(told)
-      check('and it is reported once', said.length === 1 && said[0].includes('why=Timeout tries=2'), JSON.stringify(said))
+      check('and it is reported once', said.length === 1 && /why=Timeout tries=2 after=4\d{4}ms/.test(said[0]), JSON.stringify(said))
     })(),
   ])
   // Gone while it was being opened: it had not reached the call yet, and nobody opened another one.
