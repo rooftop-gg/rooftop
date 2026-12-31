@@ -47,6 +47,14 @@ impl ChatFont {
         ChatFont::Impact,
     ];
 
+    /// Clean v2 editor fonts (4 readable voices; legacy `Impact` still renders on older messages).
+    pub const EDITOR_ALL: [ChatFont; 4] = [
+        ChatFont::Modern,
+        ChatFont::Chronicle,
+        ChatFont::Terminal,
+        ChatFont::Msn,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             ChatFont::Modern => "modern",
@@ -129,6 +137,13 @@ impl ChatColorMode {
         ChatColorMode::Pill,
     ];
 
+    /// Clean v2 editor color rhythms (legacy `AltChar` and `Pill` still render on older messages).
+    pub const EDITOR_ALL: [ChatColorMode; 3] = [
+        ChatColorMode::Solid,
+        ChatColorMode::Gradient,
+        ChatColorMode::AltWord,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             ChatColorMode::Plain => "plain",
@@ -203,19 +218,6 @@ impl ChatFrame {
             ChatFrame::Slash => ("// ", ""),
             ChatFrame::Quote => ("» ", ""),
             ChatFrame::Bar => (":: ", " ::"),
-        }
-    }
-
-    pub fn chip_label(self, is_en: bool) -> &'static str {
-        match (self, is_en) {
-            (ChatFrame::None, false) => "Aucune",
-            (ChatFrame::None, true) => "None",
-            (ChatFrame::Guillemets, _) => "« abc »",
-            (ChatFrame::Stars, _) => "✦ abc ✦",
-            (ChatFrame::Brackets, _) => "[ abc ]",
-            (ChatFrame::Slash, _) => "// abc",
-            (ChatFrame::Quote, _) => "» abc",
-            (ChatFrame::Bar, _) => ":: abc ::",
         }
     }
 }
@@ -372,12 +374,17 @@ impl StylePreset {
         ChatStyle {
             font: self.font,
             mode: self.mode,
+            colors: None,
             color2: self.color2.map(str::to_string),
             bold: self.bold.then_some(true),
             italic: self.italic.then_some(true),
             underline: self.underline.then_some(true),
             strike: None,
             frame: self.frame,
+            prefix: None,
+            suffix: None,
+            sign_color: None,
+            paused: None,
         }
         .cleaned()
     }
@@ -438,12 +445,119 @@ pub fn effective_style_view(reader: ChatStyleView, channel_policy: ChatStyleView
     }
 }
 
+pub const STYLE_MAX_COLORS: usize = 3;
+pub const STYLE_MAX_SAVED: usize = 3;
+
+/// 16 clean typographic symbols for 1-tap prefix/suffix insertion (zero emojis, zero fake badges).
+pub const STYLE_SIGN_SYMBOLS: [&str; 16] = [
+    "✦", "✧", "»", "«", "~", "•", "|", "/", "[", "]", "‹", "›", "★", "◆", "◈", "→",
+];
+
+/// Auto-mirror a single-grapheme prefix into its matching suffix (`«` -> `»`, `✦` -> `✦`).
+pub fn mirror_style_sign(sign: &str) -> String {
+    match sign {
+        "«" => "»",
+        "»" => "«",
+        "[" => "]",
+        "]" => "[",
+        "(" => ")",
+        ")" => "(",
+        "{" => "}",
+        "}" => "{",
+        "‹" => "›",
+        "›" => "‹",
+        "<" => ">",
+        ">" => "<",
+        "/" => "\\",
+        "\\" => "/",
+        "→" => "←",
+        "←" => "→",
+        other => other,
+    }
+    .to_string()
+}
+
+fn is_forbidden_sign_char(c: char) -> bool {
+    let u = c as u32;
+    c.is_control()
+        || matches!(c, '@' | '#')
+        || (0x200B..=0x200F).contains(&u)
+        || (0x202A..=0x202E).contains(&u)
+        || (0x2060..=0x206F).contains(&u)
+        || u == 0xFEFF
+        // Block color/pictographic emoji blocks (keep clean typographic symbols like ✦ ✧ ★ ◆ ◈ →)
+        || (0x1F000..=0x1FAFF).contains(&u)
+        || (0x231A..=0x231B).contains(&u)
+        || (0x23E9..=0x23FA).contains(&u)
+        || (0x26A1..=0x26A1).contains(&u)
+        || (0x2700..=0x2704).contains(&u)
+        || (0xFE0E..=0xFE0F).contains(&u)
+}
+
+fn is_combining_mark(c: char) -> bool {
+    let u = c as u32;
+    (0x0300..=0x036F).contains(&u)
+        || (0x1AB0..=0x1AFF).contains(&u)
+        || (0x1DC0..=0x1DFF).contains(&u)
+        || (0x20D0..=0x20FF).contains(&u)
+        || (0xFE20..=0xFE2F).contains(&u)
+}
+
+/// Sanitize a custom writing sign: strips controls, invisible/bidi chars, `@`/`#`, and emojis,
+/// clamps to 1 visible cluster (max 2 combining marks, max 8 UTF-8 bytes).
+pub fn clean_style_sign(raw: &str) -> Option<String> {
+    let filtered: String = raw.chars().filter(|&c| !is_forbidden_sign_char(c)).collect();
+    let trimmed = filtered.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    let mut marks = 0usize;
+    let mut started = false;
+    for ch in trimmed.chars() {
+        if !started {
+            if ch.is_whitespace() || is_combining_mark(ch) {
+                continue;
+            }
+            out.push(ch);
+            started = true;
+        } else if is_combining_mark(ch) {
+            marks += 1;
+            if marks > 2 {
+                return None;
+            }
+            out.push(ch);
+        } else {
+            break;
+        }
+    }
+    if out.is_empty() || out.len() > 8 {
+        return None;
+    }
+    Some(out)
+}
+
+pub fn clean_style_colors(raw: &[String]) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for item in raw {
+        if let Some(hex) = clean_hex_str(item) {
+            out.push(hex);
+            if out.len() >= STYLE_MAX_COLORS {
+                break;
+            }
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ChatStyle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<ChatFont>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ChatColorMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color2: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -456,10 +570,34 @@ pub struct ChatStyle {
     pub strike: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<ChatFrame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    #[serde(default, rename = "signColor", skip_serializing_if = "Option::is_none")]
+    pub sign_color: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
 }
 
 impl ChatStyle {
+    pub fn has_saved_style(&self) -> bool {
+        self.font.is_some_and(|f| f != ChatFont::Modern)
+            || self.mode.is_some_and(|m| m != ChatColorMode::Plain)
+            || self.colors.as_ref().is_some_and(|c| !c.is_empty())
+            || self.bold == Some(true)
+            || self.italic == Some(true)
+            || self.underline == Some(true)
+            || self.strike == Some(true)
+            || self.frame.is_some_and(|f| f != ChatFrame::None)
+            || self.prefix.as_deref().is_some_and(|s| !s.is_empty())
+            || self.suffix.as_deref().is_some_and(|s| !s.is_empty())
+    }
+
     pub fn is_expressive(&self) -> bool {
+        if self.paused == Some(true) {
+            return false;
+        }
         self.font.is_some_and(|f| f != ChatFont::Modern)
             || self.mode.is_some_and(|m| m != ChatColorMode::Plain)
             || self.bold == Some(true)
@@ -467,6 +605,8 @@ impl ChatStyle {
             || self.underline == Some(true)
             || self.strike == Some(true)
             || self.frame.is_some_and(|f| f != ChatFrame::None)
+            || self.prefix.as_deref().is_some_and(|s| !s.is_empty())
+            || self.suffix.as_deref().is_some_and(|s| !s.is_empty())
     }
 
     pub fn cleaned(&self) -> Option<ChatStyle> {
@@ -476,6 +616,9 @@ impl ChatStyle {
         }
         if let Some(m) = self.mode.filter(|&m| m != ChatColorMode::Plain) {
             out.mode = Some(m);
+        }
+        if let Some(cols) = self.colors.as_deref().and_then(clean_style_colors) {
+            out.colors = Some(cols);
         }
         if let Some(c2) = self.color2.as_deref().and_then(clean_hex_str) {
             out.color2 = Some(c2);
@@ -495,11 +638,38 @@ impl ChatStyle {
         if let Some(fr) = self.frame.filter(|&f| f != ChatFrame::None) {
             out.frame = Some(fr);
         }
-        if out.is_expressive() || out.color2.is_some() {
+        if let Some(pre) = self.prefix.as_deref().and_then(clean_style_sign) {
+            out.prefix = Some(pre);
+        }
+        if let Some(suf) = self.suffix.as_deref().and_then(clean_style_sign) {
+            out.suffix = Some(suf);
+        }
+        if let Some(sc) = self.sign_color.filter(|&i| (i as usize) < STYLE_MAX_COLORS) {
+            out.sign_color = Some(sc);
+        }
+        if self.paused == Some(true) {
+            out.paused = Some(true);
+        }
+        if out.has_saved_style() || out.color2.is_some() || out.sign_color.is_some() || out.paused == Some(true) {
             Some(out)
         } else {
             None
         }
+    }
+}
+
+/// Resolve the effective 1..3 color palette for a writing style without mutating `profile.color`.
+pub fn resolve_style_palette(raw_style: Option<&ChatStyle>, primary_hex: Option<&str>) -> Vec<String> {
+    if let Some(cols) = raw_style.and_then(ChatStyle::cleaned).and_then(|s| s.colors) {
+        if !cols.is_empty() {
+            return cols;
+        }
+    }
+    let p = primary_hex.and_then(clean_hex_str).unwrap_or_else(default_color_hex);
+    if let Some(c2) = raw_style.and_then(|s| s.color2.as_deref()).and_then(clean_hex_str) {
+        vec![p, c2]
+    } else {
+        vec![p]
     }
 }
 
@@ -823,13 +993,25 @@ pub struct ColoredSpan {
     pub color: Option<u32>,
 }
 
-/// Produce byte-range color spans for `text` (at byte offset `base_offset`), matching `shared/profiles.ts::colorizeRun`.
-pub fn colorize_spans(
+pub fn lerp_palette_rgb(colors: &[u32], t: f64) -> u32 {
+    if colors.is_empty() {
+        return BannerAmbiance::default().0;
+    }
+    if colors.len() == 1 {
+        return colors[0];
+    }
+    let u = t.clamp(0.0, 1.0);
+    let scaled = u * (colors.len() - 1) as f64;
+    let idx = (scaled.floor() as usize).min(colors.len() - 2);
+    lerp_rgb(colors[idx], colors[idx + 1], scaled - idx as f64)
+}
+
+/// Produce byte-range color spans for `text` using a 1..3 color palette.
+pub fn colorize_spans_with_palette(
     text: &str,
     base_offset: usize,
     mode: ChatColorMode,
-    primary: &str,
-    secondary: &str,
+    palette: &[String],
     is_light: bool,
     surfaces: &[u32],
 ) -> Vec<ColoredSpan> {
@@ -843,15 +1025,19 @@ pub fn colorize_spans(
             color: None,
         }];
     }
-    let c1 = readable_on(Some(primary), is_light, surfaces);
-    if matches!(mode, ChatColorMode::Solid | ChatColorMode::Pill) {
+    let adapted: Vec<u32> = if palette.is_empty() {
+        vec![readable_on(None, is_light, surfaces)]
+    } else {
+        palette.iter().map(|hex| readable_on(Some(hex), is_light, surfaces)).collect()
+    };
+    let c1 = adapted[0];
+    if matches!(mode, ChatColorMode::Solid | ChatColorMode::Pill) || adapted.len() == 1 {
         return vec![ColoredSpan {
             start: base_offset,
             end: base_offset + text.len(),
             color: Some(c1),
         }];
     }
-    let c2 = readable_on(Some(secondary), is_light, surfaces);
     match mode {
         ChatColorMode::AltWord => {
             let mut out = Vec::new();
@@ -872,7 +1058,7 @@ pub fn colorize_spans(
                 if is_ws {
                     out.push(ColoredSpan { start: base_offset + start, end: base_offset + i, color: None });
                 } else {
-                    let color = if wi % 2 == 0 { c1 } else { c2 };
+                    let color = adapted[wi % adapted.len()];
                     wi += 1;
                     out.push(ColoredSpan { start: base_offset + start, end: base_offset + i, color: Some(color) });
                 }
@@ -887,7 +1073,7 @@ pub fn colorize_spans(
                 if ch.is_whitespace() {
                     out.push(ColoredSpan { start: base_offset + idx, end: base_offset + end, color: None });
                 } else {
-                    let color = if ci % 2 == 0 { c1 } else { c2 };
+                    let color = adapted[ci % adapted.len()];
                     ci += 1;
                     out.push(ColoredSpan { start: base_offset + idx, end: base_offset + end, color: Some(color) });
                 }
@@ -904,7 +1090,7 @@ pub fn colorize_spans(
                 if ch.is_whitespace() {
                     out.push(ColoredSpan { start: base_offset + idx, end: base_offset + end, color: None });
                 } else {
-                    let mixed = hex_string(lerp_rgb(c1, c2, vi as f64 / denom));
+                    let mixed = hex_string(lerp_palette_rgb(&adapted, vi as f64 / denom));
                     let color = readable_on(Some(&mixed), is_light, surfaces);
                     vi += 1;
                     out.push(ColoredSpan { start: base_offset + idx, end: base_offset + end, color: Some(color) });
@@ -914,6 +1100,26 @@ pub fn colorize_spans(
         }
         _ => Vec::new(),
     }
+}
+
+/// Produce byte-range color spans for `text` (at byte offset `base_offset`), matching `shared/profiles.ts::colorizeRun`.
+pub fn colorize_spans(
+    text: &str,
+    base_offset: usize,
+    mode: ChatColorMode,
+    primary: &str,
+    secondary: &str,
+    is_light: bool,
+    surfaces: &[u32],
+) -> Vec<ColoredSpan> {
+    colorize_spans_with_palette(
+        text,
+        base_offset,
+        mode,
+        &[primary.to_string(), secondary.to_string()],
+        is_light,
+        surfaces,
+    )
 }
 
 /// Canonical resolved rendering contract for one message's `persona.style` under an effective `ChatStyleView`.
@@ -933,8 +1139,8 @@ pub struct ResolvedMessageStyle {
     pub underline: bool,
     pub strike: bool,
     pub frame: ChatFrame,
-    pub frame_open: &'static str,
-    pub frame_close: &'static str,
+    pub frame_open: String,
+    pub frame_close: String,
     pub frame_color: u32,
     pub pill: Option<AdaptedBgSurface>,
     pub rp: bool,
@@ -947,21 +1153,24 @@ pub fn resolve_style_for_view(
     is_light: bool,
     surfaces: &[u32],
 ) -> ResolvedMessageStyle {
-    let primary_str = primary_hex
+    let author_str = primary_hex
         .and_then(clean_hex_str)
         .unwrap_or_else(default_color_hex);
+    let author_accent = readable_on(Some(&author_str), is_light, surfaces);
+    let cleaned = raw_style.and_then(ChatStyle::cleaned);
+    let palette = resolve_style_palette(cleaned.as_ref(), primary_hex);
+    let primary_str = palette.first().cloned().unwrap_or_else(|| author_str.clone());
     let primary = parse_hex(&primary_str).unwrap_or(BannerAmbiance::default().0);
     let accent = readable_on(Some(&primary_str), is_light, surfaces);
-    let cleaned = raw_style.and_then(ChatStyle::cleaned);
     let expressive = view != ChatStyleView::Sober
         && cleaned.as_ref().is_some_and(ChatStyle::is_expressive);
-    let secondary_str = cleaned
-        .as_ref()
-        .and_then(|s| s.color2.as_deref())
-        .and_then(clean_hex_str)
+    let secondary_str = palette
+        .get(1)
+        .cloned()
+        .or_else(|| cleaned.as_ref().and_then(|s| s.color2.as_deref()).and_then(clean_hex_str))
         .unwrap_or_else(|| default_secondary_color(&primary_str));
     let secondary = parse_hex(&secondary_str).unwrap_or(primary);
-    let author_color = (view != ChatStyleView::Sober && primary_hex.is_some()).then_some(accent);
+    let author_color = (view != ChatStyleView::Sober && primary_hex.is_some()).then_some(author_accent);
 
     let Some(st) = cleaned.filter(|_| expressive) else {
         return ResolvedMessageStyle {
@@ -978,8 +1187,8 @@ pub fn resolve_style_for_view(
             underline: false,
             strike: false,
             frame: ChatFrame::None,
-            frame_open: "",
-            frame_close: "",
+            frame_open: String::new(),
+            frame_close: String::new(),
             frame_color: accent,
             pill: None,
             rp: false,
@@ -1006,10 +1215,26 @@ pub fn resolve_style_for_view(
     } else {
         ChatFrame::None
     };
-    let (frame_open, frame_close) = frame.glyphs();
+    let has_custom_signs = view == ChatStyleView::Full && (st.prefix.is_some() || st.suffix.is_some());
+    let (frame_open, frame_close) = if has_custom_signs {
+        (
+            st.prefix.as_deref().map(|s| format!("{s} ")).unwrap_or_default(),
+            st.suffix.as_deref().map(|s| format!(" {s}")).unwrap_or_default(),
+        )
+    } else {
+        let (o, c) = frame.glyphs();
+        (o.to_string(), c.to_string())
+    };
     let pill = (view == ChatStyleView::Full && mode == ChatColorMode::Pill)
         .then(|| adapt_bg_surface(Some(&primary_str), is_light));
-    let frame_color = pill.map(|p| p.pill_text).unwrap_or(accent);
+    let sign_raw_hex = st.sign_color.and_then(|idx| palette.get(idx as usize));
+    let frame_color = pill
+        .map(|p| p.pill_text)
+        .unwrap_or_else(|| {
+            sign_raw_hex
+                .map(|hex| readable_on(Some(hex), is_light, surfaces))
+                .unwrap_or(accent)
+        });
 
     ResolvedMessageStyle {
         view,
@@ -1042,7 +1267,8 @@ pub fn persona_from_profile(
         Some(Some(s)) => s.cleaned(),
         Some(None) => None,
         None => profile.style.as_ref().and_then(ChatStyle::cleaned),
-    };
+    }
+    .filter(|s| s.paused != Some(true));
     MessagePersona {
         id: Some(profile.id.clone()),
         name: profile.name.clone(),

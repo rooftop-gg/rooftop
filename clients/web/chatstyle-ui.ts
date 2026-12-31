@@ -2,6 +2,7 @@ import {
   colorizeRun,
   parseRpSegments,
   resolveStyleForView,
+  resolveStylePalette,
   type ChatStyleView,
   type MessagePersona,
   type ResolvedMessageStyle,
@@ -81,7 +82,8 @@ export function appendStyledText(
         host.append(document.createTextNode(piece))
         continue
       }
-      const runs = colorizeRun(piece, resolved.mode, resolved.primary, resolved.secondary, isLight, surfaces)
+      const palette = resolveStylePalette(persona?.style, persona?.color)
+      const runs = colorizeRun(piece, resolved.mode, resolved.primary, resolved.secondary, isLight, surfaces, palette)
       for (const run of runs) {
         if (!run.color) {
           host.append(document.createTextNode(run.text))

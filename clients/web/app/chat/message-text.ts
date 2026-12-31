@@ -482,6 +482,7 @@ export function formatted(
   names: readonly string[],
   styleCtx?: MessageStyleContext,
   inDm = !!conversation(),
+  showFrames = true,
 ): (string | Node)[] {
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
@@ -523,8 +524,8 @@ export function formatted(
   })
   const blocks = format(text)
   const [firstWords, lastWords] = wordBlockEnds(blocks)
-  const frameOpen = resolved?.frameOpen || ''
-  const frameClose = resolved?.frameClose || ''
+  const frameOpen = showFrames ? (resolved?.frameOpen || '') : ''
+  const frameClose = showFrames ? (resolved?.frameClose || '') : ''
   const frameColor = resolved?.frameColor || ''
   const wrapBlock = (idx: number, content: (string | Node)[]): (string | Node)[] => {
     const out: (string | Node)[] = []
@@ -552,9 +553,14 @@ export function formatted(
         const row = make('span', 'mdli')
         if (item.indent > 0) row.style.paddingLeft = `${item.indent * 16}px`
         const marker = make('span', 'mdli-mark', item.marker ?? '•')
+        if (resolved?.expressive) {
+          marker.style.color = resolved.accent
+          marker.style.fontWeight = 'inherit'
+          marker.style.fontStyle = 'inherit'
+        }
         const body = make('span', 'mdli-body')
         const children = of(item.children)
-        if (frameOpen && idx === firstWords && ii === 0) body.append(makeFrameGlyph(frameOpen, frameColor))
+        if (frameOpen && idx === firstWords && ii === 0) row.append(makeFrameGlyph(frameOpen, frameColor))
         body.append(...children)
         if (frameClose && idx === lastWords && ii === block.items.length - 1) body.append(makeFrameGlyph(frameClose, frameColor))
         row.append(marker, body)
@@ -610,17 +616,20 @@ export function renderMessageBody(
     skipMentions?: boolean
     /** In a private conversation, whatever Messages shows meanwhile. */
     inDm?: boolean
+    /** Show prefix/suffix signs (true on first message of a group, false on grouped follow-ups). */
+    showFrames?: boolean
   },
 ): void {
   host.classList.add('rooftop-rich')
   applyJapaneseLangIfKana(host, text)
   const styleCtx = opts.style
   const inDm = opts.inDm ?? !!conversation()
+  const showFrames = opts.showFrames ?? true
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
     : undefined
   if (hasFormat(text)) {
-    host.append(...formatted(text, opts.scope, opts.names, styleCtx, inDm))
+    host.append(...formatted(text, opts.scope, opts.names, styleCtx, inDm, showFrames))
     if (styleCtx) decorateMsgBody(host, styleCtx.persona, styleCtx.view, styleCtx.isLight, styleCtx.surfaces, false, resolved)
   } else {
     const segments = opts.parsedSegments ?? parseMessageLinks(text, opts.scope).segments
@@ -634,7 +643,7 @@ export function renderMessageBody(
         host.append(...mentionFn(seg.text))
       }
     }
-    if (styleCtx) decorateMsgBody(host, styleCtx.persona, styleCtx.view, styleCtx.isLight, styleCtx.surfaces, true, resolved)
+    if (styleCtx) decorateMsgBody(host, styleCtx.persona, styleCtx.view, styleCtx.isLight, styleCtx.surfaces, showFrames, resolved)
   }
 }
 
@@ -969,6 +978,7 @@ export function lineOf(message: Message, look: LineLook): HTMLElement {
           parsedSegments: parsed.segments,
           style: { persona, view: styleView, isLight, surfaces },
           inDm: !!dmConv,
+          showFrames: Boolean(head),
         })
         const foldInfo = message.id > 0 ? longMessageStats(displayText) : { collapsible: false, lines: 0 }
         if (foldInfo.collapsible) {

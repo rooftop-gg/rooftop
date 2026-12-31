@@ -652,27 +652,9 @@ fn more_button(
         )
 }
 
-/// The style one writes in and the language of one's answers, while they are on: a click sets or uses them, the cross
-/// takes them off.
+/// The language of one's answers when active: a click translates, the cross clears it.
+/// Writing style stays out of the composer bar (accessible in Profile and the `+` menu) so it never clutters or resets by accident.
 fn composer_pills(app: &RooftopApp, at: &At, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Option<gpui::Div> {
-    let style = app.effective_composer_style().is_some_and(|s| s.is_expressive()).then(|| {
-        let color = crate::profiles::adapt_text_color(Some(&app.active_profile_for_context().color), t.is_light, Some(t.input_well));
-        let rect = new_anchor_slot();
-        let (at_set, at_off) = (at.clone(), at.clone());
-        let tip = w.t("Style d'écriture", "Writing style").to_string();
-        pill("chat-style", "Aa".into(), tip, w.t("Réinitialiser", "Reset"), color, rect.clone(), t,
-            cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                cx.stop_propagation();
-                this.open_menu_from("chat-style", MenuKind::ChatStyle(at_set.clone()), rect.get(), ev.position, true);
-                cx.notify();
-            }),
-            cx.listener(move |this, _: &gpui::ClickEvent, window, cx| {
-                this.clear_writing_style();
-                this.focus_chat_input(&at_off, window, cx);
-                cx.notify();
-            }),
-        )
-    });
     let scope = app.translate_available().then(|| app.thread_key_at(at)).flatten();
     let lang = scope.and_then(|scope| Some((app.draft_translate_lang_for(&scope).and_then(crate::translate::translate_lang_info)?, scope)));
     let lang = lang.map(|(info, scope)| {
@@ -707,10 +689,8 @@ fn composer_pills(app: &RooftopApp, at: &At, w: Words, t: ThemeTokens, cx: &mut 
                 }),
             )
     });
-    if style.is_none() && lang.is_none() {
-        return None;
-    }
-    Some(div().flex_shrink_0().flex().items_center().gap(px(4.)).children(style).children(lang))
+    let lang = lang?;
+    Some(div().flex_shrink_0().flex().items_center().gap(px(4.)).child(lang))
 }
 
 /// A pill of the bar: what is on, then the cross that takes it off.

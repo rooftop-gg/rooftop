@@ -17,12 +17,17 @@ import kotlin.math.pow
 data class ChatStyle(
     val font: String? = null,
     val mode: String? = null,
+    val colors: List<String>? = null,
     val color2: String? = null,
     val bold: Boolean? = null,
     val italic: Boolean? = null,
     val underline: Boolean? = null,
     val strike: Boolean? = null,
     val frame: String? = null,
+    val prefix: String? = null,
+    val suffix: String? = null,
+    val signColor: Int? = null,
+    val paused: Boolean? = null,
 )
 
 enum class ChatFont(
@@ -39,6 +44,7 @@ enum class ChatFont(
     IMPACT("impact", "Impact", "Impact", 1.0f, 0.04f);
 
     companion object {
+        val EDITOR_FONTS: List<ChatFont> = listOf(MODERN, CHRONICLE, TERMINAL, MSN)
         fun fromWire(raw: String?): ChatFont =
             entries.firstOrNull { it.id == raw } ?: MODERN
         fun isValid(raw: String?): Boolean =
@@ -60,6 +66,7 @@ enum class ChatColorMode(
     PILL("pill", "Surligné", "Highlight", false);
 
     companion object {
+        val EDITOR_MODES: List<ChatColorMode> = listOf(SOLID, GRADIENT, ALT_WORD)
         fun fromWire(raw: String?): ChatColorMode =
             entries.firstOrNull { it.id == raw } ?: PLAIN
         fun isValid(raw: String?): Boolean =
@@ -254,31 +261,135 @@ object RooftopChatStyleEngine {
         return (raw?.let { OLD_BANNERS[it] }) ?: BANNER_DEFAULT
     }
 
+    const val STYLE_MAX_COLORS = 3
+    const val STYLE_MAX_SAVED = 3
+    val SIGN_SYMBOLS: List<String> = listOf(
+        "✦", "✧", "»", "«", "~", "•", "|", "/", "[", "]", "‹", "›", "★", "◆", "◈", "→",
+    )
+    private val SIGN_MIRROR: Map<String, String> = mapOf(
+        "«" to "»", "»" to "«", "[" to "]", "]" to "[", "(" to ")", ")" to "(",
+        "{" to "}", "}" to "{", "‹" to "›", "›" to "‹", "<" to ">", ">" to "<",
+        "/" to "\\", "\\" to "/", "→" to "←", "←" to "→",
+    )
+
+    fun mirrorStyleSign(sign: String): String = SIGN_MIRROR[sign] ?: sign
+
+    private fun isForbiddenSignCp(cp: Int): Boolean =
+        Character.isISOControl(cp) || cp == '@'.code || cp == '#'.code ||
+            cp in 0x200B..0x200F || cp in 0x202A..0x202E || cp in 0x2060..0x206F || cp == 0xFEFF ||
+            cp in 0x1F000..0x1FAFF || cp in 0x231A..0x231B || cp in 0x23E9..0x23FA ||
+            cp == 0x26A1 || cp in 0x2700..0x2704 || cp in 0xFE0E..0xFE0F
+
+    private fun isCombiningMark(cp: Int): Boolean =
+        Character.getType(cp).let {
+            it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt() || it == Character.ENCLOSING_MARK.toInt()
+        }
+
+    fun cleanStyleSign(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val nfc = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC)
+        val sb = StringBuilder()
+        var i = 0
+        while (i < nfc.length) {
+            val cp = nfc.codePointAt(i)
+            val cnt = Character.charCount(cp)
+            if (!isForbiddenSignCp(cp)) sb.appendCodePoint(cp)
+            i += cnt
+        }
+        val trimmed = sb.toString().trim()
+        if (trimmed.isEmpty()) return null
+        val out = StringBuilder()
+        var marks = 0
+        var started = false
+        var j = 0
+        while (j < trimmed.length) {
+            val cp = trimmed.codePointAt(j)
+            val cnt = Character.charCount(cp)
+            if (!started) {
+                if (!Character.isWhitespace(cp) && !isCombiningMark(cp)) {
+                    out.appendCodePoint(cp)
+                    started = true
+                }
+            } else if (isCombiningMark(cp)) {
+                marks += 1
+                if (marks > 2) return null
+                out.appendCodePoint(cp)
+            } else {
+                break
+            }
+            j += cnt
+        }
+        val res = out.toString()
+        if (res.isEmpty() || res.toByteArray(Charsets.UTF_8).size > 8) return null
+        return res
+    }
+
+    fun cleanStyleColors(raw: List<String>?): List<String>? {
+        if (raw.isNullOrEmpty()) return null
+        val out = raw.mapNotNull { cleanHex(it) }.take(STYLE_MAX_COLORS)
+        return out.ifEmpty { null }
+    }
+
+    fun resolveStylePalette(rawStyle: ChatStyle?, primaryHex: String?): List<String> {
+        val cleaned = cleanChatStyle(rawStyle)
+        if (!cleaned?.colors.isNullOrEmpty()) return cleaned!!.colors!!
+        val p = bannerColor(primaryHex)
+        val c2 = cleaned?.color2?.let { bannerColor(it) }
+        return if (c2 != null) listOf(p, c2) else listOf(p)
+    }
+
     fun cleanChatStyle(raw: ChatStyle?): ChatStyle? {
         if (raw == null) return null
         val font = raw.font?.takeIf { ChatFont.isValid(it) && it != ChatFont.MODERN.id }
         val mode = raw.mode?.takeIf { ChatColorMode.isValid(it) && it != ChatColorMode.PLAIN.id }
+        val colors = cleanStyleColors(raw.colors)
         val color2 = cleanHex(raw.color2)
         val bold = if (raw.bold == true) true else null
         val italic = if (raw.italic == true) true else null
         val underline = if (raw.underline == true) true else null
         val strike = if (raw.strike == true) true else null
         val frame = raw.frame?.takeIf { ChatFrame.isValid(it) && it != ChatFrame.NONE.id }
-        if (font == null && mode == null && color2 == null && bold == null && italic == null && underline == null && strike == null && frame == null) {
+        val prefix = cleanStyleSign(raw.prefix)
+        val suffix = cleanStyleSign(raw.suffix)
+        val signColor = raw.signColor?.takeIf { it in 0 until STYLE_MAX_COLORS }
+        val paused = if (raw.paused == true) true else null
+        if (font == null && mode == null && colors == null && color2 == null && bold == null && italic == null &&
+            underline == null && strike == null && frame == null && prefix == null && suffix == null && signColor == null && paused == null
+        ) {
             return null
         }
-        return ChatStyle(font = font, mode = mode, color2 = color2, bold = bold, italic = italic, underline = underline, strike = strike, frame = frame)
+        return ChatStyle(
+            font = font, mode = mode, colors = colors, color2 = color2, bold = bold, italic = italic,
+            underline = underline, strike = strike, frame = frame, prefix = prefix, suffix = suffix,
+            signColor = signColor, paused = paused,
+        )
+    }
+
+    fun hasSavedStyle(style: ChatStyle?): Boolean {
+        if (style == null) return false
+        return (style.font != null && style.font != ChatFont.MODERN.id) ||
+            (style.mode != null && style.mode != ChatColorMode.PLAIN.id) ||
+            !style.colors.isNullOrEmpty() ||
+            style.bold == true ||
+            style.italic == true ||
+            style.underline == true ||
+            style.strike == true ||
+            (style.frame != null && style.frame != ChatFrame.NONE.id) ||
+            !style.prefix.isNullOrEmpty() ||
+            !style.suffix.isNullOrEmpty()
     }
 
     fun hasExpressiveStyle(style: ChatStyle?): Boolean {
-        if (style == null) return false
+        if (style == null || style.paused == true) return false
         return (style.font != null && style.font != ChatFont.MODERN.id) ||
             (style.mode != null && style.mode != ChatColorMode.PLAIN.id) ||
             style.bold == true ||
             style.italic == true ||
             style.underline == true ||
             style.strike == true ||
-            (style.frame != null && style.frame != ChatFrame.NONE.id)
+            (style.frame != null && style.frame != ChatFrame.NONE.id) ||
+            !style.prefix.isNullOrEmpty() ||
+            !style.suffix.isNullOrEmpty()
     }
 
     fun effectiveStyleView(reader: ChatStyleView, channelPolicy: ChatStyleView = ChatStyleView.FULL): ChatStyleView =
@@ -493,6 +604,15 @@ object RooftopChatStyleEngine {
 
     private fun isSingleWs(s: String): Boolean = s.length == 1 && s[0].isWhitespace()
 
+    private fun lerpPalette(colors: List<String>, t: Double): String {
+        if (colors.isEmpty()) return BANNER_DEFAULT
+        if (colors.size == 1) return colors[0]
+        val u = t.coerceIn(0.0, 1.0)
+        val scaled = u * (colors.size - 1)
+        val idx = floor(scaled).toInt().coerceAtMost(colors.size - 2)
+        return lerpHex(colors[idx], colors[idx + 1], scaled - idx)
+    }
+
     fun colorizeRun(
         text: String,
         mode: ChatColorMode,
@@ -500,12 +620,16 @@ object RooftopChatStyleEngine {
         secondary: String,
         isLight: Boolean,
         surfaces: List<String> = emptyList(),
+        palette: List<String>? = null,
     ): List<StyledRun> {
         if (text.isEmpty()) return emptyList()
         if (mode == ChatColorMode.PLAIN) return listOf(StyledRun(text = text, color = null))
-        val c1 = adaptTextColor(primary, isLight, surfaces)
-        if (mode == ChatColorMode.SOLID || mode == ChatColorMode.PILL) return listOf(StyledRun(text = text, color = c1))
-        val c2 = adaptTextColor(secondary, isLight, surfaces)
+        val rawPal = if (!palette.isNullOrEmpty()) palette else listOf(primary, secondary)
+        val adapted = rawPal.map { adaptTextColor(it, isLight, surfaces) }
+        val c1 = adapted[0]
+        if (mode == ChatColorMode.SOLID || mode == ChatColorMode.PILL || adapted.size == 1) {
+            return listOf(StyledRun(text = text, color = c1))
+        }
         if (mode == ChatColorMode.ALT_WORD) {
             val out = mutableListOf<StyledRun>()
             var last = 0
@@ -513,7 +637,7 @@ object RooftopChatStyleEngine {
             for (m in WS_SPLIT_RE.findAll(text)) {
                 if (m.range.first > last) {
                     val word = text.substring(last, m.range.first)
-                    out.add(StyledRun(word, if (wi % 2 == 0) c1 else c2))
+                    out.add(StyledRun(word, adapted[wi % adapted.size]))
                     wi += 1
                 }
                 out.add(StyledRun(m.value, null))
@@ -521,7 +645,7 @@ object RooftopChatStyleEngine {
             }
             if (last < text.length) {
                 val word = text.substring(last)
-                out.add(StyledRun(word, if (wi % 2 == 0) c1 else c2))
+                out.add(StyledRun(word, adapted[wi % adapted.size]))
             }
             return out
         }
@@ -531,20 +655,20 @@ object RooftopChatStyleEngine {
             return chars.map { ch ->
                 if (isSingleWs(ch)) StyledRun(ch, null)
                 else {
-                    val col = if (ci % 2 == 0) c1 else c2
+                    val col = adapted[ci % adapted.size]
                     ci += 1
                     StyledRun(ch, col)
                 }
             }
         }
-        // GRADIENT
+        // GRADIENT (2 or 3 stops)
         val visible = chars.count { !isSingleWs(it) }
         val denom = max(1, visible - 1).toDouble()
         var vi = 0
         return chars.map { ch ->
             if (isSingleWs(ch)) StyledRun(ch, null)
             else {
-                val col = adaptTextColor(lerpHex(c1, c2, vi / denom), isLight, surfaces)
+                val col = adaptTextColor(lerpPalette(adapted, vi / denom), isLight, surfaces)
                 vi += 1
                 StyledRun(ch, col)
             }
@@ -558,12 +682,15 @@ object RooftopChatStyleEngine {
         isLight: Boolean,
         surfaces: List<String> = emptyList(),
     ): ResolvedMessageStyle {
-        val primary = bannerColor(primaryHex)
-        val accent = adaptTextColor(primary, isLight, surfaces)
+        val authorHex = bannerColor(primaryHex)
+        val authorAccent = adaptTextColor(authorHex, isLight, surfaces)
         val cleaned = cleanChatStyle(rawStyle)
+        val palette = resolveStylePalette(cleaned, primaryHex)
+        val primary = palette.firstOrNull() ?: authorHex
+        val accent = adaptTextColor(primary, isLight, surfaces)
         val expressive = view != ChatStyleView.SOBER && hasExpressiveStyle(cleaned)
-        val secondary = cleaned?.color2?.let { bannerColor(it) } ?: defaultSecondaryColor(primary)
-        val authorColor = if (view != ChatStyleView.SOBER && !primaryHex.isNullOrBlank()) accent else null
+        val secondary = palette.getOrNull(1) ?: cleaned?.color2?.let { bannerColor(it) } ?: defaultSecondaryColor(primary)
+        val authorColor = if (view != ChatStyleView.SOBER && !primaryHex.isNullOrBlank()) authorAccent else null
         if (!expressive || cleaned == null) {
             return ResolvedMessageStyle(
                 view = view,
@@ -594,8 +721,12 @@ object RooftopChatStyleEngine {
         }
         val font = if (view == ChatStyleView.FULL) ChatFont.fromWire(cleaned.font) else ChatFont.MODERN
         val frame = if (view == ChatStyleView.FULL) ChatFrame.fromWire(cleaned.frame) else ChatFrame.NONE
+        val hasCustomSigns = view == ChatStyleView.FULL && (!cleaned.prefix.isNullOrEmpty() || !cleaned.suffix.isNullOrEmpty())
+        val frameOpen = if (hasCustomSigns) (cleaned.prefix?.let { "$it " } ?: "") else frame.open
+        val frameClose = if (hasCustomSigns) (cleaned.suffix?.let { " $it" } ?: "") else frame.close
         val pill = if (view == ChatStyleView.FULL && mode == ChatColorMode.PILL) adaptBgSurface(primary, isLight) else null
-        val frameColor = pill?.pillText ?: accent
+        val signHex = cleaned.signColor?.let { palette.getOrNull(it) }
+        val frameColor = pill?.pillText ?: signHex?.let { adaptTextColor(it, isLight, surfaces) } ?: accent
         return ResolvedMessageStyle(
             view = view,
             expressive = true,
@@ -610,8 +741,8 @@ object RooftopChatStyleEngine {
             underline = cleaned.underline == true,
             strike = cleaned.strike == true,
             frame = frame,
-            frameOpen = frame.open,
-            frameClose = frame.close,
+            frameOpen = frameOpen,
+            frameClose = frameClose,
             frameColor = frameColor,
             pill = pill,
             rp = true,

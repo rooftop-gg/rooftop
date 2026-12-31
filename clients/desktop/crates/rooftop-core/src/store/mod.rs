@@ -149,6 +149,9 @@ pub struct AppStateStore {
     pub banner_migrated: bool,
     #[serde(default)]
     pub chat_style_view: ChatStyleView,
+    /// Up to 3 personal writing styles saved by the user for 1-click switching.
+    #[serde(default)]
+    pub saved_chat_styles: Vec<(String, crate::profiles::ChatStyle)>,
     pub status: PresenceStatus,
     pub mood: String,
     #[serde(default)]
@@ -391,6 +394,7 @@ impl Default for AppStateStore {
             banner: BannerAmbiance::default(),
             banner_migrated: false,
             chat_style_view: ChatStyleView::Full,
+            saved_chat_styles: Vec::new(),
             status: PresenceStatus::Online,
             mood: String::new(),
             mood_emoji: String::new(),

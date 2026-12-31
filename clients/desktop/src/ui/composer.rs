@@ -127,8 +127,8 @@ pub(crate) fn build_composer_highlights(
     cfg: &ComposerStyleConfig,
 ) -> Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> {
     use crate::profiles::{
-        ChatColorMode, ChatStyleView, RpKind, colorize_spans, hex_string, parse_rp_spans,
-        resolve_style_for_view,
+        ChatColorMode, ChatStyleView, RpKind, colorize_spans_with_palette, hex_string, parse_rp_spans,
+        resolve_style_for_view, resolve_style_palette,
     };
 
     if text.is_empty() {
@@ -145,12 +145,12 @@ pub(crate) fn build_composer_highlights(
         return Vec::new();
     }
 
-    let primary = hex_string(resolved.primary);
-    let secondary = hex_string(resolved.secondary);
+    let palette = resolve_style_palette(Some(&cfg.style), Some(&cfg.primary_hex));
+    let tail_hex = palette.last().cloned().unwrap_or_else(|| hex_string(resolved.secondary));
     let base_surface = cfg.surfaces.first().copied();
     let tail_color = match resolved.mode {
         ChatColorMode::Gradient => {
-            crate::profiles::adapt_text_color(Some(&secondary), cfg.is_light, base_surface)
+            crate::profiles::adapt_text_color(Some(&tail_hex), cfg.is_light, base_surface)
         }
         _ => resolved.accent,
     };
@@ -225,12 +225,11 @@ pub(crate) fn build_composer_highlights(
                     Some(idx) => (&slice[..idx], Some((seg.start + idx)..seg.end)),
                     None => (slice, None),
                 };
-                let spans = colorize_spans(
+                let spans = colorize_spans_with_palette(
                     head,
                     seg.start,
                     resolved.mode,
-                    &primary,
-                    &secondary,
+                    &palette,
                     cfg.is_light,
                     &cfg.surfaces,
                 );
@@ -253,7 +252,7 @@ pub(crate) fn build_composer_highlights(
 }
 
 /// Optional inline frame glyphs (`«`/`»`, `✦`/`✦`, `»`, etc.) shown flush inside the writing row.
-pub(crate) fn composer_frame_decor(cfg: &ComposerStyleConfig) -> Option<(&'static str, &'static str, u32)> {
+pub(crate) fn composer_frame_decor(cfg: &ComposerStyleConfig) -> Option<(String, String, u32)> {
     let resolved = crate::profiles::resolve_style_for_view(
         Some(&cfg.style),
         Some(&cfg.primary_hex),
@@ -264,8 +263,8 @@ pub(crate) fn composer_frame_decor(cfg: &ComposerStyleConfig) -> Option<(&'stati
     if !resolved.expressive {
         return None;
     }
-    let open = resolved.frame_open.trim();
-    let close = resolved.frame_close.trim();
+    let open = resolved.frame_open.trim().to_string();
+    let close = resolved.frame_close.trim().to_string();
     if open.is_empty() && close.is_empty() {
         return None;
     }
@@ -455,8 +454,8 @@ impl Render for ChatInputView {
             .then(|| self.composer_style.as_ref().and_then(|cfg| cfg.font.clone()))
             .flatten();
         let frame_decor = self.composer_style.as_ref().and_then(composer_frame_decor);
-        let has_open_frame = frame_decor.is_some_and(|(open, _, _)| !open.is_empty());
-        let has_close_frame = frame_decor.is_some_and(|(_, close, _)| !close.is_empty());
+        let has_open_frame = frame_decor.as_ref().is_some_and(|(open, _, _)| !open.is_empty());
+        let has_close_frame = frame_decor.as_ref().is_some_and(|(_, close, _)| !close.is_empty());
         let pad_left = if has_open_frame { 2.0 } else { self.pad_x };
         let pad_right = if has_close_frame { 2.0 } else { self.pad_x };
         let line_h = 20.0 * self.font_scale;
@@ -1095,7 +1094,7 @@ mod style_tests {
         }
         assert!(distinct_colors.len() > 3, "expected gradient + RP colors, got {}", distinct_colors.len());
         let (open, close, _) = composer_frame_decor(&cfg).expect("guillemets frame decor");
-        assert_eq!((open, close), ("«", "»"));
+        assert_eq!((open.as_str(), close.as_str()), ("«", "»"));
     }
 
     #[test]

@@ -7,7 +7,7 @@ mod audio;
 mod keys;
 mod nav;
 mod notifications;
-mod profile;
+pub(crate) mod profile;
 mod search;
 pub(in crate::ui) mod styled_preview;
 

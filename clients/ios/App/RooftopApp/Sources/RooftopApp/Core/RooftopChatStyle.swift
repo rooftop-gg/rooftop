@@ -7,43 +7,63 @@ import Foundation
 public struct ChatStyle: Codable, Equatable, Sendable {
     public var font: String?
     public var mode: String?
+    public var colors: [String]?
     public var color2: String?
     public var bold: Bool?
     public var italic: Bool?
     public var underline: Bool?
     public var strike: Bool?
     public var frame: String?
+    public var prefix: String?
+    public var suffix: String?
+    public var signColor: Int?
+    public var paused: Bool?
 
     public init(
         font: String? = nil,
         mode: String? = nil,
+        colors: [String]? = nil,
         color2: String? = nil,
         bold: Bool? = nil,
         italic: Bool? = nil,
         underline: Bool? = nil,
         strike: Bool? = nil,
-        frame: String? = nil
+        frame: String? = nil,
+        prefix: String? = nil,
+        suffix: String? = nil,
+        signColor: Int? = nil,
+        paused: Bool? = nil
     ) {
         self.font = font
         self.mode = mode
+        self.colors = colors
         self.color2 = color2
         self.bold = bold
         self.italic = italic
         self.underline = underline
         self.strike = strike
         self.frame = frame
+        self.prefix = prefix
+        self.suffix = suffix
+        self.signColor = signColor
+        self.paused = paused
     }
 
     public func toJSONDictionary() -> [String: Any] {
         var out: [String: Any] = [:]
         if let font { out["font"] = font }
         if let mode { out["mode"] = mode }
+        if let colors, !colors.isEmpty { out["colors"] = colors }
         if let color2 { out["color2"] = color2 }
         if bold == true { out["bold"] = true }
         if italic == true { out["italic"] = true }
         if underline == true { out["underline"] = true }
         if strike == true { out["strike"] = true }
         if let frame { out["frame"] = frame }
+        if let prefix { out["prefix"] = prefix }
+        if let suffix { out["suffix"] = suffix }
+        if let signColor { out["signColor"] = signColor }
+        if paused == true { out["paused"] = true }
         return out
     }
 }
@@ -89,6 +109,8 @@ public enum ChatFont: String, CaseIterable, Identifiable, Equatable, Sendable {
         }
     }
 
+    public static let editorFonts: [ChatFont] = [.modern, .chronicle, .terminal, .msn]
+
     public static func fromWire(_ raw: String?) -> ChatFont {
         guard let raw else { return .modern }
         return ChatFont(rawValue: raw) ?? .modern
@@ -130,6 +152,8 @@ public enum ChatColorMode: String, CaseIterable, Identifiable, Equatable, Sendab
     public var needsColor2: Bool {
         self == .altChar || self == .altWord || self == .gradient
     }
+
+    public static let editorModes: [ChatColorMode] = [.solid, .gradient, .altWord]
 
     public static func fromWire(_ raw: String?) -> ChatColorMode {
         guard let raw else { return .plain }
@@ -414,20 +438,30 @@ public enum RooftopChatStyleEngine {
         guard let raw else { return nil }
         let font: String? = raw.font.flatMap { ChatFont(rawValue: $0) }.flatMap { $0 == .modern ? nil : $0.rawValue }
         let mode: String? = raw.mode.flatMap { ChatColorMode(rawValue: $0) }.flatMap { $0 == .plain ? nil : $0.rawValue }
+        let colors = cleanStyleColors(raw.colors)
         let color2 = cleanHex(raw.color2)
         let bold: Bool? = raw.bold == true ? true : nil
         let italic: Bool? = raw.italic == true ? true : nil
         let underline: Bool? = raw.underline == true ? true : nil
         let strike: Bool? = raw.strike == true ? true : nil
         let frame: String? = raw.frame.flatMap { ChatFrame(rawValue: $0) }.flatMap { $0 == .none ? nil : $0.rawValue }
-        if font == nil && mode == nil && color2 == nil && bold == nil && italic == nil && underline == nil && strike == nil && frame == nil {
+        let prefix = cleanStyleSign(raw.prefix)
+        let suffix = cleanStyleSign(raw.suffix)
+        let signColor = raw.signColor.flatMap { ($0 >= 0 && $0 < styleMaxColors) ? $0 : nil }
+        let paused: Bool? = raw.paused == true ? true : nil
+        if font == nil && mode == nil && colors == nil && color2 == nil && bold == nil && italic == nil &&
+            underline == nil && strike == nil && frame == nil && prefix == nil && suffix == nil && signColor == nil && paused == nil {
             return nil
         }
-        return ChatStyle(font: font, mode: mode, color2: color2, bold: bold, italic: italic, underline: underline, strike: strike, frame: frame)
+        return ChatStyle(
+            font: font, mode: mode, colors: colors, color2: color2, bold: bold, italic: italic,
+            underline: underline, strike: strike, frame: frame, prefix: prefix, suffix: suffix,
+            signColor: signColor, paused: paused
+        )
     }
 
     public static func hasExpressiveStyle(_ style: ChatStyle?) -> Bool {
-        guard let s = style else { return false }
+        guard let s = style, s.paused != true else { return false }
         return (s.font != nil && s.font != ChatFont.modern.rawValue)
             || (s.mode != nil && s.mode != ChatColorMode.plain.rawValue)
             || s.bold == true
@@ -435,6 +469,8 @@ public enum RooftopChatStyleEngine {
             || s.underline == true
             || s.strike == true
             || (s.frame != nil && s.frame != ChatFrame.none.rawValue)
+            || (s.prefix?.isEmpty == false)
+            || (s.suffix?.isEmpty == false)
     }
 
     public static func effectiveStyleView(_ reader: ChatStyleView, channelPolicy: ChatStyleView = .full) -> ChatStyleView {
@@ -657,19 +693,96 @@ public enum RooftopChatStyleEngine {
         return out
     }
 
+    public static let styleMaxColors = 3
+    public static let styleMaxSaved = 3
+    public static let signSymbols: [String] = [
+        "✦", "✧", "»", "«", "~", "•", "|", "/", "[", "]", "‹", "›", "★", "◆", "◈", "→",
+    ]
+    private static let signMirrorMap: [String: String] = [
+        "«": "»", "»": "«", "[": "]", "]": "[", "(": ")", ")": "(",
+        "{": "}", "}": "{", "‹": "›", "›": "‹", "<": ">", ">": "<",
+        "/": "\\", "\\": "/", "→": "←", "←": "→",
+    ]
+
+    public static func mirrorStyleSign(_ sign: String) -> String {
+        signMirrorMap[sign] ?? sign
+    }
+
+    private static func isForbiddenSignScalar(_ s: UnicodeScalar) -> Bool {
+        let u = s.value
+        return CharacterSet.controlCharacters.contains(s)
+            || s == "@" || s == "#"
+            || (0x200B...0x200F).contains(u) || (0x202A...0x202E).contains(u)
+            || (0x2060...0x206F).contains(u) || u == 0xFEFF
+            || (0x1F000...0x1FAFF).contains(u) || (0x231A...0x231B).contains(u)
+            || (0x23E9...0x23FA).contains(u) || u == 0x26A1
+            || (0x2700...0x2704).contains(u) || (0xFE0E...0xFE0F).contains(u)
+    }
+
+    public static func cleanStyleSign(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let nfc = raw.precomposedStringWithCanonicalMapping
+        let filteredScalars = nfc.unicodeScalars.filter { !isForbiddenSignScalar($0) }
+        let trimmed = String(String.UnicodeScalarView(filteredScalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return nil }
+        let s = String(first)
+        let nfdMarks = s.decomposedStringWithCanonicalMapping.unicodeScalars.filter { $0.properties.isGraphemeExtend }.count
+        if nfdMarks > 2 || s.utf8.count > 8 { return nil }
+        return s
+    }
+
+    public static func cleanStyleColors(_ raw: [String]?) -> [String]? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let out = Array(raw.compactMap { cleanHex($0) }.prefix(styleMaxColors))
+        return out.isEmpty ? nil : out
+    }
+
+    public static func resolveStylePalette(_ rawStyle: ChatStyle?, primaryHex: String?) -> [String] {
+        let cleaned = cleanChatStyle(rawStyle)
+        if let cols = cleaned?.colors, !cols.isEmpty { return cols }
+        let p = bannerColor(primaryHex)
+        if let c2 = cleaned?.color2 { return [p, bannerColor(c2)] }
+        return [p]
+    }
+
+    public static func hasSavedStyle(_ style: ChatStyle?) -> Bool {
+        guard let style else { return false }
+        return (style.font != nil && style.font != ChatFont.modern.rawValue)
+            || (style.mode != nil && style.mode != ChatColorMode.plain.rawValue)
+            || (style.colors?.isEmpty == false)
+            || style.bold == true
+            || style.italic == true
+            || style.underline == true
+            || style.strike == true
+            || (style.frame != nil && style.frame != ChatFrame.none.rawValue)
+            || (style.prefix?.isEmpty == false)
+            || (style.suffix?.isEmpty == false)
+    }
+
+    public static func lerpPalette(_ colors: [String], _ t: Double) -> String {
+        guard !colors.isEmpty else { return bannerDefault }
+        if colors.count == 1 { return colors[0] }
+        let u = max(0.0, min(1.0, t))
+        let scaled = u * Double(colors.count - 1)
+        let idx = min(colors.count - 2, Int(floor(scaled)))
+        return lerpHex(colors[idx], colors[idx + 1], scaled - Double(idx))
+    }
+
     public static func colorizeRun(
         _ text: String,
         mode: ChatColorMode,
         primary: String,
         secondary: String,
         isLight: Bool,
-        surfaces: [String] = []
+        surfaces: [String] = [],
+        palette: [String]? = nil
     ) -> [StyledRun] {
         guard !text.isEmpty else { return [] }
         if mode == .plain { return [StyledRun(text: text, color: nil)] }
-        let c1 = adaptTextColor(primary, isLight: isLight, surfaces: surfaces)
-        if mode == .solid || mode == .pill { return [StyledRun(text: text, color: c1)] }
-        let c2 = adaptTextColor(secondary, isLight: isLight, surfaces: surfaces)
+        let rawPal = (palette?.isEmpty == false) ? palette! : [primary, secondary]
+        let adapted = rawPal.map { adaptTextColor($0, isLight: isLight, surfaces: surfaces) }
+        let c1 = adapted[0]
+        if mode == .solid || mode == .pill || adapted.count == 1 { return [StyledRun(text: text, color: c1)] }
 
         let scalars = Array(text.unicodeScalars)
         func isWS(_ s: UnicodeScalar) -> Bool { CharacterSet.whitespacesAndNewlines.contains(s) }
@@ -686,7 +799,7 @@ public enum RooftopChatStyleEngine {
                 if ws {
                     out.append(StyledRun(text: tok, color: nil))
                 } else {
-                    out.append(StyledRun(text: tok, color: wi % 2 == 0 ? c1 : c2))
+                    out.append(StyledRun(text: tok, color: adapted[wi % adapted.count]))
                     wi += 1
                 }
                 i = j
@@ -699,20 +812,20 @@ public enum RooftopChatStyleEngine {
             return scalars.map { sc in
                 let ch = String(sc)
                 if isWS(sc) { return StyledRun(text: ch, color: nil) }
-                let col = ci % 2 == 0 ? c1 : c2
+                let col = adapted[ci % adapted.count]
                 ci += 1
                 return StyledRun(text: ch, color: col)
             }
         }
 
-        // gradient
+        // gradient (2 or 3 stops)
         let visible = scalars.filter { !isWS($0) }.count
         let denom = Double(max(1, visible - 1))
         var vi = 0
         return scalars.map { sc in
             let ch = String(sc)
             if isWS(sc) { return StyledRun(text: ch, color: nil) }
-            let col = adaptTextColor(lerpHex(c1, c2, Double(vi) / denom), isLight: isLight, surfaces: surfaces)
+            let col = adaptTextColor(lerpPalette(adapted, Double(vi) / denom), isLight: isLight, surfaces: surfaces)
             vi += 1
             return StyledRun(text: ch, color: col)
         }
@@ -725,13 +838,16 @@ public enum RooftopChatStyleEngine {
         isLight: Bool,
         surfaces: [String] = []
     ) -> ResolvedMessageStyle {
-        let primary = bannerColor(primaryHex)
-        let accent = adaptTextColor(primary, isLight: isLight, surfaces: surfaces)
+        let authorHex = bannerColor(primaryHex)
+        let authorAccent = adaptTextColor(authorHex, isLight: isLight, surfaces: surfaces)
         let cleaned = cleanChatStyle(rawStyle)
+        let palette = resolveStylePalette(cleaned, primaryHex: primaryHex)
+        let primary = palette.first ?? authorHex
+        let accent = adaptTextColor(primary, isLight: isLight, surfaces: surfaces)
         let expressive = view != .sober && hasExpressiveStyle(cleaned)
-        let secondary = cleaned?.color2.map { bannerColor($0) } ?? defaultSecondaryColor(primary)
+        let secondary = (palette.count > 1 ? palette[1] : nil) ?? cleaned?.color2.map { bannerColor($0) } ?? defaultSecondaryColor(primary)
         let hasPrimary = primaryHex?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        let authorColor: String? = (view != .sober && hasPrimary) ? accent : nil
+        let authorColor: String? = (view != .sober && hasPrimary) ? authorAccent : nil
 
         guard expressive, let st = cleaned else {
             return ResolvedMessageStyle(
@@ -760,8 +876,12 @@ public enum RooftopChatStyleEngine {
         let mode: ChatColorMode = (view == .subtle) ? (rawMode == .plain ? .plain : .solid) : rawMode
         let font: ChatFont = (view == .full) ? ChatFont.fromWire(st.font) : .modern
         let frame: ChatFrame = (view == .full) ? ChatFrame.fromWire(st.frame) : .none
+        let hasCustomSigns = view == .full && ((st.prefix?.isEmpty == false) || (st.suffix?.isEmpty == false))
+        let frameOpen = hasCustomSigns ? (st.prefix.map { "\($0) " } ?? "") : frame.open
+        let frameClose = hasCustomSigns ? (st.suffix.map { " \($0)" } ?? "") : frame.close
         let pill: AdaptedBgSurface? = (view == .full && mode == .pill) ? adaptBgSurface(primary, isLight: isLight) : nil
-        let frameColor = pill?.pillText ?? accent
+        let signHex = st.signColor.flatMap { $0 >= 0 && $0 < palette.count ? palette[$0] : nil }
+        let frameColor = pill?.pillText ?? signHex.map { adaptTextColor($0, isLight: isLight, surfaces: surfaces) } ?? accent
 
         return ResolvedMessageStyle(
             view: view,
@@ -777,8 +897,8 @@ public enum RooftopChatStyleEngine {
             underline: st.underline == true,
             strike: st.strike == true,
             frame: frame,
-            frameOpen: frame.open,
-            frameClose: frame.close,
+            frameOpen: frameOpen,
+            frameClose: frameClose,
             frameColor: frameColor,
             pill: pill,
             rp: true

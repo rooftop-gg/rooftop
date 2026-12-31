@@ -10,8 +10,8 @@ pub(super) struct PieceLook<'a> {
     pub persona: Option<&'a crate::profiles::MessagePersona>,
     pub surfaces: &'a [u32],
     pub style_view: crate::profiles::ChatStyleView,
-    pub open: &'static str,
-    pub close: &'static str,
+    pub open: &'a str,
+    pub close: &'a str,
     pub frame_hs: HighlightStyle,
 }
 
@@ -310,6 +310,8 @@ pub(super) fn render_rich_text(
     persona: Option<&crate::profiles::MessagePersona>,
     surfaces: &[u32],
     style_view: crate::profiles::ChatStyleView,
+    show_frames: bool,
+    inline_edited: Option<&str>,
     hug_content: bool,
     selection_scope: crate::ui::MsgSelectionScope,
     allow_custom_emojis: bool,
@@ -332,44 +334,34 @@ pub(super) fn render_rich_text(
     } else {
         active_code
     };
-    let chat_font = (style_view == crate::profiles::ChatStyleView::Full)
-        .then(|| {
-            persona
-                .and_then(|p| p.style.as_ref())
-                .and_then(|s| s.font)
-                .and_then(|f| f.gpui_font_for_code(FontWeight::NORMAL, msg_lang_code))
-        })
+    let resolved_style = crate::profiles::resolve_style_for_view(
+        persona.and_then(|p| p.style.as_ref()),
+        persona.and_then(|p| p.color.as_deref()),
+        style_view,
+        t.is_light,
+        surfaces,
+    );
+    let chat_font = (resolved_style.expressive && resolved_style.font != crate::profiles::ChatFont::Modern)
+        .then(|| resolved_style.font.gpui_font_for_code(FontWeight::NORMAL, msg_lang_code))
         .flatten()
         .or_else(|| {
             (msg_lang_code == "ja" && active_code != "ja")
                 .then(|| crate::theme::rooftop_ui_font_for_code(FontWeight::NORMAL, "ja"))
         });
 
-    let frame_glyphs = (style_view == crate::profiles::ChatStyleView::Full)
-        .then(|| persona.and_then(|p| p.style.as_ref()).and_then(|s| s.frame))
-        .flatten()
-        .map(|fr| fr.glyphs())
-        .filter(|(l, r)| !l.is_empty() || !r.is_empty());
-    let is_pill = style_view == crate::profiles::ChatStyleView::Full
-        && persona
-            .and_then(|p| p.style.as_ref())
-            .and_then(|s| s.mode)
-            == Some(crate::profiles::ChatColorMode::Pill);
-    let frame_pill = is_pill.then(|| {
-        let col = persona.and_then(|p| p.color.as_deref()).unwrap_or("#6554FA");
-        crate::profiles::adapt_bg_surface(Some(col), t.is_light)
-    });
-    let frame_color = if let Some(ps) = frame_pill {
-        t.c(ps.pill_text)
-    } else {
-        persona
-            .and_then(|p| p.color.as_deref())
-            .map(|c| t.c(crate::profiles::readable_on(Some(c), t.is_light, surfaces)))
-            .unwrap_or_else(|| t.c(t.accent_soft))
-    };
+    let frame_glyphs = (show_frames
+        && resolved_style.expressive
+        && (!resolved_style.frame_open.is_empty() || !resolved_style.frame_close.is_empty()))
+    .then(|| (resolved_style.frame_open.as_str(), resolved_style.frame_close.as_str()));
     let frame_hs = HighlightStyle {
-        color: Some(gpui::rgb_to_hsla(frame_color)),
-        background_color: frame_pill.map(|ps| gpui::rgb_to_hsla(t.c(ps.pill_bg))),
+        color: Some(gpui::rgb_to_hsla(t.c(resolved_style.frame_color))),
+        background_color: resolved_style.pill.map(|ps| gpui::rgb_to_hsla(t.c(ps.pill_bg))),
+        ..Default::default()
+    };
+    let edited_hs = HighlightStyle {
+        color: Some(gpui::rgb_to_hsla(t.ca(t.t3, 0xB0))),
+        font_weight: Some(FontWeight::NORMAL),
+        font_style: Some(FontStyle::Normal),
         ..Default::default()
     };
 
@@ -493,35 +485,75 @@ pub(super) fn render_rich_text(
                                 .as_deref()
                                 .unwrap_or(if item.indent == 0 { "•" } else { "◦" })
                                 .to_string();
-                            list = list.child(
+                            let mark_el = if resolved_style.expressive {
                                 div()
-                                    .flex()
-                                    .items_start()
-                                    .gap(px(7.))
-                                    .pl(px(item.indent as f32 * 16.0))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .min_w(px(12.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(t.c(t.t3))
-                                            .child(mark),
-                                    )
-                                    .child(div().flex_1().min_w_0().child(render_inline_md_element(
-                                        msg_id,
-                                        &format!("li{bi}-{ii}"),
-                                        place(bi, ii),
-                                        &item.children,
-                                        my_aliases,
-                                        known_names,
-                                        spoilers_shown,
-                                        look_for(first && ii == 0, last && ii + 1 == items.len()),
-                                        selection_scope,
-                                        t,
-                                        app,
-                                        cx,
-                                    ))),
+                                    .flex_none()
+                                    .min_w(px(12.))
+                                    .font_weight(if resolved_style.bold { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
+                                    .when(resolved_style.italic, |d| d.italic())
+                                    .text_color(t.c(resolved_style.accent))
+                                    .child(mark)
+                            } else {
+                                div()
+                                    .flex_none()
+                                    .min_w(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(t.c(t.t3))
+                                    .child(mark)
+                            };
+                            let is_first_item = first && ii == 0;
+                            let is_last_item = last && ii + 1 == items.len();
+                            let mut item_row = div()
+                                .flex()
+                                .items_start()
+                                .gap(px(6.))
+                                .pl(px(item.indent as f32 * 16.0));
+                            if is_first_item && !open.is_empty() {
+                                item_row = item_row.child(
+                                    div()
+                                        .flex_none()
+                                        .text_color(t.c(resolved_style.frame_color))
+                                        .child(open.trim().to_string()),
+                                );
+                            }
+                            let content_el = render_inline_md_element(
+                                msg_id,
+                                &format!("li{bi}-{ii}"),
+                                place(bi, ii),
+                                &item.children,
+                                my_aliases,
+                                known_names,
+                                spoilers_shown,
+                                look_for(false, is_last_item),
+                                selection_scope,
+                                t,
+                                app,
+                                cx,
                             );
+                            if is_last_item && let Some(ed) = inline_edited {
+                                item_row = item_row.child(mark_el).child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_baseline()
+                                        .gap_x(px(6.))
+                                        .child(div().min_w_0().child(content_el))
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .text_size(crate::theme::fsz(10.5))
+                                                .text_color(t.ca(t.t3, 0xB0))
+                                                .child(ed.trim().to_string()),
+                                        ),
+                                );
+                            } else {
+                                item_row = item_row
+                                    .child(mark_el)
+                                    .child(div().flex_1().min_w_0().child(content_el));
+                            }
+                            list = list.child(item_row);
                         }
                         col = col.child(list);
                     }
@@ -638,12 +670,29 @@ pub(super) fn render_rich_text(
                 .line_height(body_lh)
                 .text_color(t.c(t.t1))
                 .when_some(chat_font.clone(), |d, f| d.font(f));
+            let styled_piece = |seg: &str| -> AnyElement {
+                let hls = build_expressive_highlights(seg, persona, surfaces, style_view, t);
+                let st = if hls.is_empty() {
+                    StyledText::new(SharedString::from(seg.to_string()))
+                } else {
+                    StyledText::new(SharedString::from(seg.to_string())).with_highlights(hls)
+                };
+                div().min_w_0().child(st).into_any_element()
+            };
+            if let Some((pre, _)) = frame_glyphs && !pre.is_empty() {
+                row = row.child(
+                    div()
+                        .flex_none()
+                        .text_color(t.c(resolved_style.frame_color))
+                        .child(pre.to_string()),
+                );
+            }
             let mut cur = 0usize;
             for (ei, (s, e, ename, fid)) in custom_spans.into_iter().enumerate() {
                 if s > cur {
-                    let seg = text_owned[cur..s].to_string();
+                    let seg = &text_owned[cur..s];
                     if !seg.is_empty() {
-                        row = row.child(div().min_w_0().child(seg));
+                        row = row.child(styled_piece(seg));
                     }
                 }
                 let tip = format!(":{ename}:");
@@ -670,10 +719,28 @@ pub(super) fn render_rich_text(
                 cur = e;
             }
             if cur < text_owned.len() {
-                let tail = text_owned[cur..].to_string();
+                let tail = &text_owned[cur..];
                 if !tail.is_empty() {
-                    row = row.child(div().min_w_0().child(tail));
+                    row = row.child(styled_piece(tail));
                 }
+            }
+            if let Some((_, suf)) = frame_glyphs && !suf.is_empty() {
+                row = row.child(
+                    div()
+                        .flex_none()
+                        .text_color(t.c(resolved_style.frame_color))
+                        .child(suf.to_string()),
+                );
+            }
+            if let Some(ed) = inline_edited {
+                row = row.child(
+                    div()
+                        .flex_none()
+                        .ml(px(4.))
+                        .text_size(crate::theme::fsz(10.5))
+                        .text_color(t.ca(t.t3, 0xB0))
+                        .child(ed.trim().to_string()),
+                );
             }
             return row.into_any_element();
         }
@@ -774,19 +841,25 @@ pub(super) fn render_rich_text(
         } else {
             (text, base_highlights, sel_range, None)
         };
-    let (prefix_bytes, styled) = if let Some((pre, suf)) = frame_glyphs {
+    let edited_tail = inline_edited.unwrap_or("");
+    let (prefix_bytes, styled) = if frame_glyphs.is_some() || !edited_tail.is_empty() {
+        let (pre, suf) = frame_glyphs.unwrap_or(("", ""));
         let pre_len = pre.len();
-        let display = format!("{pre}{body_for_display}{suf}");
-        let mut combined: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(body_highlights.len() + 2);
+        let display = format!("{pre}{body_for_display}{suf}{edited_tail}");
+        let mut combined: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(body_highlights.len() + 3);
         if pre_len > 0 {
             combined.push((0..pre_len, frame_hs));
         }
         for (r, hs) in body_highlights {
             combined.push(((r.start + pre_len)..(r.end + pre_len), hs));
         }
+        let suf_start = pre_len + body_for_display.len();
+        let suf_end = suf_start + suf.len();
         if !suf.is_empty() {
-            let suf_start = pre_len + body_for_display.len();
-            combined.push((suf_start..display.len(), frame_hs));
+            combined.push((suf_start..suf_end, frame_hs));
+        }
+        if !edited_tail.is_empty() {
+            combined.push((suf_end..display.len(), edited_hs));
         }
         let shifted_sel = body_sel.map(|r| (r.start + pre_len)..(r.end + pre_len));
         let highlights = merge_selection_highlight(

@@ -9,6 +9,7 @@ pub(in super::super) fn add_message_words(
     t: ThemeTokens,
     w: Words,
     is_dm: bool,
+    follows: bool,
     my_aliases: &[String],
     known_mention_names: &[String],
     style_view: crate::profiles::ChatStyleView,
@@ -32,6 +33,7 @@ pub(in super::super) fn add_message_words(
         ),
         None => (clean_text.clone(), None),
     };
+    let inline_edited = (follows && m.edited).then(|| w.t(" (modifié)", " (edited)"));
     body_col = body_col.child(render_rich_text(
         mid,
         &shown_text,
@@ -41,6 +43,8 @@ pub(in super::super) fn add_message_words(
         m.persona.as_ref(),
         surfaces,
         style_view,
+        !follows,
+        inline_edited,
         is_dm && fold_toggle.is_none(),
         selection_scope,
         !is_dm,
@@ -496,6 +500,7 @@ pub(in super::super) fn add_message_text(
     t: ThemeTokens,
     w: Words,
     is_dm: bool,
+    follows: bool,
     text_channel_id: &String,
     my_aliases: &[String],
     known_mention_names: &[String],
@@ -632,6 +637,7 @@ pub(in super::super) fn add_message_text(
                 t,
                 w,
                 is_dm,
+                follows,
                 my_aliases,
                 known_mention_names,
                 style_view,

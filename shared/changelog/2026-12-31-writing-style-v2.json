@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "new",
+      "fr": "Nouveau style d'écriture à 4 onglets : 1 à 3 couleurs libres, signes perso devant et derrière, bouton Pause.",
+      "en": "New writing style editor with 4 tabs, 1 to 3 custom colors, before and after signs, and a Pause toggle.",
+      "es": "Nuevo editor de estilo de escritura con 4 pestañas, 1 a 3 colores libres, signos propios y botón de Pausa.",
+      "es-419": "Nuevo editor de estilo de escritura con 4 pestañas, 1 a 3 colores libres, signos propios y botón de Pausa.",
+      "pt": "Novo editor de estilo de escrita com 4 abas, 1 a 3 cores livres, sinais próprios e botão Pausar.",
+      "pt-PT": "Novo editor de estilo de escrita com 4 separadores, 1 a 3 cores livres, sinais próprios e botão Pausar.",
+      "de": "Neuer Schreibstil Editor mit 4 Tabs, 1 bis 3 freien Farben, eigenen Zeichen davor und danach sowie Pause.",
+      "ja": "4タブの文字スタイル画面に刷新し、自由な1〜3色、前後の独自記号、設定を保つ一時停止に対応しました。",
+      "zh-CN": "全新四标签文字样式编辑器上线，支持自由选择1至3种颜色、自定义前后符号与保留设置的暂停开关。",
+      "zh-TW": "全新四分頁文字樣式編輯器上線，支援自由選擇1至3種顏色、自訂前後符號與保留設定的暫停開關。",
+      "ar": "محرر جديد لنمط الكتابة بأربع علامات تبويب و1 إلى 3 ألوان حرة ورموز مخصصة وزر إيقاف مؤقت يحفظ إعداداتك."
+    },
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les listes numérotées, émojis de serveur et mention modifié gardent ton style ; le badge Aa fixe disparaît.",
+      "en": "Numbered lists, server emojis, and edited tags keep your style, and the fixed Aa bar badge is removed.",
+      "es": "Las listas numeradas, emojis del servidor y la marca de editado conservan tu estilo, sin botón fijo Aa.",
+      "es-419": "Las listas numeradas, emojis del servidor y la marca de editado conservan tu estilo, sin botón fijo Aa.",
+      "pt": "Listas numeradas, emojis do servidor e a marca de editado mantêm seu estilo, sem o botão fixo Aa.",
+      "pt-PT": "Listas numeradas, emojis do servidor e a marca de editado mantêm o teu estilo, sem o botão fixo Aa.",
+      "de": "Nummerierte Listen, Server Emojis und der Bearbeitet Hinweis behalten deinen Stil, ohne festes Aa Feld.",
+      "ja": "番号付きリスト、サーバー絵文字、編集済み表示がスタイルを維持し、入力バーの常設Aaバッジを削除しました。",
+      "zh-CN": "编号列表、服务器表情和已编辑标记现在会保持你的样式，并移除了输入栏常驻的 Aa 徽章。",
+      "zh-TW": "編號清單、伺服器表情與已編輯標記現在會保持你的樣式，並移除了輸入列常駐的 Aa 徽章。",
+      "ar": "تحافظ القوائم المرقمة ورموز الخادم ووسم التعديل على نمطك، كما أُزيلت شارة Aa الدائمة من شريط الكتابة."
+    }
+  ]
+}

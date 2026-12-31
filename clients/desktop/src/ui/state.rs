@@ -768,6 +768,13 @@ pub struct RooftopApp {
     /// Synced user profile (default profile with display name, avatar, mood, bio, color, bg, style).
     pub profiles: Vec<crate::profiles::Profile>,
     pub composer_style_override: Option<Option<crate::profiles::ChatStyle>>,
+    /// Writing Style v2 studio state (shared across composer `+` popover and Profile settings).
+    pub style_editor_tab: u8,
+    pub style_editor_color_slot: usize,
+    pub style_editor_mirror: bool,
+    pub style_editor_sign_side: u8,
+    pub style_editor_reader_open: bool,
+    pub style_editor_undo: Vec<Option<crate::profiles::ChatStyle>>,
     pub prof_alt_name_input: Entity<EditableTextState>,
     pub emoji_name_input: Entity<EditableTextState>,
     /// The open role's name, in the server settings' « Rôles ».

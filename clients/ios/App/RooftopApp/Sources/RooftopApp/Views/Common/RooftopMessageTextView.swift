@@ -209,13 +209,22 @@ public struct RooftopMessageTextView: View {
                     let itemOpen = (ii == 0) ? openGlyph : ""
                     let itemClose = (ii == items.count - 1) ? closeGlyph : ""
                     let marker = item.marker ?? (item.indent == 0 ? "•" : "◦")
-                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    let markerColor = resolved.expressive ? (Color(hexString: resolved.accent) ?? palette.textPrimary) : palette.textMuted
+                    let markerFont: Font = resolved.expressive
+                        ? RooftopMessageTextView.font(for: resolved.font, size: baseSize, bold: resolved.bold, italic: resolved.italic)
+                        : .ui(size: baseSize, weight: .semibold)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if !itemOpen.isEmpty {
+                            Text(itemOpen)
+                                .font(markerFont)
+                                .foregroundColor(Color(hexString: resolved.frameColor) ?? markerColor)
+                        }
                         Text(marker)
-                            .font(.ui(size: baseSize, weight: .semibold))
-                            .foregroundColor(palette.textMuted)
+                            .font(markerFont)
+                            .foregroundColor(markerColor)
                         Text(buildInlineAttributed(
                             item.children,
-                            openGlyph: itemOpen,
+                            openGlyph: "",
                             closeGlyph: itemClose,
                             baseSize: baseSize,
                             baseBold: false,
@@ -375,13 +384,15 @@ public struct RooftopMessageTextView: View {
                 return
             }
 
+            let stylePalette = RooftopChatStyleEngine.resolveStylePalette(persona?.style, primaryHex: persona?.color)
             let runs = RooftopChatStyleEngine.colorizeRun(
                 piece,
                 mode: resolved.mode,
                 primary: resolved.primary,
                 secondary: resolved.secondary,
                 isLight: palette.isLight,
-                surfaces: surfaces
+                surfaces: surfaces,
+                palette: stylePalette
             )
             for run in runs {
                 var part = AttributedString(run.text)

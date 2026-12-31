@@ -178,6 +178,7 @@ fun RooftopMessageText(
             revealedSpoilers = revealedSpoilers,
             spoilerCounter = spoilerCounter,
             mentionIndex = mentionIndex,
+            stylePalette = RooftopChatStyleEngine.resolveStylePalette(persona?.style, persona?.color),
         )
 
     fun style(color: Color, size: TextUnit = fontSize, line: TextUnit = lineHeight, weight: FontWeight? = null) =
@@ -226,19 +227,33 @@ fun RooftopMessageText(
                             val itemOpen = if (ii == 0) openGlyph else ""
                             val itemClose = if (ii == block.items.lastIndex) closeGlyph else ""
                             val marker = item.marker ?: if (item.indent == 0) "•" else "◦"
+                            val markerColor = if (resolved.expressive) parseStyleHex(resolved.accent, p.t1) else p.t3
+                            val markerWeight = if (resolved.expressive && resolved.bold) FontWeight.Bold else FontWeight.SemiBold
+                            val markerStyle = if (resolved.expressive && resolved.italic) FontStyle.Italic else FontStyle.Normal
                             Row(
                                 modifier = Modifier.padding(start = (item.indent * 16).dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
+                                if (itemOpen.isNotEmpty()) {
+                                    Text(
+                                        text = itemOpen,
+                                        color = parseStyleHex(resolved.frameColor, markerColor),
+                                        fontWeight = markerWeight,
+                                        fontStyle = markerStyle,
+                                        fontSize = fontSize,
+                                        lineHeight = lineHeight,
+                                    )
+                                }
                                 Text(
                                     text = marker,
-                                    color = p.t3,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = markerColor,
+                                    fontWeight = markerWeight,
+                                    fontStyle = markerStyle,
                                     fontSize = fontSize,
                                     lineHeight = lineHeight,
-                                    modifier = Modifier.padding(end = 7.dp),
+                                    modifier = Modifier.padding(end = 6.dp),
                                 )
-                                Words(words(item.children, itemOpen, itemClose), style(wordsColor))
+                                Words(words(item.children, "", itemClose), style(wordsColor))
                             }
                         }
                     }
@@ -374,6 +389,7 @@ private fun buildInlineAnnotated(
     revealedSpoilers: MutableMap<Int, Boolean>,
     spoilerCounter: IntArray,
     mentionIndex: MentionIndex = MentionIndex.EMPTY,
+    stylePalette: List<String> = emptyList(),
 ): AnnotatedString = buildAnnotatedString {
     val frameColor = parseStyleHex(resolved.frameColor, p.accentSoft)
     if (openGlyph.isNotEmpty()) {
@@ -438,7 +454,7 @@ private fun buildInlineAnnotated(
                         var last = 0
                         for (m in mentionIndex.findSpans(seg.text)) {
                             if (m.start > last) {
-                                appendColorizedText(seg.text.substring(last, m.start), resolved, surfaces, isLight, baseSpan, p)
+                                appendColorizedText(seg.text.substring(last, m.start), resolved, stylePalette, surfaces, isLight, baseSpan, p)
                             }
                             val mentionStyle = if (m.pingsMe) {
                                 baseSpan.copy(
@@ -462,7 +478,7 @@ private fun buildInlineAnnotated(
                             last = m.end
                         }
                         if (last < seg.text.length) {
-                            appendColorizedText(seg.text.substring(last), resolved, surfaces, isLight, baseSpan, p)
+                            appendColorizedText(seg.text.substring(last), resolved, stylePalette, surfaces, isLight, baseSpan, p)
                         }
                     }
                 }
@@ -526,6 +542,7 @@ private fun buildInlineAnnotated(
 private fun AnnotatedString.Builder.appendColorizedText(
     text: String,
     resolved: ResolvedMessageStyle,
+    stylePalette: List<String>,
     surfaces: List<String>,
     isLight: Boolean,
     baseSpan: SpanStyle,
@@ -544,6 +561,7 @@ private fun AnnotatedString.Builder.appendColorizedText(
         secondary = resolved.secondary,
         isLight = isLight,
         surfaces = surfaces,
+        palette = stylePalette.ifEmpty { null },
     )
     for (run in runs) {
         val col = run.color?.let { parseStyleHex(it, p.t1) }

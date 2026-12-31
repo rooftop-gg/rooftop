@@ -157,11 +157,18 @@ impl RooftopApp {
         }
     }
 
-    /// Back to a plain style, for the profile one writes with.
-    pub(in crate::ui) fn clear_writing_style(&mut self) {
-        let profile = self.active_profile_for_context().id.clone();
+    /// Non-destructive pause/resume: hides outgoing writing style without erasing saved colors, signs, or font.
+    pub(in crate::ui) fn toggle_pause_writing_style(&mut self) {
+        let profile = self.active_profile_for_context();
+        let mut st = self.effective_composer_style().unwrap_or_default();
+        st.paused = if st.paused == Some(true) { None } else { Some(true) };
+        let next = st.cleaned();
         self.composer_style_override = None;
-        self.save_profile_patch(&profile, serde_json::json!({ "style": null }));
+        let val = next
+            .as_ref()
+            .and_then(|s| serde_json::to_value(s).ok())
+            .unwrap_or(serde_json::Value::Null);
+        self.save_profile_patch(&profile.id, serde_json::json!({ "style": val }));
     }
 
     pub fn update_composer_style(&mut self, f: impl FnOnce(&mut crate::profiles::ChatStyle)) {

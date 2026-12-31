@@ -6,12 +6,13 @@ import { memberDisplayRole, roleDisplayName, stepIn } from '../../../../shared/r
 import { icon } from '../../icons'
 import { textButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
-import { bannerColor, BANNER_DEFAULT, BANNER_COLORS, bannerGradient } from '../../../../shared/banners'
+import { bannerColor, BANNER_DEFAULT, BANNER_COLORS, bannerGradient, hueColor, huePlace } from '../../../../shared/banners'
 import {
   DEFAULT_PROFILE_ID, presetAvatarIndex, type ChatStyleView, isChatStyleView, type ChatStyle, type Profile,
-  cleanChatStyle, type MessagePersona, personaFromProfile, type ChatFont, type ChatColorMode, type ChatFrame,
-  CHAT_FRAME_GLYPHS, hasExpressiveStyle, adaptTextColor, readableOn, STYLE_PRESETS, CHAT_COLOR_MODES,
-  defaultSecondaryColor, CHAT_FONTS, CHAT_FRAMES, colorizeRun, parseRpSegments, resolveStyleForView,
+  cleanChatStyle, cleanStyleSign, type MessagePersona, personaFromProfile, type ChatFont, type ChatColorMode,
+  CHAT_FRAME_GLYPHS, hasSavedStyle, adaptTextColor, readableOn, STYLE_PRESETS,
+  CHAT_EDITOR_COLOR_MODES, CHAT_EDITOR_FONTS, STYLE_MAX_COLORS, STYLE_MAX_SAVED, STYLE_SIGN_SYMBOLS,
+  colorizeRun, defaultSecondaryColor, mirrorStyleSign, parseRpSegments, resolveStyleForView, resolveStylePalette,
 } from '../../../../shared/profiles'
 import { decorateMsgBody, themeChatSurfaces } from '../../chatstyle-ui'
 import { botPillEl, early26PillEl, o4bPillEl, teamPillEl, werewolfPillEl } from '../../roles-ui'
@@ -458,11 +459,6 @@ export function fontLabel(f: ChatFont): string {
 export function modeLabel(m: ChatColorMode): string {
   return m === 'solid' ? t.styleModeSolid : m === 'alt_char' ? t.styleModeAltChar : m === 'alt_word' ? t.styleModeAltWord : m === 'gradient' ? t.styleModeGradient : m === 'pill' ? t.styleModePill : t.styleModePlain
 }
-export function frameLabel(f: ChatFrame): string {
-  if (f === 'none') return t.styleFrameNone
-  const [open, close] = CHAT_FRAME_GLYPHS[f]
-  return `${open}abc${close}`.trim()
-}
 
 // Keep the native textarea for selection, spellcheck and IME, and render multicolor runs
 // in-place behind transparent ink with identical font metrics and inline frame glyphs (zero layout shift).
@@ -560,7 +556,8 @@ export function paintDraftStyle({ field: input, dress: { box, layer } }: Compose
       remainingPerChar -= Array.from(head).length
     }
     if (head) {
-      for (const run of colorizeRun(head, resolved.mode, resolved.primary, resolved.secondary, light, surfaces)) {
+      const pal = resolveStylePalette(style, composerPersona?.color)
+      for (const run of colorizeRun(head, resolved.mode, resolved.primary, resolved.secondary, light, surfaces, pal)) {
         if (!run.color) {
           frag.append(document.createTextNode(run.text))
         } else {
@@ -630,19 +627,16 @@ function dressField(say: Composer, prof: Profile, style: ChatStyle | undefined, 
   say.size()
 }
 
-/** The colour of what is written in this style, on the bar; empty for a plain one. */
-export function adaptedStyleColor(style: ChatStyle | undefined): string {
-  if (!hasExpressiveStyle(style)) return ''
-  const isLight = isLightTheme()
-  return adaptTextColor(activeProfileForContext().color, isLight, isLight ? '#CAC3DC' : '#26262E', 5.0)
-}
-/** The writing style taken off, here and for the next time. */
-export function clearStyle(): void {
-  friendsProfileState.composerStyleOverride = null
-  home.saveProfile({ id: activeProfileForContext().id, style: null })
+export function togglePauseStyle(): void {
+  const prof = activeProfileForContext()
+  const cur = activeMessageStyle(prof) ?? {}
+  const next = cleanChatStyle({ ...cur, paused: cur.paused ? undefined : true }) ?? null
+  friendsProfileState.composerStyleOverride = next
+  if (accountState.account.signedIn) home.saveProfile({ id: prof.id, style: next })
   sound('tick')
   paintStyle()
 }
+
 /** The style chosen, on every field one writes in and in their bars. */
 export function paintStyle(): void {
   const prof = activeProfileForContext()
@@ -689,6 +683,7 @@ function renderPreviewBubble(profile: Profile, style: ChatStyle | undefined, sam
       names: [],
       skipMentions: true,
       style: { persona, view: 'full', isLight, surfaces },
+      showFrames: false,
     })
     fLine.append(gutter, fBody)
     stage.append(fLine)
@@ -730,52 +725,507 @@ export function renderDualStudioPreview(profile: Profile, style: ChatStyle | und
   wrap.append(rpStrip)
   return wrap
 }
-/** The ready-made styles, one press each; one still to win in a game says how instead. */
-export function stylePresetChips(style: ChatStyle | undefined, color: string, pick: (preset: (typeof STYLE_PRESETS)[number], style: ChatStyle | undefined) => void): HTMLElement {
-  const row = make('div', 'prof-presets-row')
-  const curClean = cleanChatStyle(style)
-  const hasO4bReward = Boolean(
-    me()?.o4b || home.inventory.badges.some((b) => b.id === 'o4b'),
-  )
-  const hasWolfReward = Boolean(
-    me()?.werewolf || home.inventory.badges.some((b) => b.id === 'werewolf'),
-  )
-  const hasO4bCrate = !hasO4bReward && home.inventory.crates.some((c) => c.rewardId === 'o4b' && !c.openedAt)
-  const hasWolfCrate = !hasWolfReward && home.inventory.crates.some((c) => c.rewardId === 'werewolf' && !c.openedAt)
-  for (const pr of STYLE_PRESETS) {
-    const locked = (pr.rewardGame === 'out-4-blood' && !hasO4bReward)
-      || (pr.rewardGame === 'werewolf' && !hasWolfReward)
-    const pendingCrate = (pr.rewardGame === 'out-4-blood' && hasO4bCrate)
-      || (pr.rewardGame === 'werewolf' && hasWolfCrate)
-    if (locked && !pendingCrate) continue
-    const lockGameName = pr.rewardGame === 'werewolf' ? 'Werewolf' : 'Out 4 Blood'
-    const lockMsg = tr(
-      `Ouvre ton coffre ${lockGameName} dans Inventaire & Loots pour activer ce style.`,
-      `Open your ${lockGameName} crate in Loot & Inventory to equip this style.`,
-    )
-    const prStyle = pr.style ? cleanChatStyle(pr.style) : undefined
-    const sameStyle = JSON.stringify(curClean ?? null) === JSON.stringify(prStyle ?? null)
-    const sameColor = !pr.color || color.toUpperCase() === pr.color.toUpperCase()
-    const on = !locked && sameStyle && sameColor
-    const chip = make('button', `b b-soft b-sm prof-preset-chip${on ? ' on' : ''}${locked ? ' is-locked' : ''}`)
-    chip.type = 'button'
-    if (locked) {
-      chip.title = lockMsg
-      const lk = make('span', 'prof-preset-lock')
-      lk.innerHTML = icon('lock')
-      chip.append(lk, make('span', '', pr[lang]))
-    } else {
-      const dot = make('i', 'prof-preset-dot')
-      dot.style.background = pr.color ?? color
-      chip.append(dot, make('span', '', pr[lang]))
+
+type StyleEditorTab = 'colors' | 'signs' | 'text' | 'styles'
+interface SavedStyleEntry { name: string; style: ChatStyle }
+const SAVED_STYLES_KEY = 'rooftop.savedStyles.v2'
+const styleUiState = {
+  tab: 'colors' as StyleEditorTab,
+  colorSlot: 0,
+  mirror: true,
+  signSide: 'prefix' as 'prefix' | 'suffix',
+  readerOpen: false,
+  undo: [] as Array<ChatStyle | null>,
+}
+
+function loadSavedStyles(): SavedStyleEntry[] {
+  try {
+    const raw = JSON.parse(kept.get(SAVED_STYLES_KEY) || '[]')
+    if (!Array.isArray(raw)) return []
+    const out: SavedStyleEntry[] = []
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue
+      const st = cleanChatStyle((item as { style?: unknown }).style)
+      const nm = typeof (item as { name?: unknown }).name === 'string' ? (item as { name: string }).name.trim().slice(0, 20) : ''
+      if (st && nm) out.push({ name: nm, style: st })
+      if (out.length >= STYLE_MAX_SAVED) break
     }
-    chip.addEventListener('click', () => {
-      if (locked) showNoticeToast(lockMsg, 'info')
-      else pick(pr, prStyle)
-    })
-    row.append(chip)
+    return out
+  } catch {
+    return []
   }
-  return row
+}
+
+function saveSavedStyles(list: SavedStyleEntry[]): void {
+  kept.set(SAVED_STYLES_KEY, JSON.stringify(list.slice(0, STYLE_MAX_SAVED)))
+}
+
+/** Shared Writing Style v2 4-tab studio (used in BOTH Settings > Profile and the composer `+` popover). */
+export function renderStyleStudioV2(opts: {
+  profile: Profile
+  style: ChatStyle | undefined
+  onCommit: (next: ChatStyle | null) => void
+  onRedraw: () => void
+  showReaderToggle?: boolean
+}): HTMLElement {
+  const { profile, onCommit, onRedraw } = opts
+  const curStyle: ChatStyle = { ...(cleanChatStyle(opts.style) ?? {}) }
+  const root = make('div', 'stylev2-root')
+
+  const commitWithUndo = (next: ChatStyle | null) => {
+    styleUiState.undo.push(cleanChatStyle(curStyle) ?? null)
+    if (styleUiState.undo.length > 20) styleUiState.undo.shift()
+    onCommit(next)
+    sound('tick')
+    onRedraw()
+  }
+
+  const mutate = (fn: (st: ChatStyle) => void) => {
+    const next: ChatStyle = { ...curStyle, colors: curStyle.colors ? [...curStyle.colors] : undefined }
+    fn(next)
+    commitWithUndo(cleanChatStyle(next) ?? null)
+  }
+
+  const ensurePal = (st: ChatStyle): string[] => {
+    const pal = resolveStylePalette(st, profile.color)
+    st.colors = [...pal]
+    delete st.color2
+    return st.colors
+  }
+
+  // Optional collapsible reader view bar (toggled by header eye button)
+  if (opts.showReaderToggle && styleUiState.readerOpen) {
+    const rBox = make('div', 'stylepop-reader stylev2-reader')
+    const rHead = make('div', 'stylepop-reader-head')
+    rHead.append(
+      make('small', 'stylepop-lbl', tr('Styles des autres', "Others' styles")),
+      make('span', 'stylepop-reader-note', tr('Lecture seule', 'Your view only')),
+    )
+    const rRow = make('div', 'stylepop-row')
+    const curView = readerStyleView()
+    const views: Array<[ChatStyleView, string]> = [
+      ['full', t.styleViewFull],
+      ['subtle', t.styleViewSubtle],
+      ['sober', t.styleViewSober],
+    ]
+    for (const [view, label] of views) {
+      const b = make('button', `b b-soft b-sm stylepop-view-btn${curView === view ? ' on' : ''}`, label)
+      b.type = 'button'
+      b.setAttribute('aria-pressed', curView === view ? 'true' : 'false')
+      b.addEventListener('click', () => { setReaderStyleView(view); sound('tick'); onRedraw() })
+      rRow.append(b)
+    }
+    rBox.append(rHead, rRow)
+    root.append(rBox)
+  }
+
+  // 4-Tab Bar (Couleurs · Signes · Texte · Styles)
+  const tabs = make('div', 'stylev2-tabs')
+  const tabDefs: Array<[StyleEditorTab, string]> = [
+    ['colors', tr('Couleurs', 'Colors')],
+    ['signs', tr('Signes', 'Signs')],
+    ['text', tr('Texte', 'Text')],
+    ['styles', tr('Styles', 'Styles')],
+  ]
+  for (const [id, lbl] of tabDefs) {
+    const b = make('button', `stylev2-tab${styleUiState.tab === id ? ' on' : ''}`, lbl)
+    b.type = 'button'
+    b.addEventListener('click', () => { styleUiState.tab = id; onRedraw() })
+    tabs.append(b)
+  }
+  root.append(tabs)
+
+  const body = make('div', 'stylev2-body')
+  const palette = resolveStylePalette(curStyle, profile.color)
+
+  if (styleUiState.tab === 'colors') {
+    const activeSlot = Math.min(styleUiState.colorSlot, palette.length - 1)
+    const activeHex = palette[activeSlot] ?? bannerColor(profile.color)
+
+    const pHead = make('div', 'stylev2-sec-head')
+    pHead.append(
+      make('small', 'stylepop-lbl', tr("Couleurs d'écriture (1 à 3)", 'Writing colors (1 to 3)')),
+      make('span', 'stylepop-reader-note', tr('Bannière intacte', 'Banner untouched')),
+    )
+    body.append(pHead)
+
+    const slots = make('div', 'stylev2-slots')
+    palette.forEach((hex, idx) => {
+      const slot = make('div', `stylev2-slot${idx === activeSlot ? ' on' : ''}`)
+      const dot = make('i', 'stylev2-slot-dot')
+      dot.style.background = hex
+      slot.append(dot, make('b', '', `C${idx + 1}`))
+      if (palette.length > 1) {
+        const del = make('button', 'stylev2-slot-del', '×')
+        del.type = 'button'
+        del.title = tr('Retirer', 'Remove')
+        del.addEventListener('click', (e) => {
+          e.stopPropagation()
+          mutate((st) => {
+            const pal = ensurePal(st)
+            if (pal.length > 1) pal.splice(idx, 1)
+            styleUiState.colorSlot = Math.min(styleUiState.colorSlot, pal.length - 1)
+            if (pal.length === 1 && (st.mode === 'gradient' || st.mode === 'alt_word' || st.mode === 'alt_char')) {
+              st.mode = 'solid'
+            }
+          })
+        })
+        slot.append(del)
+      }
+      slot.addEventListener('click', () => { styleUiState.colorSlot = idx; onRedraw() })
+      slots.append(slot)
+    })
+    if (palette.length < STYLE_MAX_COLORS) {
+      const add = textButton('b b-soft b-sm stylev2-add', tr('+ Couleur', '+ Color'), () => {
+        mutate((st) => {
+          const pal = ensurePal(st)
+          const pool = ['#34E58C', '#38BDF8', '#9E92FF', '#F6D277', '#EC4899']
+          const pick = pool.find((c) => !pal.includes(c)) ?? defaultSecondaryColor(pal[0]!)
+          pal.push(pick)
+          styleUiState.colorSlot = pal.length - 1
+          delete st.paused
+          if (!st.mode || st.mode === 'plain' || st.mode === 'solid') st.mode = 'gradient'
+        })
+      })
+      slots.append(add)
+    }
+    if (palette.length > 1) {
+      const sw = textButton('b b-soft b-sm stylev2-swap', '⇄', () => {
+        mutate((st) => {
+          const pal = ensurePal(st)
+          const first = pal.shift()
+          if (first) pal.push(first)
+        })
+      })
+      sw.title = tr('Faire tourner les couleurs', 'Rotate colors')
+      slots.append(sw)
+    }
+    body.append(slots)
+
+    // 12 quick swatches + free rainbow hue slider
+    const swRow = make('div', 'stylepop-swatches stylev2-swatches')
+    for (const c of BANNER_COLORS.slice(0, 12)) {
+      const on = c.hex === activeHex
+      const sw = make('button', `stylepop-swatch${on ? ' on' : ''}`)
+      sw.type = 'button'
+      sw.style.background = c.hex
+      sw.innerHTML = icon('check')
+      sw.title = c[lang]
+      sw.addEventListener('click', () => {
+        mutate((st) => {
+          const pal = ensurePal(st)
+          pal[activeSlot] = c.hex
+          delete st.paused
+          if (!st.mode || st.mode === 'plain') st.mode = 'solid'
+        })
+      })
+      swRow.append(sw)
+    }
+    body.append(swRow)
+
+    const hueWrap = make('div', 'stylev2-hue-row')
+    const hue = make('input', 'stylev2-hue') as HTMLInputElement
+    hue.type = 'range'
+    hue.min = '0'
+    hue.max = '360'
+    hue.value = String(Math.round(huePlace(activeHex) * 360))
+    const hexTag = make('span', 'stylev2-hex', activeHex)
+    hue.addEventListener('change', () => {
+      const picked = hueColor(Number(hue.value) / 360)
+      mutate((st) => {
+        const pal = ensurePal(st)
+        pal[activeSlot] = picked
+        delete st.paused
+        if (!st.mode || st.mode === 'plain') st.mode = 'solid'
+      })
+    })
+    hue.addEventListener('input', () => { hexTag.textContent = hueColor(Number(hue.value) / 360) })
+    hueWrap.append(hue, hexTag)
+    body.append(hueWrap)
+
+    // 3 clean color rhythms (Uni / Dégradé / Par mot)
+    body.append(make('small', 'stylepop-lbl', tr('Rendu couleur', 'Color style')))
+    const modeRow = make('div', 'stylev2-rhythm')
+    const modeLabels: Record<string, string> = {
+      solid: tr('Uni', 'Solid'),
+      gradient: tr('Dégradé', 'Gradient'),
+      alt_word: tr('Par mot', 'By word'),
+    }
+    for (const m of CHAT_EDITOR_COLOR_MODES) {
+      const on = (curStyle.mode ?? 'plain') === m
+      const b = textButton(`b b-soft b-sm${on ? ' on' : ''}`, modeLabels[m] ?? modeLabel(m), () => {
+        mutate((st) => {
+          const pal = ensurePal(st)
+          if ((m === 'gradient' || m === 'alt_word') && pal.length < 2) {
+            pal.push(defaultSecondaryColor(pal[0]!))
+          }
+          st.mode = m
+          delete st.paused
+        })
+      })
+      modeRow.append(b)
+    }
+    body.append(modeRow)
+  } else if (styleUiState.tab === 'signs') {
+    const sHead = make('div', 'stylev2-sec-head')
+    sHead.append(
+      make('small', 'stylepop-lbl', tr('Tes propres signes', 'Your own signs')),
+      make('span', 'stylepop-reader-note', tr('1 par côté · 1× par bloc', '1 per side · once per group')),
+    )
+    body.append(sHead)
+
+    const pair = make('div', 'stylev2-signs-pair')
+    const mkInput = (side: 'prefix' | 'suffix', label: string, val: string) => {
+      const wrap = make('label', 'stylev2-sign-box')
+      wrap.append(make('span', 'stylev2-sign-lbl', label))
+      const inp = make('input', 'stylev2-sign-in') as HTMLInputElement
+      inp.type = 'text'
+      inp.maxLength = 4
+      inp.placeholder = '✦'
+      inp.value = val
+      inp.addEventListener('focus', () => { styleUiState.signSide = side })
+      inp.addEventListener('input', () => {
+        const cleaned = cleanStyleSign(inp.value) ?? ''
+        inp.value = cleaned
+        mutate((st) => {
+          delete st.frame
+          delete st.paused
+          if (side === 'prefix') {
+            st.prefix = cleaned || undefined
+            if (styleUiState.mirror) st.suffix = cleaned ? mirrorStyleSign(cleaned) : undefined
+          } else {
+            styleUiState.mirror = false
+            st.suffix = cleaned || undefined
+          }
+        })
+      })
+      wrap.append(inp)
+      return wrap
+    }
+    pair.append(
+      mkInput('prefix', tr('Devant', 'Before'), curStyle.prefix ?? ''),
+      make('span', 'stylev2-signs-mid', tr('texte', 'text')),
+      mkInput('suffix', tr('Derrière', 'After'), curStyle.suffix ?? ''),
+    )
+    body.append(pair)
+
+    const mirBtn = make('button', `b b-soft b-sm stylev2-mirror${styleUiState.mirror ? ' on' : ''}`)
+    mirBtn.type = 'button'
+    mirBtn.textContent = styleUiState.mirror
+      ? tr('Miroir auto : ON (« → » · ✦ → ✦)', 'Auto-mirror: ON (« → » · ✦ → ✦)')
+      : tr('Miroir auto : OFF', 'Auto-mirror: OFF')
+    mirBtn.addEventListener('click', () => {
+      styleUiState.mirror = !styleUiState.mirror
+      if (styleUiState.mirror && curStyle.prefix) {
+        mutate((st) => { st.suffix = mirrorStyleSign(st.prefix!) })
+      } else {
+        onRedraw()
+      }
+    })
+    body.append(mirBtn)
+
+    const tray = make('div', 'stylev2-sym-tray')
+    for (const sym of STYLE_SIGN_SYMBOLS) {
+      const on = curStyle.prefix === sym || curStyle.suffix === sym
+      const b = textButton(`b b-soft b-sm stylev2-sym${on ? ' on' : ''}`, sym, () => {
+        mutate((st) => {
+          delete st.frame
+          delete st.paused
+          if (styleUiState.mirror) {
+            st.prefix = sym
+            st.suffix = mirrorStyleSign(sym)
+          } else if (styleUiState.signSide === 'suffix') {
+            st.suffix = sym
+          } else {
+            st.prefix = sym
+          }
+        })
+      })
+      tray.append(b)
+    }
+    body.append(tray)
+
+    body.append(make('small', 'stylepop-lbl', tr('Couleur des signes', 'Sign color')))
+    const scRow = make('div', 'stylepop-chips')
+    scRow.append(textButton(`b b-soft b-sm${curStyle.signColor === undefined ? ' on' : ''}`, 'Auto', () => {
+      mutate((st) => { delete st.signColor })
+    }))
+    palette.forEach((hex, idx) => {
+      const on = curStyle.signColor === idx
+      const btn = make('button', `b b-soft b-sm stylev2-sc${on ? ' on' : ''}`)
+      btn.type = 'button'
+      const dot = make('i', 'stylev2-sc-dot')
+      dot.style.background = hex
+      btn.append(dot, make('span', '', `C${idx + 1}`))
+      btn.addEventListener('click', () => mutate((st) => { st.signColor = idx }))
+      scRow.append(btn)
+    })
+    scRow.append(textButton('b b-quiet b-sm', tr('Aucun', 'None'), () => {
+      mutate((st) => { delete st.prefix; delete st.suffix; delete st.frame })
+    }))
+    body.append(scRow)
+  } else if (styleUiState.tab === 'text') {
+    body.append(make('small', 'stylepop-lbl', tr("Police d'écriture", 'Font')))
+    const fontGrid = make('div', 'stylev2-fonts')
+    for (const f of CHAT_EDITOR_FONTS) {
+      const on = (curStyle.font ?? 'modern') === f
+      const b = textButton(`b b-soft b-sm cs-font-${f}${on ? ' on' : ''}`, fontLabel(f), () => {
+        mutate((st) => { st.font = f === 'modern' ? undefined : f; delete st.paused })
+      })
+      fontGrid.append(b)
+    }
+    body.append(fontGrid)
+
+    body.append(make('small', 'stylepop-lbl', tr('Format permanent', 'Permanent format')))
+    const fmtRow = make('div', 'stylev2-fmts')
+    fmtRow.append(
+      textButton(`b b-soft b-sm stylepop-fmt fmt-bold${curStyle.bold ? ' on' : ''}`, t.styleBold, () => {
+        mutate((st) => { st.bold = st.bold ? undefined : true; delete st.paused })
+      }),
+      textButton(`b b-soft b-sm stylepop-fmt fmt-italic${curStyle.italic ? ' on' : ''}`, t.styleItalic, () => {
+        mutate((st) => { st.italic = st.italic ? undefined : true; delete st.paused })
+      }),
+    )
+    body.append(
+      fmtRow,
+      make('span', 'stylepop-reader-help', tr(
+        'Souligné et barré restent ponctuels dans un message.',
+        'Underline and strike stay per-message in Markdown.',
+      )),
+    )
+  } else {
+    // Tab 4: My Saved Styles (max 3) + Remix + Clean Inspirations
+    body.append(make('small', 'stylepop-lbl', tr('Mes styles sauvegardés (max 3)', 'My saved styles (max 3)')))
+    const saved = loadSavedStyles()
+    const svGrid = make('div', 'stylev2-saved')
+    saved.forEach((entry, idx) => {
+      const cardEl = make('div', 'stylev2-saved-card')
+      const dot = make('i', 'prof-preset-dot')
+      dot.style.background = entry.style.colors?.[0] ?? profile.color
+      const lbl = make('span', '', entry.name)
+      const del = make('button', 'stylev2-slot-del', '×')
+      del.type = 'button'
+      del.addEventListener('click', (e) => {
+        e.stopPropagation()
+        saved.splice(idx, 1)
+        saveSavedStyles(saved)
+        onRedraw()
+      })
+      cardEl.append(dot, lbl, del)
+      cardEl.addEventListener('click', () => {
+        const next = { ...entry.style }
+        delete next.paused
+        commitWithUndo(cleanChatStyle(next) ?? null)
+      })
+      svGrid.append(cardEl)
+    })
+    if (saved.length < STYLE_MAX_SAVED) {
+      const add = textButton('b b-soft b-sm stylev2-saved-add', tr('+ Sauver', '+ Save'), () => {
+        const snap = cleanChatStyle({ ...curStyle, paused: undefined })
+        if (!snap) return
+        saved.push({ name: `Style ${saved.length + 1}`, style: snap })
+        saveSavedStyles(saved)
+        sound('tick')
+        onRedraw()
+      })
+      svGrid.append(add)
+    }
+    body.append(svGrid)
+
+    const remix = textButton('b b-soft b-sm stylev2-remix', tr('Remix harmonieux (garde tes signes)', 'Harmonious remix (keeps signs)'), () => {
+      mutate((st) => {
+        const base = Math.random()
+        const count = Math.random() > 0.45 ? 3 : 2
+        const spread = 0.11 + Math.random() * 0.1
+        st.colors = Array.from({ length: count }, (_, i) => hueColor((base + i * spread) % 1))
+        delete st.color2
+        st.mode = Math.random() > 0.35 ? 'gradient' : 'alt_word'
+        delete st.paused
+      })
+    })
+    body.append(remix)
+
+    const iHead = make('div', 'stylev2-sec-head')
+    iHead.append(
+      make('small', 'stylepop-lbl', tr('Inspirations', 'Inspirations')),
+      make('span', 'stylepop-reader-note', tr('Bannière intacte', 'Banner untouched')),
+    )
+    body.append(iHead)
+
+    const inspRow = make('div', 'prof-presets-row')
+    const hasO4b = Boolean(me()?.o4b || home.inventory.badges.some((b) => b.id === 'o4b'))
+    const hasWolf = Boolean(me()?.werewolf || home.inventory.badges.some((b) => b.id === 'werewolf'))
+    for (const pr of STYLE_PRESETS) {
+      if (pr.id === 'altchar' || pr.id === 'pill') continue
+      if (pr.rewardGame === 'out-4-blood' && !hasO4b) continue
+      if (pr.rewardGame === 'werewolf' && !hasWolf) continue
+      const chip = make('button', 'b b-soft b-sm prof-preset-chip')
+      chip.type = 'button'
+      const dot = make('i', 'prof-preset-dot')
+      dot.style.background = pr.color ?? profile.color
+      chip.append(dot, make('span', '', pr[lang]))
+      chip.addEventListener('click', () => {
+        if (pr.id === 'clean') {
+          commitWithUndo(null)
+          return
+        }
+        const next: ChatStyle = { ...(pr.style ?? {}) }
+        const cols: string[] = []
+        if (pr.color) cols.push(pr.color)
+        if (next.color2) cols.push(next.color2)
+        if (cols.length) { next.colors = cols; delete next.color2 }
+        if (next.frame && next.frame !== 'none') {
+          const [o, c] = CHAT_FRAME_GLYPHS[next.frame]
+          next.prefix = cleanStyleSign(o)
+          next.suffix = cleanStyleSign(c)
+          delete next.frame
+        }
+        delete next.underline
+        delete next.strike
+        commitWithUndo(cleanChatStyle(next) ?? null)
+      })
+      inspRow.append(chip)
+    }
+    body.append(inspRow)
+  }
+
+  root.append(body)
+  return root
+}
+
+/** Header action buttons shared across Popover & Settings (Undo, optional Reader eye, Pause/Resume). */
+export function renderStyleHeaderActions(opts: {
+  style: ChatStyle | undefined
+  onCommit: (next: ChatStyle | null) => void
+  onRedraw: () => void
+  showReaderToggle?: boolean
+}): HTMLElement {
+  const wrap = make('div', 'stylev2-actions')
+  const paused = opts.style?.paused === true
+  if (styleUiState.undo.length) {
+    wrap.append(textButton('b b-quiet b-sm', '↶', () => {
+      const prev = styleUiState.undo.pop() ?? null
+      opts.onCommit(prev)
+      sound('tick')
+      opts.onRedraw()
+    }))
+  }
+  if (opts.showReaderToggle) {
+    const rBtn = make('button', `b b-soft b-sm stylev2-eye${styleUiState.readerOpen ? ' on' : ''}`)
+    rBtn.type = 'button'
+    const ico = make('i', 'sbox-ico')
+    ico.innerHTML = icon('eye')
+    rBtn.append(ico, make('span', '', tr('Lecture', 'View')))
+    rBtn.addEventListener('click', () => { styleUiState.readerOpen = !styleUiState.readerOpen; opts.onRedraw() })
+    wrap.append(rBtn)
+  }
+  if (hasSavedStyle(opts.style)) {
+    wrap.append(textButton(`b b-soft b-sm${paused ? ' on' : ''}`, paused ? tr('Reprendre', 'Resume') : tr('Pause', 'Pause'), () => {
+      togglePauseStyle()
+      opts.onRedraw()
+    }))
+  }
+  return wrap
 }
 
 /** The writing style, tried on the words of the composer it was opened from. */
@@ -787,158 +1237,35 @@ export function openStyleMenu(view: TalkView, btn: Element): void {
     const paintPop = () => {
       content.replaceChildren()
       const prof = activeProfileForContext()
-      const curStyle: ChatStyle = { ...(activeMessageStyle(prof) ?? {}) }
+      const curStyle = activeMessageStyle(prof)
       const isLight = isLightTheme()
 
-      const setStyle = (patch: Partial<ChatStyle> | null) => {
-        const next = patch === null ? null : (cleanChatStyle({ ...curStyle, ...patch }) ?? null)
+      const commit = (next: ChatStyle | null) => {
         friendsProfileState.composerStyleOverride = next
         if (accountState.account.signedIn) home.saveProfile({ id: prof.id, style: next })
         paintStyle()
-        paintPop()
       }
 
       const head = make('div', 'stylepop-head')
-      head.append(make('b', '', t.styleComposerTitle))
-      if (friendsProfileState.composerStyleOverride || hasExpressiveStyle(curStyle)) {
-        const reset = textButton('b b-quiet b-sm', t.profileStyleReset, () => {
-          clearStyle()
-          paintPop()
-        })
-        head.append(reset)
-      }
+      head.append(
+        make('b', '', t.styleComposerTitle),
+        renderStyleHeaderActions({ style: curStyle, onCommit: commit, onRedraw: paintPop, showReaderToggle: true }),
+      )
       content.append(head)
 
-      // 1) Live inline preview (avatar + colored name + tint wash + inline deco)
       const typed = view.say.field.value.trim()
-      content.append(renderPreviewBubble(prof, activeMessageStyle(prof), typed || t.profileStylePreviewText))
+      const sticky = make('div', 'stylev2-sticky')
+      sticky.append(renderPreviewBubble(prof, curStyle, typed || t.profileStylePreviewText))
+      content.append(sticky)
 
-      // 3) 1-click Quick Styles (bridges RP & mIRC/MSN immediately!)
-      const preRow = stylePresetChips(curStyle, prof.color, (pr, style) => {
-        friendsProfileState.composerStyleOverride = undefined
-        if (prof.default && pr.color) kept.set(PROFILE_BANNER, bannerColor(pr.color))
-        home.saveProfile({ id: prof.id, style: style ?? null, ...(pr.color ? { color: pr.color } : {}) })
-        sound('tick')
-        paintStyle()
-        paintPop()
-      })
-      content.append(make('small', 'stylepop-lbl', t.profileStylePresets), preRow)
+      content.append(renderStyleStudioV2({
+        profile: prof,
+        style: curStyle,
+        onCommit: commit,
+        onRedraw: paintPop,
+        showReaderToggle: true,
+      }))
 
-      // 4) Main color (12 quick swatches)
-      const c1Row = make('div', 'stylepop-swatches')
-      const curMain = bannerColor(prof.color)
-      for (const c of BANNER_COLORS.slice(0, 12)) {
-        const on = c.hex === curMain
-        const sw = make('button', `stylepop-swatch${on ? ' on' : ''}`)
-        sw.type = 'button'
-        sw.style.background = c.hex
-        sw.innerHTML = icon('check')
-        sw.title = c[lang]
-        sw.addEventListener('click', () => {
-          if (prof.default) kept.set(PROFILE_BANNER, c.hex)
-          home.saveProfile({ id: prof.id, color: c.hex })
-          sound('tick')
-          paintStyle()
-          paintPop()
-        })
-        c1Row.append(sw)
-      }
-      content.append(make('small', 'stylepop-lbl', t.profileBanner), c1Row)
-
-      // 5) Format toggles (WYSIWYG B / I / U / S)
-      const fmtRow = make('div', 'stylepop-row')
-      const fmtBtns: Array<[keyof Pick<ChatStyle, 'bold' | 'italic' | 'underline' | 'strike'>, string, string]> = [
-        ['bold', 'B', t.styleBold],
-        ['italic', 'I', t.styleItalic],
-        ['underline', 'U', t.styleUnderline],
-        ['strike', 'S', t.styleStrike],
-      ]
-      for (const [key, glyph, label] of fmtBtns) {
-        const b = textButton(`b b-soft b-sm stylepop-fmt fmt-${key}${curStyle[key] ? ' on' : ''}`, glyph, () => { sound('tick'); setStyle({ [key]: !curStyle[key] }) })
-        b.title = label
-        fmtRow.append(b)
-      }
-      content.append(fmtRow)
-
-      // 6) Color rhythm modes (+ 2nd color swatches when alternating/gradient)
-      const modeGrid = make('div', 'stylepop-chips')
-      for (const m of CHAT_COLOR_MODES) {
-        const on = (curStyle.mode ?? 'plain') === m
-        const b = textButton(`b b-soft b-sm${on ? ' on' : ''}`, modeLabel(m), () => { sound('tick'); setStyle({ mode: m, ...(m === 'alt_char' || m === 'alt_word' || m === 'gradient' ? { color2: curStyle.color2 ?? defaultSecondaryColor(prof.color) } : {}) }) })
-        modeGrid.append(b)
-      }
-      content.append(make('small', 'stylepop-lbl', t.profileStyleMode), modeGrid)
-
-      if (curStyle.mode === 'alt_char' || curStyle.mode === 'alt_word' || curStyle.mode === 'gradient') {
-        const c2Row = make('div', 'stylepop-swatches')
-        const curC2 = bannerColor(curStyle.color2 ?? defaultSecondaryColor(prof.color))
-        for (const c of BANNER_COLORS.slice(0, 12)) {
-          const on = c.hex === curC2
-          const sw = make('button', `stylepop-swatch${on ? ' on' : ''}`)
-          sw.type = 'button'
-          sw.style.background = c.hex
-          sw.innerHTML = icon('check')
-          sw.title = c[lang]
-          sw.addEventListener('click', () => { sound('tick'); setStyle({ color2: c.hex }) })
-          c2Row.append(sw)
-        }
-        content.append(make('small', 'stylepop-lbl', t.profileStyleColor2), c2Row)
-      }
-
-      // 7) Fonts
-      const fontGrid = make('div', 'stylepop-chips')
-      for (const f of CHAT_FONTS) {
-        const on = (curStyle.font ?? 'modern') === f
-        const b = textButton(`b b-soft b-sm cs-font-${f}${on ? ' on' : ''}`, fontLabel(f), () => { sound('tick'); setStyle({ font: f }) })
-        fontGrid.append(b)
-      }
-      content.append(make('small', 'stylepop-lbl', t.profileStyleFont), fontGrid)
-
-      // 8) Inline decorations
-      const frameGrid = make('div', 'stylepop-chips')
-      for (const fr of CHAT_FRAMES) {
-        const on = (curStyle.frame ?? 'none') === fr
-        const b = textButton(`b b-soft b-sm${on ? ' on' : ''}`, frameLabel(fr), () => { sound('tick'); setStyle({ frame: fr }) })
-        frameGrid.append(b)
-      }
-      content.append(make('small', 'stylepop-lbl', t.profileStyleFrame), frameGrid)
-
-      // 9) Reader display preference: hide or soften others' expressive styles in one click
-      const readerBox = make('div', 'stylepop-reader')
-      const readerHead = make('div', 'stylepop-reader-head')
-      readerHead.append(
-        make('small', 'stylepop-lbl', tr('Styles des autres', "Others' styles")),
-        make('span', 'stylepop-reader-note', tr('Lecture seule', 'Your view only')),
-      )
-      const readerRow = make('div', 'stylepop-row')
-      const curView = readerStyleView()
-      const views: Array<[ChatStyleView, string]> = [
-        ['full', t.styleViewFull],
-        ['subtle', t.styleViewSubtle],
-        ['sober', t.styleViewSober],
-      ]
-      for (const [view, label] of views) {
-        const b = make('button', `b b-soft b-sm stylepop-view-btn${curView === view ? ' on' : ''}`, label)
-        b.type = 'button'
-        b.setAttribute('aria-pressed', curView === view ? 'true' : 'false')
-        b.addEventListener('click', () => {
-          setReaderStyleView(view)
-          sound('tick')
-          paintPop()
-        })
-        readerRow.append(b)
-      }
-      readerBox.append(
-        readerHead,
-        readerRow,
-        make('span', 'stylepop-reader-help', tr(
-          'Sobre masque les couleurs, polices et cadres des autres.',
-          "Sober hides others' colors, fonts, and frames.",
-        )),
-      )
-      content.append(readerBox)
-
-      // Footer: RP syntax hint + Full Studio button
       const foot = make('div', 'stylepop-foot')
       foot.append(make('span', 'stylepop-rp-hint', t.profileRpSyntaxHint))
       if (accountState.account.signedIn) {

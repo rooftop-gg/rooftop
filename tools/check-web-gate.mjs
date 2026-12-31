@@ -202,6 +202,7 @@ const CLEARED_STORAGE_KEYS = new Map([
   ['rooftop.photoDirty', 'PHOTO_DIRTY'],
   ['rooftop.drafts', 'DRAFTS'],
   ['rooftop.bookmarks', "'rooftop.bookmarks'"],
+  ['rooftop.savedStyles.v2', "'rooftop.savedStyles.v2'"],
 ])
 for (const [storageKey, symbol] of CLEARED_STORAGE_KEYS) {
   const matched = symbol.startsWith("'")

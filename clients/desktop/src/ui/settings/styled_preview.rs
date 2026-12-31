@@ -8,8 +8,8 @@ use gpui::{
 use crate::{
     format::{Look, Mark, format as parse_md, has_format, shown},
     profiles::{
-        ChatStyle, ChatStyleView, RpKind, chat_text_surfaces, colorize_spans, hex_string,
-        parse_rp_spans, resolve_style_for_view,
+        ChatStyle, ChatStyleView, RpKind, chat_text_surfaces, colorize_spans_with_palette,
+        parse_rp_spans, resolve_style_for_view, resolve_style_palette,
     },
     theme::ThemeTokens,
 };
@@ -23,8 +23,7 @@ pub(crate) fn build_styled_preview_text(
 ) -> StyledText {
     let surfaces = chat_text_surfaces(&t, None);
     let resolved = resolve_style_for_view(Some(style), Some(primary_hex), ChatStyleView::Full, t.is_light, &surfaces);
-    let primary = hex_string(resolved.primary);
-    let secondary = hex_string(resolved.secondary);
+    let palette = resolve_style_palette(Some(style), Some(primary_hex));
 
     let (body_plain, md_looks) = if has_format(sample) {
         shown(&parse_md(sample))
@@ -32,8 +31,8 @@ pub(crate) fn build_styled_preview_text(
         (sample.to_string(), Vec::new())
     };
 
-    let pre_g = resolved.frame_open;
-    let suf_g = resolved.frame_close;
+    let pre_g = resolved.frame_open.as_str();
+    let suf_g = resolved.frame_close.as_str();
     let pre_len = pre_g.len();
     let display = if !pre_g.is_empty() || !suf_g.is_empty() {
         format!("{pre_g}{body_plain}{suf_g}")
@@ -74,12 +73,11 @@ pub(crate) fn build_styled_preview_text(
                     ));
                 }
                 RpKind::Normal => {
-                    for sp in colorize_spans(
+                    for sp in colorize_spans_with_palette(
                         &body_plain[seg.start..seg.end],
                         seg.start,
                         resolved.mode,
-                        &primary,
-                        &secondary,
+                        &palette,
                         t.is_light,
                         &surfaces,
                     ) {

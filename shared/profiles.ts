@@ -11,11 +11,41 @@ export const PROFILE_MOOD_MAX = 80
 export const CHAT_FONTS = ['modern', 'chronicle', 'terminal', 'msn', 'impact'] as const
 export type ChatFont = (typeof CHAT_FONTS)[number]
 
+/** Clean v2 editor fonts (4 readable voices; legacy `impact` still renders on older frozen messages). */
+export const CHAT_EDITOR_FONTS = ['modern', 'chronicle', 'terminal', 'msn'] as const
+
 export const CHAT_COLOR_MODES = ['plain', 'solid', 'alt_char', 'alt_word', 'gradient', 'pill'] as const
 export type ChatColorMode = (typeof CHAT_COLOR_MODES)[number]
 
+/** Clean v2 editor color rhythms (legacy `alt_char` and `pill` still render on older frozen messages). */
+export const CHAT_EDITOR_COLOR_MODES = ['solid', 'gradient', 'alt_word'] as const
+
 export const CHAT_FRAMES = ['none', 'guillemets', 'stars', 'brackets', 'slash', 'quote', 'bar'] as const
 export type ChatFrame = (typeof CHAT_FRAMES)[number]
+
+/** 16 clean typographic symbols for 1-tap prefix/suffix insertion (zero emojis, zero fake badges). */
+export const STYLE_SIGN_SYMBOLS = [
+  '✦', '✧', '»', '«', '~', '•', '|', '/', '[', ']', '‹', '›', '★', '◆', '◈', '→',
+] as const
+
+export const STYLE_MAX_COLORS = 3
+export const STYLE_MAX_SAVED = 3
+
+const SIGN_MIRROR: Readonly<Record<string, string>> = {
+  '«': '»', '»': '«',
+  '[': ']', ']': '[',
+  '(': ')', ')': '(',
+  '{': '}', '}': '{',
+  '‹': '›', '›': '‹',
+  '<': '>', '>': '<',
+  '/': '\\', '\\': '/',
+  '→': '←', '←': '→',
+}
+
+/** Auto-mirror a single-grapheme prefix into its matching suffix (`«` -> `»`, `✦` -> `✦`). */
+export function mirrorStyleSign(sign: string): string {
+  return SIGN_MIRROR[sign] ?? sign
+}
 
 export const CHAT_STYLE_VIEWS = ['full', 'subtle', 'sober'] as const
 export type ChatStyleView = (typeof CHAT_STYLE_VIEWS)[number]
@@ -118,14 +148,25 @@ export const PROFILE_BG_PRESETS = [
 export interface ChatStyle {
   font?: ChatFont
   mode?: ChatColorMode
-  /** Secondary #RRGGBB color for alt_char, alt_word, and gradient modes. */
+  /** Decoupled writing colors (1 to 3 #RRGGBB hexes), independent from `profile.color` banner/name. */
+  colors?: string[]
+  /** Secondary #RRGGBB color for legacy alt_char, alt_word, and gradient modes. */
   color2?: string
   bold?: boolean
   italic?: boolean
-  /** Colored underline rendered in the adapted primary profile color. */
+  /** Legacy permanent underline/strike (kept for historical messages; removed from v2 editor). */
   underline?: boolean
   strike?: boolean
+  /** Legacy fixed frame enum (kept for historical messages). */
   frame?: ChatFrame
+  /** Custom 1-grapheme non-emoji symbol before the first line of a message group. */
+  prefix?: string
+  /** Custom 1-grapheme non-emoji symbol after the first line of a message group. */
+  suffix?: string
+  /** Optional palette slot (0..2) for custom signs; omitted = auto (first writing color). */
+  signColor?: number
+  /** Non-destructive pause: keeps all saved style settings intact while sending plain text. */
+  paused?: boolean
 }
 
 export interface Profile {
@@ -212,12 +253,64 @@ export const cleanProfileMood = (raw: unknown): string =>
     ? raw.replace(/[\r\n\t\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, PROFILE_MOOD_MAX)
     : ''
 
+const SIGN_FORBIDDEN_RE = /[\r\n\t\x00-\x1f\x7f\u0080-\u009f\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF@#]/g
+const SIGN_EMOJI_RE = /\p{Extended_Pictographic}/gu
+const COMBINING_MARK_RE = /\p{M}/gu
+
+/**
+ * Sanitize a custom writing sign (prefix or suffix):
+ * NFC normalized, strips controls, invisible/bidi chars, `@`/`#`, and emojis,
+ * clamps to 1 visible grapheme (max 2 combining marks, max 8 UTF-8 bytes).
+ */
+export function cleanStyleSign(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const stripped = raw
+    .normalize('NFC')
+    .replace(SIGN_FORBIDDEN_RE, '')
+    .replace(SIGN_EMOJI_RE, '')
+    .trim()
+  if (!stripped) return undefined
+  let first = ''
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    const seg = new Intl.Segmenter('en', { granularity: 'grapheme' })
+    for (const part of seg.segment(stripped)) {
+      if (part.segment.trim()) {
+        first = part.segment
+        break
+      }
+    }
+  } else {
+    first = [...stripped][0] ?? ''
+  }
+  if (!first) return undefined
+  const marks = first.normalize('NFD').match(COMBINING_MARK_RE)
+  if (marks && marks.length > 2) return undefined
+  if (new TextEncoder().encode(first).length > 8) return undefined
+  return first
+}
+
+/** Sanitize decoupled writing colors (1 to 3 valid #RRGGBB hexes). */
+export function cleanStyleColors(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: string[] = []
+  for (const item of raw) {
+    const hex = cleanHex(item)
+    if (hex) {
+      out.push(hex)
+      if (out.length >= STYLE_MAX_COLORS) break
+    }
+  }
+  return out.length ? out : undefined
+}
+
 export function cleanChatStyle(raw: unknown): ChatStyle | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const src = raw as Record<string, unknown>
   const out: ChatStyle = {}
   if (isChatFont(src.font) && src.font !== 'modern') out.font = src.font
   if (isChatColorMode(src.mode) && src.mode !== 'plain') out.mode = src.mode
+  const colors = cleanStyleColors(src.colors)
+  if (colors) out.colors = colors
   const color2 = cleanHex(src.color2)
   if (color2) out.color2 = color2
   if (src.bold === true) out.bold = true
@@ -225,11 +318,36 @@ export function cleanChatStyle(raw: unknown): ChatStyle | undefined {
   if (src.underline === true) out.underline = true
   if (src.strike === true) out.strike = true
   if (isChatFrame(src.frame) && src.frame !== 'none') out.frame = src.frame
+  const prefix = cleanStyleSign(src.prefix)
+  if (prefix) out.prefix = prefix
+  const suffix = cleanStyleSign(src.suffix)
+  if (suffix) out.suffix = suffix
+  if (typeof src.signColor === 'number' && Number.isInteger(src.signColor) && src.signColor >= 0 && src.signColor < STYLE_MAX_COLORS) {
+    out.signColor = src.signColor
+  }
+  if (src.paused === true) out.paused = true
   return Object.keys(out).length ? out : undefined
 }
 
-export function hasExpressiveStyle(style: ChatStyle | null | undefined): boolean {
+/** True when a profile has saved style settings (even if currently paused). */
+export function hasSavedStyle(style: ChatStyle | null | undefined): boolean {
   if (!style) return false
+  return !!(
+    (style.font && style.font !== 'modern')
+    || (style.mode && style.mode !== 'plain')
+    || (style.colors && style.colors.length > 0)
+    || style.bold
+    || style.italic
+    || style.underline
+    || style.strike
+    || (style.frame && style.frame !== 'none')
+    || style.prefix
+    || style.suffix
+  )
+}
+
+export function hasExpressiveStyle(style: ChatStyle | null | undefined): boolean {
+  if (!style || style.paused === true) return false
   return !!(
     (style.font && style.font !== 'modern')
     || (style.mode && style.mode !== 'plain')
@@ -238,7 +356,21 @@ export function hasExpressiveStyle(style: ChatStyle | null | undefined): boolean
     || style.underline
     || style.strike
     || (style.frame && style.frame !== 'none')
+    || style.prefix
+    || style.suffix
   )
+}
+
+/** Resolve the effective 1..3 color palette for a writing style without mutating `profile.color`. */
+export function resolveStylePalette(
+  rawStyle: ChatStyle | null | undefined,
+  primaryHex: string | null | undefined,
+): string[] {
+  const cleaned = cleanChatStyle(rawStyle)
+  if (cleaned?.colors?.length) return cleaned.colors
+  const p = bannerColor(primaryHex)
+  if (cleaned?.color2) return [p, bannerColor(cleaned.color2)]
+  return [p]
 }
 
 export function cleanMessagePersona(raw: unknown, fallbackHandle?: string): MessagePersona | undefined {
@@ -298,12 +430,15 @@ export function resolveStyleForView(
   isLight: boolean,
   surfaces: readonly string[] = [],
 ): ResolvedMessageStyle {
-  const primary = bannerColor(primaryHex)
-  const accent = readableOn(primary, isLight, surfaces)
+  const authorHex = bannerColor(primaryHex)
+  const authorAccent = readableOn(authorHex, isLight, surfaces)
   const cleaned = cleanChatStyle(rawStyle)
+  const palette = resolveStylePalette(cleaned, primaryHex)
+  const primary = palette[0] ?? authorHex
+  const accent = readableOn(primary, isLight, surfaces)
   const expressive = view !== 'sober' && hasExpressiveStyle(cleaned)
-  const secondary = cleaned?.color2 ? bannerColor(cleaned.color2) : defaultSecondaryColor(primary)
-  const authorColor = view !== 'sober' && primaryHex ? accent : null
+  const secondary = palette[1] ?? (cleaned?.color2 ? bannerColor(cleaned.color2) : defaultSecondaryColor(primary))
+  const authorColor = view !== 'sober' && primaryHex ? authorAccent : null
   if (!expressive || !cleaned) {
     return {
       view,
@@ -330,9 +465,13 @@ export function resolveStyleForView(
   const mode: ChatColorMode = view === 'subtle' ? (rawMode === 'plain' ? 'plain' : 'solid') : rawMode
   const font: ChatFont = view === 'full' ? (cleaned.font ?? 'modern') : 'modern'
   const frame: ChatFrame = view === 'full' ? (cleaned.frame ?? 'none') : 'none'
-  const [frameOpen, frameClose] = CHAT_FRAME_GLYPHS[frame]
+  const hasCustomSigns = view === 'full' && !!(cleaned.prefix || cleaned.suffix)
+  const [frameOpen, frameClose] = hasCustomSigns
+    ? [cleaned.prefix ? `${cleaned.prefix} ` : '', cleaned.suffix ? ` ${cleaned.suffix}` : '']
+    : CHAT_FRAME_GLYPHS[frame]
   const pill = view === 'full' && mode === 'pill' ? adaptBgSurface(primary, isLight) : null
-  const frameColor = pill ? pill.pillText : accent
+  const signRawHex = cleaned.signColor !== undefined ? palette[cleaned.signColor] : undefined
+  const frameColor = pill ? pill.pillText : (signRawHex ? readableOn(signRawHex, isLight, surfaces) : accent)
   return {
     view,
     expressive: true,
@@ -506,9 +645,19 @@ export interface StyledRun {
   color?: string
 }
 
+/** Piecewise-linear interpolation across 1..3 colors (t in [0, 1]). */
+export function lerpPalette(colors: readonly string[], t: number): string {
+  if (!colors.length) return BANNER_DEFAULT
+  if (colors.length === 1) return colors[0]!
+  const u = Math.max(0, Math.min(1, t))
+  const scaled = u * (colors.length - 1)
+  const idx = Math.min(colors.length - 2, Math.floor(scaled))
+  return lerpHex(colors[idx]!, colors[idx + 1]!, scaled - idx)
+}
+
 /**
  * Apply mIRC/MSN color rhythm (`solid`, `alt_char`, `alt_word`, `gradient`, `pill`) to a single dialogue run.
- * Produces compact color runs so both DOM and GPUI render cleanly with zero HTML injection.
+ * Supports 1 to 3 colors via optional `palette` while preserving the exact 2-color signature for contract tests.
  */
 export function colorizeRun(
   text: string,
@@ -517,18 +666,20 @@ export function colorizeRun(
   secondary: string,
   isLight: boolean,
   surfaces: readonly string[] = [],
+  palette?: readonly string[],
 ): StyledRun[] {
   if (!text) return []
   if (mode === 'plain') return [{ text }]
-  const c1 = readableOn(primary, isLight, surfaces)
-  if (mode === 'solid' || mode === 'pill') return [{ text, color: c1 }]
-  const c2 = readableOn(secondary, isLight, surfaces)
+  const rawPalette = palette && palette.length > 0 ? palette : [primary, secondary]
+  const adapted = rawPalette.map((hex) => readableOn(hex, isLight, surfaces))
+  const c1 = adapted[0]!
+  if (mode === 'solid' || mode === 'pill' || adapted.length === 1) return [{ text, color: c1 }]
   if (mode === 'alt_word') {
     const tokens = text.split(/(\s+)/)
     let wi = 0
     return tokens.filter(Boolean).map((tok) => {
       if (/^\s+$/.test(tok)) return { text: tok }
-      const color = wi % 2 === 0 ? c1 : c2
+      const color = adapted[wi % adapted.length]!
       wi += 1
       return { text: tok, color }
     })
@@ -538,18 +689,18 @@ export function colorizeRun(
     let ci = 0
     return chars.map((ch) => {
       if (/\s/.test(ch)) return { text: ch }
-      const color = ci % 2 === 0 ? c1 : c2
+      const color = adapted[ci % adapted.length]!
       ci += 1
       return { text: ch, color }
     })
   }
-  // gradient
+  // gradient (2 or 3 stops, every character WCAG-checked)
   const visible = chars.filter((ch) => !/\s/.test(ch)).length
   const denom = Math.max(1, visible - 1)
   let vi = 0
   return chars.map((ch) => {
     if (/\s/.test(ch)) return { text: ch }
-    const col = readableOn(lerpHex(c1, c2, vi / denom), isLight, surfaces)
+    const col = readableOn(lerpPalette(adapted, vi / denom), isLight, surfaces)
     vi += 1
     return { text: ch, color: col }
   })
@@ -561,13 +712,14 @@ export function personaFromProfile(
   realHandle: string,
   styleOverride?: ChatStyle | null,
 ): MessagePersona {
-  const style = cleanChatStyle(styleOverride !== undefined ? styleOverride : profile.style)
+  const cleaned = cleanChatStyle(styleOverride !== undefined ? styleOverride : profile.style)
+  const activeStyle = cleaned && cleaned.paused !== true ? cleaned : undefined
   return {
     id: profile.id,
     name: profile.name,
     ...(realHandle ? { handle: realHandle } : {}),
     ...(profile.avatar ? { avatar: profile.avatar } : {}),
     color: bannerColor(profile.color),
-    ...(style ? { style } : {}),
+    ...(activeStyle ? { style: activeStyle } : {}),
   }
 }

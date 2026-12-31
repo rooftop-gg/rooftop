@@ -19,9 +19,17 @@ import {
   adaptTextColor,
   cleanChatStyle,
   cleanMessagePersona,
+  cleanStyleColors,
+  cleanStyleSign,
   colorizeRun,
   effectiveStyleView,
+  hasExpressiveStyle,
+  hasSavedStyle,
+  mirrorStyleSign,
   parseRpSegments,
+  personaFromProfile,
+  resolveStyleForView,
+  resolveStylePalette,
 } from './profiles'
 
 describe('User profile & expressive writing engine', () => {
@@ -92,6 +100,68 @@ describe('User profile & expressive writing engine', () => {
     expect(persona).toEqual({ name: 'Kael', handle: 'Ayk', avatar: 'preset:17', color: '#E8C15A' })
     // An old persona with a message background (a removed setting) still reads, without it.
     expect(cleanMessagePersona({ name: 'Kael', bg: '#1B160D' })).toEqual({ name: 'Kael' })
+  })
+
+  test('v2 writing style supports decoupled 1-3 colors, safe 1-char signs, mirror, and non-destructive pause', () => {
+    // 1-char non-emoji sign sanitization (strips controls, bidi, @, #, emojis, zalgo)
+    expect(cleanStyleSign('✦')).toBe('✦')
+    expect(cleanStyleSign('✦✧★')).toBe('✦')
+    expect(cleanStyleSign('  «  ')).toBe('«')
+    expect(cleanStyleSign('@admin')).toBe('a')
+    expect(cleanStyleSign('#gen')).toBe('g')
+    expect(cleanStyleSign('\u202E✦')).toBe('✦')
+    expect(cleanStyleSign('🔥⚡')).toBeUndefined()
+    expect(cleanStyleSign('   \n\t  ')).toBeUndefined()
+    expect(cleanStyleSign('a\u0300\u0301\u0302')).toBeUndefined() // >2 combining marks (zalgo)
+    expect(mirrorStyleSign('«')).toBe('»')
+    expect(mirrorStyleSign('[')).toBe(']')
+    expect(mirrorStyleSign('✦')).toBe('✦')
+
+    // Decoupled 1..3 colors capped at 3
+    expect(cleanStyleColors(['#34e58c', 'bad', '#38bdf8', '#9e92ff', '#ffffff'])).toEqual(['#34E58C', '#38BDF8', '#9E92FF'])
+
+    // Decoupled palette leaves author/banner color untouched
+    const v2 = cleanChatStyle({
+      mode: 'gradient',
+      colors: ['#34e58c', '#38bdf8', '#9e92ff'],
+      prefix: '✦',
+      suffix: '✦',
+      signColor: 2,
+      bold: true,
+    })
+    expect(v2).toEqual({
+      mode: 'gradient',
+      colors: ['#34E58C', '#38BDF8', '#9E92FF'],
+      prefix: '✦',
+      suffix: '✦',
+      signColor: 2,
+      bold: true,
+    })
+    const resolved = resolveStyleForView(v2, '#C72844', 'full', false)
+    expect(resolved.expressive).toBe(true)
+    expect(resolved.authorColor).toBe('#DC5069') // banner color preserved!
+    expect(resolved.primary).toBe('#34E58C')     // writing color decoupled!
+    expect(resolved.frameOpen).toBe('✦ ')
+    expect(resolved.frameClose).toBe(' ✦')
+    expect(resolved.frameColor).toBe('#9E92FF')  // signColor slot 2
+
+    // 3-color word cycling & 3-stop gradient
+    const pal = resolveStylePalette(v2, '#C72844')
+    expect(pal).toEqual(['#34E58C', '#38BDF8', '#9E92FF'])
+    const words3 = colorizeRun('un deux trois quatre', 'alt_word', '#34E58C', '#38BDF8', false, [], pal)
+    const nonSpace3 = words3.filter((r) => r.text.trim())
+    expect(nonSpace3.map((r) => r.color)).toEqual(['#34E58C', '#38BDF8', '#9E92FF', '#34E58C'])
+
+    // Non-destructive pause keeps saved style intact while suppressing outgoing/rendered styling
+    const paused = cleanChatStyle({ ...v2, paused: true })
+    expect(paused?.paused).toBe(true)
+    expect(paused?.prefix).toBe('✦')
+    expect(paused?.colors).toEqual(['#34E58C', '#38BDF8', '#9E92FF'])
+    expect(hasSavedStyle(paused)).toBe(true)
+    expect(hasExpressiveStyle(paused)).toBe(false)
+    expect(resolveStyleForView(paused, '#C72844', 'full', false).expressive).toBe(false)
+    const frozen = personaFromProfile({ id: 'default', name: 'Ayk', color: '#C72844', style: paused }, 'Ayk')
+    expect(frozen.style).toBeUndefined()
   })
 
   test('effectiveStyleView always picks the stricter of reader vs channel policy', () => {

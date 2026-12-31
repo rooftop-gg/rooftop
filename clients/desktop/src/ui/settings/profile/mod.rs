@@ -6,7 +6,7 @@ mod hero;
 mod presence;
 mod preview;
 mod reading;
-mod style;
+pub(crate) mod style;
 
 use gpui::{AnyElement, Context, div, prelude::*};
 

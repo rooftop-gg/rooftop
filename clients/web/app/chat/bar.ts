@@ -9,7 +9,7 @@ import { t } from '../../words'
 import { translateLangInfo } from '../../../../shared/translate'
 import { make } from '../core'
 import {
-  activeMessageStyle, activeProfileForContext, adaptedStyleColor, boardFor, boardMode, boardView, closeBoard, closeTagsOf, clearStyle, dmWizzBlockedReason,
+  boardFor, boardMode, boardView, closeBoard, closeTagsOf, dmWizzBlockedReason,
   dmWizzResting, draftTranslateLangs, frontGifsAvailable, home, iconButton, maySoundIn, menu, openDraftTranslateMenu, openStyleMenu, recordingElsewhere, recordingNow,
   setDraftTranslateLang, talkViews, thumb, toggleBoard, tr, translateAvailable, translateReply, translatingDraft, triggerAttachmentPick, triggerDmWizzFor, whereKey, wizzTip, writingIn,
 } from '../index'
@@ -115,14 +115,13 @@ export function paintBar(say: Composer): void {
 export const paintBars = (): void => { for (const { say } of talkViews) if (say) paintBar(say) }
 const name = (button: HTMLButtonElement, said: string): void => { if (button.title !== said) { button.title = said; button.setAttribute('aria-label', said) } }
 
-/** The style one writes in and the language of one's answers, while they are on: pressed, they are set or used; their cross takes them off. */
+/** The language of one's answers when active: pressed to translate; cross clears it. */
 function paintChips(say: Composer): void {
   const { view } = say
   const { chips } = say.bar
   const scope = whereKey(view.where())
-  const color = adaptedStyleColor(activeMessageStyle(activeProfileForContext()))
   const lang = translateAvailable() ? translateLangInfo(draftTranslateLangs.get(scope) ?? '') : null
-  const key = JSON.stringify([color, lang?.code, scope])
+  const key = JSON.stringify([lang?.code, scope])
   if (chips.dataset.key === key) return
   chips.dataset.key = key
   const chip = (cls: string, words: string, said: string, use: (from: HTMLButtonElement) => void, off: string, remove: () => void): HTMLElement => {
@@ -137,11 +136,6 @@ function paintChips(say: Composer): void {
     return one
   }
   const shown: HTMLElement[] = []
-  if (color) {
-    const one = chip('say-chip-style', 'Aa', t.profileStyleBtn, (from) => { closeBoard(); openStyleMenu(view, from) }, t.profileStyleReset, clearStyle)
-    one.style.setProperty('--chip', color)
-    shown.push(one)
-  }
   if (lang) {
     const one = chip('say-chip-lang', lang.code.toUpperCase(), tr(`Traduire en ${lang.native} (clic droit : changer)`, `Translate to ${lang.native} (right-click: change)`),
       (from) => { closeBoard(); translateReply(view, from) }, tr('Effacer', 'Clear'), () => setDraftTranslateLang(scope, null))

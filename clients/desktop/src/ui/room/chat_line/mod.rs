@@ -126,6 +126,7 @@ pub(super) fn render_chat_line(
                 t,
                 w,
                 is_dm,
+                follows,
                 text_channel_id,
                 my_aliases,
                 known_mention_names,
@@ -140,8 +141,8 @@ pub(super) fn render_chat_line(
             );
         }
 
-        // Grouped under the one above, it has no time of its own: the mark sits under its words.
-        if follows && m.edited && editing_id != Some(mid) {
+        // Grouped attachment-only message (no words to carry the inline mark): show « (modifié) » underneath.
+        if follows && m.edited && editing_id != Some(mid) && m.text.is_empty() {
             body_col = body_col.child(
                 div()
                     .text_size(crate::theme::fsz(10.5))

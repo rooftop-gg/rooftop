@@ -363,7 +363,7 @@ pub(super) fn build_expressive_highlights(
     style_view: crate::profiles::ChatStyleView,
     t: ThemeTokens,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
-    use crate::profiles::{RpKind, colorize_spans, hex_string, parse_rp_spans, resolve_style_for_view};
+    use crate::profiles::{RpKind, colorize_spans_with_palette, parse_rp_spans, resolve_style_for_view, resolve_style_palette};
 
     let Some(p) = persona else {
         return Vec::new();
@@ -373,8 +373,7 @@ pub(super) fn build_expressive_highlights(
         return Vec::new();
     }
 
-    let primary = hex_string(resolved.primary);
-    let secondary = hex_string(resolved.secondary);
+    let palette = resolve_style_palette(p.style.as_ref(), p.color.as_deref());
 
     let mut out = Vec::new();
     for seg in parse_rp_spans(text) {
@@ -403,12 +402,11 @@ pub(super) fn build_expressive_highlights(
             }
             RpKind::Normal => {
                 let slice = &text[seg.start..seg.end];
-                let spans = colorize_spans(
+                let spans = colorize_spans_with_palette(
                     slice,
                     seg.start,
                     resolved.mode,
-                    &primary,
-                    &secondary,
+                    &palette,
                     t.is_light,
                     surfaces,
                 );
