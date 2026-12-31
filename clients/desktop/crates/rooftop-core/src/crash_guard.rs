@@ -12,6 +12,7 @@
 //! All crashes are persisted to `pending_crash.json` on disk and deleted ONLY after the server
 //! confirms delivery (HTTP 2xx), so offline or timed-out crashes are never lost.
 
+use crate::event_log::Noted;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -82,6 +83,22 @@ pub struct PendingCrash {
     pub system: String,
     #[serde(default)]
     pub created_at_secs: u64,
+    /// When the session it tells of was opened, if the log of Windows may say how it ended; 0 otherwise.
+    #[serde(default)]
+    pub opened_at_secs: u64,
+}
+
+impl PendingCrash {
+    /// Completes the report with what Windows noted between the opening of that session and the next launch.
+    pub fn add_noted(&mut self, noted: &Noted) {
+        let end = match noted {
+            Noted::Crash { code, module } => format!("end=crashed exc=0x{code:08X} at={module}"),
+            Noted::Hung => "end=hung".to_string(),
+            Noted::Nothing => return self.message.push_str(" win_log=none"),
+            Noted::Unread => return self.message.push_str(" win_log=unread"),
+        };
+        self.message = self.message.replacen("end=running", &end, 1);
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -380,13 +397,13 @@ pub fn init_session_in(
         if let Ok(prev) = serde_json::from_str::<SessionSentinel>(&raw) {
             let age = now_secs.saturating_sub(prev.started_at_secs);
             if age <= MAX_PENDING_AGE_SECS {
+                let end = how_it_ended(&prev, booted_at_secs(now_secs));
                 let step = if prev.step.is_empty() { String::new() } else { format!(" step={}", prev.step) };
                 let view = if prev.view.is_empty() { "unknown" } else { &prev.view };
                 // What follows « more: » changes from one time to the next for the same cause, and does
                 // not make another report.
                 let msg = format!(
-                    "unclean previous exit end={}{step} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
-                    how_it_ended(&prev, booted_at_secs(now_secs)),
+                    "unclean previous exit end={end}{step} prev_v={} view={} in_call={} in_stream={} watching={} more: open_for={} back_after={}",
                     prev.version,
                     view,
                     prev.in_call,
@@ -395,6 +412,11 @@ pub fn init_session_in(
                     if prev.opened_at_secs == 0 { "unknown" } else { lasted(prev.started_at_secs.saturating_sub(prev.opened_at_secs)) },
                     lasted(age),
                 );
+                // Windows may have noted what the app could not say itself.
+                let opened_at_secs = match end {
+                    "running" if prev.system.starts_with("rust-windows") => prev.opened_at_secs,
+                    _ => 0,
+                };
                 let pending = PendingCrash {
                     where_tag: "dirty_exit".to_string(),
                     message: msg,
@@ -405,6 +427,7 @@ pub fn init_session_in(
                         prev.system
                     },
                     created_at_secs: now_secs,
+                    opened_at_secs,
                 };
                 if let Ok(payload) = serde_json::to_string(&pending) {
                     let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
@@ -449,6 +472,7 @@ pub fn persist_panic_in(dir: &Path, version: &str, system: &str, message: &str, 
         version: version.to_string(),
         system: system.to_string(),
         created_at_secs: now_secs,
+        opened_at_secs: 0,
     };
     if let Ok(payload) = serde_json::to_string(&pending) {
         let _ = fs::write(dir.join(PENDING_CRASH_FILE), payload);
@@ -1181,6 +1205,39 @@ mod tests {
         set_context("home", false, false, false);
         note_window_open();
         assert!(left_at(CTX_STEP.load(Ordering::Relaxed)).contains(" step=turning "), "never back");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_windows_noted_completes_the_report() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("noted");
+        let now = now_epoch_secs();
+        let left = |closing: bool, system: &str| {
+            let sentinel = serde_json::json!({
+                "version": "3910", "system": system, "started_at_secs": now, "opened_at_secs": now - 20,
+                "closing": closing, "step": "turning", "view": "home",
+            });
+            clear_pending_crash_in(&dir);
+            fs::write(dir.join(SESSION_ALIVE_FILE), sentinel.to_string()).unwrap();
+            init_session_in(&dir, "3910", system, now);
+            read_valid_pending_crash(&dir, now).unwrap()
+        };
+        assert_eq!(left(true, "rust-windows-x86_64").opened_at_secs, 0, "its end is known");
+        assert_eq!(left(false, "rust-linux-x86_64").opened_at_secs, 0, "no such log");
+        let found = left(false, "rust-windows-x86_64");
+        assert_eq!(found.opened_at_secs, now - 20);
+        let with = |noted: Noted| {
+            let mut told = found.clone();
+            told.add_noted(&noted);
+            told.message
+        };
+        let rest = "step=turning prev_v=3910 view=home in_call=false in_stream=false watching=false more: open_for=lt1m back_after=lt1m";
+        let crash = Noted::Crash { code: 0xC000_0409, module: "ntdll.dll".into() };
+        assert_eq!(with(crash), format!("unclean previous exit end=crashed exc=0xC0000409 at=ntdll.dll {rest}"));
+        assert_eq!(with(Noted::Hung), format!("unclean previous exit end=hung {rest}"));
+        assert_eq!(with(Noted::Nothing), format!("unclean previous exit end=running {rest} win_log=none"));
+        assert_eq!(with(Noted::Unread), format!("unclean previous exit end=running {rest} win_log=unread"));
         let _ = fs::remove_dir_all(&dir);
     }
 

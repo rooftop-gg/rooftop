@@ -8,6 +8,7 @@ pub mod e2ee_search;
 pub mod e2ee_store;
 pub mod emoji_catalog;
 pub mod emoji_shortcodes;
+pub mod event_log;
 pub mod format;
 pub mod i18n;
 pub mod identity;
