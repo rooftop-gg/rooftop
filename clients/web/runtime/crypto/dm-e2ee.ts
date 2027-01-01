@@ -23,8 +23,10 @@ import {
   type EncryptedMessageEnvelope,
   type SealedVaultBlob,
 } from '../../../../shared/e2ee'
+import type { MessagePersona } from '../../../../shared/profiles'
 import type { FileRef } from '../../../../shared/protocol'
 import { evaluatePasskeyPrf } from '../passkey'
+import { cleanAppearance } from './appearance'
 import { LocalDecryptedSearchIndex } from './local-search'
 import { ensureVoiceCryptoWasm } from './voice-mls'
 import {
@@ -1617,13 +1619,15 @@ export class DmE2eeController {
     target: string,
     text: string,
     attachments: E2eeAttachmentDescriptor[] = [],
-    opts?: { requireE2ee?: boolean; editMsgId?: number },
+    opts?: { requireE2ee?: boolean; editMsgId?: number; persona?: Pick<MessagePersona, 'color' | 'style'> },
   ): Promise<EncryptedMessageEnvelope | null> {
     const mode = await this.ensureSession(scope, target, opts)
     if (mode !== 'ready' || !this.client) return null
+    const appearance = cleanAppearance(opts?.persona)
     const payload: E2eeDecryptedMessage = {
       v: 1,
       text,
+      ...(appearance ? { appearance } : {}),
       ...(attachments.length ? { attachments } : {}),
       ...(opts?.editMsgId !== undefined ? { edit_msg_id: opts.editMsgId } : {}),
     }
