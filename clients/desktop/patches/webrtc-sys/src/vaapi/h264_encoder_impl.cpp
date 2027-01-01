@@ -233,10 +233,12 @@ int32_t VAAPIH264EncoderWrapper::Encode(
   }
 
   std::vector<uint8_t> output;
-  encoder_->Encode(VA_FOURCC_I420, frame_buffer->DataY(), frame_buffer->DataU(),
-                   frame_buffer->DataV(), send_key_frame, output);
+  const bool ok = encoder_->Encode(
+      VA_FOURCC_I420, frame_buffer->DataY(), frame_buffer->StrideY(),
+      frame_buffer->DataU(), frame_buffer->StrideU(), frame_buffer->DataV(),
+      frame_buffer->StrideV(), send_key_frame, output);
 
-  if (output.empty()) {
+  if (!ok || output.empty()) {
     RTC_LOG(LS_ERROR) << "Failed to encode frame.";
     return WEBRTC_VIDEO_CODEC_ERROR;
   }

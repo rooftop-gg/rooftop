@@ -469,3 +469,38 @@ test('openSteps accepts feat_theme palettes and per-accent feat_ambiance details
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('openSteps accepts 4K and 120 fps perf_stream_enc_init telemetry tokens and strips invalid details', () => {
+  expect(TELEMETRY_EVENTS).toContain('perf_stream_enc_init')
+  const dir = mkdtempSync(join(tmpdir(), 'rooftop-steps-4k120-'))
+  const steps = openSteps(dir)
+  try {
+    for (const token of [
+      'h264_hw_3l_2160p120',
+      'av1_hw_3l_2160p120',
+      'h264_hw_3l_1440p120',
+      'h264_hw_3l_1080p120',
+      'h264_sw_1l_2160p30',
+      'h264_hw_3l_2160p999_secret',
+    ]) {
+      expect(steps.telemetry('perf_stream_enc_init', 'native-linux', token)).toBe(true)
+    }
+    const rep = steps.report()
+    expect(rep.telemetry?.totals.perf_stream_enc_init).toBe(6)
+    const byDetail = Object.fromEntries(
+      (rep.telemetry?.recent ?? []).filter((b) => b.event === 'perf_stream_enc_init').map((b) => [b.detail, b.count]),
+    )
+    expect(byDetail).toEqual({
+      h264_hw_3l_2160p120: 1,
+      av1_hw_3l_2160p120: 1,
+      h264_hw_3l_1440p120: 1,
+      h264_hw_3l_1080p120: 1,
+      h264_sw_1l_2160p30: 1,
+      '': 1,
+    })
+    expect(JSON.stringify(rep.telemetry)).not.toContain('secret')
+  } finally {
+    steps.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

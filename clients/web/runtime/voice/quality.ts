@@ -103,6 +103,29 @@ export async function retuneScreenSender(sender: ScreenSender | undefined, layer
   }
 }
 
+/**
+ * Computes `applyConstraints` bounds for a live screen track without permanently trapping
+ * mid-share upgrades (e.g. 1080p -> 4K) when a browser or canvas capture omits `getCapabilities()`.
+ */
+export function computeFitConstraints(
+  choice: { size: ScreenSize; fps: ScreenFps },
+  capabilities: { width?: { max?: number }; height?: { max?: number } } | undefined,
+  settings: { width?: number; height?: number },
+  knownSourceHeight: number,
+): MediaTrackConstraints {
+  const curW = settings.width || 1920
+  const curH = settings.height || 1080
+  const aspect = curW > 0 && curH > 0 ? curW / curH : 16 / 9
+  const ownHeight = capabilities?.height?.max || Math.max(knownSourceHeight || 0, curH)
+  const ownWidth = capabilities?.width?.max || (ownHeight > curH ? Math.round(ownHeight * aspect) : curW)
+  const scale = Math.min(1, choice.size / ownHeight)
+  return {
+    frameRate: { ideal: choice.fps },
+    width: { max: Math.round(ownWidth * scale) },
+    height: { max: Math.round(ownHeight * scale) },
+  }
+}
+
 /** Screen height in physical pixels for the browser's display (browser zoom-out never shrinks below screen.height). */
 export function displayPixelHeight(screenHeight: number, dpr: number): number {
   if (!Number.isFinite(screenHeight) || screenHeight <= 0) return 0
@@ -191,9 +214,8 @@ export const openQuality = (call: Call) => {
     if (isWayland()) return
     const choice = screenChoice()
     const can = track.getCapabilities?.() as { width?: { max?: number }; height?: { max?: number } } | undefined
-    const own = { width: can?.width?.max || track.getSettings().width || 1920, height: can?.height?.max || track.getSettings().height || 1080 }
-    const scale = Math.min(1, choice.size / own.height)
-    await track.applyConstraints({ frameRate: { ideal: choice.fps }, width: { max: Math.round(own.width * scale) }, height: { max: Math.round(own.height * scale) } }).catch(() => undefined)
+    const constraints = computeFitConstraints(choice, can, track.getSettings?.() ?? {}, call.screenSource)
+    await track.applyConstraints(constraints).catch(() => undefined)
   }
 
   /**

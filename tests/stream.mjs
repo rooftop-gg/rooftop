@@ -38,16 +38,26 @@ const noise = /livekit|could not createOffer|Failed to load resource|WebSocket c
 async function visitor(locale) {
   const context = await browser.newContext({ locale, viewport: { width: 1440, height: 900 }, permissions: ['microphone', 'camera'] })
   await context.addInitScript((address) => { window.rooftopConfig = { front: address } }, front)
-  // The screen: a 1920 × 1080 canvas that moves, with a tone for its sound. What the page asks is kept to be read.
+  // The screen: a moving canvas (1920 × 1080 by default, configurable via window.__displaySize for 4K 120 fps E2E),
+  // with a tone for its sound. What the page asks is kept to be read.
   await context.addInitScript(() => {
     window.__displayAsked = []
+    window.__displaySize = { w: 1920, h: 1080, fps: 60 }
     navigator.mediaDevices.getDisplayMedia = async (options) => {
       window.__displayAsked.push(JSON.parse(JSON.stringify(options ?? {})))
-      const canvas = Object.assign(document.createElement('canvas'), { width: 1920, height: 1080 })
+      const { w, h, fps } = window.__displaySize ?? { w: 1920, h: 1080, fps: 60 }
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h })
       const paint = canvas.getContext('2d')
       let frame = 0
-      setInterval(() => { frame += 1; paint.fillStyle = `hsl(${frame % 360} 60% 40%)`; paint.fillRect(0, 0, 1920, 1080); paint.fillStyle = '#fff'; paint.fillRect((frame * 12) % 1900, 500, 40, 40) }, 16)
-      const stream = canvas.captureStream(60)
+      const draw = () => { frame += 1; paint.fillStyle = `hsl(${frame % 360} 60% 40%)`; paint.fillRect(0, 0, w, h); paint.fillStyle = '#fff'; paint.fillRect((frame * 24) % Math.max(100, w - 80), Math.round(h / 2), 60, 60) }
+      draw()
+      const timer = setInterval(draw, Math.max(8, Math.round(1000 / Math.min(fps || 60, 60))))
+      const stream = canvas.captureStream(fps || 60)
+      const videoTrack = stream.getVideoTracks()[0]
+      if (videoTrack) {
+        const origStop = videoTrack.stop.bind(videoTrack)
+        videoTrack.stop = () => { clearInterval(timer); origStop() }
+      }
       const audio = new AudioContext()
       const tone = audio.createOscillator()
       const out = audio.createMediaStreamDestination()
@@ -123,6 +133,7 @@ try {
   check('« Recommandé » marks a size and a frame rate', (own ?? []).filter((row) => row.includes('Recommandé')).length === 2, JSON.stringify(own))
   check('while sharing, what goes out stays picked', JSON.stringify((own ?? []).filter((row) => row.startsWith('* ')).map((row) => row.replace(/ · Recommandé$/, ''))) === JSON.stringify(['* 1080p', '* 60 images/s · mouvement fluide']), JSON.stringify(own))
   check('30 and 60 say what they keep', (own ?? []).some((row) => row.startsWith('30 images/s · texte net')), JSON.stringify(own))
+  check('4K is hidden on a 1080p source while 120 fps stays opt-in', !(own ?? []).some((row) => /^(\* )?4K/.test(row)) && (own ?? []).some((row) => row.startsWith('120 images/s · jeu ultra fluide') && !row.includes('Recommandé')), JSON.stringify(own))
   await lea.page.keyboard.press('Escape')
   // The upload measured on loopback starts low: under what 1080p60 needs, a word on her tile, nothing changes by itself.
   const fit = await lea.page.evaluate(() => window.__rooftop.voice.screenRecommended())
@@ -244,6 +255,61 @@ try {
     await lea.page.screenshot({ path: join(process.env.ROOFTOP_SHOTS, 'stream-grand-2.png') })
     await lea.page.keyboard.press('Escape')
   }
+
+  // 4K 120 fps E2E over the real server and LiveKit SFU: share a 3840 × 2160 source from default settings (3-layer
+  // simulcast), switch live from the UI menu to 4K + 120 fps (24 Mbps), verify real RTCRtpSender encodings,
+  // server layer relay, and Alex receiving the stream.
+  await alex.page.evaluate(() => window.__rooftop.voice.unshare())
+  await lea.page.evaluate(async () => {
+    window.__rooftop.voice.unshare()
+    await window.__rooftop.voice.setSettings({ screenSize: 1080, screenFps: 60 })
+    window.__displaySize = { w: 3840, h: 2160, fps: 120 }
+  })
+  await until(() => lea.page.evaluate(() => !window.__rooftop.voice.sharing))
+  await lea.page.locator('[data-feature="dock.screen_share"]:visible').first().click()
+  check('4K source starts sharing', !!(await until(() => lea.page.evaluate(() => window.__rooftop.voice.sharing))))
+  await lea.page.locator(`button[data-quality="${leaId}"]`).first().click()
+  const menu4k = await until(async () => { const rows = await menuText(lea.page); return rows.some((row) => /^(\* )?4K/.test(row)) ? rows : undefined })
+  check('4K and 120 fps are offered on a 4K source, with 120 fps opt-in', !!(menu4k?.some((row) => /^(\* )?4K/.test(row)) && menu4k?.some((row) => row.startsWith('120 images/s · jeu ultra fluide') && !row.includes('Recommandé'))), JSON.stringify(menu4k))
+  if (process.env.ROOFTOP_SHOTS) await lea.page.screenshot({ path: join(process.env.ROOFTOP_SHOTS, 'stream-4k120-menu.png') })
+  await lea.page.locator('#menu [role="menuitemradio"]', { hasText: /^4K/ }).first().click()
+  await lea.page.locator(`button[data-quality="${leaId}"]`).first().click()
+  await lea.page.locator('#menu [role="menuitemradio"]', { hasText: /^120 images\/s/ }).first().click()
+  const sent4k = await until(() => lea.page.evaluate(() => {
+    const v = window.__rooftop.voice.sentLayers.map((one) => `${one.height}p${one.fps}`).join(',')
+    return v === '360p30,720p60,2160p120' ? v : ''
+  }))
+  check('4K 120 fps goes out as 360p30,720p60,2160p120', sent4k === '360p30,720p60,2160p120', sent4k)
+  const sender4k = await until(() => lea.page.evaluate(async () => {
+    const s = await window.__rooftop.voice.screenSent()
+    return s && s.most === 120 && s.maxBitrate === 24_000_000 ? s : null
+  }))
+  check('real RTCRtpSender carries 24 Mbps, 120 fps, unscaled top layer and maintain-framerate', !!sender4k && sender4k.keeps === 'maintain-framerate' && sender4k.sizes.at(-1) === 1, JSON.stringify(sender4k))
+  const heard4k = await until(() => alex.page.evaluate((id) => {
+    const v = window.__rooftop.net.members.get(id)?.voice?.layers
+    return v === '360p30,720p60,2160p120' ? v : ''
+  }, leaId))
+  check('server relays 360p30,720p60,2160p120 to Alex', heard4k === '360p30,720p60,2160p120', heard4k)
+  await alex.page.evaluate((id) => {
+    if (!document.querySelector(`button[data-quality="${id}"]`)) document.querySelector(`[data-watch="${id}"]`)?.click()
+  }, leaId)
+  const alexBtn4k = alex.page.locator(`button[data-quality="${leaId}"]`).first()
+  check('Alex watches the 4K 120 fps tile', !!(await until(() => alexBtn4k.isVisible())))
+  await alexBtn4k.click()
+  const viewer4k = await until(async () => { const rows = await menuText(alex.page); return rows.some((row) => row.includes('2160p120')) ? rows : undefined })
+  const picks4k = viewer4k?.filter((row) => /^(\* )?(Auto|\d+p\d+)/.test(row)).map((row) => row.replace(/^\* /, '').split(',')[0])
+  check('Alex menu shows Lea sends at most 2160p120 and lists 2160p120,720p60,360p30', !!(viewer4k?.some((row) => row.includes('Lea envoie au plus 2160p120')) && JSON.stringify(picks4k) === JSON.stringify(['Auto', '2160p120', '720p60', '360p30'])), JSON.stringify({ viewer4k, picks4k }))
+  if (process.env.ROOFTOP_SHOTS) await alex.page.screenshot({ path: join(process.env.ROOFTOP_SHOTS, 'stream-4k120-viewer.png') })
+  await alex.page.locator('#menu', { hasText: '2160p120' }).getByText('2160p120', { exact: true }).click()
+  check('Alex holds 2160p120', (await alex.page.evaluate((id) => window.__rooftop.voice.screenView(id), leaId)) === 2160)
+  const playing4k = await until(() => alex.page.evaluate(async (id) => {
+    const video = window.__rooftop.voice.screens.get(id)
+    if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) return false
+    const at = video.currentTime
+    await new Promise((r) => setTimeout(r, 700))
+    return video.currentTime > at ? { w: video.videoWidth, h: video.videoHeight, dt: Math.round((video.currentTime - at) * 1000) } : false
+  }, leaId))
+  check('4K 120 fps stream decodes and advances live over LiveKit SFU', !!playing4k, JSON.stringify(playing4k))
 
   check('no page error', !lea.errors.length && !alex.errors.length, [...lea.errors, ...alex.errors].join(' | '))
 } catch (error) {

@@ -315,4 +315,44 @@ mod tests {
         p144.reset();
         assert!(p144.should_accept(after_idle + Duration::from_millis(5)));
     }
+
+    #[test]
+    fn capture_beat_and_wayland_pacer_sustain_120fps_and_cap_240hz() {
+        // CaptureBeat at 120 fps sustains 120 fps with fast captures and recovers after occasional late frames.
+        let start = Instant::now();
+        let (mut now, mut beat) = (start, CaptureBeat::new(120, start));
+        for i in 0..600u64 {
+            now += Duration::from_micros(if i % 20 == 0 { 11_000 } else { 3_000 });
+            now += beat.wait(now);
+        }
+        let fps = 600.0 / (now - start).as_secs_f64();
+        assert!((fps - 120.0).abs() < 1.0, "expected ~120 fps from CaptureBeat, got {fps}");
+
+        // WaylandFramePacer at 120 fps accepts all 120 frames from a 120 Hz monitor without halving to 60 fps.
+        let base = Instant::now();
+        let mut p120 = WaylandFramePacer::new(120);
+        let mut accepted_120 = 0u32;
+        for i in 0..120u64 {
+            let jitter_us = if i % 2 == 1 { 300 } else { 0 };
+            let t = base + Duration::from_micros(i * 8_333 - jitter_us);
+            if p120.should_accept(t) {
+                accepted_120 += 1;
+            }
+        }
+        assert_eq!(accepted_120, 120, "120 Hz monitor at 120 fps target must not halve to 60 fps");
+
+        // 240 Hz monitor at 120 fps target caps cleanly to ~120 fps (118..=122).
+        let mut p240 = WaylandFramePacer::new(120);
+        let mut accepted_240 = 0u32;
+        for i in 0..240u64 {
+            let t = base + Duration::from_micros(i * 4_167);
+            if p240.should_accept(t) {
+                accepted_240 += 1;
+            }
+        }
+        assert!(
+            (118..=122).contains(&accepted_240),
+            "240 Hz source at 120 fps target should emit ~120 fps, got {accepted_240}"
+        );
+    }
 }

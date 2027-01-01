@@ -5,7 +5,7 @@ import { appErrorDedupKey } from '../../../../server/services/zenhook'
 import { codecImplTag, formatPerfDecHealth, formatPerfEncHealth, formatPerfEncInit, isHwCodecImpl } from './codecs'
 import { askScreenNow, grownBy, keyTroubleOf, rxBlackWords, type ScreenAsk, sendingPaused, shouldAskFrozenScreen, shouldAskScreenAgain, shouldReportScreenRxBlack, shouldReportScreenTxFreeze, txFreezeWords } from './health'
 import { hasVoiceChannel, isRoomDeletedReason } from './media'
-import { displayPixelHeight, probeWebHardwareEncoder, resolveWebScreenChoice, retuneScreenSender, screenHintFor, screenKeeps, type ScreenSender } from './quality'
+import { computeFitConstraints, displayPixelHeight, probeWebHardwareEncoder, resolveWebScreenChoice, retuneScreenSender, screenHintFor, screenKeeps, type ScreenSender } from './quality'
 import { endedSurface, SHARE_AUDIO } from './sharing'
 import { offeredSizes, screenLayers } from '../../../../shared/screen-quality'
 
@@ -305,5 +305,43 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     const layers = screenLayers(2160, 120, true, 2160)
     expect(layers.map((l) => `${l.height}p${l.fps}`)).toEqual(['360p30', '720p60', '2160p120'])
     expect(layers.at(-1)?.kbps).toBe(24_000)
+
+    // Telemetry and framerate hints recognize 4K 120 fps cleanly.
+    expect(formatPerfEncInit('H264', true, 3, 2160, 120)).toBe('h264_hw_3l_2160p120')
+    expect(formatPerfEncInit('AV1', true, 3, 1080, 120)).toBe('av1_hw_3l_1080p120')
+    expect(screenHintFor('monitor', 120)).toBe('motion')
+    expect(screenKeeps(screenHintFor('monitor', 120))).toBe('maintain-framerate')
+
+    // Upgrading mid-share from 1080p60 to 4K 120 fps without getCapabilities() restores 3840x2160 bounds.
+    const upgraded = computeFitConstraints({ size: 2160, fps: 120 }, undefined, { width: 1920, height: 1080 }, 2160)
+    expect(upgraded).toEqual({ frameRate: { ideal: 120 }, width: { max: 3840 }, height: { max: 2160 } })
+    const capped = computeFitConstraints({ size: 1080, fps: 60 }, undefined, { width: 3840, height: 2160 }, 2160)
+    expect(capped).toEqual({ frameRate: { ideal: 60 }, width: { max: 1920 }, height: { max: 1080 } })
+  })
+
+  test('retuneScreenSender upgrades a live 3-layer sender in place to 4K 120 fps (24 Mbps)', async () => {
+    const sent: RTCRtpSendParameters[] = []
+    const sender: ScreenSender = {
+      getParameters: () => ({
+        transactionId: 't4k',
+        encodings: [
+          { rid: 'q', active: true, scaleResolutionDownBy: 6, maxBitrate: 500_000, maxFramerate: 30 },
+          { rid: 'h', active: true, scaleResolutionDownBy: 3, maxBitrate: 4_000_000, maxFramerate: 60 },
+          { rid: 'f', active: true, scaleResolutionDownBy: 2, maxBitrate: 8_000_000, maxFramerate: 60 },
+        ],
+        codecs: [],
+        headerExtensions: [],
+        rtcp: {},
+      }) as RTCRtpSendParameters,
+      setParameters: async (params: RTCRtpSendParameters) => { sent.push(params) },
+    }
+    const layers = screenLayers(2160, 120, true, 2160)
+    expect(await retuneScreenSender(sender, layers, 2160, 'maintain-framerate')).toEqual(layers)
+    expect(sent).toHaveLength(1)
+    const [low, mid, top] = sent[0]!.encodings
+    expect(low).toMatchObject({ maxBitrate: 500_000, maxFramerate: 30, scaleResolutionDownBy: 6 })
+    expect(mid).toMatchObject({ maxBitrate: 4_000_000, maxFramerate: 60, scaleResolutionDownBy: 3 })
+    expect(top).toMatchObject({ maxBitrate: 24_000_000, maxFramerate: 120, scaleResolutionDownBy: 1 })
+    expect((sent[0] as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference).toBe('maintain-framerate')
   })
 })

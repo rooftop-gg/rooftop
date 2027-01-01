@@ -16,10 +16,18 @@ using VaapiDisplay = livekit_ffi::VaapiDisplayWin32;
 #include "vaapi_display_drm.h"
 using VaapiDisplay = livekit_ffi::VaapiDisplayDrm ;
 #endif
-#define SURFACE_NUM 16 /* 16 surfaces for reference */
-/* Per-frame parameter buffers: at most 10 on an IDR frame (sequence + rate
- * control, picture, packed sequence/picture/slice headers, slice). Update this
- * bound when adding parameter buffers or multiple slices. */
+#define SURFACE_NUM 16 /* VA-API H.264 DPB slot count (ReferenceFrames[16]) */
+/* Encode() calls vaSyncSurface() synchronously before returning, and uses
+ * ip_period = 1 with num_ref_frames = 2, so at most 1 input surface, 4
+ * reconstructed reference surfaces (2 active refs + 1 current + 1 spare),
+ * and 1 coded bitstream buffer are ever in use at once. Allocating 16 of
+ * each at 4K burns >600 MB of GPU VRAM and thrashes 512 MB iGPUs. */
+#define SRC_SURFACE_NUM 1
+#define REF_SURFACE_NUM 4
+#define CODED_BUF_NUM 1
+/* Per-frame parameter buffers: at most 12 on an IDR frame (sequence + rate
+ * control + framerate, picture, packed sequence/picture/slice headers, slice).
+ * Update this bound when adding parameter buffers or multiple slices. */
 #define MAX_FRAME_PARAM_BUFS 16
 
 typedef struct {
@@ -46,14 +54,15 @@ typedef struct {
   VAConfigAttrib config_attrib[VAConfigAttribTypeMax];
   int config_attrib_num;
   int enc_packed_header_idx;
-  VASurfaceID src_surface[SURFACE_NUM];
-  VABufferID coded_buf[SURFACE_NUM];
+  VASurfaceID src_surface[SRC_SURFACE_NUM];
+  VABufferID coded_buf[CODED_BUF_NUM];
+  uint32_t coded_buf_size;
   // Parameter buffers created for the picture being encoded.
   // vaRenderPicture() does not take ownership of them (VA-API >= 0.40), so
   // they are destroyed after vaEndPicture().
   VABufferID frame_param_bufs[MAX_FRAME_PARAM_BUFS];
   int num_frame_param_bufs;
-  VASurfaceID ref_surface[SURFACE_NUM];
+  VASurfaceID ref_surface[REF_SURFACE_NUM];
   VAConfigID config_id;
   VAContextID context_id;
   VAEncSequenceParameterBufferH264 seq_param;
@@ -80,6 +89,9 @@ typedef struct {
   uint64_t current_frame_encoding;
   uint64_t current_frame_display;
   uint64_t current_idr_display;
+  int pic_order_cnt_msb_ref;
+  int pic_order_cnt_lsb_ref;
+  bool rates_dirty;
 
   uint8_t* encoded_buffer;
   VA264Config config;
@@ -106,15 +118,22 @@ class VaapiH264EncoderWrapper {
   // Encode a frame and return the encoded data.
   bool Encode(int fourcc,
               const uint8_t* y,
+              int stride_y,
               const uint8_t* u,
+              int stride_u,
               const uint8_t* v,
+              int stride_v,
               bool forceIDR,
               std::vector<uint8_t>& output);
 
   void UpdateRates(int frame_rate, int bitrate) {
     if (context_) {
-      context_->config.frame_rate = frame_rate;
-      context_->config.bitrate = bitrate;
+      if (context_->config.frame_rate != frame_rate ||
+          context_->config.bitrate != static_cast<uint32_t>(bitrate)) {
+        context_->config.frame_rate = frame_rate;
+        context_->config.bitrate = static_cast<uint32_t>(bitrate);
+        context_->rates_dirty = true;
+      }
     }
   }
 

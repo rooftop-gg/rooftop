@@ -330,4 +330,24 @@ mod tests {
         let order = ffi_tests::encoded_capture_order_for_test(8, 500);
         assert_eq!(order, (0..4000).collect::<Vec<u64>>());
     }
+
+    /// VAAPI/NVENC H.264 level_idc must scale with resolution and framerate up to 4K 120 fps (Level 6.0),
+    /// never remaining pinned at Level 4.1 (1080p30) or Level 5.1 (4K30).
+    #[test]
+    fn required_h264_level_scales_through_4k_120fps() {
+        unsafe extern "C" {
+            fn rooftop_required_h264_level_idc(width: u32, height: u32, fps: u32) -> u8;
+        }
+        let lvl = |w, h, fps| unsafe { rooftop_required_h264_level_idc(w, h, fps) };
+        assert_eq!(lvl(1280, 720, 30), 41);
+        assert_eq!(lvl(1920, 1080, 30), 41);
+        assert_eq!(lvl(1920, 1080, 60), 42);
+        assert_eq!(lvl(1920, 1080, 120), 51);
+        assert_eq!(lvl(2560, 1440, 60), 51);
+        assert_eq!(lvl(2560, 1440, 120), 52);
+        assert_eq!(lvl(3840, 2160, 30), 51);
+        assert_eq!(lvl(3840, 2160, 60), 52);
+        assert_eq!(lvl(3840, 2160, 120), 60, "4K 120 fps requires H.264 Level 6.0");
+        assert_eq!(lvl(7680, 4320, 60), 62);
+    }
 }

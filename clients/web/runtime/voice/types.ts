@@ -232,7 +232,7 @@ export interface Voice {
    * much smaller each size is; and to tell where it is held back: the images the capture gives, what limits the encoder
    * (`cpu`, `bandwidth` or `none`), which encoder (the computer's chip or software) and the megabits a second sent.
    */
-  screenSent(): Promise<{ codec: string; fps: number; width: number; height: number; keeps: string; most: number; sizes: number[]; captured: number; limit: string; encoder: string; mbps: number } | null>
+  screenSent(): Promise<{ codec: string; fps: number; width: number; height: number; keeps: string; most: number; maxBitrate: number; sizes: number[]; captured: number; limit: string; encoder: string; mbps: number } | null>
   /** Someone's screen as it arrives here: its size, images a second, megabits a second, codec and how often it froze. */
   screenSeen(id: string): Promise<{ width: number; height: number; fps: number; mbps: number; codec: string; freezes: number } | null>
   onChange(handler: () => void): () => void

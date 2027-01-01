@@ -161,6 +161,31 @@ mod tests {
             other => panic!("expected format object, got {other:?}"),
         }
 
+        // 120 fps PipeWire negotiation pod carries 120/1 max framerate cleanly.
+        let fmt120_bytes = build_pw_enum_format_pod(120).expect("120 fps enum format pod");
+        let (_, fmt120_val) = PodDeserializer::deserialize_any_from(&fmt120_bytes).expect("deserialize 120 fps format");
+        match fmt120_val {
+            Value::Object(obj) => {
+                let fr = obj
+                    .properties
+                    .iter()
+                    .find(|p| p.key == pipewire::spa::param::format::FormatProperties::VideoFramerate.as_raw())
+                    .expect("VideoFramerate property");
+                match &fr.value {
+                    Value::Choice(pipewire::spa::pod::ChoiceValue::Fraction(c)) => match &c.1 {
+                        ChoiceEnum::Range { default, min, max } => {
+                            assert_eq!((default.num, default.denom), (120, 1));
+                            assert_eq!((min.num, min.denom), (0, 1));
+                            assert_eq!((max.num, max.denom), (120, 1));
+                        }
+                        other => panic!("expected Range choice for framerate, got {other:?}"),
+                    },
+                    other => panic!("expected Choice Fraction for framerate, got {other:?}"),
+                }
+            }
+            other => panic!("expected format object, got {other:?}"),
+        }
+
         let buf_bytes = build_pw_buffers_pod().expect("buffers pod");
         let buf_pod = Pod::from_bytes(&buf_bytes).expect("valid buffers pod");
         assert_eq!(buf_pod.type_(), SpaTypes::Object);

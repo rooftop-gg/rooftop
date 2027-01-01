@@ -127,6 +127,7 @@ export const openStats = (call: Call) => {
       codec: reports.find((report) => report.type === 'codec' && report.id === out?.codecId)?.mimeType ?? '',
       fps: out?.framesPerSecond ?? 0, width: out?.frameWidth ?? 0, height: out?.frameHeight ?? 0,
       keeps: parameters.degradationPreference ?? '', most: Math.max(0, ...parameters.encodings.map((one) => one.maxFramerate ?? 0)),
+      maxBitrate: Math.max(0, ...parameters.encodings.map((one) => one.maxBitrate ?? 0)),
       sizes: parameters.encodings.length === 1 && (parameters.encodings[0] as { scalabilityMode?: string } | undefined)?.scalabilityMode?.startsWith('L3')
         ? [4, 2, 1]
         : parameters.encodings.map((one) => one.scaleResolutionDownBy ?? 1),
