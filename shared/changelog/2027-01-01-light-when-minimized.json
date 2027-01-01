@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Sous Windows, Rooftop réduit ne demande presque plus rien au processeur.",
+      "en": "On Windows, Rooftop asks almost nothing of the processor while it is minimized.",
+      "es": "En Windows, Rooftop ya casi no usa el procesador cuando está minimizado.",
+      "es-419": "En Windows, Rooftop ya casi no usa el procesador cuando está minimizado.",
+      "pt": "No Windows, o Rooftop quase não usa o processador quando está minimizado.",
+      "pt-PT": "No Windows, o Rooftop quase não usa o processador quando está minimizado.",
+      "de": "Unter Windows braucht Rooftop minimiert fast keine Prozessorleistung mehr.",
+      "ja": "Windowsで、最小化中のRooftopがプロセッサをほとんど使わなくなりました。",
+      "zh-CN": "在 Windows 上，Rooftop 最小化后几乎不再占用处理器。",
+      "zh-TW": "在 Windows 上，Rooftop 最小化後幾乎不再佔用處理器。",
+      "ar": "على Windows، لم يعد Rooftop يستهلك المعالج تقريبًا عندما يكون مصغّرًا."
+    }
+  ]
+}

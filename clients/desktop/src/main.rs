@@ -958,4 +958,16 @@ mod manifest_tests {
             "native/tools/stage-gpui-patches.sh must stage gpui_ce_windows HiDPI swapchain patch"
         );
     }
+
+    /// Jan. 2027: minimized, Rooftop took more of the processor than in front, 6 to 8 % of a core instead of 1.
+    #[test]
+    fn a_minimized_window_is_not_asked_to_draw() {
+        let patch = include_str!("../patches/gpui_ce_windows-0.3.0-hidpi-swapchain.patch");
+        let platform = patch.split("diff -ruN ").find(|d| d.starts_with("a/src/platform.rs")).expect("platform.rs is patched");
+        let added: Vec<&str> = platform.lines().filter_map(|l| l.strip_prefix('+')).map(str::trim).collect();
+        let at = |line: &str| added.iter().position(|l| *l == line).unwrap_or_else(|| panic!("the patch lost `{line}`"));
+        assert!(at("|| IsIconic(hwnd.as_raw()).as_bool()") < at("continue;"), "skipped before it is invalidated");
+        assert!(at("continue;") < at("any_shown = true;"));
+        assert!(at("if !any_shown {") < at("std::thread::sleep(NOTHING_SHOWN_PAUSE);"), "the vsync thread rests too");
+    }
 }

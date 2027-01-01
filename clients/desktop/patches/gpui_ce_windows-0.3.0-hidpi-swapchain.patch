@@ -108,3 +108,54 @@ diff -ruN a/src/events.rs b/src/events.rs
          }
  
          Some(0)
+diff -ruN a/src/platform.rs b/src/platform.rs
+--- a/src/platform.rs	2027-01-01 02:05:40.661225700 +0100
++++ b/src/platform.rs	2027-01-01 02:05:40.808953900 +0100
+@@ -473,29 +473,39 @@
+                     let Some(all_windows) = all_windows.upgrade() else {
+                         break;
+                     };
++                    let mut any_shown = false;
+                     for hwnd in all_windows.read().iter() {
+                         unsafe {
++                            // A minimized or hidden window draws nothing. Invalidating it anyway sent it a
++                            // WM_PAINT per refresh, left to DefWindowProc: dearer than a real frame.
++                            if !IsWindowVisible(hwnd.as_raw()).as_bool()
++                                || IsIconic(hwnd.as_raw()).as_bool()
++                            {
++                                hwnd.frame_signal.take();
++                                continue;
++                            }
++                            any_shown = true;
+                             if let Some(signal_at) = signal_at {
+-                                if IsWindowVisible(hwnd.as_raw()).as_bool()
+-                                    && !IsIconic(hwnd.as_raw()).as_bool()
+-                                {
+-                                    hwnd.frame_signal.record(signal_at, signal_source);
+-                                } else {
+-                                    // Hidden windows may not consume WM_PAINT until shown again.
+-                                    hwnd.frame_signal.take();
+-                                }
++                                hwnd.frame_signal.record(signal_at, signal_source);
+                             }
+                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
+                                 .ok()
+                                 .log_err();
+                         }
+                     }
++                    if !any_shown {
++                        std::thread::sleep(NOTHING_SHOWN_PAUSE);
++                    }
+                 }
+             })
+             .unwrap();
+     }
+ }
+ 
++/// How long the vsync thread rests when no window is shown. A window that comes back waits for its first frame that
++/// long at worst: under the 100 ms from which a delay is felt.
++const NOTHING_SHOWN_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
++
+ fn encode_restart_arguments(arguments: &[OsString]) -> OsString {
+     // `Start-Process` accepts a single native command line, so quote each argument according to
+     // the Windows argv parsing rules before passing the complete string through the environment.
