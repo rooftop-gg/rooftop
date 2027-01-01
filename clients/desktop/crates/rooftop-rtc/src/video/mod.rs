@@ -1,6 +1,7 @@
 //! The picture of a call: the screen one shares, the camera, and what comes from the others.
 
 mod aac;
+mod awake;
 mod away;
 mod blur;
 mod camera;

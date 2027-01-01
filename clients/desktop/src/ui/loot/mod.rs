@@ -42,9 +42,10 @@ pub fn has_active_loot_campaign(now_ms: u64) -> bool {
 }
 
 /// Whether the Loot & Inventory shortcut appears in the far-left space rail.
-/// Once no campaign is active, hide the idle chest unless a crate waits or the Loot view is open.
-pub fn should_show_loot_rail_icon(unopened: u32, in_loot: bool, now_ms: u64) -> bool {
-    in_loot || unopened > 0 || has_active_loot_campaign(now_ms)
+/// Once no campaign is active, hide the idle chest for someone with nothing in there. Whoever owns
+/// a badge keeps it: it is the only way to see, equip or hide that badge.
+pub fn should_show_loot_rail_icon(unopened: u32, owned_badges: usize, in_loot: bool, now_ms: u64) -> bool {
+    in_loot || unopened > 0 || owned_badges > 0 || has_active_loot_campaign(now_ms)
 }
 
 fn fmt_voice_progress(ms: u64) -> String {

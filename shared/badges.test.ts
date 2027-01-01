@@ -64,14 +64,15 @@ describe('BADGE_CATALOG crate invariants', () => {
     expect(byId.get('werewolf')?.retired).toBe(true)
   })
 
-  test('hides the idle loot rail icon once campaigns end unless crates wait or the page is open', () => {
+  test('hides the idle loot rail icon once campaigns end unless crates wait, a badge is owned or the page is open', () => {
     const beforeCutoff = EARLY_26_CUTOFF_MS - 1_000
     const afterCutoff = EARLY_26_CUTOFF_MS + 1_000
     expect(hasActiveLootCampaign(beforeCutoff)).toBe(true)
     expect(hasActiveLootCampaign(afterCutoff)).toBe(false)
-    expect(shouldShowLootRailIcon(0, false, beforeCutoff)).toBe(true)
-    expect(shouldShowLootRailIcon(0, false, afterCutoff)).toBe(false)
-    expect(shouldShowLootRailIcon(1, false, afterCutoff)).toBe(true)
-    expect(shouldShowLootRailIcon(0, true, afterCutoff)).toBe(true)
+    expect(shouldShowLootRailIcon(0, 0, false, beforeCutoff)).toBe(true)
+    expect(shouldShowLootRailIcon(0, 0, false, afterCutoff)).toBe(false)
+    expect(shouldShowLootRailIcon(1, 0, false, afterCutoff)).toBe(true)
+    expect(shouldShowLootRailIcon(0, 1, false, afterCutoff)).toBe(true)
+    expect(shouldShowLootRailIcon(0, 0, true, afterCutoff)).toBe(true)
   })
 })

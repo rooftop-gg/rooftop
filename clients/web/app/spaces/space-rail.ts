@@ -44,7 +44,7 @@ export function paintSpaceRail(visible: boolean): void {
   const inDiscover = !standalone && discoverPanel.isOpen()
   const inLoot = lootPanel.isOpen()
   const unopenedLoot = home.unopenedLootCount
-  const showLootIcon = !standalone && shouldShowLootRailIcon(unopenedLoot, inLoot)
+  const showLootIcon = !standalone && shouldShowLootRailIcon(unopenedLoot, home.inventory.badges.length, inLoot)
   const inHome = !inLoot && !inDiscover && shell.isHomeOpen()
   const inDm = !inLoot && !inDiscover && inboxState.tab === 'friends' && !inHome
   const inSpace = !inLoot && !inDiscover && inboxState.tab === 'community' && !inHome
