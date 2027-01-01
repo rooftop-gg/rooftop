@@ -39,15 +39,16 @@ data class ServerRights(
     val general: Boolean,
     val access: Boolean,
     val resetLink: Boolean,
+    val roles: Boolean = false,
     val categories: Boolean,
     val bans: Boolean,
     val delete: Boolean,
-    /** Roles, emojis, away room or log: set on the web or a computer. */
+    /** Emojis, away room or log: set on the web or a computer. */
     val elsewhere: Boolean,
     /** Owner-only self-hosted VPS controls (standalone servers only). */
     val hosting: Boolean = false,
 ) {
-    val any: Boolean get() = general || categories || bans || hosting || delete
+    val any: Boolean get() = general || roles || categories || bans || hosting || delete
 }
 
 fun serverRights(
@@ -61,10 +62,11 @@ fun serverRights(
         general = can.manageServer,
         access = can.manageServer && !info.open,
         resetLink = can.manageServer && info.invitation,
+        roles = can.manageRoles,
         categories = can.manageChannels,
         bans = can.banMembers || can.removeMembers,
         delete = !isCustomSpaceSlug(slug) && can.deleteServer && (info.removable ?: info.invitation),
-        elsewhere = can.manageRoles || can.manageAfk || can.manageEmojis || can.viewAuditLog,
+        elsewhere = can.manageAfk || can.manageEmojis || can.viewAuditLog,
         hosting = info.standalone && isOwner,
     )
 }
@@ -156,6 +158,53 @@ sealed interface ServerChange {
             put("member", member)
         }
         override fun madeIn(now: ServerShown) = now.members.any { it.id == member && !it.banned }
+    }
+
+    data class CreateRole(
+        val name: String,
+        val color: String,
+        val hoist: Boolean,
+        val perms: Int,
+        val before: Set<String>,
+    ) : ServerChange {
+        override val message get() = message("role") {
+            put("op", "create")
+            put("name", name)
+            put("color", color)
+            put("hoist", hoist)
+            put("perms", perms)
+            put("permsV2", true)
+        }
+        override fun madeIn(now: ServerShown) = now.roles.any { it.id !in before && it.name.equals(name, ignoreCase = true) }
+    }
+
+    data class UpdateRole(
+        val id: String,
+        val name: String,
+        val color: String,
+        val hoist: Boolean,
+        val perms: Int,
+    ) : ServerChange {
+        override val message get() = message("role") {
+            put("op", "update")
+            put("id", id)
+            put("name", name)
+            put("color", color)
+            put("hoist", hoist)
+            put("perms", perms)
+            put("permsV2", true)
+        }
+        override fun madeIn(now: ServerShown) = now.roles.any {
+            it.id == id && it.name == name && it.color.equals(color, ignoreCase = true) && it.hoist == hoist && it.perms == perms
+        }
+    }
+
+    data class DeleteRole(val id: String) : ServerChange {
+        override val message get() = message("role") {
+            put("op", "delete")
+            put("id", id)
+        }
+        override fun madeIn(now: ServerShown) = now.roles.none { it.id == id }
     }
 
     /** Made once the server is gone from one's list: its connection alone also drops with the network. */

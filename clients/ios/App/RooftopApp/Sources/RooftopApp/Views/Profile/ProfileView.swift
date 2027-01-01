@@ -155,6 +155,7 @@ public struct ProfileView: View {
             #if DEBUG
             .navigationDestination(isPresented: $showLoot) { DropsInventoryView() }
             #endif
+            .navigationDestination(isPresented: $app.openDevicesFromAlert) { AccountSettingsView() }
             .navigationTitle(app.l10n.tabProfile)
         }
     }

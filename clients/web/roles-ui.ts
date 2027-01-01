@@ -266,6 +266,33 @@ export function roleBadgeEl(display: DisplayRole): HTMLElement | null {
   return null
 }
 
+/**
+ * Clean member-list role marker: section headers already state hoisted roles (`OWNER`, `ADMIN`, `MOD`, `HELPER`),
+ * and Rooftop Team members already carry a verified shield. Keep only the Owner star (with accessible label)
+ * and the `GUEST` pill for unhoisted guests so member lists stay clutter-free and never double-stack shields.
+ */
+export function memberListRoleBadgeEl(display: DisplayRole): HTMLElement | null {
+  if (display.icon === 'crown') {
+    const ic = el('i', 'rb-icon')
+    ic.style.color = display.color
+    const label = tr('Propriétaire du serveur', 'Server owner')
+    ic.title = label
+    ic.setAttribute('role', 'img')
+    ic.setAttribute('aria-label', label)
+    ic.innerHTML = icon('star')
+    return ic
+  }
+  if (display.id === 'guest') {
+    const pill = el('span', 'rb-pill', tr('INVITÉ', 'GUEST'))
+    pill.style.color = display.color
+    pill.style.background = hexToRgba(display.color, 0.16)
+    pill.style.borderColor = hexToRgba(display.color, 0.34)
+    pill.title = display.name
+    return pill
+  }
+  return null
+}
+
 export interface RolesUiDeps {
   lang: () => RoleLang
   tr: (fr: string, en: string) => string

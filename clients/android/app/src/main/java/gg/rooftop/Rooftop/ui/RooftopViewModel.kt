@@ -394,6 +394,14 @@ internal fun totalVisibleServerUnread(
     if (isSpaceMuted(sp.slug, roomNotifyPrefs)) 0 else sp.unread.coerceAtLeast(0)
 }
 
+/** Server @mentions only across non-muted spaces: drives the red numbered badge on the Servers tab. */
+internal fun totalVisibleServerMentions(
+    spaces: List<SpaceEntry>,
+    roomNotifyPrefs: Map<String, String>,
+): Int = spaces.sumOf { sp ->
+    if (isSpaceMuted(sp.slug, roomNotifyPrefs)) 0 else sp.mentions.coerceAtLeast(0)
+}
+
 internal fun totalVisibleDmUnread(
     friends: List<Person>,
     groups: List<Group>,
@@ -7556,6 +7564,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     }
                     is PlaceEvent.Roles -> {
                         _ui.update { it.copy(activeSpace = it.activeSpace.copy(roles = evt.roles.sortedByDescending { r -> r.position })) }
+                        _ui.value.activeSpace.let { serverWait.shown(it.baseUrl, it.shown()) }
                         scheduleSpaceCacheSave()
                     }
                     is PlaceEvent.MemberUpdated -> {

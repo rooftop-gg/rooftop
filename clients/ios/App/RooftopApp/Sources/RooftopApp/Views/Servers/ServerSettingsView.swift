@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Everything about a server that is set on a phone, on one page: the same parts, in the same order, as Android's
-/// (`ServerSettingsScreen.kt`). Each shows with its right alone. Roles, emojis, away room and log are on the web and the desktop.
+/// (`ServerSettingsScreen.kt`). Each shows with its right alone. Emojis, away room and log are on the web and the desktop.
 struct ServerSettingsView: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.rooftopPalette) private var palette
@@ -23,13 +23,14 @@ struct ServerSettingsView: View {
         List {
             if rights.general { general }
             if mayShare || rights.resetLink { link }
+            if rights.roles { rolesSection }
             if rights.categories { categories }
             if rights.bans { banned }
             if rights.hosting { hosting }
             if rights.elsewhere {
                 Section {
                 } footer: {
-                    Text(app.l10n.t("Rôles, émojis et journal se règlent sur le web ou l'ordinateur.", "Roles, emojis and the audit log are set on the web or a computer."))
+                    Text(app.l10n.t("Émojis et journal se règlent sur le web ou l'ordinateur.", "Emojis and the audit log are set on the web or a computer."))
                 }
             }
             if rights.delete { danger }
@@ -71,6 +72,26 @@ struct ServerSettingsView: View {
     }
 
     // MARK: - Parts
+
+    private var rolesSection: some View {
+        Section(app.l10n.t("Rôles", "Roles")) {
+            NavigationLink {
+                ServerRolesView()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "shield.lefthalf.filled")
+                        .foregroundColor(palette.accent)
+                    Text(app.l10n.t("Gérer les rôles et permissions", "Manage roles & permissions"))
+                        .foregroundColor(palette.textPrimary)
+                    Spacer()
+                    Text("\(app.roles.count)")
+                        .font(.ui(.subheadline))
+                        .foregroundColor(palette.textMuted)
+                }
+            }
+            .listRowBackground(palette.surface)
+        }
+    }
 
     private var general: some View {
         Section(app.l10n.t("Général", "General")) {

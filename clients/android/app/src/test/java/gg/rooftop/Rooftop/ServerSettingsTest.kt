@@ -50,8 +50,9 @@ class ServerSettingsTest {
         val hosted = json.decodeFromString<ServerInfo>("""{"name":"Guilde","invitation":true,"removable":true,"access":"private"}""")
         assertFalse(serverRights(null, hosted).any)
         assertFalse(serverRights(PlaceCapabilities(), hosted).any)
-        // Roles alone are set on the web: no empty page for them.
-        serverRights(PlaceCapabilities(manageRoles = true), hosted).let { assertTrue(it.elsewhere); assertFalse(it.any) }
+        // Roles are now editable natively on mobile; emojis alone stay web/desktop only.
+        serverRights(PlaceCapabilities(manageRoles = true), hosted).let { assertTrue(it.roles); assertTrue(it.any); assertFalse(it.elsewhere) }
+        serverRights(PlaceCapabilities(manageEmojis = true), hosted).let { assertTrue(it.elsewhere); assertFalse(it.any) }
         serverRights(PlaceCapabilities(manageServer = true), hosted).let {
             assertTrue(it.general && it.access && it.resetLink)
             assertFalse(it.categories || it.bans || it.delete || it.elsewhere)
@@ -182,5 +183,53 @@ class ServerSettingsTest {
             assertEquals(lang.code, 3, setOf(words.refusal("forbidden"), words.refusal("slow_down"), words.refusal("bad")).size)
             assertNotEquals(lang.code, en.refusal("bad"), words.refusal("bad"))
         }
+    }
+
+    @Test
+    fun `mobile role changes emit permsV2 wire format and respect hierarchy and unknown bits`() {
+        val create = ServerChange.CreateRole("Mod", "#2E90FF", true, gg.rooftop.Rooftop.core.model.RolePerm.DEFAULT_MOD, setOf("owner", "member"))
+        val createJson = create.message.toString()
+        assertTrue(createJson.contains(""""op":"create""""))
+        assertTrue(createJson.contains(""""permsV2":true"""))
+        val update = ServerChange.UpdateRole("r1", "Mod", "#2E90FF", true, gg.rooftop.Rooftop.core.model.RolePerm.DEFAULT_MOD)
+        assertTrue(update.message.toString().contains(""""permsV2":true"""))
+        val del = ServerChange.DeleteRole("r1")
+        assertTrue(del.message.toString().contains(""""op":"delete""""))
+
+        val ownerRole = gg.rooftop.Rooftop.core.model.Role(id = "owner", name = "Owner", position = 100, perms = gg.rooftop.Rooftop.core.model.RolePerm.ALL, isSystem = true)
+        val modRole = gg.rooftop.Rooftop.core.model.Role(id = "mod", name = "Mod", position = 60, perms = gg.rooftop.Rooftop.core.model.RolePerm.DEFAULT_MOD or gg.rooftop.Rooftop.core.model.RolePerm.MANAGE_ROLES, isSystem = true)
+        val helperRole = gg.rooftop.Rooftop.core.model.Role(id = "helper", name = "Helper", position = 30, perms = gg.rooftop.Rooftop.core.model.RolePerm.DEFAULT_MEMBER, isSystem = false)
+        val roles = listOf(ownerRole, modRole, helperRole)
+
+        val ownerMember = gg.rooftop.Rooftop.core.model.Member(id = "m1", name = "Owner", admin = true)
+        val modMember = gg.rooftop.Rooftop.core.model.Member(id = "m2", name = "Mod", roleIds = listOf("mod"))
+
+        assertFalse(gg.rooftop.Rooftop.core.model.canManageRole(ownerMember, ownerRole, roles))
+        assertTrue(gg.rooftop.Rooftop.core.model.canManageRole(ownerMember, modRole, roles))
+        assertFalse(gg.rooftop.Rooftop.core.model.canManageRole(modMember, modRole, roles))
+        assertTrue(gg.rooftop.Rooftop.core.model.canManageRole(modMember, helperRole, roles))
+        assertFalse(gg.rooftop.Rooftop.core.model.canDeleteRole(ownerMember, modRole, roles))
+        assertTrue(gg.rooftop.Rooftop.core.model.canDeleteRole(modMember, helperRole, roles))
+
+        // Unknown future bit (1 shl 20) must be preserved when toggling a known bit.
+        val futureBit = 1 shl 20
+        val withTimeout = gg.rooftop.Rooftop.core.model.toggleRolePerm(futureBit or gg.rooftop.Rooftop.core.model.RolePerm.SEND_MESSAGES, gg.rooftop.Rooftop.core.model.RolePerm.TIMEOUT, true)
+        assertTrue((withTimeout and futureBit) != 0)
+        assertTrue((withTimeout and gg.rooftop.Rooftop.core.model.RolePerm.TIMEOUT) != 0)
+
+        // Non-owner cannot escalate a permission bit they do not hold.
+        val narrowMod = gg.rooftop.Rooftop.core.model.Role(id = "nmod", name = "Narrow", position = 50, perms = gg.rooftop.Rooftop.core.model.RolePerm.MANAGE_ROLES)
+        val narrowMember = gg.rooftop.Rooftop.core.model.Member(id = "m3", name = "N", roleIds = listOf("nmod"))
+        assertFalse(gg.rooftop.Rooftop.core.model.canToggleRolePerm(narrowMember, helperRole, listOf(ownerRole, narrowMod, helperRole), helperRole.perms, gg.rooftop.Rooftop.core.model.RolePerm.TIMEOUT_BAN, true))
+    }
+
+    @Test
+    fun `server tab mention badge counts mentions only and skips muted spaces`() {
+        val spaces = listOf(
+            gg.rooftop.Rooftop.core.model.SpaceEntry(slug = "hub", name = "Hub", unread = 14, mentions = 0),
+            gg.rooftop.Rooftop.core.model.SpaceEntry(slug = "guild", name = "Guild", unread = 5, mentions = 2),
+            gg.rooftop.Rooftop.core.model.SpaceEntry(slug = "muted", name = "Muted", unread = 9, mentions = 3),
+        )
+        assertEquals(2, gg.rooftop.Rooftop.ui.totalVisibleServerMentions(spaces, mapOf("space:muted" to "muted")))
     }
 }

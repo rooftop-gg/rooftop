@@ -1010,7 +1010,8 @@ export function lineOf(message: Message, look: LineLook): HTMLElement {
           parsedSegments: parsed.segments,
           style: { persona, view: styleView, isLight, surfaces },
           inDm: !!dmConv,
-          showFrames: Boolean(head),
+          // Keep chosen text frame decorations on grouped continuation messages too (matches Desktop, iOS, and Android).
+          showFrames: true,
         })
         const foldInfo = message.id > 0 ? longMessageStats(displayText) : { collapsible: false, lines: 0 }
         if (foldInfo.collapsible) {

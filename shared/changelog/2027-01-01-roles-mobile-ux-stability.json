@@ -1,0 +1,79 @@
+{
+  "items": [
+    {
+      "on": "ios",
+      "kind": "new",
+      "fr": "Créez et gérez les rôles et permissions de modération de votre serveur sur iPhone.",
+      "en": "Create and edit server roles and moderation permissions directly on iPhone.",
+      "es": "Crea y gestiona los roles y permisos de moderación de tu servidor en iPhone.",
+      "es-419": "Crea y administra los roles y permisos de moderación de tu servidor en iPhone.",
+      "pt": "Crie e gerencie cargos e permissões de moderação do seu servidor no iPhone.",
+      "pt-PT": "Crie e gira cargos e permissões de moderação do seu servidor no iPhone.",
+      "de": "Erstelle und verwalte Serverrollen und Moderationsrechte direkt auf dem iPhone.",
+      "ja": "iPhoneからサーバーのロールとモデレーション権限を直接作成・編集できます。",
+      "zh-CN": "现在可以在 iPhone 上直接创建并管理服务器角色和审核权限。",
+      "zh-TW": "現在可以在 iPhone 上直接建立並管理伺服器身分組與管理權限。",
+      "ar": "يمكنك الآن إنشاء وتعديل أدوار السيرفر وصلاحيات الإشراف مباشرة على iPhone."
+    },
+    {
+      "on": "android",
+      "kind": "new",
+      "fr": "Créez et gérez les rôles et permissions de modération de votre serveur sur Android.",
+      "en": "Create and edit server roles and moderation permissions directly on Android.",
+      "es": "Crea y gestiona los roles y permisos de moderación de tu servidor en Android.",
+      "es-419": "Crea y administra los roles y permisos de moderación de tu servidor en Android.",
+      "pt": "Crie e gerencie cargos e permissões de moderação do seu servidor no Android.",
+      "pt-PT": "Crie e gira cargos e permissões de moderação do seu servidor no Android.",
+      "de": "Erstelle und verwalte Serverrollen und Moderationsrechte direkt auf Android.",
+      "ja": "Androidからサーバーのロールとモデレーション権限を直接作成・編集できます。",
+      "zh-CN": "现在可以在 Android 上直接创建并管理服务器角色和审核权限。",
+      "zh-TW": "現在可以在 Android 上直接建立並管理伺服器身分組與管理權限。",
+      "ar": "يمكنك الآن إنشاء وتعديل أدوار السيرفر وصلاحيات الإشراف مباشرة على Android."
+    },
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Les décorations de texte restent visibles sur tous les messages groupés et la liste des membres est allégée.",
+      "en": "Text decorations stay visible on grouped messages and member list role badges are cleaner.",
+      "es": "Las decoraciones de texto se mantienen en mensajes agrupados y las insignias de rol son más claras.",
+      "es-419": "Las decoraciones de texto se mantienen en mensajes agrupados y las insignias de rol son más claras.",
+      "pt": "As decorações de texto permanecem em mensagens agrupadas e os selos de cargo ficaram mais limpos.",
+      "pt-PT": "As decorações de texto mantêm-se em mensagens agrupadas e os selos de cargo ficaram mais limpos.",
+      "de": "Textdekorationen bleiben bei gruppierten Nachrichten sichtbar und Rollenabzeichen sind aufgeräumter.",
+      "ja": "連続メッセージでもテキスト装飾が維持され、メンバー一覧のロール表示がすっきりしました。",
+      "zh-CN": "连续消息现在保留文字装饰，成员列表的角色徽章更简洁。",
+      "zh-TW": "連續訊息現在保留文字裝飾，成員列表的身分組徽章更簡潔。",
+      "ar": "تبقى زخارف النص ظاهرة في الرسائل المتتابعة وأصبحت شارات الأدوار أبسط في قائمة الأعضاء."
+    },
+    {
+      "on": "ios",
+      "kind": "fixed",
+      "fr": "Icônes sombres lisibles en mode noir, alerte d'appareil reliée aux appareils et pastilles rouges sur mentions.",
+      "en": "Dark channel icons stay readable on black theme, device alerts open Devices, and red badges show mentions only.",
+      "es": "Iconos oscuros legibles en tema negro, alerta conectada a dispositivos y contadores rojos solo para menciones.",
+      "es-419": "Íconos oscuros legibles en tema negro, alerta conectada a dispositivos y contadores rojos solo para menciones.",
+      "pt": "Ícones escuros legíveis no tema preto, alerta ligado aos dispositivos e selos vermelhos apenas para menções.",
+      "pt-PT": "Ícones escuros legíveis no tema preto, alerta ligado aos dispositivos e selos vermelhos apenas para menções.",
+      "de": "Dunkle Kanal-Icons bleiben im Schwarz-Design lesbar und rote Zähler zeigen nur noch Erwähnungen.",
+      "ja": "黒テーマで暗いアイコンが見やすくなり、赤い通知バッジはメンションとDMのみを表示します。",
+      "zh-CN": "深色频道图标在纯黑主题下更清晰，红色计数仅提醒提及和私信。",
+      "zh-TW": "深色頻道圖示在純黑主題下更清晰，紅色計數僅提醒提及與私訊。",
+      "ar": "تبقى الأيقونات الداكنة واضحة في الثيم الأسود وتقتصر الشارات الحمراء على الإشارات والرسائل الخاصة."
+    },
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Vraie latence vocale affichée dans la barre d'état et paquets synchronisés sur le chiffrement vocal.",
+      "en": "Showed real voice latency in the status bar and synced watch packets with voice encryption.",
+      "es": "Latencia real de voz en la barra de estado y paquetes sincronizados con el cifrado vocal.",
+      "es-419": "Latencia real de voz en la barra de estado y paquetes sincronizados con el cifrado vocal.",
+      "pt": "Latência real da voz na barra de status e pacotes sincronizados com a criptografia.",
+      "pt-PT": "Latência real da voz na barra de estado e pacotes sincronizados com a encriptação.",
+      "de": "Echte Sprachlatenz in der Statusleiste und Datenpakete warten auf die Sprachverschlüsselung.",
+      "ja": "ステータスバーに実際の通話遅延を表示し、通話暗号化後にデータ送信します。",
+      "zh-CN": "状态栏显示真实语音延迟，数据包在语音加密就绪后再发送。",
+      "zh-TW": "狀態列顯示真實語音延遲，封包在語音加密就緒後再傳送。",
+      "ar": "عرض زمن استجابة الصوت الحقيقي وانتظار مفتاح التشفير قبل إرسال البيانات."
+    }
+  ]
+}

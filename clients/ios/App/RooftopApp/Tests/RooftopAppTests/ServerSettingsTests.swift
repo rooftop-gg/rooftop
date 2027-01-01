@@ -28,10 +28,14 @@ final class ServerSettingsTests: XCTestCase {
         let hosted = try info(#"{"name":"Guilde","invitation":true,"removable":true,"access":"private"}"#)
         XCTAssertFalse(ServerRights(caps: nil, info: hosted).any)
         XCTAssertFalse(ServerRights(caps: try caps("{}"), info: hosted).any)
-        // Roles alone are set on the web: no empty page for them.
+        // Roles are now editable natively on mobile; emojis alone stay web/desktop only.
         let roles = ServerRights(caps: try caps(#"{"manageRoles":true}"#), info: hosted)
-        XCTAssertTrue(roles.elsewhere)
-        XCTAssertFalse(roles.any)
+        XCTAssertTrue(roles.roles)
+        XCTAssertTrue(roles.any)
+        XCTAssertFalse(roles.elsewhere)
+        let emojisOnly = ServerRights(caps: try caps(#"{"manageEmojis":true}"#), info: hosted)
+        XCTAssertTrue(emojisOnly.elsewhere)
+        XCTAssertFalse(emojisOnly.any)
         let server = ServerRights(caps: try caps(#"{"manageServer":true}"#), info: hosted)
         XCTAssertTrue(server.general && server.access && server.resetLink)
         XCTAssertFalse(server.categories || server.bans || server.delete || server.elsewhere)
@@ -151,9 +155,58 @@ final class ServerSettingsTests: XCTestCase {
 
     func testThePageIsSaidInEveryLanguage() {
         for lang in RooftopLang.allCases where lang != .en && lang != .fr {
-            for en in ["Server settings", "Private server", "Banned members", "Reset link", "Delete this server?", "Change rejected by the server.", "Roles, emojis and the audit log are set on the web or a computer."] {
+            for en in ["Server settings", "Private server", "Banned members", "Reset link", "Delete this server?", "Change rejected by the server.", "Emojis and the audit log are set on the web or a computer."] {
                 XCTAssertNotEqual(L10n(lang).t(en, en), en, "\(en) \(lang.rawValue)")
             }
         }
+    }
+
+    func testMobileRoleChangesAndHierarchyPolicy() throws {
+        let create = ServerChange.createRole(name: "Mod", color: "#2E90FF", hoist: true, perms: RolePerm.defaultMod, before: ["owner", "member"])
+        XCTAssertEqual(create.message["op"] as? String, "create")
+        XCTAssertEqual(create.message["permsV2"] as? Bool, true)
+        let update = ServerChange.updateRole(id: "r1", name: "Mod", color: "#2E90FF", hoist: true, perms: RolePerm.defaultMod)
+        XCTAssertEqual(update.message["permsV2"] as? Bool, true)
+        let del = ServerChange.deleteRole(id: "r1")
+        XCTAssertEqual(del.message["op"] as? String, "delete")
+
+        let ownerRole = Role(id: "owner", name: "Owner", position: 100, hoist: true, perms: RolePerm.all, isSystem: true)
+        let modRole = Role(id: "mod", name: "Mod", position: 60, hoist: true, perms: RolePerm.defaultMod | RolePerm.manageRoles, isSystem: true)
+        let helperRole = Role(id: "helper", name: "Helper", position: 30, hoist: true, perms: RolePerm.defaultMember, isSystem: false)
+        let allRoles = [ownerRole, modRole, helperRole]
+
+        let ownerMember = try members(#"[{"id":"m1","name":"Owner","admin":true}]"#).first!
+        let modMember = try members(#"[{"id":"m2","name":"Mod","roleIds":["mod"]}]"#).first!
+        XCTAssertFalse(RolePerm.canManage(actor: ownerMember, target: ownerRole, roles: allRoles))
+        XCTAssertTrue(RolePerm.canManage(actor: ownerMember, target: modRole, roles: allRoles))
+        XCTAssertFalse(RolePerm.canManage(actor: modMember, target: modRole, roles: allRoles))
+        XCTAssertTrue(RolePerm.canManage(actor: modMember, target: helperRole, roles: allRoles))
+        XCTAssertFalse(RolePerm.canDelete(actor: ownerMember, target: modRole, roles: allRoles))
+        XCTAssertTrue(RolePerm.canDelete(actor: modMember, target: helperRole, roles: allRoles))
+
+        // Unknown future bits must be preserved when toggling known permissions.
+        let futureBit = 1 << 20
+        let updated = RolePerm.toggle(futureBit | RolePerm.sendMessages, bit: RolePerm.timeout, turnOn: true)
+        XCTAssertNotEqual(updated & futureBit, 0)
+        XCTAssertNotEqual(updated & RolePerm.timeout, 0)
+
+        // Non-owner cannot escalate a permission bit they do not hold.
+        let narrowRole = Role(id: "nmod", name: "Narrow", position: 50, hoist: true, perms: RolePerm.manageRoles)
+        let narrowMember = try members(#"[{"id":"m3","name":"N","roleIds":["nmod"]}]"#).first!
+        XCTAssertFalse(RolePerm.canToggle(actor: narrowMember, target: helperRole, roles: [ownerRole, narrowRole, helperRole], currentPerms: helperRole.perms, bit: RolePerm.timeoutBan, turnOn: true))
+    }
+
+    func testServerMentionsCountSkipsMutedSpacesAndRegularUnreads() throws {
+        let s1 = try JSONDecoder().decode(SpaceEntry.self, from: Data(#"{"slug":"hub","name":"Hub","kind":"mine","talked":0,"added":0,"access":"public","unread":12,"mentions":0}"#.utf8))
+        let s2 = try JSONDecoder().decode(SpaceEntry.self, from: Data(#"{"slug":"guild","name":"Guild","kind":"mine","talked":0,"added":0,"access":"private","unread":4,"mentions":2}"#.utf8))
+        let s3 = try JSONDecoder().decode(SpaceEntry.self, from: Data(#"{"slug":"muted","name":"Muted","kind":"mine","talked":0,"added":0,"access":"private","unread":8,"mentions":5}"#.utf8))
+        let total = AppModel.totalServerMentionCount(
+            spaces: [s1, s2, s3],
+            activeSlug: "hub",
+            channelReads: ["c1": ChannelRead(channel: "c1", upTo: 0, unread: 12, tagged: 0)],
+            serverConnected: true,
+            isSpaceMuted: { $0 == "muted" }
+        )
+        XCTAssertEqual(total, 2)
     }
 }

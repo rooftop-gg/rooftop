@@ -247,9 +247,12 @@
   html.sober .dmnone .dn-tabs, html.sober .dmnone .dn-list { width: min(720px, 94%) }
   html.sober .dmnone .dn-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px }
   html.sober .dn-tabs button[aria-pressed=true] { background: var(--s2); color: var(--t1) }
-  html.sober .dmnone .dn-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 4px 4px 20px; text-align: start }
-  html.sober .dn-list .knownrow { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 }
-  html.sober .dn-list .knownrow .go { padding-inline-end: 84px }
+  html.sober .dmnone .dn-list {
+    flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 6px; text-align: start;
+    border-radius: 12px; border: 1px solid var(--hairline-strong); background: var(--s1) }
+  html.sober .dn-list .knownrow { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 }
+  html.sober .dn-list .knownrow + .knownrow { border-top: 1px solid var(--hairline) }
+  html.sober .dn-list .knownrow .go { padding-inline-end: 84px; border-radius: 8px }
   html.sober .dn-list .knownrow[data-join] .go { padding-inline-end: 140px }
   html.sober .dn-list .askacts { flex-wrap: wrap; justify-content: end }
   html.sober .dmnone .dn-tabs ~ .dn-actions { width: min(720px, 94%); justify-content: flex-start; margin: 4px 0 auto }

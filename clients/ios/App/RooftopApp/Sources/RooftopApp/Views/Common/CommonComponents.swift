@@ -930,7 +930,10 @@ public struct MediaSkeletonPlaceholder: View {
 }
 
 /// A room's picture, beside its name: square, rounded. Nothing for a room without one.
+/// On dark and OLED black themes, adds a deterministic neutral backing plate (`#666A73`) so both pure black
+/// transparent icons (e.g. `#github`) and pure white transparent icons stay WCAG-legible without luminance heuristics.
 public struct RoomPicture: View {
+    @Environment(\.rooftopPalette) private var palette
     let fileID: String?
     let serverBase: String?
     var size: CGFloat = RooftopGlyph.channelIcon
@@ -938,9 +941,16 @@ public struct RoomPicture: View {
     public var body: some View {
         if let fileID, let url = RooftopConfig.fileURL(fileID: fileID, serverBase: serverBase, isHome: false) {
             let radius: CGFloat = size <= 18 ? 4 : 6
+            let pad: CGFloat = palette.isLight ? 0 : 1.5
             CachedAsyncImage(url: url, maxPixelSize: 128) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                .padding(pad)
                 .frame(width: size, height: size)
+                .background(palette.isLight ? Color.clear : Color(hex: 0x666A73)) // design-ok: neutral WCAG backing plate for dark/light icons on OLED
                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(palette.isLight ? Color.clear : Color.white.opacity(0.14), lineWidth: 0.5)
+                )
                 .accessibilityHidden(true)
         }
     }

@@ -5,7 +5,7 @@ import { shouldShowLootRailIcon } from '../../../../shared/badges'
 import { type SpaceFolder, type SpaceShows, spaceFolderShows } from '../../../../shared/space-folders'
 import type { Member } from '../../../../shared/protocol'
 import { memberDisplayRole, roleDisplayName } from '../../../../shared/roles'
-import { botBadgeEl, early26BadgeEl, o4bBadgeEl, roleBadgeEl, teamBadgeEl, werewolfBadgeEl } from '../../roles-ui'
+import { botBadgeEl, early26BadgeEl, memberListRoleBadgeEl, o4bBadgeEl, teamBadgeEl, werewolfBadgeEl } from '../../roles-ui'
 import { icon } from '../../icons'
 import { glyphButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
@@ -495,9 +495,7 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
       if (m.bot) nr.append(botBadgeEl())
       if (m.rooftopTeam && trustedServer) nr.append(teamBadgeEl())
       if (!off) {
-        const badge = roleBadgeEl(disp)
-        // The owner's star, as on the desktop app.
-        if (badge && disp.icon === 'crown') badge.innerHTML = icon('star')
+        const badge = memberListRoleBadgeEl(disp)
         if (badge) nr.append(badge)
         if (m.early26) nr.append(early26BadgeEl('hover', row))
         if (m.o4b) nr.append(o4bBadgeEl('hover', row))

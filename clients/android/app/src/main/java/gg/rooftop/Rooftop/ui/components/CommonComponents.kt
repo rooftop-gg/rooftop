@@ -219,16 +219,24 @@ fun ConfirmDialog(title: String, label: String, cancel: String, about: String? =
     )
 }
 
+private fun roomPicturePlate(modifier: Modifier, size: Dp, dark: Boolean): Modifier {
+    val shape = RoundedCornerShape(if (size <= 18.dp) 4.dp else 6.dp)
+    if (!dark) return modifier.size(size).clip(shape)
+    return modifier.size(size).clip(shape)
+        .background(Color(0xFF666A73), shape) // design-ok: neutral WCAG backing plate for dark/light icons on OLED
+        .border(0.5.dp, Color.White.copy(alpha = 0.14f), shape)
+        .padding(1.5.dp)
+}
+
 /** A room's picture, beside its name: square, rounded. Nothing for a room without one. */
 @Composable
 fun RoomPicture(url: String?, size: Dp = RooftopGlyph.channelIcon, modifier: Modifier = Modifier) {
     if (url == null) return
-    val radius = if (size <= 18.dp) 4.dp else 6.dp
     AsyncImage(
         model = rememberBoundedImageRequest(url, maxPx = 128),
         contentDescription = null,
         contentScale = ContentScale.Fit,
-        modifier = modifier.size(size).clip(RoundedCornerShape(radius)),
+        modifier = roomPicturePlate(modifier, size, LocalRooftopPalette.current.isDark),
     )
 }
 
