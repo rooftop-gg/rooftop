@@ -395,7 +395,7 @@ fn composer_say_box(
     let at = &cc.at;
     let composer_focused = wr.input.focus_handle(cx).is_focused(window);
     let stacked = cc.stacked();
-    let look = if stacked { BarButtons { size: 30., sign: 16., mic_sign: 16. } } else { BarButtons { size: 34., sign: 17.5, mic_sign: 15.5 } };
+    let look = if stacked { BarButtons { size: 30., sign: 16., mic_sign: 16. } } else { BarButtons { size: 34., sign: 18., mic_sign: 16. } };
     let active_style_now = app.effective_composer_style();
     let active_prof_now = app.active_profile_for_context();
 
@@ -571,10 +571,11 @@ fn composer_say_box(
                 .flex()
                 .items_end()
                 .gap(px(4.))
-                .child(more)
+                // 34 px beside a line of 36: in its middle, and still at the bottom once there are several lines.
+                .child(more.mb(px(1.)))
                 .child(words.flex_1())
-                .children(pills.map(|pills| pills.h(px(34.))))
-                .child(media)
+                .children(pills.map(|pills| pills.h(px(34.)).mb(px(1.))))
+                .child(media.mb(px(1.)))
         };
     }
     // Its board stands over it (`modals`).
