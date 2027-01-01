@@ -139,6 +139,7 @@ export const openSpaces = (host: Host) => {
     roomMessage: (accounts, what) => host.home?.roomMessage(accounts, what),
     accountAvatar: host.accounts.accountAvatar,
     accountDisplayName: host.accounts.accountDisplayName,
+    accountsTogether: host.accounts.accountsTogether,
     accountOnline: host.accounts.accountOnline,
     accountInvisible: host.accounts.accountInvisible,
     accountStatus: host.accounts.accountStatus,

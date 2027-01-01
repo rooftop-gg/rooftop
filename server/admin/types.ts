@@ -128,6 +128,8 @@ export interface AdminHooks {
   agentMetrics?: (days?: number) => AgentObsReport | null
   /** True when the account owns the standalone self-hosted server (claimed via owner link). */
   isServerOwner?: (account: string) => boolean
+  /** Every account `isServerOwner` says yes to, read at once. */
+  serverOwners?: () => readonly string[]
   /** Serve prebuilt static /admin assets from embedded binary or disk; falls back to in-memory bundle in dev/test. */
   serveAdminAsset?: (path: string) => Promise<Response | null>
   /** Path back to the Rooftop web client (`/app/` on hosted rooftop.gg, `/` on standalone self-hosted servers). */

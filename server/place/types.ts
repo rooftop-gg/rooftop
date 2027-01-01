@@ -325,6 +325,11 @@ export interface Given {
   accountDisplayName?: {
     of: (account: string) => string | null | undefined
   }
+  /**
+   * Runs `look`, which asks the questions below about many accounts, with what answers them read ahead in one go.
+   * `look` only reads, and waits for nothing: what it would write would not be seen until it is over.
+   */
+  accountsTogether?: <T>(accounts: readonly string[], look: () => T) => T
   /** True when an account is currently online at the front desk (shared presence across every space it belongs to). */
   accountOnline?: (account: string) => boolean
   /** True when an account explicitly chose invisible mode at the front desk (suppresses server online dots unless in voice). */

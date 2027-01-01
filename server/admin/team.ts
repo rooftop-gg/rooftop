@@ -99,11 +99,31 @@ export const openTeam = (office: Office) => {
     for (const account of hooks.accountsNamed?.(pseudo) ?? []) teamByName(account, pseudo)
   }
 
+  type TeamRow = { role: Role; overrides: Partial<Record<Permission, boolean>> }
+  /** Everyone with a role, read ahead while `together` runs; null the rest of the time. */
+  let ahead: Map<string, TeamRow> | null = null
+
   /** Whether an account is in the team and its optional per-permission overrides. */
-  function roleRow(account: string): { role: Role; overrides: Partial<Record<Permission, boolean>> } {
+  function roleRow(account: string): TeamRow {
+    if (ahead) return ahead.get(account) ?? { role: 'user', overrides: {} }
     const row = roleOf.get(account) as { role: string; permissions: string } | null
     if (!row) return hooks.isServerOwner?.(account) ? { role: 'owner', overrides: {} } : { role: 'user', overrides: {} }
     return { role: normalizeRole(row.role), overrides: parsePermOverrides(row.permissions) }
+  }
+
+  /**
+   * Many accounts looked at in one go (a whole list of members): the few who have a role are read once, for all of them.
+   * Nothing outlives the call, so a role given or taken counts at once; `look` only reads, and waits for nothing.
+   */
+  function together<T>(look: () => T): T {
+    if (ahead) return look()
+    const held = new Map<string, TeamRow>()
+    for (const account of hooks.serverOwners?.() ?? []) held.set(account, { role: 'owner', overrides: {} })
+    for (const row of db.query('SELECT account, role, permissions FROM admin_roles').all() as { account: string; role: string; permissions: string }[]) {
+      held.set(row.account, { role: normalizeRole(row.role), overrides: parsePermOverrides(row.permissions) })
+    }
+    ahead = held
+    try { return look() } finally { ahead = null }
   }
 
   function effectiveRole(account: string | null | undefined): Role {
@@ -161,5 +181,5 @@ export const openTeam = (office: Office) => {
     return 'ok'
   }
 
-  return { teamByName, roleRow, effectiveRole, effectivePermissions, hasPermission, teamWith, setRole }
+  return { teamByName, roleRow, together, effectiveRole, effectivePermissions, hasPermission, teamWith, setRole }
 }

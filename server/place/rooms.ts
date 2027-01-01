@@ -26,14 +26,14 @@ export const openRooms = (place: Place) => {
     if (given.open) {
       visitorsByChannel = new Map()
       const rawVisitors = store.allRoomVisitors()
-      const allMembers = store.members()
-      const activeMembers = new Set(allMembers.filter((m) => !m.banned && !m.left).map((m) => m.id))
+      // Only who is active, and who leads: this runs at every arrival, and a whole row for each member is most of its cost.
+      const active = store.activeMarks()
+      const activeMembers = new Set(active.map((m) => m.id))
       const roleMap = store.allMemberRoles()
       // Server-level staff (owners, admins, moderators) lead official unowned Hub channels (`!ch.owner`)
       // just like per-room `ch.mods` lead user-owned rooms, so members can always @mention staff in official channels.
       const serverStaffIds = new Set<string>()
-      for (const m of allMembers) {
-        if (!activeMembers.has(m.id)) continue
+      for (const m of active) {
         const rids = roleMap.get(m.id)
         const isStaff = Boolean(
           m.admin

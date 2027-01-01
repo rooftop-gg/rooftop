@@ -86,7 +86,7 @@ export function openAdmin(dbPath: string, hooks: AdminHooks) {
     })
   }
 
-  const { effectiveRole, effectivePermissions, teamByName, hasPermission, setRole } = office.team
+  const { effectiveRole, effectivePermissions, teamByName, hasPermission, setRole, together: teamTogether } = office.team
   const { accountCreatedAt, recordProfile } = office.profiles
   const { recordHandleChange, handleHistoryOf } = office.handles
   const { reconcileAccount, linkedAccounts } = office.alts
@@ -97,6 +97,7 @@ export function openAdmin(dbPath: string, hooks: AdminHooks) {
     teamByName,
     hasPermission,
     setRole,
+    teamTogether,
     accountCreatedAt,
     recordProfile,
     recordHandleChange,

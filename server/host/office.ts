@@ -37,6 +37,7 @@ export const openOffice = (host: Host) => {
     smtp: host.mailService,
     authMethods: host.authMethodsService,
     isServerOwner: (account) => !hasExtension && root.store.memberOfAccount(account)?.admin === true,
+    serverOwners: () => hasExtension ? [] : root.store.adminAccounts(),
     allowedOrigins: adminOrigins,
     isSidRevoked: host.accounts.isSidRevoked,
     ...(host.accountService ? { proof: host.accountService.proof } : {}),

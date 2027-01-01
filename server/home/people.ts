@@ -19,7 +19,22 @@ export const openPeople = (home: Home) => {
   }
   interface Row { account: string; name: string; avatar: string | null; mood: string | null; mood_emoji: string | null; mood_until: number | null; status: string | null; color: string | null; bio: string | null; display_name: string | null; handle_exp: number | null; active_profile: string | null; onboarded_at: number; dm_privacy: string | null; friend_privacy: string | null; created_at: number }
   const ROW_COLS = 'account, name, avatar, mood, mood_emoji, mood_until, status, color, bio, display_name, handle_exp, active_profile, onboarded_at, dm_privacy, friend_privacy, created_at'
-  const row = (account: string): Row | null => db.query(`SELECT ${ROW_COLS} FROM people WHERE account = ?`).get(account) as Row | null
+  /** The rows read ahead while `together` runs; null the rest of the time. */
+  let ahead: Map<string, Row> | null = null
+  let asked: ReadonlySet<string> = new Set()
+  const row = (account: string): Row | null =>
+    ahead && asked.has(account) ? ahead.get(account) ?? null : db.query(`SELECT ${ROW_COLS} FROM people WHERE account = ?`).get(account) as Row | null
+  /**
+   * Many people looked at in one go (a whole list of members): their rows are read in one query, then `look` finds them
+   * here. Nothing outlives the call, and `look` only reads: it writes nobody, and waits for nothing.
+   */
+  const together = <T>(accounts: readonly string[], look: () => T): T => {
+    if (ahead) return look()
+    const rows = db.query(`SELECT ${ROW_COLS} FROM people WHERE account IN (SELECT value FROM json_each(?))`).all(JSON.stringify(accounts)) as Row[]
+    asked = new Set(accounts)
+    ahead = new Map(rows.map((one) => [one.account, one]))
+    try { return look() } finally { ahead = null; asked = new Set() }
+  }
   const byName = (name: string): Row | null => db.query(`SELECT ${ROW_COLS} FROM people WHERE name_key = ? ORDER BY seen DESC`).get(key(name)) as Row | null
   const activeMoodOf = (r: Pick<Row, 'mood' | 'mood_emoji' | 'mood_until'> | null, now = Date.now()): { mood: string; moodEmoji?: string; moodUntil?: number } => {
     if (!r) return { mood: '' }
@@ -170,7 +185,7 @@ export const openPeople = (home: Home) => {
     return { renamed, prevName }
   }
 
-  return { utcDay, touch, row, byName, activeMoodOf, wearMood, seenBy, shownName, applyAccountHandle, adopt }
+  return { utcDay, touch, row, together, byName, activeMoodOf, wearMood, seenBy, shownName, applyAccountHandle, adopt }
 }
 
 /** And what the rest of the server asks of it. */
@@ -179,6 +194,8 @@ export const peopleOf = (home: Home) => {
   const { onMood, inventoryOf } = home.given
 
   return {
+    /** Many accounts looked at in one go: see `together` in `openPeople`. */
+    peopleTogether: home.people.together,
     /** Canonical avatar hash for an account known to home; undefined when the account has never opened home yet. */
     avatarOf(account: string): string | null | undefined {
       const found = home.people.row(account)
