@@ -33,8 +33,11 @@ const MfEncoderProbeResult& CachedMfEncoderProbe() {
       return res;
     }
     MFT_REGISTER_TYPE_INFO out_info = {MFMediaType_Video, MFVideoFormat_H264};
-    res.h264_supported = livekit_ffi::ProbeHardwareMft(
-        MFT_CATEGORY_VIDEO_ENCODER, nullptr, &out_info, &res.h264_name);
+    res.h264_supported = livekit_ffi::ContainDriver(
+        "probe", false, [&] {
+          return livekit_ffi::ProbeHardwareMft(
+              MFT_CATEGORY_VIDEO_ENCODER, nullptr, &out_info, &res.h264_name);
+        });
     if (res.h264_supported) {
       RTC_LOG(LS_INFO) << "Windows MediaFoundation HW H264 encoder available: "
                        << res.h264_name;

@@ -2,7 +2,6 @@
 
 #include "mf_decoder_factory.h"
 
-#include <cstdlib>
 #include <string>
 
 #include "absl/strings/match.h"
@@ -26,12 +25,16 @@ struct MfDecoderProbeResult {
 const MfDecoderProbeResult& CachedMfDecoderProbe() {
   static const MfDecoderProbeResult probe = [] {
     MfDecoderProbeResult res;
-    if (std::getenv(kDisableMfHwDecEnv) != nullptr) {
+    // Asked of Windows: std::getenv does not see what Rust set after the start.
+    if (GetEnvironmentVariableA(kDisableMfHwDecEnv, nullptr, 0) != 0) {
       RTC_LOG(LS_INFO) << "Windows MediaFoundation HW decoder disabled via "
                        << kDisableMfHwDecEnv;
       return res;
     }
-    res.h264_supported = livekit_ffi::ProbeHardwareH264Decoder(&res.h264_name);
+    res.h264_supported = livekit_ffi::ContainDriver(
+        "probe", false, [&] {
+          return livekit_ffi::ProbeHardwareH264Decoder(&res.h264_name);
+        });
     if (res.h264_supported) {
       RTC_LOG(LS_INFO) << "Windows MediaFoundation HW H264 decoder available: "
                        << res.h264_name;

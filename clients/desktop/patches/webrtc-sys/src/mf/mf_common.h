@@ -30,6 +30,20 @@
 
 namespace livekit_ffi {
 
+void LogDriverException(const char* where);
+
+// Rooftop: the graphics driver runs inside this process. A C++ exception it lets out would go through
+// libwebrtc, which catches none, and end the app: it becomes `failed`, as any other refusal of the card.
+template <typename R, typename F>
+R ContainDriver(const char* where, R failed, F&& call) {
+  try {
+    return call();
+  } catch (...) {
+    LogDriverException(where);
+    return failed;
+  }
+}
+
 // Lightweight COM smart pointer (avoids WinRT/WRL header quirks under clang-cl/xwin).
 template <typename T>
 class MfComPtr {
@@ -67,9 +81,9 @@ class MfComPtr {
   }
 
   void Reset() {
-    if (ptr_) {
-      ptr_->Release();
+    if (T* old = ptr_) {
       ptr_ = nullptr;
+      old->Release();
     }
   }
 

@@ -130,6 +130,15 @@ pub struct SessionSentinel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionStartOutcome {
     pub had_prior_crash: bool,
+    /// The last run died in native code while it showed a share: the graphics driver may have done it, on a
+    /// thread of its own where nothing catches it.
+    pub crashed_watching: bool,
+}
+
+impl PendingCrash {
+    fn crashed_watching(&self) -> bool {
+        self.where_tag == "native_crash" && self.message.contains(" watching=true")
+    }
 }
 
 pub fn now_epoch_secs() -> u64 {
@@ -399,9 +408,11 @@ fn init_session_since(
 ) -> SessionStartOutcome {
     let _ = fs::create_dir_all(dir);
     let mut had_prior_crash = false;
+    let mut crashed_watching = false;
 
-    if read_valid_pending_crash(dir, now_secs).is_some() {
+    if let Some(last) = read_valid_pending_crash(dir, now_secs) {
         had_prior_crash = true;
+        crashed_watching = last.crashed_watching();
         let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
     } else if let Ok(raw) = fs::read_to_string(dir.join(SESSION_ALIVE_FILE)) {
         let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
@@ -450,7 +461,7 @@ fn init_session_since(
     }
 
     write_sentinel_in(dir, version, system, now_secs);
-    SessionStartOutcome { had_prior_crash }
+    SessionStartOutcome { had_prior_crash, crashed_watching }
 }
 
 /// Initialize the production crash directory, dirty-exit sentinel, and native signal/SEH handlers.
@@ -458,6 +469,7 @@ pub fn init_runtime_session(version: &str) -> SessionStartOutcome {
     let Some(dir) = default_crash_dir() else {
         return SessionStartOutcome {
             had_prior_crash: false,
+            crashed_watching: false,
         };
     };
     let sys = system_tag();
@@ -1419,6 +1431,33 @@ mod tests {
         let pending = read_valid_pending_crash(&dir, now + 30).expect("panic pending crash");
         assert_eq!(pending.where_tag, "panic");
         assert!(pending.message.contains("index out of bounds"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// On Windows, 3967 crashed while a share was shown, and again 12 s later, on the same graphics card.
+    #[test]
+    fn only_a_native_crash_in_front_of_a_share_keeps_the_next_run_off_the_card() {
+        let dir = temp_dir("watching");
+        let now = 1_800_000_000;
+        let next_run = |watching: bool, panic: bool| {
+            let _guard = CTX_TEST_LOCK.lock();
+            set_context("room", true, false, watching);
+            if panic {
+                persist_panic_in(&dir, "3967", "rust-windows-x86_64", "said watching=true", now);
+            } else {
+                let mut buf = StackBuf::new();
+                format_native_crash_json(&mut buf, b"exc=", 0xE06D_7363, true, None, b"3967", b"rust-windows-x86_64");
+                fs::write(dir.join(PENDING_CRASH_FILE), buf.as_bytes()).unwrap();
+            }
+            init_session_in(&dir, "3968", "rust-windows-x86_64", now + 12).crashed_watching
+        };
+        let _ = fs::create_dir_all(&dir);
+        assert!(next_run(true, false));
+        assert!(!next_run(false, false));
+        assert!(!next_run(true, true));
+        clear_pending_crash_in(&dir);
+        mark_clean_exit_in(&dir);
+        assert!(!init_session_in(&dir, "3968", "rust-windows-x86_64", now + 60).crashed_watching);
         let _ = fs::remove_dir_all(&dir);
     }
 

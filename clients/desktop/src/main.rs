@@ -499,8 +499,15 @@ fn main() {
     } else {
         crash_guard::SessionStartOutcome {
             had_prior_crash: false,
+            crashed_watching: false,
         }
     };
+    #[cfg(target_os = "windows")]
+    if crash_session_outcome.crashed_watching {
+        diag::log("last run crashed while showing a share: this one decodes without the graphics card");
+        // SAFETY: on Windows the environment may be changed at any time.
+        unsafe { std::env::set_var("LK_DISABLE_MF_HW_DEC", "1") };
+    }
 
     if !args.ephemeral_identity {
         let panic_front = front_url.clone();

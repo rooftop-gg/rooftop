@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Si le pilote graphique échoue pendant que tu regardes un partage, Rooftop reste ouvert et le partage continue.",
+      "en": "If the graphics driver fails while you watch a screen share, Rooftop stays open and the share goes on.",
+      "es": "Si el controlador de la tarjeta gráfica falla mientras ves una pantalla compartida, Rooftop sigue abierto y puedes seguir viéndola.",
+      "es-419": "Si el controlador de la tarjeta gráfica falla mientras ves una pantalla compartida, Rooftop sigue abierto y puedes seguir viéndola.",
+      "pt": "Se o driver da placa de vídeo falhar enquanto você assiste a uma tela compartilhada, o Rooftop continua aberto e a transmissão segue.",
+      "pt-PT": "Se o controlador da placa gráfica falhar enquanto vês um ecrã partilhado, o Rooftop continua aberto e a partilha prossegue.",
+      "de": "Wenn der Grafiktreiber ausfällt, während du eine Bildschirmübertragung ansiehst, bleibt Rooftop offen und die Übertragung läuft weiter.",
+      "ja": "画面共有を見ている間にグラフィックドライバーで問題が起きても、Rooftopは閉じず、共有の視聴を続けられます。",
+      "zh-CN": "观看屏幕共享时，如果显卡驱动出错，Rooftop 会保持打开，共享画面会继续播放。",
+      "zh-TW": "觀看螢幕分享時，如果顯示卡驅動程式發生錯誤，Rooftop 會保持開啟，分享畫面會繼續播放。",
+      "ar": "إذا تعطل برنامج تشغيل بطاقة الرسومات أثناء مشاهدتك لمشاركة شاشة، يبقى Rooftop مفتوحًا وتستمر المشاركة."
+    }
+  ]
+}

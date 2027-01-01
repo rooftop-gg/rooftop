@@ -35,6 +35,11 @@ class MfH264EncoderImpl final : public VideoEncoder {
   EncoderInfo GetEncoderInfo() const override;
 
  private:
+  int32_t InitEncodeInternal(const VideoCodec* codec_settings,
+                             const Settings& settings);
+  int32_t EncodeInternal(const VideoFrame& frame,
+                         const std::vector<VideoFrameType>* frame_types);
+
   struct PendingFrameMeta {
     int64_t sample_time_100ns = 0;
     uint32_t rtp_timestamp = 0;

@@ -67,6 +67,13 @@ MfH264EncoderImpl::~MfH264EncoderImpl() {
 
 int32_t MfH264EncoderImpl::InitEncode(const VideoCodec* inst,
                                       const Settings& settings) {
+  return livekit_ffi::ContainDriver(
+      "encoder start", int32_t{WEBRTC_VIDEO_CODEC_ENCODER_FAILURE},
+      [&] { return InitEncodeInternal(inst, settings); });
+}
+
+int32_t MfH264EncoderImpl::InitEncodeInternal(const VideoCodec* inst,
+                                              const Settings& settings) {
   (void)settings;
   if (!inst || inst->codecType != kVideoCodecH264) {
     return WEBRTC_VIDEO_CODEC_ERR_PARAMETER;
@@ -615,15 +622,21 @@ int32_t MfH264EncoderImpl::Release() {
 
 void MfH264EncoderImpl::ReleaseMft() {
   if (mft_.transform) {
-    mft_.transform->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-    mft_.transform->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+    livekit_ffi::ContainDriver("encoder flush", false, [&] {
+      mft_.transform->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+      mft_.transform->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+      return true;
+    });
   }
   if (event_queue_) {
     event_queue_->Stop();
     event_queue_.Reset();
   }
-  codec_api_.Reset();
-  mft_.Shutdown();
+  livekit_ffi::ContainDriver("encoder stop", false, [&] {
+    codec_api_.Reset();
+    mft_.Shutdown();
+    return true;
+  });
 
   staging_nv12_.Reset();
   for (size_t i = 0; i < kTextureRingSize; ++i) {
@@ -638,6 +651,14 @@ void MfH264EncoderImpl::ReleaseMft() {
 }
 
 int32_t MfH264EncoderImpl::Encode(
+    const VideoFrame& input_frame,
+    const std::vector<VideoFrameType>* frame_types) {
+  return livekit_ffi::ContainDriver(
+      "encode", int32_t{WEBRTC_VIDEO_CODEC_ENCODER_FAILURE},
+      [&] { return EncodeInternal(input_frame, frame_types); });
+}
+
+int32_t MfH264EncoderImpl::EncodeInternal(
     const VideoFrame& input_frame,
     const std::vector<VideoFrameType>* frame_types) {
   if (!initialized_ || !mft_.transform || !callback_) {
@@ -988,13 +1009,16 @@ void MfH264EncoderImpl::SetRates(const RateControlParameters& parameters) {
   const uint32_t new_fps = static_cast<uint32_t>(std::clamp(
       std::round(parameters.framerate_fps), 1.0, 120.0));
   if (codec_api_ && new_bps != target_bps_) {
-    livekit_ffi::SetCodecApiUint32(
-        codec_api_.Get(), livekit_ffi::kCodecApiAvEncCommonMeanBitRate,
-        new_bps);
-    const uint32_t peak_bps = std::max(new_bps, new_bps + new_bps / 5);
-    livekit_ffi::SetCodecApiUint32(
-        codec_api_.Get(), livekit_ffi::kCodecApiAvEncCommonMaxBitRate,
-        peak_bps);
+    livekit_ffi::ContainDriver("encoder rate", false, [&] {
+      livekit_ffi::SetCodecApiUint32(
+          codec_api_.Get(), livekit_ffi::kCodecApiAvEncCommonMeanBitRate,
+          new_bps);
+      const uint32_t peak_bps = std::max(new_bps, new_bps + new_bps / 5);
+      livekit_ffi::SetCodecApiUint32(
+          codec_api_.Get(), livekit_ffi::kCodecApiAvEncCommonMaxBitRate,
+          peak_bps);
+      return true;
+    });
   }
   target_bps_ = new_bps;
   max_fps_ = new_fps;

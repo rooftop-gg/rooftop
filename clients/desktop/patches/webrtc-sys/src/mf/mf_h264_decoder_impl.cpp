@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstring>
 #include <ios>
+#include <limits>
 
 #include "api/array_view.h"
 #include "api/video/i420_buffer.h"
@@ -81,10 +82,19 @@ bool MfH264DecoderImpl::Configure(const Settings& settings) {
   saved_settings_ = settings;
   consecutive_sw_resets_ = 0;
   if (!g_mf_hw_decode_disabled.load(std::memory_order_acquire) &&
-      ConfigureInternal(settings, false)) {
+      ContainedConfigure(settings, false)) {
     return true;
   }
-  return ConfigureInternal(settings, true);
+  return ContainedConfigure(settings, true);
+}
+
+bool MfH264DecoderImpl::ContainedConfigure(const Settings& settings,
+                                           bool software_only) {
+  const bool ok = livekit_ffi::ContainDriver("decoder start", false, [&] {
+    return ConfigureInternal(settings, software_only);
+  });
+  if (!ok) Release();
+  return ok;
 }
 
 bool MfH264DecoderImpl::ConfigureInternal(const Settings& settings,
@@ -213,7 +223,7 @@ int32_t MfH264DecoderImpl::FallbackToSoftwareOrError(const char* reason) {
         << ", inputs_without_output=" << inputs_since_last_output_
         << ", failed_emits=" << failed_emits_
         << "); switching to CPU MediaFoundation H264 decoder for this session.";
-    if (ConfigureInternal(saved_settings_, true)) {
+    if (ContainedConfigure(saved_settings_, true)) {
       return WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME;
     }
   } else if (consecutive_sw_resets_ < kMaxConsecutiveSwResets) {
@@ -224,7 +234,7 @@ int32_t MfH264DecoderImpl::FallbackToSoftwareOrError(const char* reason) {
         << ", failed_emits=" << failed_emits_ << ", sw_reset="
         << consecutive_sw_resets_ << "/" << kMaxConsecutiveSwResets
         << "); reinitializing fresh CPU MediaFoundation H264 decoder.";
-    if (ConfigureInternal(saved_settings_, true)) {
+    if (ContainedConfigure(saved_settings_, true)) {
       return WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME;
     }
   }
@@ -345,14 +355,20 @@ int32_t MfH264DecoderImpl::Release() {
   first_unanswered_input_ms_ = 0;
   failed_emits_ = 0;
   if (mft_.transform) {
-    mft_.transform->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
-    mft_.transform->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+    livekit_ffi::ContainDriver("decoder flush", false, [&] {
+      mft_.transform->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+      mft_.transform->ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+      return true;
+    });
   }
   if (event_queue_) {
     event_queue_->Stop();
     event_queue_.Reset();
   }
-  mft_.Shutdown();
+  livekit_ffi::ContainDriver("decoder stop", false, [&] {
+    mft_.Shutdown();
+    return true;
+  });
   staging_readback_.Reset();
   output_buf_.Reset();
   dxgi_.Reset();
@@ -365,7 +381,10 @@ int32_t MfH264DecoderImpl::Decode(const EncodedImage& input_image,
                                   int64_t render_time_ms) {
   (void)missing_frames;
   (void)render_time_ms;
-  return DecodeInternal(input_image, true);
+  constexpr int32_t kThrew = std::numeric_limits<int32_t>::min();
+  const int32_t rc = livekit_ffi::ContainDriver(
+      "decode", kThrew, [&] { return DecodeInternal(input_image, true); });
+  return rc == kThrew ? FallbackToSoftwareOrError("driver_exception") : rc;
 }
 
 int32_t MfH264DecoderImpl::DecodeInternal(const EncodedImage& input_image,
@@ -759,6 +778,16 @@ bool MfH264DecoderImpl::EmitDecodedSample(
   callback_->Decoded(decoded_frame, decode_time_ms, qp);
   return true;
 }
+
+#ifdef LIVEKIT_TEST
+void MfH264DecoderImpl::UseCardForTest(
+    livekit_ffi::MfComPtr<IMFTransform> mft) {
+  mft_.Shutdown();
+  mft_.transform = std::move(mft);
+  is_async_ = false;
+  using_sw_fallback_ = false;
+}
+#endif
 
 }  // namespace webrtc
 

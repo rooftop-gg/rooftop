@@ -302,6 +302,17 @@ mod tests {
         assert!(unsafe { rooftop_closed_encoder_is_gone_for_test() });
     }
 
+    /// Version 3967 was ended twice while it showed a share, by a C++ exception nothing caught (0xE06D7363).
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_driver_that_throws_ends_the_picture_not_the_app() {
+        extern "C" {
+            fn rooftop_throwing_driver_for_test() -> i32;
+        }
+        // SAFETY: takes nothing and keeps nothing.
+        assert_eq!(unsafe { rooftop_throwing_driver_for_test() }, 15);
+    }
+
     /// A whole picture asked of an encoder that takes three pictures to answer: told once, given once.
     #[test]
     fn a_whole_picture_is_asked_for_once_when_the_encoder_obeys() {

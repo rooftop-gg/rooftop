@@ -8,6 +8,8 @@
 #include <cstring>
 #include <vector>
 
+#include "mf_h264_decoder_impl.h"
+#include "modules/video_coding/include/video_error_codes.h"
 #include "rtc_base/logging.h"
 
 namespace livekit_ffi {
@@ -39,6 +41,11 @@ const GUID kClsidMsH264DecoderMft = {
     0x4C71,
     0x4D20,
     {0xB1, 0x5D, 0x45, 0x28, 0x31, 0xA8, 0x7D, 0x9D}};
+
+void LogDriverException(const char* where) {
+  RTC_LOG(LS_ERROR) << "MediaFoundation " << where
+                    << ": the graphics driver let out a C++ exception.";
+}
 
 ScopedComInit::ScopedComInit() {
   HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -500,10 +507,10 @@ void ActivatedMft::Shutdown() {
 namespace {
 
 // An encoder as Intel's behaves: it holds itself until told to stop.
-class StubbornMft final : public IMFTransform, public IMFShutdown {
+class StubbornMft : public IMFTransform, public IMFShutdown {
  public:
   explicit StubbornMft(bool* gone) : gone_(gone) { AddRef(); }
-  ~StubbornMft() { *gone_ = true; }
+  virtual ~StubbornMft() { *gone_ = true; }
 
   STDMETHODIMP QueryInterface(REFIID riid, void** out) override {
     if (riid == __uuidof(IMFShutdown)) {
@@ -565,7 +572,48 @@ class StubbornMft final : public IMFTransform, public IMFShutdown {
   bool* gone_;
 };
 
+// A driver that lets a C++ exception out at every step.
+class ThrowingMft final : public StubbornMft {
+ public:
+  using StubbornMft::StubbornMft;
+  STDMETHODIMP ProcessMessage(MFT_MESSAGE_TYPE, ULONG_PTR) override { throw 1; }
+  STDMETHODIMP ProcessInput(DWORD, IMFSample*, DWORD) override { throw 1; }
+};
+
+class NoPicture final : public webrtc::DecodedImageCallback {
+ public:
+  int32_t Decoded(webrtc::VideoFrame&) override { return 0; }
+};
+
 }  // namespace
+
+// What a share does when the card's driver throws: 1 it goes on, asking for a whole picture, 2 on the
+// processor, 4 with nothing of that driver left, and 8 the next share does not try the card again.
+extern "C" int rooftop_throwing_driver_for_test() {
+  bool gone = false;
+  NoPicture sink;
+  webrtc::VideoDecoder::Settings settings;
+  settings.set_codec_type(webrtc::kVideoCodecH264);
+  webrtc::MfH264DecoderImpl decoder;
+  decoder.RegisterDecodeCompleteCallback(&sink);
+  if (!decoder.Configure(settings)) return -1;
+  decoder.UseCardForTest(MfComPtr<IMFTransform>(new ThrowingMft(&gone)));
+
+  const uint8_t idr[] = {0, 0, 0, 1, 0x65, 0x88, 0x84, 0x10};
+  webrtc::EncodedImage picture;
+  picture.SetEncodedData(webrtc::EncodedImageBuffer::Create(idr, sizeof(idr)));
+  picture._frameType = webrtc::VideoFrameType::kVideoFrameKey;
+  const int32_t rc = decoder.Decode(picture, false, 0);
+  int seen = rc == WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME ? 1 : 0;
+  if (!decoder.GetDecoderInfo().is_hardware_accelerated) seen |= 2;
+  if (gone) seen |= 4;
+  webrtc::MfH264DecoderImpl next;
+  if (next.Configure(settings) &&
+      !next.GetDecoderInfo().is_hardware_accelerated) {
+    seen |= 8;
+  }
+  return seen;
+}
 
 // True when nothing of an encoder is left once it is closed.
 extern "C" bool rooftop_closed_encoder_is_gone_for_test() {
