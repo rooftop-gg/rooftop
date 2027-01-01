@@ -633,6 +633,21 @@ export class DmE2eeController {
       .filter(Boolean)
   }
 
+  /** A device no message may reach any more: `ensureSession` is not done while it is still in the conversation. */
+  private markToLeave(scope: string, cred: string): void {
+    this.rejoinCredsByScope.set(scope, (this.rejoinCredsByScope.get(scope) ?? new Set<string>()).add(cred))
+  }
+
+  /** Forgets the marked devices that have left the conversation, and says if one is still there. */
+  private markedStillThere(scope: string): boolean {
+    const marked = this.rejoinCredsByScope.get(scope)
+    if (!marked) return false
+    const members = new Set(this.snapshot(scope)?.devices ?? [])
+    for (const cred of [...marked]) if (!members.has(cred)) marked.delete(cred)
+    if (marked.size === 0) this.rejoinCredsByScope.delete(scope)
+    return marked.size > 0
+  }
+
   /** Cross-check all active MLS groups against a newly verified owner's KT device keys. */
   private auditActiveGroupsAgainstKt(
     ownerId: string,
@@ -654,11 +669,8 @@ export class DmE2eeController {
         if (member === 'unknown') {
           return `MLS group leaf ${ownerId}/${devId} was never in the Key Transparency log`
         }
-        // The next sync takes it out. A revoked one leaves the same way, through `staleCreds`.
-        if (member === 'replaced') {
-          const rejoining = this.rejoinCredsByScope.get(scope) ?? new Set<string>()
-          this.rejoinCredsByScope.set(scope, rejoining.add(cred))
-        }
+        // The next sync takes it out, even when a commit is in flight now.
+        if (member !== 'current') this.markToLeave(scope, cred)
       }
     }
     return null
@@ -1275,12 +1287,13 @@ export class DmE2eeController {
           for (const [scope, target] of this.scopeTargets) {
             if (this.client.hasGroup(scope)) {
               const snap = this.snapshot(scope)
-              const affected = snap?.devices.some((cred) =>
+              const affected = (snap?.devices ?? []).filter((cred) =>
                 op.deviceId === '*'
                   ? cred.startsWith(`${new TextEncoder().encode(op.ownerId).length}:${op.ownerId}:`)
                   : cred === encodeDeviceCredential(op.ownerId, op.deviceId),
               )
-              if (affected) {
+              for (const cred of affected) if (cred !== this.client.ownCredential) this.markToLeave(scope, cred)
+              if (affected.length > 0) {
                 void this.ensureSession(scope, target, { requireE2ee: true }).catch(() => undefined)
               }
             }
@@ -1621,6 +1634,8 @@ export class DmE2eeController {
           return 'ready'
         }
 
+        // It comes in with this commit: only a mark set from now on would ask for more.
+        for (const cred of staged.commit.added_credentials) this.rejoinCredsByScope.get(scope)?.delete(cred)
         const ack = await this.submitCommit(scope, target, {
           expectedEpoch: staged.commit.expected_epoch,
           commit: staged.commit.commit_b64,
@@ -1629,12 +1644,10 @@ export class DmE2eeController {
           removedCredentials: staged.commit.removed_credentials,
         })
         if (ack === 'ok') {
-          if (rejoinSet) {
-            for (const c of rejoinToRemove) rejoinSet.delete(c)
-            if (rejoinSet.size === 0) this.rejoinCredsByScope.delete(scope)
-          }
+          // A device marked while the commit was in flight is still there: its turn now, before any message.
+          const stillThere = this.markedStillThere(scope)
           // If we just evicted a lagging authorized leaf for compaction rejoin, loop once to re-add it with a fresh Welcome!
-          if (rejoinToRemove.length > 0) continue
+          if (stillThere || rejoinToRemove.length > 0) continue
           this.recordKnownDevices(scope, target)
           return 'ready'
         }

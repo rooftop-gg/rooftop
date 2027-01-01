@@ -817,6 +817,8 @@ impl NativeE2eeManager {
     /// Asks for the devices of the conversations that hold one left behind: the answer takes it out.
     fn take_out_outdated(&mut self, outdated: Vec<(String, String)>, out: &mut E2eeStepOutcome) {
         for (scope, cred) in outdated {
+            // No message leaves for this conversation until then, not even after the answer to a commit already sent.
+            self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
             if self.inflight_commit.contains_key(&scope) || self.pending_devices_by_scope.contains_key(&scope) {
                 continue;
             }
@@ -825,8 +827,6 @@ impl NativeE2eeManager {
             else {
                 continue;
             };
-            // No message leaves for this conversation until then.
-            self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
             if !Self::is_inflight(&mut self.inflight_fetch, &scope) {
                 self.inflight_fetch.insert(scope.clone(), Instant::now());
                 out.outbound_ops.push(E2eeClientOp::FetchDevices { scope, target });
@@ -1386,7 +1386,7 @@ impl NativeE2eeManager {
                 // If we just evicted a lagging leaf for compaction rejoin, immediately trigger one
                 // follow-up FetchDevices so it gets re-added with a fresh Welcome at the new epoch.
                 // Brand-new devices added in a single commit do not need a follow-up round-trip.
-                let had_rejoin = self.rejoin_creds.remove(&scope).is_some_and(|s| !s.is_empty());
+                let had_rejoin = self.rejoin_creds.get(&scope).is_some_and(|s| !s.is_empty());
                 if meta.needs_rejoin_readd
                     && had_rejoin
                     && !Self::is_inflight(&mut self.inflight_fetch, &scope)
@@ -1394,10 +1394,10 @@ impl NativeE2eeManager {
                     self.inflight_fetch.insert(scope.clone(), Instant::now());
                     out.outbound_ops.push(E2eeClientOp::FetchDevices {
                         scope: scope.clone(),
-                        target,
+                        target: target.clone(),
                     });
                 }
-                self.flush_encrypted(&scope, &mut out);
+                self.flush_encrypted(&scope, &target, &mut out);
                 out.state_changed = true;
             }
             E2eeServerOp::CasConflict {
@@ -1507,7 +1507,7 @@ impl NativeE2eeManager {
                         self.keyring_dirty = true;
                     }
                     if !self.pending_events_by_scope.contains_key(&scope) {
-                        self.flush_encrypted(&scope, &mut out);
+                        self.flush_encrypted(&scope, &target, &mut out);
                     }
                     out.state_changed = true;
                 }
@@ -1586,7 +1586,7 @@ impl NativeE2eeManager {
                         } else {
                             self.synced_scopes.insert(scope.clone());
                             if !self.pending_events_by_scope.contains_key(&scope) {
-                                self.flush_encrypted(&scope, &mut out);
+                                self.flush_encrypted(&scope, &target, &mut out);
                             }
                         }
                         out.state_changed = true;
@@ -1664,7 +1664,7 @@ impl NativeE2eeManager {
                         // Paginated Sync finished: flush queued sends at the synced epoch, or request devices
                         // if we still lack an active group (never leave pending sends stranded).
                         if self.client.has_group(&scope) {
-                            self.flush_encrypted(&scope, &mut out);
+                            self.flush_encrypted(&scope, &target, &mut out);
                         } else if !Self::is_inflight(&mut self.inflight_fetch, &scope) {
                             self.inflight_fetch.insert(scope.clone(), Instant::now());
                             out.outbound_ops
@@ -2057,6 +2057,7 @@ impl NativeE2eeManager {
                 };
                 for (s, t) in affected {
                     self.scope_targets.insert(s.clone(), t.clone());
+                    self.mark_revoked(&s, &owner_id, &device_id);
                     if !self.inflight_commit.contains_key(&s)
                         && !Self::is_inflight(&mut self.inflight_fetch, &s)
                     {
@@ -2213,6 +2214,8 @@ impl NativeE2eeManager {
                                 },
                             );
                             self.persist_local_tracked("kt_checkpoint");
+                            // Before anything that waited is replayed: a message may leave then.
+                            self.take_out_outdated(outdated, &mut out);
                             // 1. Replay any deferred Welcomes/Commits awaiting this owner's KT proof FIRST
                             //    so subsequent device sync sees the joined group cleanly.
                             let ready_event_scopes: Vec<String> = self
@@ -2245,7 +2248,7 @@ impl NativeE2eeManager {
                                             && !self.pending_events_by_scope.contains_key(&s)
                                             && self.client.has_group(&s)
                                         {
-                                            self.flush_encrypted(&s, &mut out);
+                                            self.flush_encrypted(&s, &gate.target, &mut out);
                                         }
                                     }
                                 }
@@ -2262,7 +2265,6 @@ impl NativeE2eeManager {
                                     self.process_verified_devices(s, payload, &mut out);
                                 }
                             }
-                            self.take_out_outdated(outdated, &mut out);
                         }
                         out.state_changed = true;
                     }
@@ -3108,6 +3110,10 @@ impl NativeE2eeManager {
                         return;
                     }
                     if let Some(commit) = sync.commit {
+                        // It comes in with this commit: only a mark set from now on would ask for more.
+                        if let Some(marked) = self.rejoin_creds.get_mut(&scope) {
+                            marked.retain(|cred| !commit.added_credentials.contains(cred));
+                        }
                         self.inflight_commit.insert(
                             scope.clone(),
                             PendingCommitMeta {
@@ -3151,10 +3157,10 @@ impl NativeE2eeManager {
                     return;
                 }
             }
-        } else {
-            self.rejoin_creds.remove(&scope);
         }
-        self.flush_encrypted(&scope, out);
+        // These devices are verified: who is marked and has nothing to come back with stays.
+        self.rejoin_creds.remove(&scope);
+        self.flush_encrypted(&scope, &target, out);
     }
 
     fn encrypt_payload(
@@ -3301,7 +3307,45 @@ impl NativeE2eeManager {
         }
     }
 
-    fn flush_encrypted(&mut self, scope: &str, out: &mut E2eeStepOutcome) {
+    /// Marks a device the server says is revoked (`*`: all those of the account), even while a commit is in flight.
+    fn mark_revoked(&mut self, scope: &str, owner_id: &str, device_id: &str) {
+        let creds: Vec<String> = if device_id == "*" {
+            let devices = self.client.snapshot(scope).map(|s| s.devices).unwrap_or_default();
+            devices.into_iter().filter(|d| d.account_id == owner_id).map(|d| d.credential).collect()
+        } else {
+            vec![encode_device_credential(owner_id, device_id)]
+        };
+        let own = self.client.own_credential();
+        let marked: Vec<String> = creds.into_iter().filter(|cred| *cred != own).collect();
+        if !marked.is_empty() {
+            self.rejoin_creds.entry(scope.to_string()).or_default().extend(marked);
+        }
+    }
+
+    /// Forgets the marked devices that have left the conversation, and says if one is still there.
+    fn marked_still_there(&mut self, scope: &str) -> bool {
+        let Some(marked) = self.rejoin_creds.get_mut(scope) else {
+            return false;
+        };
+        let devices = self.client.snapshot(scope).map(|s| s.devices).unwrap_or_default();
+        marked.retain(|cred| devices.iter().any(|d| d.credential == *cred));
+        if marked.is_empty() {
+            self.rejoin_creds.remove(scope);
+            return false;
+        }
+        true
+    }
+
+    /// Sends what waits, unless a device marked in `rejoin_creds` is still in the conversation: its devices are then asked for again, and the answer takes it out.
+    fn flush_encrypted(&mut self, scope: &str, target: &str, out: &mut E2eeStepOutcome) {
+        if self.marked_still_there(scope) {
+            if !Self::is_inflight(&mut self.inflight_fetch, scope) {
+                self.inflight_fetch.insert(scope.to_string(), Instant::now());
+                out.outbound_ops
+                    .push(E2eeClientOp::FetchDevices { scope: scope.to_string(), target: target.to_string() });
+            }
+            return;
+        }
         self.cas_retries.remove(scope);
         let Some(items) = self.pending_sends.remove(scope) else {
             return;
@@ -4648,6 +4692,133 @@ mod tests {
             assert_eq!(codes, if rewritten { vec![KtAlertCode::Mismatch] } else { vec![] });
             assert_eq!(mgr.kt_status("acc-a").unwrap().verified, !rewritten);
             assert_eq!(mgr.self_checked, !rewritten);
+            mgr.wipe_on_logout();
+            let _ = fs::remove_dir_all(&tmp);
+        }
+    }
+
+    /// A friend's device is gone while our commit for another one is on its way: the commit does not take it out, so what
+    /// waits stays until the next one does.
+    #[test]
+    fn a_device_gone_during_a_commit_reads_nothing_after_the_ack() {
+        let origin = "https://gone-in-flight.rooftop.test";
+        let scope = dm_mls_scope(origin, &canonical_dm_conv_key("acc-a", "acc-b"));
+        // Told by the log or by the server, with the answer to our commit, or its trace after a reconnection.
+        for (told_by_the_log, reconnected) in [(true, false), (false, false), (true, true), (false, true)] {
+            let tmp = std::env::temp_dir()
+                .join(format!("rooftop-e2ee-gone-{told_by_the_log}-{reconnected}-{}", std::process::id()));
+            let signer = SignatureKeyPair::new(SignatureScheme::ED25519).unwrap();
+            let mut mgr = NativeE2eeManager::open_in_dir(origin, "acc-a", false, tmp.clone()).unwrap();
+            let bob = MessagingMlsClient::new("acc-b", "phone").unwrap();
+            let tablet = MessagingMlsClient::new("acc-b", "tablet").unwrap();
+            let (key, tablet_key) = (bob.identity_pub_b64(), tablet.identity_pub_b64());
+            let package = |client: &MessagingMlsClient| client.generate_key_packages(1).unwrap().remove(0);
+            mgr.client.create_group(&scope).unwrap();
+            mgr.client
+                .stage_sync_devices(
+                    &scope,
+                    &[PendingDeviceKeyPackage {
+                        account_id: "acc-b".into(),
+                        device_id: "phone".into(),
+                        key_package: package(&bob),
+                        expected_identity_pub: Some(key.clone()),
+                    }],
+                    &[],
+                )
+                .unwrap();
+            mgr.client.commit_confirmed(&scope).unwrap();
+            let log = [("acc-b", "phone", key.as_str()), ("acc-b", "tablet", tablet_key.as_str())];
+            mgr.request_kt_proof("acc-b").unwrap();
+            mgr.handle_server_op(proof_in(origin, &signer, &log, "acc-b", None));
+
+            let bundle = |device_id: &str, identity_pub: &str, key_package: Option<String>| crate::e2ee::E2eeDeviceBundle {
+                owner_id: "acc-b".into(),
+                device_id: device_id.into(),
+                identity_pub: identity_pub.into(),
+                key_package,
+                remaining_kps: 0,
+            };
+            let listed = |epoch: u64, devices| E2eeServerOp::Devices {
+                scope: scope.clone(),
+                target: "acc-b".into(),
+                group_epoch: Some(epoch),
+                events: vec![],
+                has_more: false,
+                devices,
+            };
+            let ack = |epoch: u64| E2eeServerOp::CommitAck { scope: scope.clone(), target: "acc-b".into(), epoch };
+            let removed = |out: &E2eeStepOutcome| match &out.outbound_ops[..] {
+                [E2eeClientOp::Commit { removed_credentials, .. }] => removed_credentials.clone(),
+                other => panic!("one commit, not {other:?}"),
+            };
+
+            // Our commit for the tablet is in flight, and a message waits behind it.
+            let both = vec![bundle("phone", &key, None), bundle("tablet", &tablet_key, Some(package(&tablet)))];
+            let adds = mgr.handle_server_op(listed(1, both));
+            assert!(removed(&adds).is_empty());
+            let waits = mgr.enqueue_outbound(PendingOutboundE2ee {
+                scope: scope.clone(),
+                target: "acc-b".into(),
+                text: "n-1".into(),
+                attachments: vec![],
+                file_ids: vec![],
+                reply: None,
+                quiet: false,
+                nonce: Some("n-1".into()),
+                require_e2ee: true,
+                edit_msg_id: None,
+                persona: None,
+            });
+            assert!(waits.ready_sends.is_empty());
+
+            // The phone goes before the answer.
+            let old = encode_device_credential("acc-b", "phone");
+            let mut told = E2eeStepOutcome::default();
+            if told_by_the_log {
+                mgr.take_out_outdated(vec![(scope.clone(), old.clone())], &mut told);
+            } else {
+                told = mgr.handle_server_op(E2eeServerOp::DeviceRevoked {
+                    owner_id: "acc-b".into(),
+                    device_id: "phone".into(),
+                    scope: None,
+                });
+            }
+            assert!(told.ready_sends.is_empty() && told.outbound_ops.is_empty(), "the answer to our commit asks");
+
+            let landed = match &adds.outbound_ops[0] {
+                E2eeClientOp::Commit { commit, .. } if reconnected => {
+                    mgr.on_connected();
+                    E2eeServerOp::SyncEvents {
+                        scope: scope.clone(),
+                        target: "acc-b".into(),
+                        current_epoch: Some(2),
+                        events: vec![E2eeMlsStoredEvent {
+                            id: 1,
+                            scope: scope.clone(),
+                            epoch: 2,
+                            kind: "commit".into(),
+                            sender_owner: "acc-a".into(),
+                            sender_device: mgr.device_id().to_string(),
+                            payload: commit.clone(),
+                            created_at: 1,
+                        }],
+                        has_more: false,
+                        epoch_gap: false,
+                    }
+                }
+                _ => ack(2),
+            };
+            let acked = mgr.handle_server_op(landed);
+            assert!(acked.ready_sends.is_empty(), "the revoked phone would read it");
+            assert!(acked.outbound_ops.iter().any(|op| matches!(op, E2eeClientOp::FetchDevices { .. })));
+            let evicts = mgr.handle_server_op(listed(2, vec![bundle("tablet", &tablet_key, None)]));
+            assert!(evicts.ready_sends.is_empty());
+            assert_eq!(removed(&evicts), [old.clone()]);
+            // Told once more while the commit that takes it out is in flight: that one is enough.
+            mgr.take_out_outdated(vec![(scope.clone(), old.clone())], &mut E2eeStepOutcome::default());
+            assert_eq!(mgr.handle_server_op(ack(3)).ready_sends.len(), 1);
+            assert!(mgr.rejoin_creds.is_empty());
+            assert!(mgr.client.snapshot(&scope).unwrap().devices.iter().all(|d| d.credential != old));
             mgr.wipe_on_logout();
             let _ = fs::remove_dir_all(&tmp);
         }

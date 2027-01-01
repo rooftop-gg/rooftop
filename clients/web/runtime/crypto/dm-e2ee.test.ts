@@ -804,3 +804,63 @@ test('an app installed again loses its old key before the next message, even wit
   expect(await ctrl.ensureSession('dm', 'acc-b', { requireE2ee: true })).toBe('ready')
   expect(removed).toEqual([[cred]])
 })
+
+test('a device gone while a commit is in flight leaves before the next message', async () => {
+  const ctrl = new DmE2eeController({ origin: `http://${FRONT}`, ownerId: 'acc-a', withVault: false, sendE2ee: () => true })
+  const own = encodeDeviceCredential('acc-a', 'web')
+  const phone = encodeDeviceCredential('acc-b', 'phone')
+  const tablet = encodeDeviceCredential('acc-b', 'tablet')
+  const keys: Record<string, string> = { [own]: 'OWN', [phone]: 'PHONE', [tablet]: 'TABLET' }
+  let members = [own, phone]
+  let listed = ['phone', 'tablet']
+  const removed: string[][] = []
+  const inside = ctrl as unknown as Record<string, unknown> & {
+    auditActiveGroupsAgainstKt(owner: string, active: Record<string, string>, leaves: unknown[]): string | null
+  }
+  Object.assign(inside, {
+    start: async () => undefined,
+    deviceId: 'web',
+    client: {
+      ownCredential: own,
+      hasGroup: () => true,
+      hasPendingCommit: () => false,
+      stageSyncDevicesJson: (_scope: string, add: string, remove: string) => JSON.stringify({
+        commit: {
+          expected_epoch: 1, commit_b64: '', welcome_b64: null, removed_credentials: JSON.parse(remove),
+          added_credentials: (JSON.parse(add) as { device_id: string }[]).map((d) => encodeDeviceCredential('acc-b', d.device_id)),
+        },
+      }),
+    },
+    snapshot: () => ({ epoch: 1, devices: members, deviceKeys: Object.fromEntries(members.map((c) => [c, keys[c]])) }),
+    requestOp: async () => ({
+      op: 'devices', scope: 'dm', groupEpoch: 1, events: [], hasMore: false,
+      devices: listed.map((deviceId) => ({
+        ownerId: 'acc-b', deviceId, identityPub: deviceId.toUpperCase(), keyPackage: deviceId === 'tablet' ? 'KP' : undefined,
+        remainingKps: 0,
+      })),
+    }),
+    verifyOwnerKt: async () => ({ status: 'verified', verifiedDevices: { phone: 'PHONE', tablet: 'TABLET' } }),
+    applyStoredEvents: async () => undefined,
+    recordKnownDevices: () => undefined,
+    submitCommit: async (
+      _scope: string, _target: string, commit: { addedCredentials: string[]; removedCredentials: string[] },
+    ) => {
+      removed.push(commit.removedCredentials)
+      if (removed.length === 1) {
+        // The phone is revoked before the answer to the commit that adds the tablet.
+        listed = ['tablet']
+        const leaves = [
+          { event: 'publish', deviceId: 'phone', identityPub: 'PHONE' },
+          { event: 'publish', deviceId: 'tablet', identityPub: 'TABLET' },
+          { event: 'revoke', deviceId: 'phone', identityPub: '' },
+        ]
+        expect(inside.auditActiveGroupsAgainstKt('acc-b', { tablet: 'TABLET' }, leaves)).toBeNull()
+      }
+      members = [...members.filter((c) => !commit.removedCredentials.includes(c)), ...commit.addedCredentials]
+      return 'ok'
+    },
+  })
+  expect(await ctrl.ensureSession('dm', 'acc-b', { requireE2ee: true })).toBe('ready')
+  expect(removed).toEqual([[], [phone]])
+  expect(members).toEqual([own, tablet])
+})
