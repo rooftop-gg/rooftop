@@ -342,7 +342,27 @@ pub struct ImageLibrary {
     e2ee_epoch: std::sync::atomic::AtomicU64,
     /// Pending `on_ready` callbacks for deduplicated in-flight avatar fetches (strictly bounded per key).
     avatar_waiters: Mutex<HashMap<String, Vec<Box<dyn FnOnce() + Send>>>>,
+    /// Pixels of the screen for one of the window, whole: what a picture of the chat is kept for.
+    chat_density: std::sync::atomic::AtomicU32,
 }
+
+/// How much of a picture is kept in memory.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PictureSize {
+    /// All of it: the viewer, a banner.
+    Whole,
+    /// What the chat shows of it. The apps send photos of 2560 px, 20 MB each once decoded, for a
+    /// place of 347 x 260.
+    Chat,
+}
+
+/// The largest place a picture has in the chat (`image_preview_box`).
+pub const CHAT_PICTURE_MAX: (f32, f32) = (520.0, 260.0);
+/// What is kept of it, for a density of one. A hair under the place: at a density of two, two photos
+/// share a texture of the graphics card (1024 x 1024), where 520 px high each would take a whole one.
+const CHAT_PICTURE_KEPT: (u32, u32) = (512, 256);
+/// About two pixels kept for one shown, at least: drawn at any fraction of a pixel, it stays sharp.
+const CHAT_DENSITY: std::ops::RangeInclusive<u32> = 2..=3;
 
 const MAX_REMOTE_BYTES_ENTRIES: usize = 24;
 const MAX_REMOTE_BYTES_SINGLE: usize = 8 * 1024 * 1024;
@@ -386,6 +406,7 @@ impl ImageLibrary {
             avatar_revision: std::sync::atomic::AtomicU64::new(0),
             e2ee_epoch: std::sync::atomic::AtomicU64::new(0),
             avatar_waiters: Mutex::new(HashMap::new()),
+            chat_density: std::sync::atomic::AtomicU32::new(*CHAT_DENSITY.start()),
         })
     }
 
@@ -419,7 +440,7 @@ impl ImageLibrary {
 
     /// Whether the last try to fetch or decode this picture failed, and it is not being tried again.
     pub fn remote_failed(&self, key: &str) -> bool {
-        !self.remote_media.lock().contains_key(key) && self.failed.lock().entries.contains_key(key)
+        !self.has_media_slot(key) && self.failed.lock().entries.contains_key(key)
     }
 
     /// Whether fetching or decoding this picture previously failed and has not since succeeded.
@@ -458,19 +479,103 @@ impl ImageLibrary {
     }
 
     pub fn get_remote(&self, url: &str) -> Option<Arc<RenderImage>> {
+        self.get_avatar(url).or_else(|| self.remote_media.lock().get(url))
+    }
+
+    fn get_avatar(&self, url: &str) -> Option<Arc<RenderImage>> {
         let key = canonical_avatar_cache_key(url);
+        let mut av = self.remote_avatars.lock();
+        av.get(&key).or_else(|| if key != url { av.get(url) } else { None })
+    }
+
+    /// The picture as the chat shows it: the one made for it, or the whole one when only that is here.
+    pub fn get_remote_chat(&self, key: &str) -> Option<Arc<RenderImage>> {
+        let small = self.remote_media.lock().get(&self.slot_of(key, PictureSize::Chat));
+        small.or_else(|| self.get_remote(key))
+    }
+
+    /// The picture's own size, known as soon as either of its two sizes is here.
+    pub fn natural_size(&self, key: &str) -> Option<(u32, u32)> {
+        // The same order as `get_remote`: the size given is the one of the picture given.
+        if let Some(face) = self.get_avatar(key) {
+            let size = face.size(0);
+            return Some((u32::from(size.width), u32::from(size.height)));
+        }
+        let chat_slot = self.slot_of(key, PictureSize::Chat);
+        let media = self.remote_media.lock();
+        media.natural_size(key).or_else(|| media.natural_size(&chat_slot))
+    }
+
+    /// Lets go of the whole picture, when the chat has its own of it.
+    pub fn forget_whole(&self, key: &str) {
+        let is_in_chat = self.remote_media.lock().natural_size(&self.slot_of(key, PictureSize::Chat)).is_some();
+        if is_in_chat {
+            self.drop_media_slot(key);
+        }
+    }
+
+    /// Says how dense the screen is. On a denser one, the pictures of the chat are made again.
+    pub fn set_screen_scale(&self, scale: f32) {
+        let density = (scale.ceil() as u32).clamp(*CHAT_DENSITY.start(), *CHAT_DENSITY.end());
+        self.chat_density.store(density, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether either size of this picture is here or on its way.
+    fn has_media_slot(&self, key: &str) -> bool {
+        let chat_slot = self.slot_of(key, PictureSize::Chat);
+        let media = self.remote_media.lock();
+        media.contains_key(key) || media.contains_key(&chat_slot)
+    }
+
+    /// Where a picture is kept. What failed and the raw bytes are under `key` alone, for both sizes.
+    fn slot_of(&self, key: &str, size: PictureSize) -> String {
+        match size {
+            PictureSize::Whole => key.to_string(),
+            PictureSize::Chat => format!("{key}#chat{}", self.chat_density.load(std::sync::atomic::Ordering::Relaxed)),
+        }
+    }
+
+    fn bounds_of(&self, size: PictureSize) -> Option<(u32, u32)> {
+        let density = self.chat_density.load(std::sync::atomic::Ordering::Relaxed);
+        (size == PictureSize::Chat).then(|| (CHAT_PICTURE_KEPT.0 * density, CHAT_PICTURE_KEPT.1 * density))
+    }
+
+    /// Takes the place of a picture about to be fetched; `None` when it is here or on its way. The
+    /// whole picture serves the chat too.
+    fn claim_media_slot(&self, key: &str, size: PictureSize) -> Option<String> {
+        let slot = self.slot_of(key, size);
+        let mut evicted = Vec::new();
         {
-            let mut av = self.remote_avatars.lock();
-            if let Some(im) = av.get(&key) {
-                return Some(im);
+            let mut media = self.remote_media.lock();
+            if media.contains_key(key) || media.contains_key(&slot) {
+                return None;
             }
-            if key != url {
-                if let Some(im) = av.get(url) {
-                    return Some(im);
-                }
+            media.insert(slot.clone(), None, &mut evicted);
+        }
+        self.retire(evicted);
+        Some(slot)
+    }
+
+    /// Keeps a fetched picture. One that was small enough, or that moves, is the whole one already.
+    /// One let go while it was on its way, the viewer closed, is not kept.
+    fn settle_media_slot(&self, key: &str, slot: String, decoded: Decoded) {
+        self.failed.lock().clear(key);
+        let to = if decoded.is_reduced { slot.clone() } else { key.to_string() };
+        let mut evicted = Vec::new();
+        {
+            let mut media = self.remote_media.lock();
+            if !media.contains_key(&slot) {
+                return;
+            }
+            if to != slot {
+                media.remove(&slot, &mut evicted);
+            }
+            media.insert(to.clone(), Some(decoded.image), &mut evicted);
+            if let Some(entry) = media.entries.get_mut(&to) {
+                entry.natural = Some(decoded.natural);
             }
         }
-        self.remote_media.lock().get(url)
+        self.retire(evicted);
     }
 
     /// Keeps pictures pushed out of a cache until the window lets go of them (`take_retired_images`).
@@ -581,7 +686,7 @@ impl ImageLibrary {
 
     /// Whether this picture was asked for, here already or not.
     pub fn remote_asked(&self, url: &str) -> bool {
-        self.remote_media.lock().contains_key(url) || self.failed.lock().should_skip(url, std::time::Instant::now())
+        self.has_media_slot(url) || self.failed.lock().should_skip(url, std::time::Instant::now())
     }
 
     pub fn get_remote_bytes(&self, url: &str) -> Option<Vec<u8>> {
@@ -897,44 +1002,49 @@ impl ImageLibrary {
     where
         F: FnOnce() + Send + 'static,
     {
+        self.ensure_remote_sized(url, PictureSize::Whole, client, on_ready);
+    }
+
+    /// The same, for the size it is shown at. Its bytes are not asked twice while they are kept.
+    pub fn ensure_remote_sized<F>(self: &Arc<Self>, url: String, size: PictureSize, client: reqwest::Client, on_ready: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
         if !is_safe_remote_media_url(&url) {
             return;
         }
         if self.failed.lock().should_skip(&url, std::time::Instant::now()) {
             return;
         }
-        {
-            let mut cache = self.remote_media.lock();
-            if cache.contains_key(&url) {
-                return;
-            }
-            let mut evicted = Vec::new();
-            cache.insert(url.clone(), None, &mut evicted);
-            drop(cache);
-            self.retire(evicted);
-        }
+        let Some(slot) = self.claim_media_slot(&url, size) else {
+            return;
+        };
+        let bounds = self.bounds_of(size);
         let lib = self.clone();
         tokio::spawn(async move {
             let Ok(_permit) = REMOTE_IMAGE_SEM.acquire().await else {
-                lib.drop_media_slot(&url);
+                lib.drop_media_slot(&slot);
                 return;
             };
-            let fetched = fetch_bounded_image(&client, &url).await;
+            let fetched = match lib.get_remote_bytes(&url) {
+                Some(kept) => Ok(kept),
+                None => fetch_bounded_image(&client, &url).await,
+            };
             match fetched {
                 Ok(bytes) => {
                     let for_decode = bytes.clone();
                     let decoded = tokio::task::spawn_blocking(move || {
-                        decode_bytes_to_render_image(&for_decode)
+                        decode_within(&for_decode, bounds)
                     })
                     .await
                     .ok()
                     .flatten();
-                    if let Some(img) = decoded {
+                    if let Some(decoded) = decoded {
                         lib.cache_remote_bytes(url.clone(), bytes);
-                        lib.cache_remote(url, img);
+                        lib.settle_media_slot(&url, slot, decoded);
                         on_ready();
                     } else {
-                        lib.drop_media_slot(&url);
+                        lib.drop_media_slot(&slot);
                         lib.failed.lock().record_failure(
                             url,
                             FetchFailureKind::Permanent,
@@ -944,7 +1054,7 @@ impl ImageLibrary {
                     }
                 }
                 Err(kind) => {
-                    lib.drop_media_slot(&url);
+                    lib.drop_media_slot(&slot);
                     lib.failed
                         .lock()
                         .record_failure(url, kind, std::time::Instant::now());
@@ -972,6 +1082,7 @@ impl ImageLibrary {
     pub fn ensure_remote_decrypted<D, F>(
         self: &Arc<Self>,
         url: String,
+        size: PictureSize,
         client: reqwest::Client,
         decrypt: D,
         on_ready: F,
@@ -990,40 +1101,42 @@ impl ImageLibrary {
         {
             return;
         }
-        let epoch = {
+        let (epoch, slot) = {
             let _e2ee_guard = self.e2ee_cache_lock.lock();
             let ep = self.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst);
-            let mut cache = self.remote_media.lock();
-            if cache.contains_key(&cache_key) {
+            let Some(slot) = self.claim_media_slot(&cache_key, size) else {
                 return;
-            }
-            let mut evicted = Vec::new();
-            cache.insert(cache_key.clone(), None, &mut evicted);
-            drop(cache);
-            self.retire(evicted);
-            ep
+            };
+            (ep, slot)
         };
+        let bounds = self.bounds_of(size);
         let lib = self.clone();
         tokio::spawn(async move {
             let Ok(_permit) = REMOTE_IMAGE_SEM.acquire().await else {
                 let _e2ee_guard = lib.e2ee_cache_lock.lock();
                 if lib.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst) == epoch {
-                    lib.drop_media_slot(&cache_key);
+                    lib.drop_media_slot(&slot);
                 }
                 drop(_e2ee_guard);
                 on_ready();
                 return;
             };
-            let fetched = fetch_bounded_image(&client, &url).await;
+            // Kept bytes are the picture itself, decrypted already.
+            let kept = lib.get_remote_bytes(&cache_key);
+            let is_kept = kept.is_some();
+            let fetched = match kept {
+                Some(plain) => Ok(plain),
+                None => fetch_bounded_image(&client, &url).await,
+            };
             if lib.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst) != epoch {
                 on_ready();
                 return;
             }
             match fetched {
-                Ok(ciphertext) => {
+                Ok(bytes) => {
                     let joined = tokio::task::spawn_blocking(move || {
-                        let plain = decrypt(ciphertext)?;
-                        let img = decode_bytes_to_render_image(&plain)?;
+                        let plain = if is_kept { bytes } else { decrypt(bytes)? };
+                        let img = decode_within(&plain, bounds)?;
                         Some((plain, img))
                     })
                     .await;
@@ -1032,7 +1145,7 @@ impl ImageLibrary {
                             let _e2ee_guard = lib.e2ee_cache_lock.lock();
                             if lib.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst) == epoch {
                                 lib.cache_remote_bytes(cache_key.clone(), plain);
-                                lib.cache_remote(cache_key, img);
+                                lib.settle_media_slot(&cache_key, slot, img);
                             }
                             drop(_e2ee_guard);
                             on_ready();
@@ -1040,7 +1153,7 @@ impl ImageLibrary {
                         Ok(None) | Err(_) => {
                             let _e2ee_guard = lib.e2ee_cache_lock.lock();
                             if lib.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst) == epoch {
-                                lib.drop_media_slot(&cache_key);
+                                lib.drop_media_slot(&slot);
                                 // Treat decrypt/decode failure as Transient so attachments rendered before
                                 // MLS epoch keys finish syncing recover cleanly without a full restart.
                                 lib.failed.lock().record_failure(
@@ -1057,7 +1170,7 @@ impl ImageLibrary {
                 Err(kind) => {
                     let _e2ee_guard = lib.e2ee_cache_lock.lock();
                     if lib.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst) == epoch {
-                        lib.drop_media_slot(&cache_key);
+                        lib.drop_media_slot(&slot);
                         lib.failed
                             .lock()
                             .record_failure(cache_key, kind, std::time::Instant::now());

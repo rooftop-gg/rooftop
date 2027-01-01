@@ -139,6 +139,8 @@ pub(super) fn render_image_bytes(image: &RenderImage) -> usize {
 
 pub(super) struct RemoteCacheEntry {
     pub(super) image: Option<Arc<RenderImage>>,
+    /// The picture's own size, when `image` is smaller.
+    pub(super) natural: Option<(u32, u32)>,
     pub(super) bytes: usize,
     pub(super) last_used: u64,
 }
@@ -169,6 +171,16 @@ impl RemoteImageCache {
 
     pub(super) fn contains_key(&self, key: &str) -> bool {
         self.entries.contains_key(key)
+    }
+
+    /// The size of the picture at `key` before it was made smaller.
+    pub(super) fn natural_size(&self, key: &str) -> Option<(u32, u32)> {
+        let entry = self.entries.get(key)?;
+        let image = entry.image.as_ref()?;
+        Some(entry.natural.unwrap_or_else(|| {
+            let size = image.size(0);
+            (u32::from(size.width), u32::from(size.height))
+        }))
     }
 
     pub(super) fn get(&mut self, key: &str) -> Option<Arc<RenderImage>> {
@@ -232,6 +244,7 @@ impl RemoteImageCache {
             key,
             RemoteCacheEntry {
                 image,
+                natural: None,
                 bytes: new_bytes,
                 last_used: tick,
             },

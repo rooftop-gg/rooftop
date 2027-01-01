@@ -170,12 +170,14 @@ impl RooftopApp {
         encrypted_flag: bool,
         file_id: &str,
         url: String,
+        size: crate::assets::PictureSize,
     ) {
         let key = self.attachment_descriptor_key(is_dm, file_id);
         if let Some(desc) = self.e2ee_attachments.get(&key).cloned() {
             let tx = self.async_tx.clone();
             self.images.ensure_remote_decrypted(
                 url,
+                size,
                 self.http.client.clone(),
                 move |ct| {
                     rooftop_crypto::attachment::decrypt_attachment(
@@ -196,7 +198,10 @@ impl RooftopApp {
             // Encrypted attachment whose descriptor is not yet available: never fetch raw ciphertext as an image.
             return;
         }
-        self.fetch_remote_image(url);
+        match size {
+            crate::assets::PictureSize::Whole => self.fetch_remote_image(url),
+            crate::assets::PictureSize::Chat => self.fetch_chat_picture(url),
+        }
     }
 
     /// Fetch, verify SHA-256, decrypt, and open a non-image E2EE attachment via a private owner-only temp file

@@ -122,8 +122,8 @@ fn add_link_preview_sized(
     for (i, pair) in photos.chunks(2).enumerate() {
         let mut row = div().flex().w_full().gap(px(3.));
         for (j, url) in pair.iter().cloned().enumerate() {
-            app.fetch_remote_image(url.clone());
-            let image = app.images.get_remote(&url);
+            app.fetch_chat_picture(url.clone());
+            let image = app.images.get_remote_chat(&url);
             let album = album.clone();
             row = row.child(
                 div()
@@ -142,8 +142,8 @@ fn add_link_preview_sized(
     }
     let has_thumb_slot = lp.image.is_some() && photos.is_empty();
     let thumb_im = lp.image.as_ref().filter(|_| photos.is_empty()).and_then(|iu| {
-        app.fetch_remote_image(iu.clone());
-        app.images.get_remote(iu)
+        app.fetch_chat_picture(iu.clone());
+        app.images.get_remote_chat(iu)
     });
     let avatar_im = lp.avatar.as_ref().and_then(|au| {
         app.fetch_remote_image(au.clone());
