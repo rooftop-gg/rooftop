@@ -826,16 +826,48 @@ pub fn write_atomic_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Re
     Ok(())
 }
 
+/// Whether this program is the app, which alone may use the folders of the person at this computer.
+static IS_THE_APP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Said by `main` before anything else, and by nothing else. A test signs out, and signing out erases every key: in the
+/// real folders that was the keys of the Rooftop installed on the same computer. `cfg!(test)` cannot tell, it is only
+/// true for the tests of the crate it is written in.
+pub fn this_is_the_app() {
+    IS_THE_APP.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `ROOFTOP_CONFIG_DIR` when it is set, the person's own folder for the app, and for any other program a folder of its
+/// own among the temporary ones.
+fn root_or(real: fn() -> Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(chosen) = std::env::var_os("ROOFTOP_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        return Some(chosen.into());
+    }
+    if IS_THE_APP.load(std::sync::atomic::Ordering::Relaxed) {
+        return real();
+    }
+    Some(std::env::temp_dir().join(format!("rooftop-not-the-app-{}", std::process::id())))
+}
+
+/// Whether what is logged also goes to a file: not for a test, unless it chose the folder.
+pub(crate) fn keeps_a_log() -> bool {
+    IS_THE_APP.load(std::sync::atomic::Ordering::Relaxed) || std::env::var_os("ROOFTOP_CONFIG_DIR").is_some_and(|d| !d.is_empty())
+}
+
 /// Where the app keeps its state: the system's config folder, or `ROOFTOP_CONFIG_DIR` for a throwaway one.
 /// Windows reads its known folders from the system, not from `APPDATA`, so a test client could otherwise
 /// only run on the real profile, beside a Rooftop already open.
 pub fn config_root() -> Option<PathBuf> {
-    std::env::var_os("ROOFTOP_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from).or_else(dirs::config_dir)
+    root_or(dirs::config_dir)
+}
+
+/// Where what can be fetched again goes: the system's cache folder, or `ROOFTOP_CONFIG_DIR` (see `config_root`).
+pub fn cache_root() -> Option<PathBuf> {
+    root_or(dirs::cache_dir)
 }
 
 /// Where clips go: the system's local data folder, or `ROOFTOP_CONFIG_DIR` (see `config_root`).
 pub fn data_root() -> Option<PathBuf> {
-    std::env::var_os("ROOFTOP_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from).or_else(dirs::data_local_dir)
+    root_or(dirs::data_local_dir)
 }
 
 pub fn store_path() -> PathBuf {
