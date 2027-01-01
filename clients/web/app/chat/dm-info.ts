@@ -350,10 +350,6 @@ export function paintDmInfo(person: Person | undefined, group: Group | undefined
     body.append(sec)
   }
 
-  if (group) {
-    const leaveBtn = iconTextButton('b b-sm grp-leave-btn', 'log-out', tr('Quitter le groupe', 'Leave group'), () => askInPanel({ group: group.id, what: 'leave' }))
-    body.append((dmInfoState.ask?.what === 'leave' && askBox(group)) || leaveBtn)
-  }
   const prevBody = panel.querySelector<HTMLElement>('.dminfo-body')
   const prevScope = panel.dataset.scrollScope ?? ''
   if (prevBody && prevScope) captureSurfaceScroll('dminfo', prevScope, prevBody)
@@ -361,6 +357,10 @@ export function paintDmInfo(person: Person | undefined, group: Group | undefined
   panel.dataset.scrollScope = nextScope
   const nextScroll = nextScope ? enterSurfaceScroll('dminfo', nextScope) : 0
   panel.replaceChildren(head, body)
+  if (group) {
+    const leaveBtn = iconTextButton('b b-sm grp-leave-btn', 'log-out', tr('Quitter le groupe', 'Leave group'), () => askInPanel({ group: group.id, what: 'leave' }))
+    panel.append((dmInfoState.ask?.what === 'leave' && askBox(group)) || leaveBtn)
+  }
   if (nextScroll > 0) applySurfaceScroll(body, nextScroll)
   body.addEventListener('scroll', () => {
     if (nextScope) captureSurfaceScroll('dminfo', nextScope, body)

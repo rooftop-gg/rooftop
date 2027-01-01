@@ -104,9 +104,22 @@ try {
   await p.locator('#contactbook').getByText('Soirée jeux').first().click()
   if (!(await p.isVisible('#dminfo .grp-members-list').catch(() => false))) await p.click('#dminfobtn')
   await p.waitForSelector('#dminfo .grp-members-list')
+  // In a short panel, the people scroll but leaving must never need a scroll.
+  await p.setViewportSize({ width: 1200, height: 480 })
+  const leavePinned = (selector) => p.evaluate((selector) => {
+    const body = document.querySelector('#dminfo .dminfo-body')
+    const action = document.querySelector(selector)?.getBoundingClientRect()
+    const panel = document.querySelector('#dminfo').getBoundingClientRect()
+    return !!action && body.scrollHeight > body.clientHeight && action.top >= body.getBoundingClientRect().bottom - 1 &&
+      action.bottom <= Math.min(panel.bottom, innerHeight) + 1
+  }, selector)
+  check('leave is visible without scrolling the member list', await leavePinned('#dminfo > .grp-leave-btn'))
   await theo.page.evaluate(() => { const { home } = window.__rooftop; const one = [...home.groups.values()].find((g) => g.name === 'Soirée jeux'); home.say?.(one.id, 'On joue à 21 h ?') })
-  await p.locator('#dminfo .dminfo-leave, #dminfo button:has-text("Quitter")').first().click()
+  await p.click('#dminfo > .grp-leave-btn')
   await p.waitForSelector('#dminfo .dminfo-ask')
+  await p.locator('#dminfo .dminfo-body').evaluate((body) => { body.scrollTop = body.scrollHeight })
+  check('the confirmation stays visible while scrolling', await leavePinned('#dminfo > .dminfo-ask'))
+  await p.setViewportSize({ width: 1200, height: 750 })
   await shot(4)
   check('leaving asks first', (await people()) === 3)
   await p.locator('#dminfo .dminfo-ask .b-soft').click()
@@ -115,7 +128,7 @@ try {
   check('removing someone asks first', (await p.textContent('#dminfo .dminfo-ask b'))?.includes('Mia') && (await people()) === 3)
   await p.click('#dminfo .dminfo-ask .ask-yes')
   check('after a yes, Mia is out', !!(await until(async () => (await people()) === 2)))
-  await p.locator('#dminfo .dminfo-leave, #dminfo button:has-text("Quitter")').first().click()
+  await p.click('#dminfo > .grp-leave-btn')
   await p.click('#dminfo .dminfo-ask .ask-yes')
   check('after a yes, the group is left', !!(await until(async () => (await people()) === 0)))
 

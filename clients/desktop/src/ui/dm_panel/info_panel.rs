@@ -33,11 +33,11 @@ pub(crate) fn render_info_panel(app: &mut RooftopApp, with: With, is_overlay: bo
         .flex()
         .flex_col()
         .gap(px(14.));
-    let (title, content) = match with {
-        With::Friend(f) => (w.t("Infos de la conversation", "Conversation info"), friend_content(app, f, content, t, w, cx)),
-        With::Group(g) => (w.t("Infos du groupe", "Group info"), group_content(app, g, content, t, w, cx)),
+    let (title, content, footer) = match with {
+        With::Friend(f) => (w.t("Infos de la conversation", "Conversation info"), friend_content(app, f, content, t, w, cx), None),
+        With::Group(g) => (w.t("Infos du groupe", "Group info"), group_content(app, g, content, t, w, cx), Some(group_leave(app, g, t, w, cx))),
     };
-    info_panel_shell(title, content, is_overlay, t, w, cx)
+    info_panel_shell(title, content, footer, is_overlay, t, w, cx)
 }
 
 fn friend_content(
@@ -394,9 +394,15 @@ fn group_content(
         content = content.child(card);
     }
 
+    content
+}
+
+// Keep the confirmation in the same fixed footer as its trigger.
+fn group_leave(app: &RooftopApp, g: &DmGroup, t: ThemeTokens, w: Words, cx: &mut Context<RooftopApp>) -> gpui::Div {
+    let content = div().w_full().flex_shrink_0().px(px(14.)).pb(px(14.));
     let leave = GroupAsk { group: g.id.clone(), what: GroupAct::Leave };
-    if ask.as_ref() == Some(&leave) {
-        return content.child(question(&leave, &g.display_name(&me), t, w, cx));
+    if app.group_ask.as_ref() == Some(&leave) {
+        return content.child(question(&leave, &g.display_name(app.home_me.as_deref().unwrap_or_default()), t, w, cx));
     }
     content.child(
         sign_button("group-info-leave-btn", Kind::Quiet, icon("log-out", 14., t.c(t.red_hi)), w.t("Quitter le groupe", "Leave group"), t)
@@ -592,6 +598,7 @@ fn question(ask: &GroupAsk, name: &str, t: ThemeTokens, w: Words, cx: &mut Conte
 fn info_panel_shell(
     title: &'static str,
     content: gpui::Stateful<gpui::Div>,
+    footer: Option<gpui::Div>,
     is_overlay: bool,
     t: ThemeTokens,
     w: Words,
@@ -631,5 +638,6 @@ fn info_panel_shell(
         .flex_col()
         .child(panel_head)
         .child(content)
+        .children(footer)
         .into_any_element()
 }

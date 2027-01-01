@@ -423,20 +423,23 @@ fn a_picture_is_described_beside_it_and_the_files_stay() {
 fn leaving_from_a_short_window_shows_the_whole_question() {
     on_big_stack(|| {
         let mut b = group("me");
-        // Short enough for the panel to scroll, turned to its foot as someone does to reach the button.
+        // The list overflows, but leaving never requires scrolling it.
         b.window.simulate_resize(size(px(1200.), px(560.)));
-        b.window.update(|this, _, _| this.dm_info_scroll.scroll_to_bottom());
         b.frame(|_| {});
         b.frame(|_| {});
         assert!(b.window.read(|this, _| this.dm_info_scroll.max_offset().y) > px(0.), "the panel scrolls");
+        let list = b.window.read(|this, _| this.dm_info_scroll.bounds());
+        let leave = labelled_bounds(&mut b, "Quitter le groupe")[0].1;
+        assert!(leave.origin.y >= list.bottom() && leave.bottom() <= px(560.), "{leave:?}");
         click_button(&mut b, "Quitter le groupe");
         b.frame(|_| {});
         b.frame(|_| {});
+        assert_eq!(b.window.read(|this, _| this.dm_info_scroll.offset().y), px(0.));
         let panel = b.window.read(|this, _| this.dm_info_scroll.bounds());
         for label in ["Annuler", "Quitter"] {
             let found = labelled_bounds(&mut b, label);
             let (_, at) = found.iter().find(|(l, _)| l == label).unwrap_or_else(|| panic!("{label} in {found:?}"));
-            assert!(at.bottom() <= panel.bottom(), "{label} at {at:?} in {panel:?}");
+            assert!(at.origin.y >= panel.bottom() && at.bottom() <= px(560.), "{label} at {at:?} below {panel:?}");
         }
     });
 }

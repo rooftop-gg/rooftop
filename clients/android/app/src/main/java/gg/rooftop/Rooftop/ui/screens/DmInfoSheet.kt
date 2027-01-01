@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
@@ -154,72 +156,76 @@ internal fun DmInfoSheet(
     val words = smallWordsFor(strings)
     var renaming by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var asked by remember { mutableStateOf<Asked?>(null) }
+    var asked by remember(group?.id) { mutableStateOf<Asked?>(null) }
 
-    Sheet(if (group != null) words.groupInfo else strings.parity.conversationInfo, strings.close, onDismiss) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (group != null && group.icon == null) Faces(group.people.filter { it.id != meAccountId }.ifEmpty { group.people }.take(3), frontUrl)
-            else AvatarView(
-                name = title,
-                imageUrl = MediaUrls.fileUrl(frontUrl, true, friend?.avatar ?: group?.icon),
-                size = 64.dp,
-                status = friend?.effectiveStatus,
-                official = friend?.official == true,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .then(if (group != null) Modifier.clickable(onClickLabel = strings.parity.renameGroup, role = Role.Button) { renaming = true } else Modifier)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(title, color = p.t1, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (group != null) Icon(Icons.Rounded.Edit, contentDescription = null, tint = p.t2, modifier = Modifier.size(16.dp))
+    Sheet(if (group != null) words.groupInfo else strings.parity.conversationInfo, strings.close, onDismiss, scrolls = false) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (group != null && group.icon == null) Faces(group.people.filter { it.id != meAccountId }.ifEmpty { group.people }.take(3), frontUrl)
+                else AvatarView(
+                    name = title,
+                    imageUrl = MediaUrls.fileUrl(frontUrl, true, friend?.avatar ?: group?.icon),
+                    size = 64.dp,
+                    status = friend?.effectiveStatus,
+                    official = friend?.official == true,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .then(if (group != null) Modifier.clickable(onClickLabel = strings.parity.renameGroup, role = Role.Button) { renaming = true } else Modifier)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(title, color = p.t1, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (group != null) Icon(Icons.Rounded.Edit, contentDescription = null, tint = p.t2, modifier = Modifier.size(16.dp))
+                }
+                val meta = when {
+                    friend != null -> listOfNotNull(strings.statusWord(friend.effectiveStatus), friend.mood?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    group != null -> words.membersOf(group.people.size.toString(), GROUP_MAX.toString())
+                    else -> ""
+                }
+                if (meta.isNotBlank()) Text(meta, color = p.t2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            val meta = when {
-                friend != null -> listOfNotNull(strings.statusWord(friend.effectiveStatus), friend.mood?.takeIf { it.isNotBlank() }).joinToString(" · ")
-                group != null -> words.membersOf(group.people.size.toString(), GROUP_MAX.toString())
-                else -> ""
+            if (person != null) {
+                Together(person, strings)
+                PrivateNote(person.note, strings, person.onNote)
             }
-            if (meta.isNotBlank()) Text(meta, color = p.t2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (person != null) {
-            Together(person, strings)
-            PrivateNote(person.note, strings, person.onNote)
-        }
-        if (group != null) SheetButton(words.addFriend, Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth(), enabled = group.people.size < GROUP_MAX) { adding = true }
+            if (group != null) SheetButton(words.addFriend, Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth(), enabled = group.people.size < GROUP_MAX) { adding = true }
 
-        if (group != null) Section(words.members) {
+            if (group != null) Section(words.members) {
+                Column {
+                    group.people.sortedByDescending { it.id == group.owner }.forEach { one ->
+                        MemberRow(
+                            one, allFriends.firstOrNull { it.id == one.id }, isMe = one.id == meAccountId, isOwner = one.id == group.owner,
+                            mayManage = group.owner == meAccountId, frontUrl = frontUrl, strings = strings,
+                            onOpen = { onPerson(one.id, PersonStep.CARD) },
+                            onTransfer = { asked = Asked.Transfer(one.id, one.name) },
+                            onRemove = { asked = Asked.Remove(one.id, one.name) },
+                        )
+                        val here = asked
+                        if (here is Asked.Transfer && here.id == one.id) Question(words.transferAsk(one.name), words.transfer, strings.cancel, { asked = null }) { onTransferGroup(one.id) }
+                        if (here is Asked.Remove && here.id == one.id) Question(words.removeAsk(one.name), words.remove, strings.cancel, { asked = null }) { onKickGroupMember(one.id) }
+                    }
+                }
+            }
+
+            Section(words.shared) { Shared(rawNotes, frontUrl, words.nothingShared, onView) }
+            if (person != null) MutualSections(person.mutuals, frontUrl, strings, person.onFriend, person.onServer)
+
             Column {
-                group.people.sortedByDescending { it.id == group.owner }.forEach { one ->
-                    MemberRow(
-                        one, allFriends.firstOrNull { it.id == one.id }, isMe = one.id == meAccountId, isOwner = one.id == group.owner,
-                        mayManage = group.owner == meAccountId, frontUrl = frontUrl, strings = strings,
-                        onOpen = { onPerson(one.id, PersonStep.CARD) },
-                        onTransfer = { asked = Asked.Transfer(one.id, one.name) },
-                        onRemove = { asked = Asked.Remove(one.id, one.name) },
-                    )
-                    val here = asked
-                    if (here is Asked.Transfer && here.id == one.id) Question(words.transferAsk(one.name), words.transfer, strings.cancel, { asked = null }) { onTransferGroup(one.id) }
-                    if (here is Asked.Remove && here.id == one.id) Question(words.removeAsk(one.name), words.remove, strings.cancel, { asked = null }) { onKickGroupMember(one.id) }
+                if (friend?.official != true) InfoRow(Icons.Rounded.Call, strings.call, onClick = onStartCall)
+                InfoRow(Icons.Rounded.PushPin, strings.pins, onClick = onOpenPins)
+                if (canToggleE2ee || isEncrypted) InfoRow(Icons.Rounded.Security, words.encryption, if (isEncrypted) words.on else words.off, onClick = onOpenE2ee)
+                if (friend != null && !friend.official) {
+                    InfoRow(Icons.Rounded.PersonRemove, strings.parity.removeFriend, danger = true) { onPerson(friend.id, PersonStep.UNFRIEND) }
+                    InfoRow(Icons.Rounded.Block, strings.blockUser, danger = true) { onPerson(friend.id, PersonStep.BLOCK) }
                 }
             }
         }
-
-        Section(words.shared) { Shared(rawNotes, frontUrl, words.nothingShared, onView) }
-        if (person != null) MutualSections(person.mutuals, frontUrl, strings, person.onFriend, person.onServer)
-
-        Column {
-            if (friend?.official != true) InfoRow(Icons.Rounded.Call, strings.call, onClick = onStartCall)
-            InfoRow(Icons.Rounded.PushPin, strings.pins, onClick = onOpenPins)
-            if (canToggleE2ee || isEncrypted) InfoRow(Icons.Rounded.Security, words.encryption, if (isEncrypted) words.on else words.off, onClick = onOpenE2ee)
-            if (friend != null && !friend.official) {
-                InfoRow(Icons.Rounded.PersonRemove, strings.parity.removeFriend, danger = true) { onPerson(friend.id, PersonStep.UNFRIEND) }
-                InfoRow(Icons.Rounded.Block, strings.blockUser, danger = true) { onPerson(friend.id, PersonStep.BLOCK) }
-            }
-            if (group != null && asked != Asked.Leave) InfoRow(Icons.AutoMirrored.Rounded.ExitToApp, strings.parity.leaveGroup, danger = true) { asked = Asked.Leave }
+        if (group != null) {
+            if (asked == Asked.Leave) Question(words.leaveAsk(title), words.leave, strings.cancel, { asked = null }, onLeaveGroup)
+            else InfoRow(Icons.AutoMirrored.Rounded.ExitToApp, strings.parity.leaveGroup, danger = true) { asked = Asked.Leave }
         }
-        if (group != null && asked == Asked.Leave) Question(words.leaveAsk(title), words.leave, strings.cancel, { asked = null }, onLeaveGroup)
     }
 
     if (renaming && group != null) {
