@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur le web, descendre loin dans la liste des membres d’un grand serveur ne ralentit plus la page.",
+      "en": "On the web, going far down the member list of a big server no longer slows the page.",
+      "es": "En la web, bajar mucho en la lista de miembros de un servidor grande ya no ralentiza la página.",
+      "es-419": "En la web, bajar mucho en la lista de miembros de un servidor grande ya no hace lenta la página.",
+      "pt": "Na web, descer bastante na lista de membros de um servidor grande não deixa mais a página lenta.",
+      "pt-PT": "Na web, descer muito na lista de membros de um servidor grande já não torna a página lenta.",
+      "de": "Im Web wird die Seite nicht mehr langsam, wenn du in der Mitgliederliste eines großen Servers weit nach unten gehst.",
+      "ja": "Web版で、大きなサーバーのメンバー一覧を下のほうまで進んでも、ページが重くならなくなりました。",
+      "zh-CN": "在网页版中，在大型服务器的成员列表里往下翻很远时，页面不再变慢。",
+      "zh-TW": "在網頁版中，在大型伺服器的成員列表裡往下捲很遠時，頁面不再變慢。",
+      "ar": "على الويب، لم يعد النزول بعيدًا في قائمة أعضاء خادم كبير يبطئ الصفحة."
+    }
+  ]
+}
