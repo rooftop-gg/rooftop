@@ -31,6 +31,7 @@ public struct ChatView: View {
     @State private var showStyleSheet = false
     @State private var card: PersonCardTarget?
     @State private var showInfo = false
+    @State private var leaveTarget: ConversationInfoTarget?
     @State private var viewing: ViewerAlbum?
     @State private var revealedSpoilers: Set<String> = []
     @State private var reportingItem: ChatItem?
@@ -737,6 +738,14 @@ public struct ChatView: View {
                             Label(app.l10n.t("Réglages du salon", "Room settings"), systemImage: "gearshape")
                         }
                     }
+                    if case .direct(_, _, true) = destination {
+                        Divider()
+                        Button(role: .destructive) {
+                            leaveTarget = ConversationInfoTarget(destination: destination, step: .leave)
+                        } label: {
+                            Label(app.l10n.t("Quitter le groupe", "Leave group"), systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -813,6 +822,9 @@ public struct ChatView: View {
         #if DEBUG
         .task { await debugInside() }
         #endif
+        .sheet(item: $leaveTarget) { target in
+            ConversationInfoView(destination: target.destination, step: target.step) { way.back() }
+        }
         .sheet(isPresented: $showInfo) { ConversationInfoView(destination: destination, step: firstInfoStep) { way.back() } }
         .sheet(isPresented: $showPins) {
             pinnedMessagesSheet

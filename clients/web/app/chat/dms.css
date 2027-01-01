@@ -287,6 +287,8 @@
 .grp-owner-badge .ico { width: 15px; height: 15px }
 .grp-member-acts { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .grp-kick-btn { color: var(--red, #ef4444); }
+#dminfo > .dminfo-ask { flex: none; overflow-wrap: anywhere }
+#dminfo > .grp-leave-btn { flex: none; min-height: 44px }
 .grp-leave-btn {
   width: 100%;
   margin-top: 4px;

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Quitter le groupe reste visible au défilement et se trouve aussi dans le menu Plus sur iPhone.",
+      "en": "Leave group stays visible in group info as you scroll through members. On iPhone, you can also use the More menu.",
+      "es": "Salir del grupo sigue visible en la información del grupo al recorrer la lista de miembros. En iPhone también está en el menú Más.",
+      "es-419": "Salir del grupo sigue visible en la información del grupo al recorrer la lista de miembros. En iPhone también está en el menú Más.",
+      "pt": "Sair do grupo fica visível nas informações do grupo ao rolar a lista de membros. No iPhone, também está no menu Mais.",
+      "pt-PT": "Sair do grupo fica visível nas informações do grupo ao percorrer a lista de membros. No iPhone, também está no menu Mais.",
+      "de": "Gruppe verlassen bleibt in der Gruppeninfo beim Scrollen durch die Mitglieder sichtbar. Auf dem iPhone findest du es auch im Menü Mehr.",
+      "ja": "グループ情報でメンバーをスクロールしても「グループを退出」が表示されます。iPhoneでは「その他」からも選べます。",
+      "zh-CN": "滚动成员列表时，群组信息中的“退出群组”仍然可见。在 iPhone 上也可从“更多”菜单退出。",
+      "zh-TW": "捲動成員清單時，群組資訊中的「退出群組」仍然可見。在 iPhone 上也能從「更多」選單退出。",
+      "ar": "يبقى خيار مغادرة المجموعة ظاهرًا في معلومات المجموعة عند تمرير قائمة الأعضاء. على iPhone، يتوفر أيضًا في قائمة المزيد."
+    }
+  ]
+}
