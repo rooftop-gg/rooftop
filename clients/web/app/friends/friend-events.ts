@@ -18,7 +18,7 @@ import {
   dmDockArrive, dmDockShows, friendOnlineTold, friendsState, goToRoom, hearSound, home, inboxState, inviteScope, isAlertsSilenced, isLeavingSpace, isStreamerMode, leaveScreen,
   knownBase, leaveNothing, lineRefused, liveEventsState, lookingChanged, discoverPanel, lootPanel, maybeOpenFirstLaunchChoice,
   myMentionAliases, myName, navigationState, noteAsMessage, notesOpen, NOTIFY_TEXT, notifyCallsOn, notifyDmOn, notifyFriendVoiceOn, notifyFriendsOn,
-  notifyMentionsOn, online, ONLINE_COOLDOWN, ONLINE_RECONNECT_QUIET, openDm, openRoomChat, openSettingsAt, paint, paintBoard,
+  notifyMentionsOn, online, ONLINE_COOLDOWN, ONLINE_RECONNECT_QUIET, openDm, openRoomChat, openSettingsAt, paint, paintSoon, paintBoard,
   paintSettings, pendingSoundAddAt, playSanctionSound, presenceState, prewarmRecentSpaces, PROFILE_BANNER,
   receiveCallSound, refreshHomeFeed, reportTelemetry, resolvePendingFriendLink, resolveRouteDm, roomModalState, roomPeopleState, scheduleRefreshHomeFeed,
   setNotes, setPrefs, setTab, settingsControlsState, shared, showFriendVoiceToast, showNoticeToast, showOnlineToast,
@@ -179,7 +179,7 @@ function closeGoneSpaces(): void {
 }
 home.onSpaces(() => { closeGoneSpaces(); syncHubLeftState(true); syncSpaceOrderFromHome() })
 home.onDmStart(id => openDm(id))
-home.onChange(() => {
+home.onChange((fromServer) => {
   if (home.connected) ensureFrontInfo()
   syncHubLeftState(false)
   if (presenceState.autoAwayActive && (home.manualStatus !== 'online' || home.status === 'online')) presenceState.autoAwayActive = false
@@ -201,7 +201,8 @@ home.onChange(() => {
   }
   // The pseudo typed went through: the field has done its job.
   if (friendsState.friendTyped && [...home.asked.values(), ...home.friends.values()].some((one) => norm(one.name) === norm(friendsState.friendTyped))) { friendsState.friendTyped = ''; friendsState.friendNote = ''; friendsState.addOpen = false; roomModalState.cbAddFriendOpen = false }
-  paint()
+  if (fromServer) paintSoon()
+  else paint()
   if (inboxState.tab === 'settings' && !document.activeElement?.closest('#settings input, #settings textarea')) paintSettings({ preserveDom: true })
 })
 /**

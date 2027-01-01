@@ -11,7 +11,7 @@ import {
   accountState, activeProfileForContext, canEditRoomImage, channelCaps, columnFoldable, conversation, copyInvite, face, friendState,
   hasMobileSpaceRail, hasRealFriends, hasSpaceRail, home, iconButton, inboxState, isAfk, isLightTheme,
   inVoiceHere, isRoomPinned, isRoomTranslateOn, isVoiceAway, LAST_ROOM, leads, discoverPanel, lootPanel, marksOn, me, menu,
-  myRoom, myStatus, myStatusLine, navigationState, notesOpen, online, pageState, paintContactBook, paintControls,
+  myRoom, myStatus, myStatusLine, navigationState, notesOpen, online, paced, pageState, paintContactBook, paintControls,
   paintDoor, paintFriends, paintHomeDock, paintInboxButton, paintLines, paintMembersPanel, paintMobilePingPill,
   paintPeople, paintRadioBar, paintRing, paintScreen, paintSpaceRail, paintTopSearch,
   paintUpdate, placeCaps, planCutEnd, presenceState, profileAvatarUrl, radioEngine, readServerText,
@@ -23,7 +23,15 @@ import {
 
 // ---- everything on screen comes from here
 
+/** What a server said, drawn with the rest of what it says at the same moment. What one does oneself is drawn by `paint`, at once. */
+export function paintSoon(): void { paced.soon(paint) }
+
 export function paint(): void {
+  paced.started()
+  try { paintAll() } finally { paced.ended() }
+}
+
+function paintAll(): void {
   paintInboxButton()
   planCutEnd()
   // A question at the door (a link, a password, a name) is asked where the servers are. Reaching a server in the
