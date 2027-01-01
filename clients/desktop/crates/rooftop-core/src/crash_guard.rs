@@ -378,13 +378,24 @@ fn write_sentinel_in(dir: &Path, version: &str, system: &str, now_secs: u64) {
 
 /// Inspect the previous session state on startup:
 /// 1. Preserve any valid `pending_crash.json` (from a panic or native signal).
-/// 2. Otherwise, if `session_alive.json` was left behind, synthesize a `dirty_exit` pending crash.
+/// 2. Otherwise, if `session_alive.json` was left behind, synthesize a `dirty_exit` pending crash, unless the whole
+///    computer was cut with the app.
 /// 3. Write a fresh `session_alive.json` sentinel for the new session.
 pub fn init_session_in(
     dir: &Path,
     version: &str,
     system: &str,
     now_secs: u64,
+) -> SessionStartOutcome {
+    init_session_since(dir, version, system, now_secs, booted_at_secs(now_secs))
+}
+
+fn init_session_since(
+    dir: &Path,
+    version: &str,
+    system: &str,
+    now_secs: u64,
+    booted_at: Option<u64>,
 ) -> SessionStartOutcome {
     let _ = fs::create_dir_all(dir);
     let mut had_prior_crash = false;
@@ -396,8 +407,9 @@ pub fn init_session_in(
         let _ = fs::remove_file(dir.join(SESSION_ALIVE_FILE));
         if let Ok(prev) = serde_json::from_str::<SessionSentinel>(&raw) {
             let age = now_secs.saturating_sub(prev.started_at_secs);
-            if age <= MAX_PENDING_AGE_SECS {
-                let end = how_it_ended(&prev, booted_at_secs(now_secs));
+            let end = how_it_ended(&prev, booted_at);
+            // The computer lost its power or its system: the app did nothing wrong, and nobody can mend it there.
+            if age <= MAX_PENDING_AGE_SECS && end != "restarted" {
                 let step = if prev.step.is_empty() { String::new() } else { format!(" step={}", prev.step) };
                 let view = if prev.view.is_empty() { "unknown" } else { &prev.view };
                 // What follows « more: » changes from one time to the next for the same cause, and does
@@ -587,14 +599,14 @@ pub fn active_or_default_dir() -> Option<PathBuf> {
 // ---- Async-signal-safe / SEH-safe native crash handlers (zero heap, zero locks) ----
 
 struct StackBuf {
-    data: [u8; 512],
+    data: [u8; 1024],
     len: usize,
 }
 
 impl StackBuf {
     const fn new() -> Self {
         Self {
-            data: [0; 512],
+            data: [0; 1024],
             len: 0,
         }
     }
@@ -677,6 +689,55 @@ struct FaultLocation<'a> {
     module: &'a [u8],
     offset: usize,
     access_op: Option<u8>,
+    /// The type of a C++ exception nobody caught, as its compiler wrote it.
+    thrown: &'a [u8],
+    /// The code it came through, nearest first, without the system's own: a C++ exception always says it is at the
+    /// function of Windows that throws them.
+    through: &'a [u8],
+}
+
+const THROWN_LONGEST: usize = 80;
+
+/// The name of the type thrown, from what the Microsoft compiler gives `_CxxThrowException` (Rust's panics too). Offsets
+/// are counted from `image`, the library that throws.
+///
+/// # Safety
+/// `throw_info` and `image` come from an exception whose code is `CPP_EXCEPTION`.
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+unsafe fn thrown_type(throw_info: *const u8, image: *const u8, name: &mut [u8; THROWN_LONGEST]) -> usize {
+    if throw_info.is_null() || image.is_null() {
+        return 0;
+    }
+    let at = |base: *const u8, offset: usize| unsafe { base.add(offset).cast::<u32>().read_unaligned() as usize };
+    // ThrowInfo.pCatchableTypeArray, its first CatchableType, its pType, and the name after two pointers.
+    let array = at(throw_info, 12);
+    if array == 0 || at(image, array) == 0 {
+        return 0;
+    }
+    let first = at(image, array + 4);
+    let described = at(image, first + 4);
+    if first == 0 || described == 0 {
+        return 0;
+    }
+    let text = unsafe { image.add(described + 2 * size_of::<usize>()) };
+    let mut len = 0;
+    while len < name.len() {
+        let b = unsafe { *text.add(len) };
+        if b == 0 {
+            break;
+        }
+        name[len] = b;
+        len += 1;
+    }
+    len
+}
+
+/// The libraries every exception goes through: they say nothing of where it comes from.
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+fn is_throwing_library(module: &[u8]) -> bool {
+    [b"ntdll.".as_slice(), b"kernel32.", b"kernelbase.", b"ucrtbase.", b"vcruntime", b"msvcp"]
+        .iter()
+        .any(|start| module.len() >= start.len() && module[..start.len()].eq_ignore_ascii_case(start))
 }
 
 /// Strip directory components from a stack-allocated OS module path so crash reports never carry
@@ -736,6 +797,10 @@ fn format_native_crash_json(
             out.push_bytes(b"+");
             out.push_usize_hex(loc.offset);
         }
+        if !loc.thrown.is_empty() {
+            out.push_bytes(b" cpp=");
+            out.push_sanitized(loc.thrown);
+        }
     }
     out.push_bytes(b" view=");
     out.push_bytes(view);
@@ -745,6 +810,11 @@ fn format_native_crash_json(
     out.push_bytes(in_stream);
     out.push_bytes(b" watching=");
     out.push_bytes(watching);
+    // What follows « more: » does not make another report.
+    if let Some(loc) = fault.filter(|loc| !loc.through.is_empty()) {
+        out.push_bytes(b" more: through=");
+        out.push_sanitized(loc.through);
+    }
     out.push_bytes(b"\",\"version\":\"");
     out.push_sanitized(version);
     out.push_bytes(b"\",\"system\":\"");
@@ -828,7 +898,8 @@ mod platform_crash {
 #[cfg(target_os = "windows")]
 mod platform_crash {
     use super::{
-        FaultLocation, PENDING_CRASH_FILE, StackBuf, format_native_crash_json, module_basename,
+        FaultLocation, PENDING_CRASH_FILE, StackBuf, THROWN_LONGEST, format_native_crash_json, is_end_of_panic,
+        is_throwing_library, module_basename, now_epoch_secs, thrown_type,
     };
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
@@ -844,6 +915,7 @@ mod platform_crash {
     const EXCEPTION_IN_PAGE_ERROR: u32 = 0xC000_0006;
     const GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT: u32 = 0x0000_0002;
     const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: u32 = 0x0000_0004;
+    const CPP_EXCEPTION: u32 = 0xE06D_7363;
     const STACK_OVERFLOW_GUARD_BYTES: u32 = 32 * 1024;
 
     #[repr(C)]
@@ -891,11 +963,86 @@ mod platform_crash {
             lp_overlapped: *mut c_void,
         ) -> i32;
         fn CloseHandle(h_object: *mut c_void) -> i32;
+        fn RtlCaptureStackBackTrace(skip: u32, wanted: u32, frames: *mut *const c_void, hash: *mut u32) -> u16;
     }
 
     static CRASH_PATH_UTF16: OnceLock<Vec<u16>> = OnceLock::new();
     static VER_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
     static SYS_BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+
+    /// The library that holds `addr`, and where in it.
+    fn module_at(addr: *const c_void, path: &mut [u8; 260]) -> (&[u8], usize) {
+        let mut hmod: *mut c_void = std::ptr::null_mut();
+        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        if addr.is_null() || unsafe { GetModuleHandleExW(flags, addr, &mut hmod) } == 0 || hmod.is_null() {
+            return (b"", 0);
+        }
+        let len = unsafe { GetModuleFileNameA(hmod, path.as_mut_ptr(), path.len() as u32) } as usize;
+        (module_basename(&path[..len.min(path.len())]), (addr as usize).saturating_sub(hmod as usize))
+    }
+
+    /// The first three places of this thread's stack before `addr`, out of the libraries that throw.
+    fn came_through(addr: *const c_void, out: &mut StackBuf) {
+        const PLACES: usize = 3;
+        let mut frames = [std::ptr::null::<c_void>(); 62];
+        let found = unsafe {
+            RtlCaptureStackBackTrace(0, frames.len() as u32, frames.as_mut_ptr(), std::ptr::null_mut())
+        } as usize;
+        let frames = &frames[..found.min(frames.len())];
+        // Above it is this very report being written.
+        let Some(at) = frames.iter().position(|&frame| frame == addr) else {
+            return;
+        };
+        let mut places = 0;
+        for &frame in &frames[at + 1..] {
+            let mut path = [0u8; 260];
+            let (module, offset) = module_at(frame, &mut path);
+            if module.is_empty() || is_throwing_library(module) {
+                continue;
+            }
+            if places > 0 {
+                out.push_bytes(b",");
+            }
+            out.push_sanitized(&module[..module.len().min(40)]);
+            out.push_bytes(b"+");
+            out.push_usize_hex(offset);
+            places += 1;
+            if places == PLACES {
+                break;
+            }
+        }
+    }
+
+    fn write_report(code: u32, fault: &FaultLocation<'_>) {
+        let (Some(path), Some(ver), Some(sys)) = (CRASH_PATH_UTF16.get(), VER_BYTES.get(), SYS_BYTES.get()) else {
+            return;
+        };
+        let mut buf = StackBuf::new();
+        format_native_crash_json(&mut buf, b"exc=", code, true, Some(fault), ver, sys);
+        let bytes = buf.as_bytes();
+        unsafe {
+            let handle = CreateFileW(
+                path.as_ptr(),
+                GENERIC_WRITE,
+                0,
+                std::ptr::null(),
+                CREATE_ALWAYS,
+                FILE_ATTRIBUTE_NORMAL,
+                std::ptr::null_mut(),
+            );
+            if handle != INVALID_HANDLE_VALUE && !handle.is_null() {
+                let mut written: u32 = 0;
+                let _ = WriteFile(
+                    handle,
+                    bytes.as_ptr(),
+                    bytes.len() as u32,
+                    &mut written,
+                    std::ptr::null_mut(),
+                );
+                let _ = CloseHandle(handle);
+            }
+        }
+    }
 
     unsafe extern "system" fn windows_seh_handler(info: *const ExceptionPointers) -> i32 {
         let mut code = 0u32;
@@ -918,57 +1065,30 @@ mod platform_crash {
                 }
             }
         }
+        // A panic that reached the end of its thread: its report, with its words, is already on disk.
+        if is_end_of_panic(code == CPP_EXCEPTION, now_epoch_secs()) {
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
         let mut mod_path = [0u8; 260];
-        let mut mod_name: &[u8] = b"";
-        let mut mod_rva = 0usize;
-        if !addr.is_null() {
-            let mut hmod: *mut c_void = std::ptr::null_mut();
-            let flags =
-                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
-            let got = unsafe { GetModuleHandleExW(flags, addr, &mut hmod) };
-            if got != 0 && !hmod.is_null() {
-                mod_rva = (addr as usize).saturating_sub(hmod as usize);
-                let len = unsafe {
-                    GetModuleFileNameA(hmod, mod_path.as_mut_ptr(), mod_path.len() as u32)
-                } as usize;
-                if len > 0 && len <= mod_path.len() {
-                    mod_name = module_basename(&mod_path[..len]);
-                }
+        let (mod_name, mod_rva) = module_at(addr, &mut mod_path);
+        let mut fault = FaultLocation { module: mod_name, offset: mod_rva, access_op, thrown: b"", through: b"" };
+        write_report(code, &fault);
+
+        // Written again with what has to be read from memory: if that fails, the first one stays.
+        let mut name = [0u8; THROWN_LONGEST];
+        if code == CPP_EXCEPTION {
+            let rec = unsafe { &*(*info).exception_record };
+            if rec.number_parameters >= 4 {
+                let [_, _, throw_info, image, ..] = rec.exception_information;
+                let len = unsafe { thrown_type(throw_info as *const u8, image as *const u8, &mut name) };
+                fault.thrown = &name[..len];
             }
         }
-        let fault = (!mod_name.is_empty() || access_op.is_some()).then_some(FaultLocation {
-            module: mod_name,
-            offset: mod_rva,
-            access_op,
-        });
-        if let (Some(path), Some(ver), Some(sys)) =
-            (CRASH_PATH_UTF16.get(), VER_BYTES.get(), SYS_BYTES.get())
-        {
-            let mut buf = StackBuf::new();
-            format_native_crash_json(&mut buf, b"exc=", code, true, fault.as_ref(), ver, sys);
-            let bytes = buf.as_bytes();
-            unsafe {
-                let handle = CreateFileW(
-                    path.as_ptr(),
-                    GENERIC_WRITE,
-                    0,
-                    std::ptr::null(),
-                    CREATE_ALWAYS,
-                    FILE_ATTRIBUTE_NORMAL,
-                    std::ptr::null_mut(),
-                );
-                if handle != INVALID_HANDLE_VALUE && !handle.is_null() {
-                    let mut written: u32 = 0;
-                    let _ = WriteFile(
-                        handle,
-                        bytes.as_ptr(),
-                        bytes.len() as u32,
-                        &mut written,
-                        std::ptr::null_mut(),
-                    );
-                    let _ = CloseHandle(handle);
-                }
-            }
+        let mut through = StackBuf::new();
+        came_through(addr, &mut through);
+        fault.through = through.as_bytes();
+        if !fault.thrown.is_empty() || !fault.through.is_empty() {
+            write_report(code, &fault);
         }
         EXCEPTION_CONTINUE_SEARCH
     }
@@ -1156,6 +1276,26 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_cut_with_the_app_open_is_no_error_of_the_app() {
+        let _guard = CTX_TEST_LOCK.lock();
+        let dir = temp_dir("power");
+        let now = 1_800_000_000;
+        for (closing, booted_at, told) in [(false, now + 30, false), (false, now - 999, true), (true, now + 30, true)] {
+            let sentinel = serde_json::json!({
+                "version": "3985", "system": "rust-windows-x86_64", "started_at_secs": now,
+                "opened_at_secs": now - 700, "closing": closing, "ui_missed": 0, "view": "room",
+            });
+            clear_pending_crash_in(&dir);
+            fs::write(dir.join(SESSION_ALIVE_FILE), sentinel.to_string()).unwrap();
+            let next = init_session_since(&dir, "3985", "rust-windows-x86_64", now + 60, Some(booted_at));
+            assert_eq!(next.had_prior_crash, told);
+            assert_eq!(read_valid_pending_crash(&dir, now + 60).is_some(), told);
+            assert!(dir.join(SESSION_ALIVE_FILE).exists(), "the new session is watched");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_change_too_soon_to_be_written_goes_with_the_next_look() {
         let _guard = CTX_TEST_LOCK.lock();
         let now = now_epoch_secs();
@@ -1307,6 +1447,8 @@ mod tests {
             module: module_basename(b"C:\\Users\\Alice\\AppData\\Local\\Rooftop\\rooftop-native.exe"),
             offset: 0x1A_2B3C,
             access_op: Some(b'r'),
+            thrown: b"",
+            through: b"",
         };
         format_native_crash_json(
             &mut win_buf,
@@ -1325,6 +1467,40 @@ mod tests {
         assert_eq!(module_basename(b"C:\\Windows\\System32\\mfh264dec.dll"), b"mfh264dec.dll");
         assert_eq!(module_basename(b"/usr/bin/rooftop-native"), b"rooftop-native");
         assert_eq!(module_basename(b"bare.dll"), b"bare.dll");
+    }
+
+    #[test]
+    fn a_cpp_exception_says_its_type_and_where_it_comes_from() {
+        // The library that throws, as the Microsoft compiler lays it out: offsets from its start.
+        let mut image = vec![0u8; 256];
+        let mut put = |at: usize, value: u32| image[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        put(16 + 12, 64); // ThrowInfo.pCatchableTypeArray
+        put(64, 2);
+        put(68, 96); // its first CatchableType
+        put(96 + 4, 128); // its TypeDescriptor
+        let text = 128 + 2 * size_of::<usize>();
+        image[text..text + 20].copy_from_slice(b".?AVbad_alloc@std@@\0");
+        let mut name = [0u8; THROWN_LONGEST];
+        let len = unsafe { thrown_type(image.as_ptr().add(16), image.as_ptr(), &mut name) };
+        assert_eq!(&name[..len], b".?AVbad_alloc@std@@");
+        assert_eq!(unsafe { thrown_type(std::ptr::null(), image.as_ptr(), &mut name) }, 0);
+
+        assert!(is_throwing_library(b"KERNELBASE.dll") && is_throwing_library(b"VCRUNTIME140.dll"));
+        assert!(!is_throwing_library(b"rooftop-native.exe") && !is_throwing_library(b"nvcuvid.dll"));
+
+        let _guard = CTX_TEST_LOCK.lock();
+        set_context("room", true, false, true);
+        let (at, through) = ([b'm'; 300], [b't'; 300]);
+        let report = |module: &[u8], through: &[u8]| {
+            let loc = FaultLocation { module, offset: 0xC56CA, access_op: None, thrown: &name[..len], through };
+            let mut buf = StackBuf::new();
+            format_native_crash_json(&mut buf, b"exc=", 0xE06D_7363, true, Some(&loc), b"3990", b"rust-windows-x86_64");
+            serde_json::from_slice::<PendingCrash>(buf.as_bytes()).expect("never cut").message
+        };
+        let message = report(b"KERNELBASE.dll", b"nvcuvid.dll+0x12,rooftop-native.exe+0x34");
+        assert!(message.starts_with("exc=0xE06D7363 at=KERNELBASE.dll+0xC56CA cpp=.?AVbad_alloc@std@@ view=room "));
+        assert!(message.ends_with(" watching=true more: through=nvcuvid.dll+0x12,rooftop-native.exe+0x34"));
+        report(&at[..260], &through[..200]);
     }
 
     #[test]
