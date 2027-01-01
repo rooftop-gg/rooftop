@@ -271,7 +271,7 @@ export const messagesOf = (home: Home) => {
           return home.notes.markRead(me, other, typeof message.upTo === 'number' ? message.upTo : undefined, message.force, session, message.unread === true)
         }
         case 'search_dm':
-          return home.search.searchDm(ws, me, String(message.with ?? ''), String(message.q ?? ''), {
+          return void home.search.searchDm(ws, me, String(message.with ?? ''), String(message.q ?? ''), {
             from: message.from,
             has: message.has,
             pinned: message.pinned,
@@ -279,7 +279,7 @@ export const messagesOf = (home: Home) => {
             limit: message.limit,
           })
         case 'search_all':
-          return home.search.searchAll(ws, me, String(message.q ?? ''), {
+          return void home.search.searchAll(ws, me, String(message.q ?? ''), {
             scope: message.scope,
             sort: message.sort,
             limit: message.limit,

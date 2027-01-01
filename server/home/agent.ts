@@ -447,8 +447,9 @@ export const agentOf = (home: Home) => {
         if (!q || q.length > 120) return answer(400, { error: 'bad_query' })
         const limit = Math.max(1, Math.min(30, Math.round(Number(url.searchParams.get('limit')) || 20)))
         const rawHits: Array<{ with: string; kind: 'dm' | 'group' | 'channel'; chatName: string; serverSlug?: string; serverName?: string; channelName?: string; id: number; from: string; authorName: string; text: string; at: number }> = [
-          ...home.search.searchDmsForAgent(me, q, limit),
+          ...await home.search.searchDmsForAgent(me, q, limit),
         ]
+        if (home.shutDown) return answer(503, { error: 'closing' })
         if (places.agentSearchChannels) {
           for (const h of places.agentSearchChannels(mySpaceSlugs(), me, q, limit)) {
             const text = h.text || (h.files?.length ? h.files.map((f) => f.name ?? '').filter(Boolean).join(' ') : '')
