@@ -715,8 +715,11 @@ unsafe fn thrown_type(throw_info: *const u8, image: *const u8, name: &mut [u8; T
         return 0;
     }
     let first = at(image, array + 4);
+    if first == 0 {
+        return 0;
+    }
     let described = at(image, first + 4);
-    if first == 0 || described == 0 {
+    if described == 0 {
         return 0;
     }
     let text = unsafe { image.add(described + 2 * size_of::<usize>()) };
@@ -1484,6 +1487,10 @@ mod tests {
         let len = unsafe { thrown_type(image.as_ptr().add(16), image.as_ptr(), &mut name) };
         assert_eq!(&name[..len], b".?AVbad_alloc@std@@");
         assert_eq!(unsafe { thrown_type(std::ptr::null(), image.as_ptr(), &mut name) }, 0);
+        // No first type: what sits at the start of the library is not read as one.
+        image[68..72].fill(0);
+        image[4..8].copy_from_slice(&128u32.to_le_bytes());
+        assert_eq!(unsafe { thrown_type(image.as_ptr().add(16), image.as_ptr(), &mut name) }, 0);
 
         assert!(is_throwing_library(b"KERNELBASE.dll") && is_throwing_library(b"VCRUNTIME140.dll"));
         assert!(!is_throwing_library(b"rooftop-native.exe") && !is_throwing_library(b"nvcuvid.dll"));
