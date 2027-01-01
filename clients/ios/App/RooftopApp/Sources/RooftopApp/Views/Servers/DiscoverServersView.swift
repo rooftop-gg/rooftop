@@ -21,7 +21,7 @@ struct DirectoryDescription: View {
             switch source.substring(with: match.range(at: 1)) {
             case "green": label.foregroundColor = palette.success
             case "gold": label.foregroundColor = palette.warning
-            default: label.foregroundColor = palette.accentSoft
+            default: label.foregroundColor = palette.accentText
             }
             result.append(label)
             offset = NSMaxRange(match.range)
