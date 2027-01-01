@@ -32,7 +32,12 @@ export function dockReduce(dock: DmDock, id: string): DmDock {
   return dock.open.includes(id) ? { ...dock, open: dock.open.filter((one) => one !== id) } : dock
 }
 
-/** A window closed: its bubble goes with it. */
+/** Close the panel while promoting its shortcut. Late events never revive a dismissed bubble. */
+export function dockRecent(dock: DmDock, id: string): DmDock {
+  return dock.open.includes(id) ? dockArrive(dockReduce(dock, id), id) : dock
+}
+
+/** Explicit dismissal or transfer to Messages also removes the shortcut. */
 export function dockClose(dock: DmDock, id: string): DmDock {
   if (!dock.bubbles.includes(id) && !dock.open.includes(id)) return dock
   return { bubbles: dock.bubbles.filter((one) => one !== id), open: dock.open.filter((one) => one !== id) }

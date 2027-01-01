@@ -1,6 +1,18 @@
 package gg.rooftop.Rooftop.ui
 
 import android.Manifest
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import gg.rooftop.Rooftop.ui.components.AvatarView
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
@@ -400,10 +412,22 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         }
     }
 
-    val inTabbedScaffold = !(ui.voiceScreenOpen && voice.active) &&
+    // Retain IDs only for this signed-in session. Names, avatars and counters always
+    // come from the same models as Messages. A hidden conversation stays hidden.
+    var recentDms by remember(ui.meAccountId) { mutableStateOf(emptyList<String>()) }
+    var quickDm by remember(ui.meAccountId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(ui.openDmId, ui.meAccountId) {
+        val id = ui.openDmId
+        if (id == null || id != quickDm) quickDm = null
+        if (id != null && ui.meAccountId.isNotBlank()) recentDms = recentDmIds(recentDms, id)
+    }
+    val bubbleOpen = quickDm != null && quickDm == ui.openDmId
+    val tabsOnly = !(ui.voiceScreenOpen && voice.active) &&
         subScreen == ProfileSubScreen.NONE &&
         ui.openChannelId == null &&
         ui.openDmId == null
+
+    val inTabbedScaffold = tabsOnly || bubbleOpen
 
     var wizzShakeX by remember { mutableStateOf(0f) }
     var wizzShakeY by remember { mutableStateOf(0f) }
@@ -484,6 +508,12 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                 },
                 bottomBar = {
                     Column(modifier = Modifier.background(p.s1).navigationBarsPadding()) {
+                        if (ui.selectedTab != MainTab.PROFILE && !ui.isInPipMode && recentDms.isNotEmpty()) {
+                            RecentDmBubbles(ui, strings, viewModel.http.frontUrl, recentDms, open = {
+                                quickDm = it
+                                viewModel.openDm(it)
+                            }, remove = { recentDms = recentDms - it })
+                        }
                         MiniVoiceDock(
                             voice = voice,
                             startedAt = ui.voiceStart(voice),
@@ -698,7 +728,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
             }
         }
 
-        if (!inTabbedScaffold) {
+        if (!tabsOnly) {
             when {
             // Dedicated full-screen Voice / Screen-share room (zero overlap!)
             ui.voiceScreenOpen && voice.active -> key("voice:${voice.serverBase}:${voice.targetId}") {
@@ -919,22 +949,33 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
             ui.openDmId != null -> key("dm:${ui.openDmId}") {
                 val openWithId = ui.openDmId!!
                 val dmTitle = ui.dmName(openWithId, strings)
-                DmChatScreen(
-                    withId = openWithId,
-                    ui = ui,
-                    voice = voice,
-                    frontUrl = viewModel.http.frontUrl,
-                    strings = strings,
-                    viewModel = viewModel,
-                    onBack = viewModel::closeDm,
-                    onView = { viewed = it },
-                    onOpenPerson = openPerson,
-                    onOpenVoice = viewModel::openVoiceScreen,
-                    onStartCall = { ensureVoicePermissionThen { viewModel.joinDmCall(openWithId, dmTitle) } },
-                    withMicrophone = { ensureVoicePermissionThen(action = it) },
-                    onRetryWaiting = viewModel::retryOutgoingMessage,
-                    onComposerHeight = { composerHeight = it },
-                )
+                // Reuse the complete conversation including draft, attachments and actions.
+                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                    if (bubbleOpen) {
+                        Box(Modifier.fillMaxSize().background(p.s0.copy(alpha = 0.62f))
+                            .clickable(onClickLabel = strings.close) { viewModel.closeDm() })
+                    }
+                    val panel = if (bubbleOpen) Modifier.fillMaxWidth().fillMaxHeight(0.86f)
+                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)) else Modifier.fillMaxSize()
+                    Box(panel.background(p.s0)) {
+                        DmChatScreen(
+                            withId = openWithId,
+                            ui = ui,
+                            voice = voice,
+                            frontUrl = viewModel.http.frontUrl,
+                            strings = strings,
+                            viewModel = viewModel,
+                            onBack = viewModel::closeDm,
+                            onView = { viewed = it },
+                            onOpenPerson = openPerson,
+                            onOpenVoice = viewModel::openVoiceScreen,
+                            onStartCall = { ensureVoicePermissionThen { viewModel.joinDmCall(openWithId, dmTitle) } },
+                            withMicrophone = { ensureVoicePermissionThen(action = it) },
+                            onRetryWaiting = viewModel::retryOutgoingMessage,
+                            onComposerHeight = { composerHeight = it },
+                        )
+                    }
+                }
             }
             }
         }
@@ -1011,13 +1052,13 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                     onDismiss = { viewModel.dismissCallRating() },
                     modifier = Modifier
                         .align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(bottom = if (inTabbedScaffold) 72.dp else 0.dp),
+                        .padding(bottom = if (tabsOnly) 72.dp else 0.dp),
                 )
             }
         }
 
         // Global SnackbarHost for full-screen views (Chat, Voice, Loot, Games); the 4-tab Scaffold mounts its own above the NavigationBar
-        if (!ui.isInPipMode && !inTabbedScaffold) {
+        if (!ui.isInPipMode && !tabsOnly) {
             RooftopSnackbarHost(
                 hostState = snackbar,
                 modifier = Modifier
@@ -1055,7 +1096,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         }
     }
 
-    if (inTabbedScaffold && !ui.isInPipMode && showsLookedRoom(ringing = ui.incomingCall != null, rules = showsRules)) {
+    if (tabsOnly && !ui.isInPipMode && showsLookedRoom(ringing = ui.incomingCall != null, rules = showsRules)) {
         here.channels.firstOrNull { it.id == ui.lookedRoom }?.let { room ->
             LookedRoomSheet(room, here, strings, viewModel::forgetLookedRoom, openPerson) {
                 viewModel.forgetLookedRoom()
@@ -1263,3 +1304,47 @@ private fun Modifier.keepMountedWhenHidden(visible: Boolean): Modifier =
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
     }
+
+internal fun recentDmIds(ids: List<String>, opened: String): List<String> =
+    (listOf(opened) + ids.filterNot { it == opened }).take(5)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun RecentDmBubbles(
+    ui: RooftopUiState,
+    strings: gg.rooftop.Rooftop.ui.i18n.UiStrings,
+    front: String,
+    ids: List<String>,
+    open: (String) -> Unit,
+    remove: (String) -> Unit,
+) {
+    val visible = ids.filter { id ->
+        ui.dmPrefs[id]?.hidden != true && ui.blockedUsers.none { it.id == id } &&
+            (ui.friends.any { it.id == id } || ui.groups.any { it.id == id })
+    }
+    if (visible.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, androidx.compose.ui.Alignment.End),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        for (id in visible) key(id) {
+            val friend = ui.friends.firstOrNull { it.id == id }
+            val group = ui.groups.firstOrNull { it.id == id }
+            val name = ui.dmName(id, strings)
+            val unread = friend?.unread ?: group?.unread ?: 0
+            Box(Modifier.size(52.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Box(Modifier.size(48.dp).clip(CircleShape)
+                    .combinedClickable(onClick = { open(id) }, onLongClickLabel = strings.close, onLongClick = { remove(id) })
+                    .semantics { contentDescription = if (unread > 0) "$name, $unread" else name }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    AvatarView(name, MediaUrls.fileUrl(front, true, friend?.avatar ?: group?.icon), size = 42.dp)
+                }
+                if (unread > 0) {
+                    Badge(Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) {
+                        Text(if (unread > 99) "99+" else unread.toString())
+                    }
+                }
+            }
+        }
+    }
+}

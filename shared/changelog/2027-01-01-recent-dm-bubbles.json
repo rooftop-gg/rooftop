@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Ferme une discussion et retrouve-la dans les bulles récentes avec les mêmes outils que dans Messages.",
+      "en": "Close a chat and reopen it from recent bubbles with the same tools as Messages.",
+      "es": "Cierra un chat y ábrelo desde las burbujas recientes con las mismas herramientas de Mensajes.",
+      "es-419": "Cierra un chat y ábrelo desde las burbujas recientes con las mismas herramientas de Mensajes.",
+      "pt": "Feche um chat e reabra nas bolhas recentes com as mesmas ferramentas de Mensagens.",
+      "pt-PT": "Fecha uma conversa e reabre-a nos balões recentes com as mesmas ferramentas das Mensagens.",
+      "de": "Öffne geschlossene Chats über die letzten Sprechblasen mit denselben Funktionen wie in Nachrichten.",
+      "ja": "閉じた会話は最近のバブルから開けます。メッセージと同じ機能を使えます。",
+      "zh-CN": "可从最近的气泡重新打开已关闭的聊天，使用与消息相同的工具。",
+      "zh-TW": "可從最近的泡泡重新開啟已關閉的聊天，使用與訊息相同的工具。",
+      "ar": "أعد فتح المحادثة من الفقاعات الأخيرة باستخدام أدوات الرسائل نفسها."
+    }
+  ]
+}

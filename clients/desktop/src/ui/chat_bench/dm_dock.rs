@@ -6,9 +6,9 @@ pub(super) fn dock(id: &str) -> At {
 }
 
 /// Floating private messages appear as bottom-right bubbles that open compact windows (at most two open,
-/// overflowing bubbles scroll inside the window, and closing a window removes its bubble).
+/// overflowing bubbles scroll inside the window, and closing a window keeps its bubble).
 #[test]
-fn dm_dock_private_messages_come_as_bubbles_that_scroll_and_close_with_their_window() {
+fn dm_dock_private_messages_stay_recent_when_the_window_closes() {
     on_big_stack(|| {
         let (win_w, win_h) = (1280f32, 420f32);
         let mut b = open_room_sized(5, win_w, win_h);
@@ -63,7 +63,7 @@ fn dm_dock_private_messages_come_as_bubbles_that_scroll_and_close_with_their_win
             assert!(inside(*bounds, window), "{name} inside the window: {bounds:?}");
         }
 
-        // Its « Fermer » closes the window and takes its bubble away.
+        // Its « Fermer » closes the window and brings its bubble to the front.
         let close = labelled_bounds(&mut b, "Fermer")
             .into_iter()
             .find(|(_, at)| inside(*at, windows[0].1))
@@ -71,7 +71,7 @@ fn dm_dock_private_messages_come_as_bubbles_that_scroll_and_close_with_their_win
         b.window.simulate_click(close.1.center(), MouseButton::Left);
         b.frame(|_| {});
         let (bubbles, open) = b.window.read(|this, _| (this.dm_dock.bubbles.clone(), this.dm_dock.open.clone()));
-        assert!(!bubbles.contains(&"f1".to_string()), "closed, its bubble is gone: {bubbles:?}");
+        assert_eq!(bubbles.last().map(String::as_str), Some("f1"));
         assert_eq!(open, ["f2"]);
         assert_eq!(labelled_bounds(&mut b, "Conversation avec").len(), 1);
     });

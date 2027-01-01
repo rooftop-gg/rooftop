@@ -24,6 +24,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DmBubbleTest {
+    @org.junit.Test
+    fun reopeningMovesOneShortcutToTheFrontAndEvictsOnlyTheOldest() {
+        val ids = listOf("a", "b", "c", "d", "e")
+        val recent = gg.rooftop.Rooftop.ui.recentDmIds(ids, "c")
+        org.junit.Assert.assertEquals(listOf("c", "a", "b", "d", "e"), recent)
+        org.junit.Assert.assertEquals(listOf("f", "c", "a", "b", "d"), gg.rooftop.Rooftop.ui.recentDmIds(recent, "f"))
+    }
+
     private fun contrast(a: Color, b: Color): Double {
         val (x, y) = listOf(a.luminance() + 0.05, b.luminance() + 0.05)
         return maxOf(x, y) / minOf(x, y)

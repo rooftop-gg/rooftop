@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockReduce, emptyDock } from './dm-dock-state'
+import { DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockRecent, dockReduce, emptyDock } from './dm-dock-state'
 
 const root = resolve(import.meta.dir, '../../../..')
 const read = (rel: string): string => readFileSync(resolve(root, rel), 'utf8')
@@ -26,7 +26,14 @@ test('two windows at most: opening a third folds the oldest back into its bubble
   expect(dock.open).toEqual(['c', 'b'])
 })
 
-test('closing a window takes its bubble away; folding it keeps the bubble', () => {
+test('closing promotes the shortcut and never reopens a dismissed chat', () => {
+  const dock = dockRecent(dockOpen(dockOpen(emptyDock, 'a'), 'b'), 'a')
+  expect(dock).toEqual({ bubbles: ['b', 'a'], open: ['b'] })
+  const dismissed = dockClose(dock, 'a')
+  expect(dockRecent(dismissed, 'a')).toBe(dismissed)
+})
+
+test('dismissing an avatar removes the shortcut and folding keeps it', () => {
   let dock = dockOpen(dockOpen(emptyDock, 'a'), 'b')
   dock = dockReduce(dock, 'a')
   expect(dock).toEqual({ bubbles: ['a', 'b'], open: ['b'] })

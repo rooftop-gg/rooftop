@@ -29,3 +29,9 @@ Offline never becomes « not sent »: it is nobody's failure, and it leaves when
 ## Said aloud
 
 The state is announced when it changes, politely, once: `aria-live="polite"` on the web, an announcement on iPhone, a live region on Android. The item reads as one: its name, its state, then what a tap does.
+
+## Private messages in bubbles
+
+The small window uses the same conversation, composer and delivery state as Messages. Closing the window keeps the avatar near the corner. Use the cross on the avatar to dismiss the shortcut. On a narrow web screen, swipe down to keep the conversation or use the cross in the panel to dismiss it.
+
+On Android and iOS, up to five recent conversations are available during the current account session. Tap an avatar to reopen Messages in a panel. Long press to remove the shortcut on Android or choose Close on iOS. Removing a shortcut leaves the history intact.
