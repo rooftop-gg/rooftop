@@ -5,6 +5,7 @@ import { version } from '../package.json'
 import { openReports, type Report } from './admin/reports'
 import { internalCommand } from './counts/internal'
 import { openSteps, printed } from './counts/steps'
+import { runGate, tellGate } from './gate/gate'
 import { start } from './host/start'
 import { dataFolder, type Options } from './host/types'
 import { newKey } from './place/keys'
@@ -28,6 +29,9 @@ const HELP = `rooftop ${number(version)}: a place for a group to talk, on a mach
                      close changes nothing; abuse marks a false/troll report, silently mutes
                      the reporter, and bars them automatically on the 2nd strike; lift undoes
                      that report's bar or abuse strike (unbanning once no other sanction remains)
+  rooftop gate         a doorkeeper that holds connections while the server is replaced:
+                     PORT is its own, ROOFTOP_GATE_SERVER the server's
+                     (http://127.0.0.1:4310). /ws and /api/home go to it, the rest to the server
   rooftop --version
 
 Settings are read from the environment:
@@ -50,6 +54,7 @@ Settings are read from the environment:
   ROOFTOP_PLACES     a domain (chat.example.com): people then create their own places at
                    new.chat.example.com, each at its own address under the domain, beside
                    this server's own. ROOFTOP_PLACES_MOST: how many at most (50)
+  ROOFTOP_GATE       the address of rooftop gate (http://127.0.0.1:4311) when it runs in front
   ROOFTOP_PLACES_KEY what a program shows to read how far people got (/api/numbers)
   ZENHOOK_URL      a Zenhook channel (zenhook.dev): a line there when a place is created,
                    when a friend comes into it, at its first call of two, when someone
@@ -92,7 +97,8 @@ export function run(options: Options = {}, asked: string | undefined = process.a
       steps.close()
       console.log(process.argv.includes('--json') ? JSON.stringify(report, null, 2) : printed(report, process.env.ROOFTOP_PLACES ? `new.${process.env.ROOFTOP_PLACES}` : ''))
     }
-  } else if (asked === 'internal') {
+  } else if (asked === 'gate') runGate()
+  else if (asked === 'internal') {
     const { said, code } = internalCommand(join(dataFolder(), 'places'), process.argv.slice(3))
     if (code) console.error(said); else console.log(said)
     process.exitCode = code
@@ -130,7 +136,7 @@ export function run(options: Options = {}, asked: string | undefined = process.a
       const defaultCountdown = server.media.external ? 0 : (signal === 'SIGTERM' ? 10 : 0)
       const rawSec = Number(process.env.ROOFTOP_REBOOT_COUNTDOWN_SEC ?? defaultCountdown)
       const countdownSec = Number.isFinite(rawSec) ? Math.max(0, Math.min(60, Math.round(rawSec))) : 0
-      const finish = (): void => { void server.stop().finally(() => process.exit(0)) }
+      const finish = (): void => { void tellGate().then(() => server.stop()).finally(() => process.exit(0)) }
       if (countdownSec > 0) {
         const res = server.announceReboot(countdownSec, 'update')
         if (res.notified > 0) {

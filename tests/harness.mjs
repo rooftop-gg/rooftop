@@ -2,7 +2,8 @@
 // Chromium without GPU, and people signed in who are friends with each other. Nothing reaches a real server.
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import { createServer as netServer } from 'node:net'
+import { connect as netConnect, createServer as netServer } from 'node:net'
+import { createServer as httpServer, request as httpRequest } from 'node:http'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,6 +35,8 @@ export async function turn(ports, ms = 240_000) {
 }
 
 export async function startRooftop(opts = {}) {
+  // Any test can be run behind the doorkeeper: ROOFTOP_TEST_GATE=1.
+  if (process.env.ROOFTOP_TEST_GATE === '1') opts = { gate: true, ...opts }
   await turn([opts.sitePort, opts.port, opts.apart?.tcp])
   const accounts = await startAccounts({ app: join(root, 'dist', 'web'), port: opts.sitePort ?? 0 })
   const work = mkdtempSync(join(tmpdir(), 'rooftop-test-'))
@@ -44,8 +47,12 @@ export async function startRooftop(opts = {}) {
   // `{ ip, tcp }`: for a phone, which is not this machine; it then speaks to it through the server's own door, as
   // everyone does on a server hosted elsewhere than rooftop.gg: `{ door: true }` for the same on this machine.
   const media = opts.apart ? await mediaApart(work, mediaUdp, opts.apart.tcp ?? mediaTcp, opts.apart.ip, opts.apart.door) : null
+  // `gate`: as in production, a front that waits for the server and a doorkeeper that holds the connections while it is replaced.
+  const [inner, gatePort] = opts.gate ? [await freePort(), await freePort()] : [port, null]
+  const gate = opts.gate ? spawn(process.env.ROOFTOP_SERVER ?? join(root, 'dist', 'rooftop-server'), ['gate'], { env: { PATH: process.env.PATH, HOME: home, PORT: String(gatePort), ROOFTOP_GATE_SERVER: `http://127.0.0.1:${inner}` }, stdio: 'inherit' }) : null
+  const web = opts.gate ? await frontOf(port, inner, gatePort) : null
   const startServer = () => spawn(process.env.ROOFTOP_SERVER ?? join(root, 'dist', 'rooftop-server'), [], {
-    env: { PATH: process.env.PATH, HOME: home, HOST: '127.0.0.1', PORT: String(port), ROOFTOP_DATA: join(work, 'server'), ROOFTOP_ACCOUNT_KEY: accounts.key, ROOFTOP_PASSWORD: '', ROOFTOP_PLACES: 'localhost', ROOFTOP_MAIN: 'hub', ROOFTOP_APP_ORIGIN: accounts.url, ROOFTOP_MEDIA_UDP: String(mediaUdp), ROOFTOP_MEDIA_TCP: String(mediaTcp), ROOFTOP_MEDIA_NODE_IP: '127.0.0.1', ...(media?.env ?? {}), ...(opts.serverEnv ?? {}) },
+    env: { PATH: process.env.PATH, HOME: home, HOST: '127.0.0.1', PORT: String(inner), ROOFTOP_DATA: join(work, 'server'), ROOFTOP_ACCOUNT_KEY: accounts.key, ROOFTOP_PASSWORD: '', ROOFTOP_PLACES: 'localhost', ROOFTOP_MAIN: 'hub', ROOFTOP_APP_ORIGIN: accounts.url, ROOFTOP_MEDIA_UDP: String(mediaUdp), ROOFTOP_MEDIA_TCP: String(mediaTcp), ROOFTOP_MEDIA_NODE_IP: '127.0.0.1', ...(opts.gate ? { ROOFTOP_GATE: `http://127.0.0.1:${gatePort}` } : {}), ...(media?.env ?? {}), ...(opts.serverEnv ?? {}) },
     stdio: 'ignore',
   })
   let server = startServer()
@@ -150,11 +157,39 @@ export async function startRooftop(opts = {}) {
   async function close() {
     await browser.close().catch(() => undefined)
     server.kill()
+    gate?.kill()
+    web?.close()
     media?.stop()
     accounts.close()
     rmSync(work, { recursive: true, force: true })
   }
-  return { accounts, front, port, browser, person, befriend, talk, openChat, close, people, work, restartServer, mediaPort: media?.port, restartMedia: media?.restart }
+  return { gatePort, accounts, front, port, browser, person, befriend, talk, openChat, close, people, work, restartServer, mediaPort: media?.port, restartMedia: media?.restart }
+}
+
+/** What stands before the server in production: the two sockets go to the doorkeeper, the rest waits for the server when it is away. */
+async function frontOf(port, inner, gatePort) {
+  const web = httpServer(async (request, response) => {
+    const body = []
+    for await (const part of request) body.push(part)
+    const end = Date.now() + 8000
+    const go = () => {
+      const up = httpRequest({ host: '127.0.0.1', port: inner, method: request.method, path: request.url, headers: request.headers }, (answer) => { response.writeHead(answer.statusCode, answer.headers); answer.pipe(response) })
+      up.on('error', (error) => { if (error.code === 'ECONNREFUSED' && Date.now() < end) setTimeout(go, 100); else response.destroy() })
+      up.end(Buffer.concat(body))
+    }
+    go()
+  })
+  web.on('upgrade', (request, socket, head) => {
+    const mine = /^\/(ws|api\/home)(\?|$)/.test(request.url)
+    const up = netConnect(mine ? gatePort : inner, '127.0.0.1', () => {
+      up.write(`${request.method} ${request.url} HTTP/1.1\r\n${request.rawHeaders.reduce((all, one, i) => all + one + (i % 2 ? '\r\n' : ': '), '')}\r\n`)
+      up.write(head)
+      socket.pipe(up).pipe(socket)
+    })
+    for (const [one, other] of [[up, socket], [socket, up]]) { one.on('error', () => other.destroy()); one.on('close', () => other.destroy()) }
+  })
+  await new Promise((done) => web.listen(port, '127.0.0.1', done))
+  return web
 }
 
 /** The media server beside the server, with production's settings and its own life. */

@@ -20,7 +20,7 @@ const LONGEST_MS = 240_000
 /** The longest first: two lanes end together. */
 export const CALL_TESTS: readonly string[] = [
   'call-survives-cut', 'desktop-call', 'desktop-share', 'call-survives-restart', 'share-frozen', 'call-part-lost', 'voice-handshake-timeout', 'share-black', 'join-while-away', 'voice-activity', 'quiet-voice',
-  'dm-e2ee-interop', 'call-kept-elsewhere', 'voice-lost', 'mic-cut', 'mic-unplugged', 'voice-e2ee-interop', 'voice-crypto-reload', 'key-wrong', 'call-forgotten', 'no-loudspeaker', 'clock-off', 'quiet-update', 'stream',
+  'dm-e2ee-interop', 'call-kept-elsewhere', 'voice-lost', 'mic-cut', 'mic-unplugged', 'voice-e2ee-interop', 'voice-crypto-reload', 'key-wrong', 'call-forgotten', 'no-loudspeaker', 'clock-off', 'quiet-update', 'gate', 'stream',
 ]
 
 /** Those between the web and the desktop app: skipped, and said so, where it is not built (`cargo build -p rooftop-native`). */
@@ -28,7 +28,7 @@ const WITH_DESKTOP = ['desktop-call', 'desktop-share', 'dm-e2ee-interop', 'voice
 const DESKTOP = process.env.ROOFTOP_NATIVE_BIN ?? join(ROOT, 'clients/desktop', 'target', 'debug', process.platform === 'win32' ? 'rooftop-native.exe' : 'rooftop-native')
 
 /** What a change must touch for these tests to be worth their minutes. */
-export const CALL_FILES = /^(clients\/web\/runtime\/(voice|crypto)\/|clients\/web\/runtime\/(net|home|comeback)\.ts|package-lock\.json|server\/calls\/|server\/place\/messages\/voice|server\/home\/call|shared\/mls|clients\/desktop\/crates\/rooftop-(crypto|rtc|net)\/|clients\/desktop\/patches\/(livekit|webrtc-sys)|clients\/desktop\/src\/ui\/app\/window\.rs|tests\/(calls|harness|desktop|desktop-call|desktop-share|key-wrong|call-forgotten|no-loudspeaker|clock-off)\.mjs|tools\/call-tests\.ts)/
+export const CALL_FILES = /^(clients\/web\/runtime\/(voice|crypto)\/|clients\/web\/runtime\/(net|home|comeback)\.ts|package-lock\.json|server\/calls\/|server\/place\/messages\/voice|server\/home\/call|server\/gate\/|shared\/mls|clients\/desktop\/crates\/rooftop-(crypto|rtc|net)\/|clients\/desktop\/patches\/(livekit|webrtc-sys)|clients\/desktop\/src\/ui\/app\/window\.rs|tests\/(calls|harness|gate|desktop|desktop-call|desktop-share|key-wrong|call-forgotten|no-loudspeaker|clock-off)\.mjs|tools\/call-tests\.ts)/
 
 /** Why they cannot run on this machine, if they cannot. */
 export async function cannotRun(): Promise<string | null> {
