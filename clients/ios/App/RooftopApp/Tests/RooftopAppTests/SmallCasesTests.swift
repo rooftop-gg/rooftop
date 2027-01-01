@@ -226,7 +226,7 @@ final class SmallCasesTests: XCTestCase {
         for item in files.items { files.describe(item.id, " Un chat noir\naux yeux jaunes "); files.hide(item.id, true) }
         let taken = files.take()
         XCTAssertEqual(taken.map(\.alt), ["Un chat noir aux yeux jaunes", nil])
-        XCTAssertEqual(taken.map(\.spoiler), [true, false])
+        XCTAssertEqual(taken.map(\.spoiler), [true, true], "any file can be marked as a spoiler, as on Desktop and Web")
         XCTAssertEqual(FileRef.meta(["a"], names: ["a": "chat.jpg"], notes: ["a": FileNote(alt: "Un chat", spoiler: true)]), ["a": ["name": "chat.jpg", "alt": "Un chat", "spoiler": true]])
         XCTAssertNil(FileNote.cleanAlt("  \n "))
         XCTAssertEqual(FileNote.cleanAlt(String(repeating: "a", count: 2000))?.count, 1000)

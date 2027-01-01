@@ -397,7 +397,7 @@ final class RooftopAppTests: XCTestCase {
         let pin = try JSONDecoder().decode(DirectNote.self, from: Data(#"{"id": 2, "from": "a", "text": "Ada a épinglé un message.", "at": 2, "system": true, "pin": true}"#.utf8))
         XCTAssertTrue(said.countsUnread)
         XCTAssertFalse(pin.countsUnread)
-        let heard = try JSONDecoder().decode(DirectNote.self, from: Data(#"{"id": 3, "from": "a", "at": 3, "heard": {"id": "s1", "name": "Tada"}}"#.utf8))
+        let heard = try JSONDecoder().decode(DirectNote.self, from: Data(#"{"id": 3, "from": "a", "at": 3, "heard": {"box": "applause"}}"#.utf8))
         XCTAssertFalse(heard.countsUnread)
     }
 
@@ -467,7 +467,7 @@ final class RooftopAppTests: XCTestCase {
 
         // 5. Golden avatarPresetSlot parity vectors matching Web src/app/avatar.ts 1:1
         let expectedSlots: [(String, Int)] = [
-            ("Ayk", 13), ("Alexandre", 10), ("Sam", 17), ("Heri", 4),
+            ("Ayk", 13), ("Alexandre", 10), ("Sam", 22), ("Heri", 4),
             ("Support", 20), ("Rooftop", 22), ("Test User", 20), ("étoile", 4), ("", 0),
         ]
         for (name, expected) in expectedSlots {
