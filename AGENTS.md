@@ -184,6 +184,7 @@ See `docs/privacy.md` for the privacy boundary between self-hosted containers an
    - Never call outbound `fetch()` or per-item enrichment inside a loop in WebSocket message handlers (`server/place/messages/`); use bounded caches, deduplication, and concurrency limits.
    - Always use `Object.hasOwn()` when indexing plain objects loaded from storage or JSON catalogs.
 5. **Small, focused PRs without version churn**: one clear bug or feature per PR with Web + Desktop + Mobile compatibility checked (Expand-then-Contract, frozen `PROTOCOL`, no version bumps in regular PRs) before requesting review.
+6. **Break your own change first**: before opening a PR, try to break your own change. Add one test for bad timing, one for a rare case, and check every other app that does the same thing.
 
 
 ## Additional Docs

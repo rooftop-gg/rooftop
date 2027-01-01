@@ -2,6 +2,8 @@
 // a group left or a member removed only after a yes, a friend list when nothing is open, a crate opened in its page,
 // an image described beside its thumbnail. Throwaway server and accounts, Chromium without GPU.
 // SMALL_SHOTS=<folder> also keeps a picture of each state.
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { startRooftop, until } from './harness.mjs'
 
 const failures = []
@@ -117,7 +119,13 @@ try {
   await p.click('#dminfo .dminfo-ask .ask-yes')
   check('after a yes, the group is left', !!(await until(async () => (await people()) === 0)))
 
-  // The loot page opens cleanly.
+  // No campaign runs any more: nothing to show to someone with nothing, a badge's owner keeps the way to it.
+  check('without a badge or a crate: no button to them', !(await p.isVisible('#spacerail .sr-loot')))
+  const desk = new DatabaseSync(join(r.work, 'server', 'admin.db'))
+  desk.prepare('INSERT INTO account_badges (account, badge, earned_at, equipped) VALUES (?, ?, ?, 1)').run(anna.id, 'early26', Date.now())
+  desk.close()
+  await p.goto(`${r.accounts.url}/app/?e2e=1`)
+  check('with a badge: the button to it is there', !!(await until(() => p.isVisible('#spacerail .sr-loot'))))
   await p.click('#spacerail .sr-loot')
   await p.waitForSelector('#lootpanel:not([hidden])', { timeout: 10_000 })
   check('the loot page opens cleanly', await p.isVisible('#lootpanel'))

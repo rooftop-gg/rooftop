@@ -1,6 +1,6 @@
 # Self-Hosting Rooftop
 
-One self-contained binary runs the whole stack: real-time chat, E2EE voice and up to 1440p 60 fps screen sharing (embedded LiveKit SFU), local accounts, the embedded web client, and owner controls right inside **Server settings**.
+One self-contained binary runs the whole stack: real-time chat, E2EE voice and up to 4K 120 fps screen sharing (embedded LiveKit SFU), local accounts, the embedded web client, and owner controls right inside **Server settings**.
 
 A standalone self-hosted server makes **zero calls** to `rooftop.gg` or external analytics/alerting services and requires **no Cloudflare account, SMTP server, or external SaaS**.
 
@@ -9,7 +9,7 @@ A standalone self-hosted server makes **zero calls** to `rooftop.gg` or external
 - **VPS / Server**: Linux `x86_64` (`amd64`) or `arm64`.
   - **Voice + chat (small squad, up to ~20 users)**: **1 vCPU / 1 GB RAM / 10 GB disk**.
   - **Voice + chat (50+ concurrent voice users)**: **2 vCPU / 2 GB RAM**.
-  - **High-bitrate screen sharing (1080p60 / 1440p60)**: each screen share uses simulcast (`shared/screen-quality.json`: up to ~12.8 Mbps uplink at 1080p60 or ~16.8 Mbps uplink at 1440p60, plus up to 8 Mbps / 12 Mbps server egress per viewer watching the top layer). Plan server bandwidth and monthly transfer quotas accordingly when several people watch 1440p60 streams at once.
+  - **High-bitrate screen sharing (1080p60 to 4K 120 fps)**: each screen share uses simulcast (`shared/screen-quality.json`: up to ~12.5 Mbps uplink at 1080p60, ~16.5 Mbps at 1440p60 or ~28.5 Mbps at 4K 120 fps, plus up to 8 / 12 / 24 Mbps server egress per viewer watching the top layer). Plan server bandwidth and monthly transfer quotas accordingly when several people watch 1440p60 or 4K streams at once.
 - **Domain name**: an `A` (and optional `AAAA`) DNS record pointing to your server (for example `chat.example.com`).
 - **Open firewall ports**:
   - `80/tcp` and `443/tcp` (HTTPS + Let's Encrypt via Caddy)

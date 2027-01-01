@@ -7,7 +7,7 @@ Canonical visual, 3D, UI, sound, and motion language for Rooftop across desktop,
 - **Concept**: A quiet night rooftop with friends. Warm human presence inside a fast, machined pro tool.
 - **Restraint**: Less is more. Generous negative space, readable smoked-glass surfaces, zero visual clutter, zero gamified spam.
 - **Tactile contrast**: Cool nocturnal slate and Electric Violet balanced by warm amber string lights (`#F6D277`) and live Emerald voice signals (`#34E58C`).
-- **Verbal identity & positioning**: Lead hero headlines, repository descriptions, Social Preview cards, and Store titles with Rooftop's own voice (*Just you, your friends, and voice.*) and concrete user outcomes (native voice, chat, up to 1440p 60 fps screen sharing, self-hostable, post-quantum E2EE calls). Never define Rooftop as `"Discord alternative"` on hero surfaces; keep competitor comparisons strictly inside dedicated comparison pages, mid-README comparison tables, and search topics.
+- **Verbal identity & positioning**: Lead hero headlines, repository descriptions, Social Preview cards, and Store titles with Rooftop's own voice (*Just you, your friends, and voice.*) and concrete user outcomes (native voice, chat, up to 4K 120 fps screen sharing, self-hostable, post-quantum E2EE calls). Never define Rooftop as `"Discord alternative"` on hero surfaces; keep competitor comparisons strictly inside dedicated comparison pages, mid-README comparison tables, and search topics.
 
 ## 2. Brand Mark and Wordmark
 

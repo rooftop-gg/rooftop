@@ -243,6 +243,10 @@ fn under_560_px_the_field_has_its_own_line() {
                     assert!(field.size.width > px(bar_w - 20.), "{screen}: {field:?} of {bar_w}");
                     assert_eq!((more.size.width, mic.size.width), (px(30.), px(30.)));
                 } else {
+                    for (name, button) in &bar {
+                        let off = f32::from(button.center().y - field.center().y);
+                        assert!(off.abs() < 0.1, "{screen}: {name} is {off} px off the middle of the line");
+                    }
                     assert!(field.left() >= more.right() && field.right() <= bar[1].1.left(), "{screen}, one line: {field:?}");
                 }
                 seen[usize::from(stacked)] += 1;

@@ -459,6 +459,25 @@ interface PendingWaiter<T extends E2eeServerOp['op']> {
   timer: ReturnType<typeof setTimeout>
 }
 
+type KtDeviceLeaf = { event: string; deviceId: string; identityPub: string }
+
+/**
+ * What a conversation holds of a device, next to what the log says of it (`kt_member` in `kt.rs`): its key of today, one
+ * it had before the app was installed again, one of a device that is gone, or a key the log never had for it.
+ * `leaves` and `active` come from the same verified proof.
+ */
+export function ktMember(
+  leaves: readonly KtDeviceLeaf[],
+  active: Record<string, string>,
+  deviceId: string,
+  key: string,
+): 'current' | 'replaced' | 'revoked' | 'unknown' {
+  const now = active[deviceId]
+  if (now === key) return 'current'
+  if (!leaves.some((l) => l.event === 'publish' && l.deviceId === deviceId && l.identityPub === key)) return 'unknown'
+  return now ? 'replaced' : 'revoked'
+}
+
 export class DmE2eeController {
   private readonly transport: DmE2eeTransport
   private readonly stateDbName: string
@@ -614,25 +633,44 @@ export class DmE2eeController {
       .filter(Boolean)
   }
 
+  /** A device no message may reach any more: `ensureSession` is not done while it is still in the conversation. */
+  private markToLeave(scope: string, cred: string): void {
+    this.rejoinCredsByScope.set(scope, (this.rejoinCredsByScope.get(scope) ?? new Set<string>()).add(cred))
+  }
+
+  /** Forgets the marked devices that have left the conversation, and says if one is still there. */
+  private markedStillThere(scope: string): boolean {
+    const marked = this.rejoinCredsByScope.get(scope)
+    if (!marked) return false
+    const members = new Set(this.snapshot(scope)?.devices ?? [])
+    for (const cred of [...marked]) if (!members.has(cred)) marked.delete(cred)
+    if (marked.size === 0) this.rejoinCredsByScope.delete(scope)
+    return marked.size > 0
+  }
+
   /** Cross-check all active MLS groups against a newly verified owner's KT device keys. */
-  private auditActiveGroupsAgainstKt(ownerId: string, verifiedDevices: Record<string, string>): string | null {
+  private auditActiveGroupsAgainstKt(
+    ownerId: string,
+    verifiedDevices: Record<string, string>,
+    leaves: readonly KtDeviceLeaf[],
+  ): string | null {
     if (!this.client) return null
     const prefix = `${new TextEncoder().encode(ownerId).length}:${ownerId}:`
     for (const scope of this.scopeTargets.keys()) {
       const snap = this.snapshot(scope)
       if (!snap) continue
       for (const [cred, sigKey] of Object.entries(snap.deviceKeys)) {
-        if (!cred.startsWith(prefix)) continue
+        if (!cred.startsWith(prefix) || cred === this.client.ownCredential) continue
         const rest = cred.slice(prefix.length)
         const colonIdx = rest.indexOf(':')
         const devId = colonIdx > 0 ? rest.slice(colonIdx + 1) : ''
         if (!devId) continue
-        const ktPub = verifiedDevices[devId]
-        // Only flag key substitution when KT still has an active key for `devId` that disagrees
-        // with the MLS leaf; a revoked device (`!ktPub`) is about to be evicted by `staleCreds`.
-        if (ktPub && ktPub !== sigKey) {
-          return `MLS group leaf key for ${ownerId}/${devId} does not match Key Transparency log`
+        const member = ktMember(leaves, verifiedDevices, devId, sigKey)
+        if (member === 'unknown') {
+          return `MLS group leaf ${ownerId}/${devId} was never in the Key Transparency log`
         }
+        // The next sync takes it out, even when a commit is in flight now.
+        if (member !== 'current') this.markToLeave(scope, cred)
       }
     }
     return null
@@ -809,7 +847,7 @@ export class DmE2eeController {
             }
           }
         }
-        const groupAuditErr = this.auditActiveGroupsAgainstKt(ownerId, verified.activeDevices)
+        const groupAuditErr = this.auditActiveGroupsAgainstKt(ownerId, verified.activeDevices, resp.leaves)
         if (groupAuditErr) {
           throw new Error(groupAuditErr)
         }
@@ -1249,12 +1287,13 @@ export class DmE2eeController {
           for (const [scope, target] of this.scopeTargets) {
             if (this.client.hasGroup(scope)) {
               const snap = this.snapshot(scope)
-              const affected = snap?.devices.some((cred) =>
+              const affected = (snap?.devices ?? []).filter((cred) =>
                 op.deviceId === '*'
                   ? cred.startsWith(`${new TextEncoder().encode(op.ownerId).length}:${op.ownerId}:`)
                   : cred === encodeDeviceCredential(op.ownerId, op.deviceId),
               )
-              if (affected) {
+              for (const cred of affected) if (cred !== this.client.ownCredential) this.markToLeave(scope, cred)
+              if (affected.length > 0) {
                 void this.ensureSession(scope, target, { requireE2ee: true }).catch(() => undefined)
               }
             }
@@ -1515,16 +1554,20 @@ export class DmE2eeController {
             .filter((d) => Boolean(d.keyPackage))
             .map((d) => encodeDeviceCredential(d.ownerId, d.deviceId)),
         )
-        // Only evict an existing leaf for rejoin when the server still confirms a pending rejoin
+        // Installed again: its old key goes out now, even when the new one has no KeyPackage to come back with yet.
+        // Otherwise the next message would still be readable with the old key.
+        const replaced = devResp.devices
+          .filter((d) => {
+            const key = snap?.deviceKeys[encodeDeviceCredential(d.ownerId, d.deviceId)]
+            const verifiedPub = verifiedPubByOwnerDev.get(`${d.ownerId}:${d.deviceId}`)
+            return Boolean(key && verifiedPub && key !== verifiedPub)
+          })
+          .map((d) => encodeDeviceCredential(d.ownerId, d.deviceId))
+        // Only evict any other leaf for rejoin when the server still confirms a pending rejoin
         // (by serving a fresh KeyPackage); if an earlier commit already added this device, skip eviction.
-        const rejoinToRemove = rejoinSet
-          ? [...rejoinSet].filter(
-              (cred) =>
-                cred !== this.client!.ownCredential
-                && currentCreds.has(cred)
-                && credsWithFreshKp.has(cred),
-            )
-          : []
+        const rejoinToRemove = [
+          ...new Set([...replaced, ...[...(rejoinSet ?? [])].filter((cred) => credsWithFreshKp.has(cred))]),
+        ].filter((cred) => cred !== this.client!.ownCredential && currentCreds.has(cred))
 
         const missingDevices = devResp.devices
           .filter((d): d is E2eeDeviceBundle & { keyPackage: string } => {
@@ -1591,6 +1634,8 @@ export class DmE2eeController {
           return 'ready'
         }
 
+        // It comes in with this commit: only a mark set from now on would ask for more.
+        for (const cred of staged.commit.added_credentials) this.rejoinCredsByScope.get(scope)?.delete(cred)
         const ack = await this.submitCommit(scope, target, {
           expectedEpoch: staged.commit.expected_epoch,
           commit: staged.commit.commit_b64,
@@ -1599,12 +1644,10 @@ export class DmE2eeController {
           removedCredentials: staged.commit.removed_credentials,
         })
         if (ack === 'ok') {
-          if (rejoinSet) {
-            for (const c of rejoinToRemove) rejoinSet.delete(c)
-            if (rejoinSet.size === 0) this.rejoinCredsByScope.delete(scope)
-          }
+          // A device marked while the commit was in flight is still there: its turn now, before any message.
+          const stillThere = this.markedStillThere(scope)
           // If we just evicted a lagging authorized leaf for compaction rejoin, loop once to re-add it with a fresh Welcome!
-          if (rejoinToRemove.length > 0) continue
+          if (stillThere || rejoinToRemove.length > 0) continue
           this.recordKnownDevices(scope, target)
           return 'ready'
         }

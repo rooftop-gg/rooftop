@@ -277,7 +277,9 @@ pub fn render_space_rail(
     let show_discover_icon = !app.http.front_url.trim().is_empty();
     let unopened_loot = app.inventory.unopened_count().min(u32::MAX as usize) as u32;
     let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
-    let show_loot_icon = crate::ui::loot::should_show_loot_rail_icon(unopened_loot, in_loot, now_ms);
+    let owned_badges = app.inventory.badges.len();
+    let show_loot_icon =
+        crate::ui::loot::should_show_loot_rail_icon(unopened_loot, owned_badges, in_loot, now_ms);
     let home_mentions = app.room_mentions_total();
     let in_dm = matches!(app.active_view, ActiveView::Dm { .. })
         || (matches!(app.active_view, ActiveView::Place) && app.left_tab == LeftTab::Friends);

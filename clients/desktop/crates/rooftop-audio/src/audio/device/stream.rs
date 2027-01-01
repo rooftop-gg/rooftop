@@ -203,6 +203,11 @@ pub(in crate::audio) fn is_xrun(err: &cpal::Error) -> bool {
     err.kind() == cpal::ErrorKind::Xrun || msg.contains("underrun") || msg.contains("overrun")
 }
 
+/// A Mac moved the stream to its new speaker by itself, and it goes on.
+pub(in crate::audio) fn is_rerouted(err: &cpal::Error) -> bool {
+    err.kind() == cpal::ErrorKind::DeviceChanged
+}
+
 /// Tells the thread that opened a stream whether it is still alive.
 pub(in crate::audio) struct Heartbeat {
     started: Instant,
@@ -279,6 +284,16 @@ mod tests {
         assert_eq!(written::<i32>(2, 1.0, -0.5), [2_147_483_647, -1_073_741_823]);
         assert_eq!(written::<u16>(2, 1.0, -1.0), [65535, 0]);
         assert_eq!(written::<f64>(2, 0.5, -0.25), [0.5, -0.25]);
+    }
+
+    #[test]
+    fn only_a_stream_that_stopped_is_opened_again() {
+        let goes_on = |kind| {
+            let err = cpal::Error::with_message(kind, "told by the driver");
+            is_xrun(&err) || is_rerouted(&err)
+        };
+        assert!(goes_on(cpal::ErrorKind::DeviceChanged) && goes_on(cpal::ErrorKind::Xrun));
+        assert!(!goes_on(cpal::ErrorKind::DeviceNotAvailable) && !goes_on(cpal::ErrorKind::StreamInvalidated));
     }
 
     #[test]
