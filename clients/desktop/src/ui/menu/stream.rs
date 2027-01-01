@@ -165,7 +165,7 @@ fn sent(
         )
     };
     for size in crate::screen_quality::offered_sizes(app.effective_screen_source_height()) {
-        let label = rec(format!("{size}p"), size == fit.size);
+        let label = rec(crate::screen_quality::size_label(size), size == fit.size);
         card = card.child(choice(format!("mst-size-{size}"), label, None, "monitor", shown_size == size, Some(size), None));
     }
     card = card.child(menu_sec(w.t("Images par seconde", "Frames per second"), t));

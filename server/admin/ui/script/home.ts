@@ -104,8 +104,11 @@ function drawHome() {
 
   const nodeChips = nodes.length
     ? '<div class="plat-list">' + [...nodes].sort((x, y) => Number(x.up) - Number(y.up)).map((n) => {
-        const cls = !n.up ? "fail" : (n.latencyMs != null && n.latencyMs > 500) ? "run" : "ok";
-        return '<button type="button" class="plat-chip plat-chip-btn ' + cls + '" data-go-tab="nodes" title="' + esc(n.label + " (" + n.id + ") · " + (n.up ? n.rooms + " / " + n.participants : "DOWN")) + '"><i></i>' + esc(n.label) + (n.up && n.latencyMs != null ? " · " + Math.round(n.latencyMs) + " ms" : "") + "</button>";
+        const hot = n.up && ((n.latencyMs != null && n.latencyMs > 500) || (n.cpuPct != null && n.cpuPct >= 75) || (n.bwPct != null && n.bwPct >= 75));
+        const cls = !n.up ? "fail" : hot ? "run" : "ok";
+        const bwChip = n.up && n.txMbps != null && n.txMbps >= 1 ? " · ↑" + n.txMbps.toFixed(0) + "M" : (n.up && n.latencyMs != null ? " · " + Math.round(n.latencyMs) + " ms" : "");
+        const tip = n.label + " (" + n.id + ") · " + (n.up ? n.rooms + " / " + n.participants + (n.txMbps != null ? " · ↑ " + n.txMbps.toFixed(1) + (n.maxMbps ? "/" + n.maxMbps : "") + " Mbps" : "") + (n.cpuPct != null ? " · CPU " + percent(n.cpuPct) : "") : "DOWN");
+        return '<button type="button" class="plat-chip plat-chip-btn ' + cls + '" data-go-tab="nodes" title="' + esc(tip) + '"><i></i>' + esc(n.label) + bwChip + "</button>";
       }).join("") + "</div>"
     : "";
 

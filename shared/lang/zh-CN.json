@@ -2910,8 +2910,6 @@
   "The mic opens above the mark.": "音量高于标记线时麦克风将开启。",
   "The minimize button also hides the window in the system tray.": "最小化按钮也会将窗口隐藏到系统托盘。",
   "The minimize button keeps Rooftop in the taskbar.": "最小化按钮会将 Rooftop 保留在任务栏中。",
-  "The most your friends get. 1440p when what you show is that big.": "好友收到的最高画质。若共享内容达到该尺寸，最高支持 1440p。",
-  "The most your friends receive. 1440p when what you show is tall enough.": "好友收到的最高画质。若共享内容足够大，最高支持 1440p。",
   "The old link stops working. Those already in lose nothing.": "旧链接将立即失效，已在其中的成员不受影响。",
   "The ones you can join, even empty": "你可以进入的（即使为空）",
   "The owner account is protected.": "所有者账号受保护。",
@@ -3489,5 +3487,8 @@
   "Max upload size": "单文件上传上限",
   "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "此服务器允许上传的单个文件最大大小（1 到 10,240 MB）。立即生效。",
   "Max size in MB": "最大大小 (MB)",
-  "Upload limit updated.": "上传上限已更新。"
+  "Upload limit updated.": "上传上限已更新。",
+  "120 fps · ultra-smooth gaming": "120 fps · 超流畅游戏画面",
+  "The most your friends get. 1440p and 4K when what you show is tall enough.": "好友能收到的最高画质。屏幕分辨率足够高时可选 1440p 和 4K。",
+  "The most your friends receive. 1440p and 4K when what you show is tall enough.": "好友能收到的最高画质。屏幕分辨率足够高时可选 1440p 和 4K。"
 }

@@ -137,23 +137,35 @@ function hostCardHtml(h) {
 }
 
 function mediaCardHtml(m, multi) {
-  const slow = m.up && ((m.latencyMs != null && m.latencyMs > 500) || (m.cpuPct != null && m.cpuPct >= 85));
+  const hot = m.up && ((m.latencyMs != null && m.latencyMs > 500) || (m.cpuPct != null && m.cpuPct >= 75) || (m.ramPct != null && m.ramPct >= 80) || (m.bwPct != null && m.bwPct >= 75));
   const statusPill = !m.up
     ? pill("pill-ban", "zap", tr("EN PANNE", "DOWN"))
-    : slow
-      ? pill("pill-shadow", "clock", tr("LENT", "SLOW"))
+    : hot
+      ? pill("pill-shadow", "clock", tr("CHARGÉ", "HIGH LOAD"))
       : pill("pill-ok", "check", "UP");
   const hist = Array.isArray(m.history) ? m.history : [];
-  const hasSys = m.cpuPct != null || m.ramUsedMb != null || m.rxMbps != null || m.txMbps != null;
+  const hasSys = m.cpuPct != null || m.ramUsedMb != null || m.rxMbps != null || m.txMbps != null || m.maxMbps != null;
   const bwText = m.rxMbps != null || m.txMbps != null
     ? "↓ " + (m.rxMbps != null ? m.rxMbps.toFixed(1) : "0.0") + " / ↑ " + (m.txMbps != null ? m.txMbps.toFixed(1) : "0.0") + " Mbps"
     : "-";
+  const bwDetail = m.maxMbps != null
+    ? "↑ " + (m.txMbps != null ? m.txMbps.toFixed(1) : "0.0") + " / " + m.maxMbps + " Mbps" + (m.bwPct != null ? " (" + percent(m.bwPct) + ")" : "")
+    : bwText;
+  const egressText = m.bytesOutGb != null
+    ? (m.bytesOutGb >= 1024 ? (m.bytesOutGb / 1024).toFixed(2) + " TB" : m.bytesOutGb.toFixed(1) + " GB") + (m.monthlyTb != null ? " / " + m.monthlyTb + " TB" : "")
+    : (m.monthlyTb != null ? m.monthlyTb + " TB / mo" : "-");
   const ramText = m.ramUsedMb != null
     ? (m.ramTotalMb != null ? fmtGb(m.ramUsedMb) + " / " + fmtGb(m.ramTotalMb) + (m.ramPct != null ? " (" + percent(m.ramPct) + ")" : "") : fmtGb(m.ramUsedMb))
     : "-";
+  const hasBwChart = hist.some((p) => p.txMbps != null || p.rxMbps != null);
+  const sysCells = [
+    m.ramPct == null && m.ramUsedMb != null ? statCell("RAM", ramText) : "",
+    m.rxMbps != null || m.txMbps != null ? statCell(tr("Débit en direct", "Live throughput"), bwText, meterTone(m.bwPct)) : "",
+    m.bytesOutGb != null || m.monthlyTb != null ? statCell(tr("Trafic sortant", "Egress"), egressText) : "",
+  ].filter(Boolean);
 
   return '<article class="node-card' + (m.up ? "" : " down") + '">'
-    + '<header class="node-card-head"><div><div class="node-card-title">' + ico("volume-2") + "<strong>" + esc(m.label) + "</strong>" + (m.primary && multi ? pill("", "", tr("Principal", "Primary")) : "") + '</div><small class="muted">' + esc(m.id) + (m.up && m.latencyMs != null ? " · " + Math.round(m.latencyMs) + " ms" : "") + "</small></div>" + statusPill + "</header>"
+    + '<header class="node-card-head"><div><div class="node-card-title">' + ico("volume-2") + "<strong>" + esc(m.label) + "</strong>" + (m.primary && multi ? pill("", "", tr("Principal", "Primary")) : "") + '</div><small class="muted">' + esc(m.id) + (m.up && m.latencyMs != null ? " · " + Math.round(m.latencyMs) + " ms" : "") + (m.maxMbps != null ? " · " + m.maxMbps + " Mbps" : "") + "</small></div>" + statusPill + "</header>"
     + (!m.up
       ? '<p class="kb-warn">' + esc(multi ? tr("Les nouveaux appels basculent automatiquement sur la région principale.", "New calls automatically fall back to the primary region.") : tr("Vérifie les ports UDP 7882 et TCP 7881 ou l'état du relais vocal.", "Check UDP 7882 and TCP 7881 ports or voice relay status.")) + "</p>"
       : '<div class="node-stats three">'
@@ -165,12 +177,11 @@ function mediaCardHtml(m, multi) {
           ? '<div class="node-meters">'
             + (m.cpuPct != null ? meterRow("CPU", m.cpuPct, percent(m.cpuPct) + (m.cpuCores ? " · " + m.cpuCores + " vCPU" : "")) : "")
             + (m.ramPct != null ? meterRow("RAM", m.ramPct, ramText) : "")
+            + (m.maxMbps != null ? meterRow(tr("Bande passante", "Bandwidth"), m.bwPct, bwDetail) : "")
             + "</div>"
-            + '<div class="node-stats">'
-            + (m.ramPct == null && m.ramUsedMb != null ? statCell("RAM", ramText) : "")
-            + (m.rxMbps != null || m.txMbps != null ? statCell(tr("Bande passante", "Bandwidth"), bwText) : "")
-            + "</div>"
+            + (sysCells.length ? '<div class="node-stats' + (sysCells.length === 2 ? " two" : "") + '">' + sysCells.join("") + "</div>" : "")
           : "")
+        + '<div class="node-charts">'
         + dualChart({
             title: tr("Latence et participants (60 min)", "Latency & participants (60m)"),
             seriesA: hist.map((p) => ({ at: p.at, v: p.latencyMs })),
@@ -180,7 +191,21 @@ function mediaCardHtml(m, multi) {
             colorA: "#F59E0B",
             colorB: "#34D399",
             unit: "",
-          }))
+          })
+        + (hasBwChart
+          ? dualChart({
+              title: tr("Bande passante (60 min)", "Bandwidth (60m)"),
+              seriesA: hist.map((p) => ({ at: p.at, v: p.txMbps })),
+              seriesB: hist.map((p) => ({ at: p.at, v: p.rxMbps })),
+              labelA: "TX",
+              labelB: "RX",
+              colorA: "#818CF8",
+              colorB: "#38BDF8",
+              maxFixed: m.maxMbps || null,
+              unit: " Mbps",
+            })
+          : "")
+        + "</div>")
     + "</article>";
 }
 
@@ -203,7 +228,7 @@ function drawNodes() {
 
   redraw(kpis,
     '<div class="kpi"><div class="kpi-label">' + ico("server") + "<span>" + esc(tr("Nœuds en ligne", "Nodes online")) + '</span></div><div class="kpi-val' + (t.nodesDown ? " danger" : "") + '">' + esc(t.nodesUp + " / " + t.nodesTotal) + '</div><small class="muted">' + esc(tr("{0} hôte(s) · {1} relais", "{0} host(s) · {1} relay(s)", t.hostsTotal, t.mediaTotal)) + "</small></div>"
-    + '<div class="kpi"><div class="kpi-label">' + ico("users") + "<span>" + esc(tr("Charge directe", "Live load")) + '</span></div><div class="kpi-val">' + esc(num(t.users)) + '</div><small class="muted">' + esc(tr("{0} vocal · {1} stream · {2} flux", "{0} voice · {1} stream · {2} pub", num(t.voice), num(t.streaming), num(t.publishers))) + "</small></div>"
+    + '<div class="kpi"><div class="kpi-label">' + ico("users") + "<span>" + esc(tr("Charge directe", "Live load")) + '</span></div><div class="kpi-val">' + esc(num(t.users)) + '</div><small class="muted">' + esc(tr("{0} vocal · {1} stream · {2} flux", "{0} voice · {1} stream · {2} pub", num(t.voice), num(t.streaming), num(t.publishers)) + (t.totalTxMbps ? " · ↑ " + t.totalTxMbps.toFixed(1) + " Mbps" : "")) + "</small></div>"
     + '<div class="kpi"><div class="kpi-label">' + ico("zap") + "<span>" + esc(tr("CPU principal", "Primary CPU")) + '</span></div><div class="kpi-val ' + (primary && primary.cpuPct != null && primary.cpuPct >= 85 ? "danger" : primary && primary.cpuPct != null && primary.cpuPct >= 70 ? "warn" : "") + '">' + esc(primary && primary.cpuPct != null ? percent(primary.cpuPct) : "-") + '</div><small class="muted">' + esc(primary ? tr("boucle {0} ms · {1} vCPU", "lag {0} ms · {1} vCPU", primary.lagMs ?? 0, primary.cpuCores || 1) : "-") + "</small></div>"
     + '<div class="kpi"><div class="kpi-label">' + ico("bar-chart") + "<span>" + esc(tr("RAM et disque", "RAM & disk")) + '</span></div><div class="kpi-val ' + (primary && primary.ramPct != null && primary.ramPct >= 85 ? "danger" : primary && primary.ramPct != null && primary.ramPct >= 70 ? "warn" : "") + '">' + esc(primary && primary.ramPct != null ? percent(primary.ramPct) : "-") + '</div><small class="muted">' + esc(primary ? (fmtGb(primary.ramUsedMb) + " / " + fmtGb(primary.ramTotalMb) + (primary.diskPct != null ? " · " + tr("disque {0}", "disk {0}", percent(primary.diskPct)) : "")) : "-") + "</small></div>"
   );

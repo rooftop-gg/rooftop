@@ -45,6 +45,7 @@ test('parseLiveKitPrometheus extracts CPU, cores, memory, and inbound/outbound R
   ].join('\n')
   expect(parseLiveKitPrometheus(prom)).toEqual({
     cpuPct: 32.5,
+    cpuSeconds: null,
     cpuCores: 2,
     ramUsedMb: 512,
     ramTotalMb: 2048,
@@ -52,6 +53,48 @@ test('parseLiveKitPrometheus extracts CPU, cores, memory, and inbound/outbound R
     bytesIn: 6_000_000,
     bytesOut: 12_000_000,
   })
+
+  // LiveKit 1.13+ exposition: livekit_packet_bytes + process_cpu_seconds_total + go_sched_gomaxprocs_threads
+  const lk113 = [
+    'go_sched_gomaxprocs_threads 2',
+    'livekit_packet_bytes{country="",direction="incoming",node_id="ND_1",node_type="SERVER",transmission="initial"} 1.0239234235e+10',
+    'livekit_packet_bytes{country="",direction="outgoing",node_id="ND_1",node_type="SERVER",transmission="initial"} 1.9503815851e+10',
+    'livekit_packet_bytes{country="",direction="outgoing",node_id="ND_1",node_type="SERVER",transmission="retransmit"} 4.7885272e+07',
+    'process_cpu_seconds_total 20970.72',
+    'process_network_receive_bytes_total 1.2861901405e+10',
+    'process_network_transmit_bytes_total 2.4093862412e+10',
+    'process_resident_memory_bytes 1.10678016e+08',
+  ].join('\n')
+  expect(parseLiveKitPrometheus(lk113)).toEqual({
+    cpuPct: null,
+    cpuSeconds: 20970.72,
+    cpuCores: 2,
+    ramUsedMb: 106,
+    ramTotalMb: null,
+    ramPct: null,
+    bytesIn: 10_239_234_235,
+    bytesOut: 19_551_701_123,
+  })
+
+  // Idle freshly-booted LiveKit 1.13 relay (no RTP packets yet) falls back cleanly to process_network_*_bytes_total
+  const lkIdle = [
+    'go_sched_gomaxprocs_threads 2',
+    'process_cpu_seconds_total 1.5',
+    'process_network_receive_bytes_total 2048',
+    'process_network_transmit_bytes_total 4096',
+    'process_resident_memory_bytes 52428800',
+  ].join('\n')
+  expect(parseLiveKitPrometheus(lkIdle)).toEqual({
+    cpuPct: null,
+    cpuSeconds: 1.5,
+    cpuCores: 2,
+    ramUsedMb: 50,
+    ramTotalMb: null,
+    ramPct: null,
+    bytesIn: 2048,
+    bytesOut: 4096,
+  })
+
   expect(parseLiveKitPrometheus('<html>404</html>')).toBeNull()
   expect(parseLiveKitPrometheus('')).toBeNull()
 })
@@ -185,6 +228,8 @@ test('multi-region /api/admin/nodes aggregates remote place host + LiveKit Prome
         label: 'Tokyo',
         url: `http://127.0.0.1:${fakeLk.port}`,
         metricsUrl: `http://127.0.0.1:${fakeLk.port}/metrics`,
+        maxMbps: 200,
+        monthlyTb: 2,
         key: 'lk-test-key',
         secret: 'lk-test-secret',
       }],
@@ -229,9 +274,9 @@ test('multi-region /api/admin/nodes aggregates remote place host + LiveKit Prome
     const res1 = await fetch(`${base}/api/admin/nodes?force=1`, { headers: { host: 'new.nodes.test', cookie: adminCookie } })
     expect(res1.status).toBe(200)
     const snap1 = await res1.json() as {
-      totals: { hostsTotal: number; hostsUp: number; mediaTotal: number; mediaUp: number; rooms: number; participants: number; publishers: number }
+      totals: { hostsTotal: number; hostsUp: number; mediaTotal: number; mediaUp: number; rooms: number; participants: number; publishers: number; totalTxMbps: number; totalRxMbps: number }
       hosts: { id: string; label: string; role: string; up: boolean }[]
-      media: { id: string; rooms: number; participants: number; publishers: number; cpuPct: number | null; ramUsedMb: number | null; ramTotalMb: number | null; history: unknown[] }[]
+      media: { id: string; rooms: number; participants: number; publishers: number; cpuPct: number | null; ramUsedMb: number | null; ramTotalMb: number | null; maxMbps?: number; monthlyTb?: number; bytesOutGb?: number | null; history: unknown[] }[]
     }
     expect(snap1.totals.hostsTotal).toBe(2)
     expect(snap1.totals.hostsUp).toBe(2)
@@ -240,12 +285,16 @@ test('multi-region /api/admin/nodes aggregates remote place host + LiveKit Prome
     expect(snap1.totals.rooms).toBe(4)
     expect(snap1.totals.participants).toBe(12)
     expect(snap1.totals.publishers).toBe(10)
+    expect(snap1.totals.totalTxMbps).toBeGreaterThanOrEqual(0)
     expect(snap1.hosts.map((h) => [h.id, h.role, h.up])).toEqual([['eu-west', 'primary', true], ['ap-tokyo', 'regional', true]])
     const tokyoMedia = snap1.media.find((m) => m.id === 'ap-tokyo')!
     expect(tokyoMedia.cpuPct).toBe(18)
     expect(tokyoMedia.ramUsedMb).toBe(400)
     expect(tokyoMedia.ramTotalMb).toBe(2048)
     expect(tokyoMedia.publishers).toBe(5)
+    expect(tokyoMedia.maxMbps).toBe(200)
+    expect(tokyoMedia.monthlyTb).toBe(2)
+    expect(tokyoMedia.bytesOutGb).toBeGreaterThanOrEqual(0)
     expect(tokyoMedia.history.length).toBeGreaterThanOrEqual(1)
     expect(JSON.stringify(snap1)).not.toContain(SECRET)
 

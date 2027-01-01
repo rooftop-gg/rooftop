@@ -196,7 +196,7 @@ pub(super) fn render_screen_picker(app: &mut RooftopApp, max_w: f32, vp_h: f32, 
 }
 
 /// A choice among a few: a tab, a sound, a quality.
-fn chip(id: &'static str, active: bool, enabled: bool, label: String, t: ThemeTokens) -> Stateful<Div> {
+fn chip(id: impl Into<gpui::ElementId>, active: bool, enabled: bool, label: String, t: ThemeTokens) -> Stateful<Div> {
     div()
         .id(id)
         .role(gpui::Role::Button)
@@ -722,8 +722,8 @@ fn sound_and_quality(
     let rec = |label: String, on: bool| if on { format!("{label} · {}", w.t("Recommandé", "Recommended")) } else { label };
     let mut quality_row = div().flex().flex_wrap().items_center().gap_1();
     for size in crate::screen_quality::offered_sizes(picker_height) {
-        let id = match size { 480 => "pick-q-480", 720 => "pick-q-720", 1080 => "pick-q-1080", _ => "pick-q-1440" };
-        quality_row = quality_row.child(chip(id, now.size == size, true, rec(format!("{size}p"), size == fit.size), t).on_click(cx.listener(move |this, _, _, cx| {
+        let id = SharedString::from(format!("pick-q-{size}"));
+        quality_row = quality_row.child(chip(id, now.size == size, true, rec(crate::screen_quality::size_label(size), size == fit.size), t).on_click(cx.listener(move |this, _, _, cx| {
             this.set_publisher_screen_choice(Some(size), None);
             let _ = this.media_cmd_tx.send(crate::livekit_client::MediaCommand::PrepareScreenShare(this.screen_send()));
             cx.notify();
@@ -731,7 +731,7 @@ fn sound_and_quality(
     }
     quality_row = quality_row.child(div().w(px(8.)));
     for &fps in crate::screen_quality::fps_choices() {
-        let id = if fps == 60 { "pick-fps-60" } else { "pick-fps-30" };
+        let id = SharedString::from(format!("pick-fps-{fps}"));
         quality_row = quality_row.child(chip(id, now.fps == fps, true, rec({ let (fr, en) = crate::screen_quality::fps_words(fps); w.t(&fr, &en).to_string() }, fps == fit.fps), t).on_click(cx.listener(move |this, _, _, cx| {
             this.set_publisher_screen_choice(None, Some(fps));
             let _ = this.media_cmd_tx.send(crate::livekit_client::MediaCommand::PrepareScreenShare(this.screen_send()));

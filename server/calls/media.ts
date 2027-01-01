@@ -55,6 +55,10 @@ export interface VoiceNodeStatus {
   ramPct?: number | null
   rxMbps?: number | null
   txMbps?: number | null
+  maxMbps?: number | null
+  bwPct?: number | null
+  monthlyTb?: number | null
+  bytesOutGb?: number | null
   checkedAt: number
 }
 
@@ -73,6 +77,10 @@ export interface MediaRegionConfig {
   /** Optional geographic latitude/longitude for Auto routing on custom region slugs. */
   lat?: number
   lon?: number
+  /** Optional peak outbound capacity in Mbps (used for /admin#nodes meter + Zenhook saturation alerts). */
+  maxMbps?: number
+  /** Optional monthly egress quota in TB (used for /admin#nodes display + quota tracking). */
+  monthlyTb?: number
   key: string
   secret: string
 }
@@ -205,6 +213,8 @@ interface MediaNode {
   label: string
   lat?: number
   lon?: number
+  maxMbps?: number
+  monthlyTb?: number
   httpBase: () => string
   metricsUrl?: () => string | null
   clientUrl: () => string
@@ -214,6 +224,7 @@ interface MediaNode {
 
 export interface LiveKitPrometheusSample {
   cpuPct: number | null
+  cpuSeconds: number | null
   cpuCores: number | null
   ramUsedMb: number | null
   ramTotalMb: number | null
@@ -222,18 +233,26 @@ export interface LiveKitPrometheusSample {
   bytesOut: number | null
 }
 
-/** Parse standard LiveKit Prometheus `/metrics` exposition text for CPU, memory, and cumulative RTC bytes. */
+/** Parse standard LiveKit Prometheus `/metrics` exposition text (both LiveKit 1.13+ `livekit_packet_bytes`/`process_cpu_seconds_total` and legacy `livekit_node_*`/`livekit_bytes_total`) for CPU, memory, and cumulative RTC bytes. */
 export function parseLiveKitPrometheus(raw: string): LiveKitPrometheusSample | null {
   if (!raw || !raw.includes('\n')) return null
   let cpuLoad: number | null = null
+  let cpuSeconds: number | null = null
   let cpuCores: number | null = null
+  let goProcs: number | null = null
   let rssBytes: number | null = null
   let memUsed: number | null = null
   let memTotal: number | null = null
-  let bytesIn = 0
-  let bytesOut = 0
-  let sawIn = false
-  let sawOut = false
+  let pktIn = 0
+  let pktOut = 0
+  let sawPktIn = false
+  let sawPktOut = false
+  let legacyIn = 0
+  let legacyOut = 0
+  let sawLegacyIn = false
+  let sawLegacyOut = false
+  let netIn: number | null = null
+  let netOut: number | null = null
   let matchedAny = false
 
   for (const line of raw.split('\n')) {
@@ -246,8 +265,14 @@ export function parseLiveKitPrometheus(raw: string): LiveKitPrometheusSample | n
     if (metric.startsWith('livekit_node_cpu_load')) {
       cpuLoad = val
       matchedAny = true
+    } else if (metric === 'process_cpu_seconds_total') {
+      cpuSeconds = val
+      matchedAny = true
     } else if (metric.startsWith('livekit_node_num_cpus')) {
       cpuCores = Math.round(val)
+      matchedAny = true
+    } else if (metric === 'go_sched_gomaxprocs_threads') {
+      goProcs = Math.round(val)
       matchedAny = true
     } else if (metric === 'process_resident_memory_bytes') {
       rssBytes = val
@@ -258,18 +283,26 @@ export function parseLiveKitPrometheus(raw: string): LiveKitPrometheusSample | n
     } else if (metric.startsWith('livekit_node_memory_total')) {
       memTotal = val
       matchedAny = true
-    } else if (metric.startsWith('livekit_packet_total') || metric.startsWith('livekit_bytes_total')) {
-      if (metric.startsWith('livekit_bytes_total')) {
-        if (metric.includes('direction="in"') || metric.includes('type="in"')) { bytesIn += val; sawIn = true; matchedAny = true }
-        else if (metric.includes('direction="out"') || metric.includes('type="out"')) { bytesOut += val; sawOut = true; matchedAny = true }
-      }
+    } else if (metric.startsWith('livekit_packet_bytes')) {
+      if (metric.includes('direction="incoming"')) { pktIn += val; sawPktIn = true; matchedAny = true }
+      else if (metric.includes('direction="outgoing"')) { pktOut += val; sawPktOut = true; matchedAny = true }
+    } else if (metric.startsWith('livekit_bytes_total')) {
+      if (metric.includes('direction="in"') || metric.includes('type="in"')) { legacyIn += val; sawLegacyIn = true; matchedAny = true }
+      else if (metric.includes('direction="out"') || metric.includes('type="out"')) { legacyOut += val; sawLegacyOut = true; matchedAny = true }
+    } else if (metric === 'process_network_receive_bytes_total') {
+      netIn = val
+      matchedAny = true
+    } else if (metric === 'process_network_transmit_bytes_total') {
+      netOut = val
+      matchedAny = true
     }
   }
   if (!matchedAny) return null
+  const cores = cpuCores ?? goProcs
   // LiveKit reports `livekit_node_cpu_load` in 0..1 (normalized) or >1 (load average across cores); normalize cleanly to 0..100%.
   let cpuPct: number | null = null
   if (cpuLoad !== null) {
-    const ratio = cpuLoad <= 1.05 ? cpuLoad : (cpuCores && cpuCores > 0 ? cpuLoad / cpuCores : cpuLoad)
+    const ratio = cpuLoad <= 1.05 ? cpuLoad : (cores && cores > 0 ? cpuLoad / cores : cpuLoad)
     cpuPct = Math.max(0, Math.min(100, Math.round(ratio * 1000) / 10))
   }
   const usedBytes = memUsed ?? rssBytes
@@ -278,14 +311,17 @@ export function parseLiveKitPrometheus(raw: string): LiveKitPrometheusSample | n
   const ramPct = usedBytes !== null && memTotal !== null && memTotal > 0
     ? Math.max(0, Math.min(100, Math.round((usedBytes / memTotal) * 1000) / 10))
     : null
+  const bytesIn = sawPktIn ? pktIn : (sawLegacyIn ? legacyIn : netIn)
+  const bytesOut = sawPktOut ? pktOut : (sawLegacyOut ? legacyOut : netOut)
   return {
     cpuPct,
-    cpuCores,
+    cpuSeconds,
+    cpuCores: cores,
     ramUsedMb,
     ramTotalMb,
     ramPct,
-    bytesIn: sawIn ? bytesIn : null,
-    bytesOut: sawOut ? bytesOut : null,
+    bytesIn,
+    bytesOut,
   }
 }
 
@@ -322,12 +358,14 @@ export function parseMediaRegions(
     const secret = typeof rec.secret === 'string' ? rec.secret.trim() : ''
     const lat = typeof rec.lat === 'number' && Number.isFinite(rec.lat) && rec.lat >= -90 && rec.lat <= 90 ? rec.lat : undefined
     const lon = typeof rec.lon === 'number' && Number.isFinite(rec.lon) && rec.lon >= -180 && rec.lon <= 180 ? rec.lon : undefined
+    const maxMbps = typeof rec.maxMbps === 'number' && Number.isFinite(rec.maxMbps) && rec.maxMbps > 0 ? rec.maxMbps : undefined
+    const monthlyTb = typeof rec.monthlyTb === 'number' && Number.isFinite(rec.monthlyTb) && rec.monthlyTb > 0 ? rec.monthlyTb : undefined
     if (!id || seen.has(id) || !/^(?:https?|wss?):\/\/.+/i.test(url) || !key || !secret) {
       if (!quiet) console.warn(`[rooftop] skipping invalid ROOFTOP_MEDIA_REGIONS entry (${String(rec.id ?? '?')}).`)
       continue
     }
     seen.add(id)
-    out.push({ id, label: label || id, url, ...(clientUrl ? { clientUrl } : {}), ...(metricsUrl ? { metricsUrl } : {}), ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}), key, secret })
+    out.push({ id, label: label || id, url, ...(clientUrl ? { clientUrl } : {}), ...(metricsUrl ? { metricsUrl } : {}), ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}), ...(maxMbps !== undefined ? { maxMbps } : {}), ...(monthlyTb !== undefined ? { monthlyTb } : {}), key, secret })
   }
   return out
 }
@@ -347,7 +385,7 @@ export function startMedia(options: MediaOptions): Media {
   let draining = false
   const shutdown = new AbortController()
   const muteGen = new Map<string, number>()
-  const prevPromBytes = new Map<string, { at: number; bytesIn: number | null; bytesOut: number | null }>()
+  const prevPromBytes = new Map<string, { at: number; bytesIn: number | null; bytesOut: number | null; cpuSeconds: number | null }>()
   const primaryMetricsEnv = process.env.ROOFTOP_MEDIA_METRICS_URL?.trim() || ''
   const RETRY_DELAYS = [300, 1000, 2500] as const
   const JOIN_TTL_SECONDS = 15 * 60
@@ -371,11 +409,19 @@ export function startMedia(options: MediaOptions): Media {
   const httpBase = (): string => (outside ? outside.replace(/^ws/i, 'http') : port ? `http://127.0.0.1:${port}` : '')
   const primaryId = cleanVoiceRegion(options.primaryRegion?.id ?? process.env.ROOFTOP_MEDIA_REGION) || 'default'
   const primaryLabel = (options.primaryRegion?.label ?? process.env.ROOFTOP_MEDIA_REGION_LABEL ?? '').trim().slice(0, 40) || (primaryId === 'default' ? 'Default' : primaryId)
+  const envPosNum = (v: string | undefined): number | undefined => {
+    const n = Number(v)
+    return Number.isFinite(n) && n > 0 ? n : undefined
+  }
+  const primaryMaxMbps = envPosNum(process.env.ROOFTOP_MEDIA_MAX_MBPS)
+  const primaryMonthlyTb = envPosNum(process.env.ROOFTOP_MEDIA_MONTHLY_TB)
   const primaryNode: MediaNode = {
     id: primaryId,
     label: primaryLabel,
     ...(options.primaryRegion?.lat !== undefined ? { lat: options.primaryRegion.lat } : {}),
     ...(options.primaryRegion?.lon !== undefined ? { lon: options.primaryRegion.lon } : {}),
+    ...(primaryMaxMbps !== undefined ? { maxMbps: primaryMaxMbps } : {}),
+    ...(primaryMonthlyTb !== undefined ? { monthlyTb: primaryMonthlyTb } : {}),
     httpBase,
     metricsUrl: () => primaryMetricsEnv || (promPort ? `http://127.0.0.1:${promPort}/metrics` : (outside ? `${httpBase()}/metrics` : null)),
     clientUrl: () => clientUrl,
@@ -392,6 +438,8 @@ export function startMedia(options: MediaOptions): Media {
       label: cfg.label,
       ...(cfg.lat !== undefined ? { lat: cfg.lat } : {}),
       ...(cfg.lon !== undefined ? { lon: cfg.lon } : {}),
+      ...(cfg.maxMbps !== undefined ? { maxMbps: cfg.maxMbps } : {}),
+      ...(cfg.monthlyTb !== undefined ? { monthlyTb: cfg.monthlyTb } : {}),
       httpBase: () => nodeHttp,
       metricsUrl: () => nodeMetrics,
       clientUrl: () => nodeClient,
@@ -683,7 +731,8 @@ export function startMedia(options: MediaOptions): Media {
           const prom = promRaw ? parseLiveKitPrometheus(promRaw) : null
           let rxMbps: number | null = null
           let txMbps: number | null = null
-          if (prom && (prom.bytesIn !== null || prom.bytesOut !== null)) {
+          let cpuPct: number | null = prom?.cpuPct ?? null
+          if (prom && (prom.bytesIn !== null || prom.bytesOut !== null || prom.cpuSeconds !== null)) {
             const prev = prevPromBytes.get(node.id)
             if (prev && checkedAt > prev.at) {
               const dtSec = (checkedAt - prev.at) / 1000
@@ -694,10 +743,20 @@ export function startMedia(options: MediaOptions): Media {
                 if (prom.bytesOut !== null && prev.bytesOut !== null && prom.bytesOut >= prev.bytesOut) {
                   txMbps = Math.round((((prom.bytesOut - prev.bytesOut) * 8) / (dtSec * 1_000_000)) * 100) / 100
                 }
+                if (cpuPct === null && prom.cpuSeconds !== null && prev.cpuSeconds !== null && prom.cpuSeconds >= prev.cpuSeconds) {
+                  const cores = Math.max(1, prom.cpuCores ?? 1)
+                  cpuPct = Math.max(0, Math.min(100, Math.round((((prom.cpuSeconds - prev.cpuSeconds) / (dtSec * cores)) * 100) * 10) / 10))
+                }
               }
             }
-            prevPromBytes.set(node.id, { at: checkedAt, bytesIn: prom.bytesIn, bytesOut: prom.bytesOut })
+            prevPromBytes.set(node.id, { at: checkedAt, bytesIn: prom.bytesIn, bytesOut: prom.bytesOut, cpuSeconds: prom.cpuSeconds })
           }
+          const bwPct = txMbps !== null && node.maxMbps
+            ? Math.max(0, Math.min(100, Math.round((txMbps / node.maxMbps) * 1000) / 10))
+            : null
+          const bytesOutGb = prom?.bytesOut !== null && prom?.bytesOut !== undefined
+            ? Math.round((prom.bytesOut / 1_073_741_824) * 10) / 10
+            : null
           return {
             id: node.id,
             label: node.label,
@@ -707,14 +766,18 @@ export function startMedia(options: MediaOptions): Media {
             rooms: list.length,
             participants,
             publishers,
+            ...(node.maxMbps !== undefined ? { maxMbps: node.maxMbps } : {}),
+            ...(node.monthlyTb !== undefined ? { monthlyTb: node.monthlyTb } : {}),
             ...(prom ? {
-              cpuPct: prom.cpuPct,
+              cpuPct,
               cpuCores: prom.cpuCores,
               ramUsedMb: prom.ramUsedMb,
               ramTotalMb: prom.ramTotalMb,
               ramPct: prom.ramPct,
               rxMbps,
               txMbps,
+              bwPct,
+              bytesOutGb,
             } : {}),
             checkedAt,
           }
@@ -826,7 +889,7 @@ export function startMedia(options: MediaOptions): Media {
         'rtc:',
         `  udp_port: ${udp}`,
         `  tcp_port: ${tcp}`,
-        '  packet_buffer_size_video: 1500',
+        '  packet_buffer_size_video: 3000',
         '  packet_buffer_size_audio: 500',
         '  batch_io:',
         '    batch_size: 128',

@@ -1,7 +1,7 @@
 /** Shared screens: watching, full screen, picture in picture and quality. */
 import { enablePipDrag } from './pip-drag'
 import type { CamQuality } from '../../runtime/voice/types'
-import { readLayers, layerLabel, SCREEN_FPS } from '../../../../shared/screen-quality'
+import { readLayers, layerLabel, SCREEN_FPS, sizeLabel } from '../../../../shared/screen-quality'
 import { STREAMS_AT_ONCE } from '../../../../shared/multiscreen'
 import {
   STAGE_SPLITTER_PX,
@@ -1024,7 +1024,7 @@ export function streamerQualityItems(): HTMLElement[] {
   void voice.measureUpload()
   return [
     menu.section(t.screenSize),
-    ...voice.screenSizes().map((size) => menu.item({ label: size === fit.size ? t.screenRecommended(`${size}p`) : `${size}p`, checked: now.size === size, run: () => void voice.setSettings({ screenSize: size }) })),
+    ...voice.screenSizes().map((size) => menu.item({ label: size === fit.size ? t.screenRecommended(sizeLabel(size)) : sizeLabel(size), checked: now.size === size, run: () => void voice.setSettings({ screenSize: size }) })),
     menu.section(t.screenFps),
     ...SCREEN_FPS.map((fps) => menu.item({ label: fps === fit.fps ? t.screenRecommended(t.screenFpsN(fps)) : t.screenFpsN(fps), checked: now.fps === fps, run: () => void voice.setSettings({ screenFps: fps }) })),
   ]

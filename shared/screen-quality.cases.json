@@ -14,6 +14,17 @@
     },
     {
       "size": 1080,
+      "fps": 120,
+      "encoder": true,
+      "source": 1080,
+      "want": [
+        "360p30",
+        "720p60",
+        "1080p120"
+      ]
+    },
+    {
+      "size": 1080,
       "fps": 60,
       "encoder": true,
       "source": 720,
@@ -58,6 +69,59 @@
       "fps": 60,
       "encoder": true,
       "source": 1600,
+      "want": [
+        "360p30",
+        "720p60",
+        "1440p60"
+      ]
+    },
+    {
+      "size": 1440,
+      "fps": 120,
+      "encoder": true,
+      "source": 1440,
+      "want": [
+        "360p30",
+        "720p60",
+        "1440p120"
+      ]
+    },
+    {
+      "size": 2160,
+      "fps": 60,
+      "encoder": true,
+      "source": 2160,
+      "want": [
+        "360p30",
+        "720p60",
+        "2160p60"
+      ]
+    },
+    {
+      "size": 2160,
+      "fps": 120,
+      "encoder": true,
+      "source": 2160,
+      "want": [
+        "360p30",
+        "720p60",
+        "2160p120"
+      ]
+    },
+    {
+      "size": 2160,
+      "fps": 120,
+      "encoder": false,
+      "source": 2160,
+      "want": [
+        "2160p30"
+      ]
+    },
+    {
+      "size": 2160,
+      "fps": 60,
+      "encoder": true,
+      "source": 1440,
       "want": [
         "360p30",
         "720p60",
@@ -125,6 +189,16 @@
       ]
     },
     {
+      "source": 2160,
+      "want": [
+        480,
+        720,
+        1080,
+        1440,
+        2160
+      ]
+    },
+    {
       "source": 0,
       "want": [
         480,
@@ -138,7 +212,19 @@
       "uploadKbps": 50000,
       "encoder": true,
       "source": 2160,
+      "want": "2160p60"
+    },
+    {
+      "uploadKbps": 50000,
+      "encoder": true,
+      "source": 1440,
       "want": "1440p60"
+    },
+    {
+      "uploadKbps": 22000,
+      "encoder": true,
+      "source": 2160,
+      "want": "2160p30"
     },
     {
       "uploadKbps": 16000,
@@ -196,6 +282,14 @@
     }
   ],
   "tighter": [
+    {
+      "size": 2160,
+      "fps": 120,
+      "uploadKbps": 15000,
+      "encoder": true,
+      "source": 2160,
+      "want": "1440p30"
+    },
     {
       "size": 1080,
       "fps": 60,

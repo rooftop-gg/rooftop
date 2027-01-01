@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "new",
+      "fr": "Partage d'écran jusqu'en 4K et à 120 images par seconde.",
+      "en": "Screen sharing now goes up to 4K and 120 frames per second.",
+      "es": "La pantalla compartida ahora llega hasta 4K y 120 fotogramas por segundo.",
+      "es-419": "La pantalla compartida ahora llega hasta 4K y 120 cuadros por segundo.",
+      "pt": "O compartilhamento de tela agora chega a 4K e 120 quadros por segundo.",
+      "pt-PT": "A partilha de ecrã chega agora até 4K e 120 fotogramas por segundo.",
+      "de": "Bildschirmfreigabe unterstützt jetzt bis zu 4K und 120 Bilder pro Sekunde.",
+      "ja": "画面共有が最大4K・120フレーム/秒に対応しました。",
+      "zh-CN": "屏幕共享现已支持最高 4K 和每秒 120 帧。",
+      "zh-TW": "螢幕分享現已支援最高 4K 與每秒 120 幀。",
+      "ar": "أصبحت مشاركة الشاشة تدعم الآن دقة تصل إلى 4K وبمعدل 120 إطارًا في الثانية."
+    }
+  ]
+}

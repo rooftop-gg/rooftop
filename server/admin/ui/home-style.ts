@@ -125,6 +125,7 @@ export const HOME_STYLE = `#tab-home { overflow: hidden; }
 .meter-fill.warn { background: var(--amber); }
 .meter-fill.bad { background: var(--red-hi); }
 .node-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.node-stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .node-stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .node-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 9px; background: rgb(255 255 255 / .03); border: 1px solid var(--hairline); }
 .node-stat span { font-size: 11px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

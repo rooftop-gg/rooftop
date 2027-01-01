@@ -33,8 +33,14 @@ function prettyPlatform(system: string): string {
 
 const LIVE_ZENHOOK_RE = /^https?:\/\/(?:[^/]+\.)?zenhook\.dev\b/i
 const adminLinkUrl = (): string | undefined => {
+  const extHost = (process.env.ROOFTOP_ADMIN_EXTENSION_HOST ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+  if (extHost) return `https://${extHost}`
   const base = (process.env.ROOFTOP_URL ?? '').trim().replace(/\/+$/, '')
   return base ? `${base}/admin` : undefined
+}
+const nodesLinkUrl = (): string | undefined => {
+  const base = adminLinkUrl()
+  return base ? `${base}/#nodes` : undefined
 }
 const isTestEnv = (): boolean => process.env.NODE_ENV === 'test' || process.env.BUN_ENV === 'test'
 
@@ -741,4 +747,310 @@ export const feedbackSent = (info: { name: string; text: string; url: string; vi
     { title: 'Rooftop · Feedback', emoji: '💬', level: 'info', message: (info.text || '(screenshot only)').slice(0, 400), fields, linkUrl: info.url, linkText: 'Open' },
     process.env.ZENHOOK_FEEDBACK_URL || process.env.ZENHOOK_URL,
   )
+}
+
+export interface NodeAlertMediaSample {
+  id: string
+  label: string
+  up: boolean
+  rooms: number
+  participants: number
+  publishers?: number
+  cpuPct?: number | null
+  ramPct?: number | null
+  txMbps?: number | null
+  maxMbps?: number | null
+  bwPct?: number | null
+}
+
+export interface NodeAlertHostSample {
+  id: string
+  label: string
+  up: boolean
+  cpuPct: number | null
+  ramPct: number | null
+  diskPct: number | null
+  lagMs: number | null
+  voice: number
+  streaming: number
+}
+
+export interface InfraAlertEvent {
+  key: string
+  kind: 'warning' | 'critical' | 'recovered'
+  title: string
+  message: string
+}
+
+/**
+ * Stateful, sustained-threshold infrastructure watcher for media relays (LiveKit SFUs) and
+ * application hosts. Prevents alert spam via a 2-sample sustain window, 30-minute repeat
+ * cooldown per severity band, immediate escalation from warning -> critical, and automatic
+ * green recovery notifications sharing the same Zenhook `collapseKey`.
+ */
+export function createInfraAlertWatcher(opts?: { url?: string; sustainSamples?: number; cooldownMs?: number }) {
+  const sustain = Math.max(1, opts?.sustainSamples ?? 2)
+  const cooldownMs = opts?.cooldownMs ?? 30 * 60_000
+  type State = {
+    streak: number
+    active: 'warning' | 'critical' | null
+    lastSentAt: number
+  }
+  const states = new Map<string, State>()
+  const stateOf = (key: string): State => {
+    let s = states.get(key)
+    if (!s) {
+      if (states.size > 400) states.clear()
+      s = { streak: 0, active: null, lastSentAt: 0 }
+      states.set(key, s)
+    }
+    return s
+  }
+
+  const evalMetric = (
+    events: InfraAlertEvent[],
+    cfg: {
+      key: string
+      node: string
+      metricLabel: string
+      value: number | null | undefined
+      warnAt: number
+      critAt: number
+      recoverBelow: number
+      formatValue: (v: number) => string
+      detail: string
+      now: number
+    },
+  ): void => {
+    const val = cfg.value
+    if (typeof val !== 'number' || !Number.isFinite(val)) return
+    const st = stateOf(cfg.key)
+    const band: 'critical' | 'warning' | null = val >= cfg.critAt ? 'critical' : val >= cfg.warnAt ? 'warning' : null
+    const hookUrl = opts?.url ?? (process.env.ZENHOOK_ERRORS_URL || process.env.ZENHOOK_URL)
+
+    if (band) {
+      st.streak += 1
+      if (st.streak < sustain) return
+      const escalated = band === 'critical' && st.active === 'warning'
+      const freshSend = st.active === null
+      const cooledDown = cfg.now - st.lastSentAt >= cooldownMs
+      if (!freshSend && !escalated && !cooledDown) return
+      st.active = band
+      st.lastSentAt = cfg.now
+      const critical = band === 'critical'
+      const title = critical
+        ? `Rooftop · ${cfg.node} ${cfg.metricLabel} critical`
+        : `Rooftop · ${cfg.node} ${cfg.metricLabel} high`
+      const message = `${cfg.node}: ${cfg.metricLabel} at ${cfg.formatValue(val)}. ${cfg.detail}`.slice(0, 450)
+      events.push({ key: cfg.key, kind: band, title, message })
+      void send(
+        {
+          title,
+          emoji: critical ? '🚨' : '⚠️',
+          level: critical ? 'error' : 'warning',
+          collapseKey: cfg.key,
+          message,
+          fields: {
+            Product: 'Rooftop',
+            Node: cfg.node,
+            Metric: `${cfg.metricLabel}: ${cfg.formatValue(val)}`,
+            Context: cfg.detail.slice(0, 180),
+          },
+          linkUrl: nodesLinkUrl(),
+          linkText: 'Nodes',
+        },
+        hookUrl,
+      )
+      return
+    }
+
+    st.streak = 0
+    if (st.active && val < cfg.recoverBelow) {
+      st.active = null
+      st.lastSentAt = cfg.now
+      const title = `Rooftop · ${cfg.node} ${cfg.metricLabel} recovered`
+      const message = `${cfg.node}: ${cfg.metricLabel} back to ${cfg.formatValue(val)}.`
+      events.push({ key: cfg.key, kind: 'recovered', title, message })
+      void send(
+        {
+          title,
+          emoji: '🟢',
+          level: 'success',
+          collapseKey: cfg.key,
+          message,
+          fields: {
+            Product: 'Rooftop',
+            Node: cfg.node,
+            Metric: `${cfg.metricLabel}: ${cfg.formatValue(val)}`,
+          },
+          linkUrl: nodesLinkUrl(),
+          linkText: 'Nodes',
+        },
+        hookUrl,
+      )
+    }
+  }
+
+  const evalUp = (
+    events: InfraAlertEvent[],
+    cfg: { key: string; node: string; up: boolean; kindLabel: string; now: number },
+  ): void => {
+    const st = stateOf(cfg.key)
+    const hookUrl = opts?.url ?? (process.env.ZENHOOK_ERRORS_URL || process.env.ZENHOOK_URL)
+    if (!cfg.up) {
+      st.streak += 1
+      if (st.streak < sustain) return
+      if (st.active === 'critical' && cfg.now - st.lastSentAt < cooldownMs) return
+      st.active = 'critical'
+      st.lastSentAt = cfg.now
+      const title = `Rooftop · ${cfg.node} ${cfg.kindLabel} outage`
+      const message = `${cfg.node} (${cfg.kindLabel}) is unreachable from the control plane.`
+      events.push({ key: cfg.key, kind: 'critical', title, message })
+      void send(
+        {
+          title,
+          emoji: '🚨',
+          level: 'error',
+          collapseKey: cfg.key,
+          message,
+          fields: { Product: 'Rooftop', Node: cfg.node, Kind: cfg.kindLabel },
+          linkUrl: nodesLinkUrl(),
+          linkText: 'Nodes',
+        },
+        hookUrl,
+      )
+      return
+    }
+    st.streak = 0
+    if (st.active) {
+      st.active = null
+      st.lastSentAt = cfg.now
+      const title = `Rooftop · ${cfg.node} ${cfg.kindLabel} back online`
+      const message = `${cfg.node} (${cfg.kindLabel}) answers again.`
+      events.push({ key: cfg.key, kind: 'recovered', title, message })
+      void send(
+        {
+          title,
+          emoji: '🟢',
+          level: 'success',
+          collapseKey: cfg.key,
+          message,
+          fields: { Product: 'Rooftop', Node: cfg.node, Kind: cfg.kindLabel },
+          linkUrl: nodesLinkUrl(),
+          linkText: 'Nodes',
+        },
+        hookUrl,
+      )
+    }
+  }
+
+  return {
+    evaluate(input: { media?: readonly NodeAlertMediaSample[]; hosts?: readonly NodeAlertHostSample[]; now?: number }): InfraAlertEvent[] {
+      const now = input.now ?? Date.now()
+      const events: InfraAlertEvent[] = []
+      for (const m of input.media ?? []) {
+        const nodeName = `${m.label} (${m.id})`
+        evalUp(events, { key: `media-down:${m.id}`, node: nodeName, up: m.up, kindLabel: 'media relay', now })
+        if (!m.up) continue
+        const ctx = `${m.rooms} room(s) · ${m.participants} voice · ${m.publishers ?? 0} stream(s)`
+        evalMetric(events, {
+          key: `media-cpu:${m.id}`,
+          node: nodeName,
+          metricLabel: 'SFU CPU',
+          value: m.cpuPct,
+          warnAt: 75,
+          critAt: 90,
+          recoverBelow: 60,
+          formatValue: (v) => `${Math.round(v)}%`,
+          detail: `${ctx}. Consider scaling relay vCPU.`,
+          now,
+        })
+        evalMetric(events, {
+          key: `media-ram:${m.id}`,
+          node: nodeName,
+          metricLabel: 'SFU RAM',
+          value: m.ramPct,
+          warnAt: 80,
+          critAt: 92,
+          recoverBelow: 70,
+          formatValue: (v) => `${Math.round(v)}%`,
+          detail: ctx,
+          now,
+        })
+        const bwPct = m.bwPct ?? (m.txMbps != null && m.maxMbps ? Math.min(100, (m.txMbps / m.maxMbps) * 100) : null)
+        if (bwPct != null && m.maxMbps) {
+          evalMetric(events, {
+            key: `media-bw:${m.id}`,
+            node: nodeName,
+            metricLabel: 'bandwidth',
+            value: bwPct,
+            warnAt: 75,
+            critAt: 90,
+            recoverBelow: 60,
+            formatValue: (v) => `${Math.round(v)}% (${(m.txMbps ?? 0).toFixed(1)}/${m.maxMbps} Mbps)`,
+            detail: `${ctx}. High-bitrate streams approaching relay NIC limit.`,
+            now,
+          })
+        }
+      }
+      for (const h of input.hosts ?? []) {
+        const nodeName = `${h.label} (${h.id})`
+        evalUp(events, { key: `host-down:${h.id}`, node: nodeName, up: h.up, kindLabel: 'host', now })
+        if (!h.up) continue
+        const ctx = `${h.voice} voice · ${h.streaming} streaming`
+        evalMetric(events, {
+          key: `host-cpu:${h.id}`,
+          node: nodeName,
+          metricLabel: 'CPU',
+          value: h.cpuPct,
+          warnAt: 80,
+          critAt: 92,
+          recoverBelow: 65,
+          formatValue: (v) => `${Math.round(v)}%`,
+          detail: ctx,
+          now,
+        })
+        evalMetric(events, {
+          key: `host-ram:${h.id}`,
+          node: nodeName,
+          metricLabel: 'RAM',
+          value: h.ramPct,
+          warnAt: 82,
+          critAt: 92,
+          recoverBelow: 70,
+          formatValue: (v) => `${Math.round(v)}%`,
+          detail: ctx,
+          now,
+        })
+        evalMetric(events, {
+          key: `host-disk:${h.id}`,
+          node: nodeName,
+          metricLabel: 'disk',
+          value: h.diskPct,
+          warnAt: 82,
+          critAt: 92,
+          recoverBelow: 75,
+          formatValue: (v) => `${Math.round(v)}%`,
+          detail: 'Free space shrinking on data volume.',
+          now,
+        })
+        evalMetric(events, {
+          key: `host-lag:${h.id}`,
+          node: nodeName,
+          metricLabel: 'event-loop lag',
+          value: h.lagMs,
+          warnAt: 120,
+          critAt: 250,
+          recoverBelow: 60,
+          formatValue: (v) => `${Math.round(v)} ms`,
+          detail: ctx,
+          now,
+        })
+      }
+      return events
+    },
+    reset(): void {
+      states.clear()
+    },
+  }
 }

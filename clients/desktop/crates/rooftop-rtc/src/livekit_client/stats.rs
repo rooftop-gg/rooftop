@@ -274,6 +274,7 @@ pub(super) fn perf_enc_init_detail(codec: &str, hw: bool, layers: usize, height:
         15 => "15",
         30 => "30",
         60 => "60",
+        120 => "120",
         _ => "other",
     };
     format!("{c}_{mode}_{l}l_{h}p{f}")

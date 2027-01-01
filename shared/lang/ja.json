@@ -2912,8 +2912,6 @@
   "The mic opens above the mark.": "マークを超えるとマイクがオンになります。",
   "The minimize button also hides the window in the system tray.": "最小化ボタンでウィンドウをシステムトレイに隠します。",
   "The minimize button keeps Rooftop in the taskbar.": "最小化ボタンを押してもRooftopはタスクバーに残ります。",
-  "The most your friends get. 1440p when what you show is that big.": "フレンドが受信する最大サイズ。共有内容が十分に大きい場合は1440p。",
-  "The most your friends receive. 1440p when what you show is tall enough.": "フレンドが受け取る最大の画質です。表示する内容が十分大きい場合は1440pになります。",
   "The old link stops working. Those already in lose nothing.": "古いリンクは使えなくなります。すでに参加している人には影響ありません。",
   "The ones you can join, even empty": "参加できるルーム（空のルームも含む）",
   "The owner account is protected.": "所有者アカウントは保護されています。",
@@ -3491,5 +3489,8 @@
   "Max upload size": "最大アップロードサイズ",
   "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "このサーバーで1ファイルあたりアップロードできる最大サイズ（1〜10,240 MB）。すぐに反映されます。",
   "Max size in MB": "最大サイズ (MB)",
-  "Upload limit updated.": "アップロード上限を更新しました。"
+  "Upload limit updated.": "アップロード上限を更新しました。",
+  "120 fps · ultra-smooth gaming": "120 fps · 超滑らかなゲーム配信",
+  "The most your friends get. 1440p and 4K when what you show is tall enough.": "フレンドに届く最大画質。表示画面が十分大きければ1440pや4Kが使えます。",
+  "The most your friends receive. 1440p and 4K when what you show is tall enough.": "フレンドに届く最大画質。表示画面が十分大きければ1440pや4Kが使えます。"
 }

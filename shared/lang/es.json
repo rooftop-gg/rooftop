@@ -2912,8 +2912,6 @@
   "The mic opens above the mark.": "El micro se abre por encima de la marca.",
   "The minimize button also hides the window in the system tray.": "El botón de minimizar también oculta la ventana en la bandeja del sistema.",
   "The minimize button keeps Rooftop in the taskbar.": "El botón de minimizar mantiene Rooftop en la barra de tareas.",
-  "The most your friends get. 1440p when what you show is that big.": "Lo máximo que reciben tus amigos. 1440p si lo que muestras es así de grande.",
-  "The most your friends receive. 1440p when what you show is tall enough.": "Lo máximo que reciben tus amigos. 1440p si lo que muestras es lo bastante grande.",
   "The old link stops working. Those already in lose nothing.": "El enlace anterior deja de funcionar. Quienes ya están dentro no pierden nada.",
   "The ones you can join, even empty": "A las que puedes entrar, incluso vacías",
   "The owner account is protected.": "La cuenta del propietario está protegida.",
@@ -3491,5 +3489,8 @@
   "Max upload size": "Tamaño máximo por archivo",
   "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "Tamaño máximo permitido por archivo enviado en este servidor (de 1 a 10 240 MB). Se aplica al instante.",
   "Max size in MB": "Tamaño máx. en MB",
-  "Upload limit updated.": "Límite de archivo actualizado."
+  "Upload limit updated.": "Límite de archivo actualizado.",
+  "120 fps · ultra-smooth gaming": "120 fps · juego ultrafluido",
+  "The most your friends get. 1440p and 4K when what you show is tall enough.": "Lo máximo que reciben tus amigos. 1440p y 4K si lo que muestras es lo bastante grande.",
+  "The most your friends receive. 1440p and 4K when what you show is tall enough.": "Lo máximo que reciben tus amigos. 1440p y 4K si lo que muestras es lo bastante grande."
 }

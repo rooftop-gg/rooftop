@@ -7,6 +7,7 @@
 import { readFileSync, statfsSync } from 'node:fs'
 import { arch, cpus, hostname, loadavg, platform, totalmem, freemem } from 'node:os'
 import type { VoiceNodeStatus } from '../calls/media'
+import { createInfraAlertWatcher } from '../services/zenhook'
 import type { Host } from './types'
 
 export interface HostLoadPoint {
@@ -30,6 +31,7 @@ export interface MediaLoadPoint {
   ramPct: number | null
   rxMbps: number | null
   txMbps: number | null
+  bwPct: number | null
 }
 
 export interface HostNodeStatus {
@@ -85,6 +87,8 @@ export interface NodesSnapshot {
     rooms: number
     participants: number
     publishers: number
+    totalRxMbps: number
+    totalTxMbps: number
   }
   hosts: HostNodeStatus[]
   media: MediaNodeSnapshot[]
@@ -164,6 +168,7 @@ const clampPct = (v: number): number => Math.max(0, Math.min(100, Math.round(v *
 export const openNodeMetrics = (host: Host) => {
   const hostHistory: HostLoadPoint[] = []
   const mediaHistory = new Map<string, MediaLoadPoint[]>()
+  const infraAlerts = createInfraAlertWatcher()
   let prevCpu = cpuTotalsNow()
   let lastCpuPct: number | null = null
   let lastSampleAt = 0
@@ -204,6 +209,7 @@ export const openNodeMetrics = (host: Host) => {
         ramPct: n.ramPct ?? null,
         rxMbps: n.rxMbps ?? null,
         txMbps: n.txMbps ?? null,
+        bwPct: n.bwPct ?? null,
       })
     }
     if (mediaHistory.size > 64) {
@@ -293,12 +299,17 @@ export const openNodeMetrics = (host: Host) => {
   }
 
   const tick = setInterval(() => {
+    let local: HostNodeStatus | null = null
     try {
-      localNode(true)
+      local = localNode(true)
     } catch { /* best effort */ }
-    void host.media.nodes?.().then((nodes) => {
-      if (nodes.length) recordMediaPoints(nodes, Date.now())
-    }).catch(() => undefined)
+    void host.media.nodes?.(true).then((nodes) => {
+      const now = Date.now()
+      if (nodes.length) recordMediaPoints(nodes, now)
+      infraAlerts.evaluate({ media: nodes, hosts: local ? [local] : [], now })
+    }).catch(() => {
+      if (local) infraAlerts.evaluate({ hosts: [local], now: Date.now() })
+    })
   }, SAMPLE_EVERY_MS)
   tick.unref?.()
 
@@ -336,6 +347,8 @@ export const openNodeMetrics = (host: Host) => {
         rooms: media.reduce((acc, m) => acc + (m.up ? m.rooms : 0), 0),
         participants: media.reduce((acc, m) => acc + (m.up ? m.participants : 0), 0),
         publishers: media.reduce((acc, m) => acc + (m.up ? (m.publishers ?? 0) : 0), 0),
+        totalRxMbps: Math.round(media.reduce((acc, m) => acc + (m.up && m.rxMbps ? m.rxMbps : 0), 0) * 10) / 10,
+        totalTxMbps: Math.round(media.reduce((acc, m) => acc + (m.up && m.txMbps ? m.txMbps : 0), 0) * 10) / 10,
       },
       hosts,
       media,
