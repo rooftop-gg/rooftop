@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { emitAdminStatic } from './build-admin.mjs'
 import { generateThirdPartyNotices } from './generate-third-party-notices.mjs'
+import { nameTheme, themeFile, webHeaders } from './web-headers.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const target = process.argv[2] === 'phone' ? 'phone' : process.argv[2] === 'server' ? 'server' : 'web'
@@ -33,6 +34,14 @@ const selfHost = {
 <link rel="apple-touch-icon" href="icon.png">`),
 }
 
+// The phones read the page from their own disk: nothing to ask, so theme-init.js keeps its name there.
+const themeScript = readFileSync(join(root, 'clients/web/public/theme-init.js'))
+const themed = {
+  name: 'themed',
+  transformIndexHtml: (html) => nameTheme(html, themeScript),
+  generateBundle() { this.emitFile({ type: 'asset', fileName: themeFile(themeScript), source: themeScript }) },
+}
+
 // A test's build for the iPhone simulator only: no inspector opens on it from here, so the page asks its test what to do.
 const driver = JSON.parse(process.env.ROOFTOP_TEST_CONFIG ?? '{}').driver
 const driven = {
@@ -46,7 +55,7 @@ await vite({
   configFile: join(root, 'vite.config.ts'),
   logLevel: 'warn',
   build: { outDir: out, emptyOutDir: true },
-  plugins: target === 'web' ? [tab] : target === 'server' ? [selfHost] : driver ? [driven] : [],
+  plugins: target === 'web' ? [tab, themed] : target === 'server' ? [selfHost, themed] : driver ? [driven] : [],
 })
 if (target === 'phone' && driver) {
   writeFileSync(join(out, 'driver.js'), `(async () => {
@@ -82,22 +91,5 @@ const buildVersion = override || JSON.parse(readFileSync(join(root, 'package.jso
 if (target === 'web') writeFileSync(join(out, 'version.json'), JSON.stringify({ version: buildVersion }))
 if (target === 'phone') writeFileSync(join(out, 'version.json'), JSON.stringify({ version: buildVersion, shellAbi: 1 }))
 if (target === 'web') {
-  writeFileSync(join(root, 'dist/web/_headers'), [
-    '/app/*',
-    '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
-    '  X-Content-Type-Options: nosniff',
-    '  X-Frame-Options: DENY',
-    '  Referrer-Policy: strict-origin-when-cross-origin',
-    '  Permissions-Policy: geolocation=(), payment=(), usb=()',
-    "  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
-    '',
-    '/admin/*',
-    '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
-    '  X-Content-Type-Options: nosniff',
-    '  X-Frame-Options: DENY',
-    '  Referrer-Policy: no-referrer',
-    '  Permissions-Policy: geolocation=(), payment=(), usb=()',
-    "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-    '',
-  ].join('\n'))
+  writeFileSync(join(root, 'dist/web/_headers'), webHeaders())
 }

@@ -40,6 +40,17 @@ describe('worker/app OG & Twitter preview tags', () => {
     expect(res.headers.get('location')).toBe('https://rooftop.gg/changelog?lang=fr')
   })
 
+  test('a file of the app that is missing is never kept, and one that is there keeps its rule', async () => {
+    const kept = 'public, max-age=31536000, immutable'
+    const ask = (status: number) => worker.fetch(new Request('https://rooftop.gg/app/assets/index-abcdefgh.js'), {
+      ASSETS: { fetch: async () => new Response(null, { status, headers: { 'cache-control': kept } }) },
+    } as never)
+    expect((await ask(404)).headers.get('cache-control')).toBe('no-store')
+    expect((await ask(503)).headers.get('cache-control')).toBe('no-store')
+    expect((await ask(200)).headers.get('cache-control')).toBe(kept)
+    expect((await ask(304)).headers.get('cache-control')).toBe(kept)
+  })
+
   test('the brand picture is a 1200 x 630 JPEG light enough for every messaging app', async () => {
     const bytes = new Uint8Array(await Bun.file(join(import.meta.dir, '../clients/web/public/og.jpg')).arrayBuffer())
     expect(await new Bun.Image(bytes).metadata()).toMatchObject({ width: 1200, height: 630, format: 'jpeg' })
