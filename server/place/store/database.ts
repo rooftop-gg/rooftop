@@ -460,6 +460,28 @@ export function databasePart(dir: string) {
     ).run(LEGACY_MODBOT_ID)
   })()
 
+  // Purge orphaned channel_reads left behind by deleted channels/threads or forgotten members,
+  // and reclaim freed SQLite pages + WAL once large batches are removed.
+  const prunedReads = db
+    .query(
+      `DELETE FROM channel_reads
+       WHERE (channel NOT IN (SELECT id FROM channels) AND channel NOT IN (SELECT id FROM threads))
+          OR member NOT IN (SELECT id FROM members)`,
+    )
+    .run().changes
+  if (prunedReads >= 500) {
+    try {
+      db.exec('VACUUM')
+    } catch {
+      // Non-fatal if another transaction holds a read snapshot during startup.
+    }
+  }
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  } catch {
+    // Non-fatal if another connection holds a WAL read mark during startup.
+  }
+
   const settingRevs = new Map<string, number>()
   const settingRev = (key: string): number => settingRevs.get(key) ?? 0
   const setting = (key: string): string | null =>

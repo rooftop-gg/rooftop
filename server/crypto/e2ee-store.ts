@@ -68,6 +68,19 @@ export function pruneKeyPackages(db: Database, now = Date.now(), allowVacuum = f
       )
       .run().changes
 
+    const hasChannels = !!db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='channels'").get()
+    if (hasChannels) {
+      const chCols = db.query('PRAGMA table_info(channels)').all() as { name: string }[]
+      const hasEncryptedCol = chCols.some((c) => c.name === 'encrypted')
+      const hasEncryptedChannel = hasEncryptedCol
+        ? !!db.query('SELECT 1 FROM channels WHERE encrypted = 1 LIMIT 1').get()
+        : false
+      const hasE2eeGroup = !!db.query('SELECT 1 FROM e2ee_groups LIMIT 1').get()
+      if (!hasEncryptedChannel && !hasE2eeGroup) {
+        deleted += db.query('DELETE FROM e2ee_key_packages').run().changes
+      }
+    }
+
     const overActive = db
       .query(
         `SELECT owner_id, device_id, COUNT(*) AS n
@@ -100,11 +113,18 @@ export function pruneKeyPackages(db: Database, now = Date.now(), allowVacuum = f
       deleted += trimStmt.run(row.owner_id, row.device_id, row.n - KP_IDLE_DEVICE_KEEP).changes
     }
   })()
-  if (allowVacuum && deleted >= KP_VACUUM_THRESHOLD) {
+  if (allowVacuum) {
+    if (deleted >= KP_VACUUM_THRESHOLD) {
+      try {
+        db.exec('VACUUM')
+      } catch {
+        // Non-fatal if another transaction holds a read snapshot during startup.
+      }
+    }
     try {
-      db.exec('VACUUM')
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     } catch {
-      // Non-fatal if another transaction holds a read snapshot during startup.
+      // Non-fatal if another connection holds a WAL read mark during startup.
     }
   }
   return deleted
@@ -256,6 +276,8 @@ export interface E2eeStoreOptions<Ctx> {
   onDevicePublished?(ctx: Ctx, deviceId: string): void
   /** Invoked when a device is revoked so live sockets clear `e2eeDeviceId`. */
   onDeviceRevoked?(ownerId: string, deviceId: string): void
+  /** When false (e.g. a plain Place server with zero encrypted channels), skip storing KeyPackages while preserving device/KT registration. */
+  acceptKeyPackages?(): boolean
 }
 
 function readTlsVarint(buf: Buffer, offset: number): { len: number; next: number } | null {
@@ -949,38 +971,46 @@ export function openE2eeStore<Ctx>(opts: E2eeStoreOptions<Ctx>) {
               ...(originHint ? { originHint } : {}),
             })
           }
-          const insertKp = db.query(
-            'INSERT INTO e2ee_key_packages (owner_id, device_id, kp_b64, created_at) VALUES (?, ?, ?, ?)',
-          )
-          for (const kp of rawOp.keyPackages) {
-            insertKp.run(callerOwner, rawOp.deviceId, kp, now)
+          const storeKps = opts.acceptKeyPackages ? opts.acceptKeyPackages() : true
+          let remainingKps: number
+          if (storeKps) {
+            const insertKp = db.query(
+              'INSERT INTO e2ee_key_packages (owner_id, device_id, kp_b64, created_at) VALUES (?, ?, ?, ?)',
+            )
+            for (const kp of rawOp.keyPackages) {
+              insertKp.run(callerOwner, rawOp.deviceId, kp, now)
+            }
+            // Enforce bounded FIFO pool per device by pruning oldest rows above E2EE_MAX_KPS_PER_DEVICE.
+            const total = (
+              db
+                .query('SELECT COUNT(*) AS n FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ?')
+                .get(callerOwner, rawOp.deviceId) as { n: number }
+            ).n
+            if (total > E2EE_MAX_KPS_PER_DEVICE) {
+              const overflow = total - E2EE_MAX_KPS_PER_DEVICE
+              db.query(
+                `DELETE FROM e2ee_key_packages WHERE id IN (
+                   SELECT id FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ? ORDER BY id ASC LIMIT ?
+                 )`,
+              ).run(callerOwner, rawOp.deviceId, overflow)
+            }
+            remainingKps = (
+              db
+                .query('SELECT COUNT(*) AS n FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ?')
+                .get(callerOwner, rawOp.deviceId) as { n: number }
+            ).n
+          } else {
+            // Plain Place server with zero encrypted channels: report a satisfied pool so legacy clients
+            // with stale local pins never enter a refill loop while storing zero wasted PQ blobs.
+            remainingKps = E2EE_MAX_KPS_PER_DEVICE
           }
-          // Enforce bounded FIFO pool per device by pruning oldest rows above E2EE_MAX_KPS_PER_DEVICE.
-          const total = (
-            db
-              .query('SELECT COUNT(*) AS n FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ?')
-              .get(callerOwner, rawOp.deviceId) as { n: number }
-          ).n
-          if (total > E2EE_MAX_KPS_PER_DEVICE) {
-            const overflow = total - E2EE_MAX_KPS_PER_DEVICE
-            db.query(
-              `DELETE FROM e2ee_key_packages WHERE id IN (
-                 SELECT id FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ? ORDER BY id ASC LIMIT ?
-               )`,
-            ).run(callerOwner, rawOp.deviceId, overflow)
-          }
-          const remainingKps = (
-            db
-              .query('SELECT COUNT(*) AS n FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ?')
-              .get(callerOwner, rawOp.deviceId) as { n: number }
-          ).n
           // Auto-enroll a newly added (or previously skipped) device into active groups where this
           // owner participates (either via another active device, or in a 1:1 DM where their prior
           // ephemeral/revoked device left only the peer in the group): record durable `'rejoin'`
           // notices so online peers (and this owner's other online devices) immediately Welcome it
           // before sending new messages, and offline peers do the same as soon as they reconnect.
           const newDeviceScopes: { scope: string; owners: string[] }[] = []
-          if (remainingKps > 0) {
+          if (storeKps && remainingKps > 0) {
             const cred = encodeDeviceCredential(callerOwner, rawOp.deviceId)
             const missingFromMembers = db
               .query(

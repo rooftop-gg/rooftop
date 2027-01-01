@@ -587,24 +587,21 @@ pub fn render_live_dock(
             .voice_conn_stats
             .as_ref()
             .and_then(|s| s.packet_loss_pct);
-        let loss_fallback = || {
-            loss_pct
-                .filter(|&l| l >= 1.5)
-                .map(|l| format!("{l:.0}%"))
-                .unwrap_or_else(|| "OK".to_string())
+        let fmt_ping_loss = |ms: Option<u32>, loss: Option<f32>| -> String {
+            let show_loss = loss.filter(|&l| l >= 1.5);
+            match (ms, show_loss) {
+                (Some(ms), Some(l)) => format!("{ms} ms · {l:.0}%"),
+                (Some(ms), None) => format!("{ms} ms"),
+                (None, Some(l)) => format!("{l:.0}%"),
+                (None, None) => "OK".to_string(),
+            }
         };
         let (ping_hex, ping_txt) = if voice_reconnecting {
             (t.amber, w.t("Reconnexion…", "Reconnecting…").to_string())
         } else if loss_pct.is_some_and(|l| l >= 5.0) || rtt_ms.is_some_and(|r| r >= 220) {
-            (
-                t.red_hi,
-                rtt_ms.map(|ms| format!("{ms} ms")).unwrap_or_else(loss_fallback),
-            )
+            (t.red_hi, fmt_ping_loss(rtt_ms, loss_pct))
         } else if loss_pct.is_some_and(|l| l >= 1.5) || rtt_ms.is_some_and(|r| r >= 110) {
-            (
-                t.amber,
-                rtt_ms.map(|ms| format!("{ms} ms")).unwrap_or_else(loss_fallback),
-            )
+            (t.amber, fmt_ping_loss(rtt_ms, loss_pct))
         } else {
             (
                 t.green,

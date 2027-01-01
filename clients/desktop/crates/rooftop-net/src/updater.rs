@@ -2620,12 +2620,33 @@ files:
         let install = &nsi[nsi.find("Section \"Install\"").unwrap()..nsi.find("Section \"Uninstall\"").unwrap()];
         assert_eq!(install.matches("Local\\gg.rooftop.Rooftop.Installing").count(), 1);
         let opens: Vec<usize> = install.match_indices("Exec '\"$INSTDIR\\Rooftop.exe\"'").map(|(at, _)| at).collect();
-        assert_eq!(opens.len(), 2);
+        assert_eq!(opens.len(), 3);
         for at in opens {
             assert!(install[at - 160..at].contains("CloseHandle(p R8)"), "still held before {at}");
         }
         let replaced = install.find("Delete \"$INSTDIR\\$R6\"").unwrap();
         assert!(install[replaced - 260..replaced].contains("/F /IM Rooftop.exe"));
+    }
+
+    #[test]
+    fn windows_installer_stages_binary_atomically_and_renames_locked_exe_aside() {
+        let nsi = include_str!("../../../tools/installer.nsi");
+        let stage_at = nsi.find("File \"/oname=$R9\" \"${BINARY_PATH}\"").expect("stages binary to sibling file before swap");
+        let retry_at = nsi.find("retry_install_exe:").expect("retry label");
+        assert!(stage_at < retry_at, "binary must be staged once before the retry loop");
+        let retry_block = &nsi[retry_at..nsi.find("Delete \"$INSTDIR\\$R6\"").unwrap()];
+        assert!(
+            retry_block.contains("Rename \"$INSTDIR\\Rooftop.exe\" \"$INSTDIR\\$R6.$R5\""),
+            "retry loop must rename locked Rooftop.exe to a unique backup instead of failing on Delete"
+        );
+        assert!(
+            retry_block.contains("Rename \"$INSTDIR\\$R9\" \"$INSTDIR\\Rooftop.exe\""),
+            "retry loop must swap staged binary into place via atomic Rename"
+        );
+        assert!(
+            !retry_block.contains("File \"/oname=Rooftop.exe\""),
+            "retry loop must not decompress directly into Rooftop.exe"
+        );
     }
 
     #[cfg(unix)]

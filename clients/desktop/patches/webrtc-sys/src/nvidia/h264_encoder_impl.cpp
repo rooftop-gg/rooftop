@@ -218,17 +218,22 @@ int32_t NvidiaH264EncoderImpl::InitEncode(
   nv_encode_config_.profileGUID = nv_profile_guid_;
   nv_encode_config_.gopLength = NVENC_INFINITE_GOPLENGTH;
   nv_encode_config_.frameIntervalP = 1;
-  nv_encode_config_.encodeCodecConfig.h264Config.level = nv_enc_level_;
+  // Let NVENC select the minimum compliant H.264 level for (width, height, fps)
+  // so 4K 60/120 fps (Level 5.2 / 6.0) is never rejected by an SDP Level 3.1/5.1 cap.
+  nv_encode_config_.encodeCodecConfig.h264Config.level =
+      NV_ENC_LEVEL_AUTOSELECT;
   nv_encode_config_.encodeCodecConfig.h264Config.idrPeriod =
       NVENC_INFINITE_GOPLENGTH;
   nv_encode_config_.rcParams.version = NV_ENC_RC_PARAMS_VER;
   nv_encode_config_.rcParams.rateControlMode = NV_ENC_PARAMS_RC_CBR;
   nv_encode_config_.rcParams.averageBitRate = configuration_.target_bps;
-  nv_encode_config_.rcParams.vbvBufferSize =
-      (nv_encode_config_.rcParams.averageBitRate *
+  const uint64_t vbv_buffer_size =
+      (static_cast<uint64_t>(nv_encode_config_.rcParams.averageBitRate) *
        nv_initialize_params_.frameRateDen /
        nv_initialize_params_.frameRateNum) *
       5;
+  nv_encode_config_.rcParams.vbvBufferSize = static_cast<uint32_t>(
+      std::min<uint64_t>(vbv_buffer_size, std::numeric_limits<uint32_t>::max()));
   nv_encode_config_.rcParams.vbvInitialDelay =
       nv_encode_config_.rcParams.vbvBufferSize;
 

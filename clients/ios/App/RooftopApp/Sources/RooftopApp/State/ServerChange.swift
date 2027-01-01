@@ -37,14 +37,15 @@ struct ServerRights: Equatable {
     var general = false
     var access = false
     var resetLink = false
+    var roles = false
     var categories = false
     var bans = false
     var hosting = false
     var delete = false
-    /// Roles, emojis, away room or log: set on the web or a computer.
+    /// Emojis, away room or log: set on the web or a computer.
     var elsewhere = false
 
-    var any: Bool { general || categories || bans || hosting || delete }
+    var any: Bool { general || roles || categories || bans || hosting || delete }
 
     init(caps: PlaceCapabilities?, info: ServerInfo, isOwner: Bool = false) {
         hosting = info.standalone == true && isOwner
@@ -52,10 +53,11 @@ struct ServerRights: Equatable {
         general = caps.manageServer
         access = caps.manageServer && info.open != true
         resetLink = caps.manageServer && info.invitation == true
+        roles = caps.manageRoles
         categories = caps.manageChannels
         bans = caps.banMembers || caps.removeMembers
         delete = caps.deleteServer && (info.removable ?? info.invitation ?? false)
-        elsewhere = caps.manageRoles || caps.manageAfk || caps.manageEmojis || caps.viewAuditLog
+        elsewhere = caps.manageAfk || caps.manageEmojis || caps.viewAuditLog
     }
 }
 
@@ -82,6 +84,9 @@ enum ServerChange: Equatable {
     /// `before`: the rooms there were, so that one of the same name does not pass for it.
     case newRoom(RoomDraft, before: Set<String>)
     case renameCategory(id: String, name: String)
+    case createRole(name: String, color: String, hoist: Bool, perms: Int, before: Set<String>)
+    case updateRole(id: String, name: String, color: String, hoist: Bool, perms: Int)
+    case deleteRole(id: String)
     case unban(String)
     /// Made once the server is gone from one's list: its connection alone also drops with the network.
     case delete
@@ -120,6 +125,12 @@ enum ServerChange: Equatable {
             if let category = room.category { asked["categoryId"] = category }
             return asked
         case .renameCategory(let id, let name): return ["t": "category", "op": "rename", "id": id, "name": name]
+        case .createRole(let name, let color, let hoist, let perms, _):
+            return ["t": "role", "op": "create", "name": name, "color": color, "hoist": hoist, "perms": perms, "permsV2": true]
+        case .updateRole(let id, let name, let color, let hoist, let perms):
+            return ["t": "role", "op": "update", "id": id, "name": name, "color": color, "hoist": hoist, "perms": perms, "permsV2": true]
+        case .deleteRole(let id):
+            return ["t": "role", "op": "delete", "id": id]
         case .unban(let member): return ["t": "moderate", "op": "unban", "member": member]
         case .delete: return ["t": "server", "remove": true]
         case .renameRoom(let id, let name): return ["t": "channel", "op": "rename", "id": id, "name": name]
@@ -145,6 +156,12 @@ enum ServerChange: Equatable {
         case .newCategory(let name, let before): return now.categories.contains { $0.name == name && !before.contains($0.id) }
         case .newRoom(let room, let before): return room.made(in: now.channels, before: before) != nil
         case .renameCategory(let id, let name): return now.categories.contains { $0.id == id && $0.name == name }
+        case .createRole(let name, _, _, _, let before):
+            return now.roles.contains { !before.contains($0.id) && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        case .updateRole(let id, let name, let color, let hoist, let perms):
+            return now.roles.contains { $0.id == id && $0.name == name && $0.color.caseInsensitiveCompare(color) == .orderedSame && $0.hoist == hoist && $0.perms == perms }
+        case .deleteRole(let id):
+            return !now.roles.contains { $0.id == id }
         case .unban(let member): return now.members.contains { $0.id == member && $0.banned != true }
         case .delete: return false
         case .renameRoom(_, let name): return room?.name == name

@@ -111,7 +111,7 @@ export function openUsageMetrics(db: Database, boot: number, options: { disabled
   db.query("INSERT OR REPLACE INTO metric_meta VALUES ('enabled', ?)").run(disabled ? 0 : 1)
   const since = (db.query("SELECT value FROM metric_meta WHERE key='since'").get() as {value:number}).value
   db.exec('UPDATE metric_seats SET live=0 WHERE live=1')
-  const seats = new Map<string, { id: number; person: string; room: string; platform: Platform; screen: boolean; camera: boolean | null; at: number; confirmed: boolean }>()
+  const seats = new Map<string, { id: number; person: string; room: string; platform: Platform; screen: boolean; camera: boolean | null; at: number; confirmed: boolean; sid: string | null }>()
   const record = (person: string, platform: string, kind: string, detail: string, at: number) => {
     if (disabled || !eligible(person) || excluded(at)) return
     db.query(`INSERT INTO metric_events VALUES (?,?,?,?,?,?,?) ON CONFLICT(person,platform,kind,detail,minute) DO UPDATE SET first=min(first,excluded.first), last=max(last,excluded.last)`).run(person, platformOf(platform), kind, detail, Math.floor(at/MIN), at, at)
@@ -123,17 +123,57 @@ export function openUsageMetrics(db: Database, boot: number, options: { disabled
     if (at <= seat.at) db.query('DELETE FROM metric_seats WHERE id=?').run(seat.id)
     else db.query('UPDATE metric_seats SET ended=?,live=0 WHERE id=?').run(at,seat.id)
   }
-  const seat = (person: string, room: string, platform: string, screen: boolean, at: number, countActivity = true, camera: boolean | null = null, callType?: 'duo'|'multi') => {
+  const seat = (person: string, room: string, platform: string, screen: boolean, at: number, countActivity = true, camera: boolean | null = null, callType?: 'duo'|'multi', sid: string | null = null) => {
     if (disabled || !eligible(person)) return
-    const p = platformOf(platform), key = person+'\n'+room, prev = seats.get(key)
+    const rawP = platformOf(platform), key = person+'\n'+room, prev = seats.get(key)
     if (!countActivity && prev) return
-    if (prev?.platform === p && prev.screen === screen && prev.camera === camera) { if (countActivity && !prev.confirmed) { if(callType) db.query('UPDATE metric_seats SET context=? WHERE id=?').run(callType,prev.id); prev.confirmed=true; record(person,p,'active','',at) } return }
+    // Never downgrade a known voice seat back to 'unknown' (e.g. transient WS drop during permission recheck).
+    const p: Platform = rawP === 'unknown' && prev && prev.platform !== 'unknown' ? prev.platform : rawP
+    if (prev && sid && !prev.sid) prev.sid = sid
+    if (prev?.platform === p && prev.screen === screen && prev.camera === camera) {
+      if (countActivity && !prev.confirmed) {
+        if (callType) db.query('UPDATE metric_seats SET context=? WHERE id=?').run(callType, prev.id)
+        prev.confirmed = true
+        record(person, p, 'active', '', at)
+      }
+      return
+    }
+    // Upgrade a restart/LiveKit placeholder 'unknown' seat in place once the real client state arrives
+    // (including when camera/screen/sid populate before platform resolves) instead of leaving a phantom 3-4s row.
+    if (prev && prev.platform === 'unknown' && (!prev.confirmed || (p !== 'unknown' && prev.screen === screen && prev.camera === camera))) {
+      const nextContext = callType ?? (room.startsWith('place:') ? 'room' : null)
+      db.query('UPDATE metric_seats SET platform=?, screen=?, camera=?, context=COALESCE(?, context), ended=max(ended,?) WHERE id=?')
+        .run(p, Number(screen), camera === null ? null : Number(camera), nextContext, at, prev.id)
+      prev.platform = p
+      prev.screen = screen
+      prev.camera = camera
+      prev.confirmed = prev.confirmed || countActivity
+      if (sid) prev.sid = sid
+      if (countActivity && p !== 'unknown') record(person, p, 'active', '', at)
+      return
+    }
     if (prev) leave(person,room,at)
     const roomKey = hash(room)
     const context=callType??(room.startsWith('place:')?'room':null)
     const id = Number(db.query('INSERT INTO metric_seats(person,room,platform,screen,started,ended,camera,context) VALUES(?,?,?,?,?,?,?,?)').run(person,roomKey,p,Number(screen),at,at,camera===null?null:Number(camera),context).lastInsertRowid)
-    seats.set(key,{id,person,room,platform:p,screen,camera,at,confirmed:countActivity})
+    seats.set(key,{id,person,room,platform:p,screen,camera,at,confirmed:countActivity,sid})
     if (countActivity && (!prev || prev.platform !== p || prev.at === at)) record(person,p,'active','',at)
+  }
+  const resolveUnknownSession = (person: string, sid: string | null | undefined, platform: string, at: number): boolean => {
+    if (disabled || !sid || !eligible(person)) return false
+    const p = platformOf(platform)
+    if (p === 'unknown') return false
+    let upgraded = false
+    for (const liveSeat of seats.values()) {
+      if (liveSeat.person === person && liveSeat.platform === 'unknown' && liveSeat.sid === sid) {
+        db.query('UPDATE metric_seats SET platform=?, ended=max(ended,?) WHERE id=?').run(p, at, liveSeat.id)
+        liveSeat.platform = p
+        liveSeat.confirmed = true
+        upgraded = true
+      }
+    }
+    if (upgraded) record(person, p, 'active', '', at)
+    return upgraded
   }
   let purged=0
   const tick = (at: number) => {
@@ -306,6 +346,6 @@ export function openUsageMetrics(db: Database, boot: number, options: { disabled
     return {platform,from,to,disabled,coverage:{activePlatform:since,voicePlatform:since,screen:since,camera:activity.coverage,messages:activity.coverage,reactions:activity.coverage},
       users:disabled?[]:[...members].map(([account,m])=>({account,activeDays:m.days.size || null,voiceSeconds:m.voice.length?seconds(m.voice):null,screenSeconds:m.screenKnown?seconds(m.screen):null,cameraSeconds:m.cameraKnown?seconds(m.camera):null,messages:from>=activity.coverage||m.message?m.message:null,reactions:from>=activity.coverage||m.reaction?m.reaction:null}))}
   }
-  return {eligible,record,seat,leave,tick,report,individual,individualReport,close:(at:number)=>{for(const s of [...seats.values()])leave(s.person,s.room,at)},forget:(id:string)=>{individual.forget(id);for(const s of [...seats.values()])if(s.person===id)leave(id,s.room,Date.now());db.query('DELETE FROM metric_events WHERE person=?').run(id);db.query('DELETE FROM metric_seats WHERE person=?').run(id)}}
+  return {eligible,record,seat,resolveUnknownSession,leave,tick,report,individual,individualReport,close:(at:number)=>{for(const s of [...seats.values()])leave(s.person,s.room,at)},forget:(id:string)=>{individual.forget(id);for(const s of [...seats.values()])if(s.person===id)leave(id,s.room,Date.now());db.query('DELETE FROM metric_events WHERE person=?').run(id);db.query('DELETE FROM metric_seats WHERE person=?').run(id)}}
 }
 export type FilteredUsage = ReturnType<ReturnType<typeof openUsageMetrics>['report']>

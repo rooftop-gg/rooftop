@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Le bouton + et les autres boutons de la barre d'écriture sont bien centrés en hauteur.",
+      "en": "The + button and the other buttons of the message bar are now vertically centered.",
+      "es": "El botón + y los demás botones de la barra de escritura ahora están centrados en vertical.",
+      "es-419": "El botón + y los demás botones de la barra de escritura ahora están centrados en vertical.",
+      "pt": "O botão + e os outros botões da barra de mensagem agora estão centralizados na vertical.",
+      "pt-PT": "O botão + e os outros botões da barra de escrita estão agora centrados na vertical.",
+      "de": "Die Plus-Taste und die anderen Tasten der Schreibleiste sind jetzt vertikal zentriert.",
+      "ja": "メッセージ入力欄の+ボタンとほかのボタンが、上下中央に揃うようになりました。",
+      "zh-CN": "消息输入栏的 + 按钮和其他按钮现在已垂直居中。",
+      "zh-TW": "訊息輸入列的 + 按鈕和其他按鈕現在已垂直置中。",
+      "ar": "أصبح زر + وبقية أزرار شريط الكتابة في المنتصف عموديًا."
+    }
+  ]
+}

@@ -775,7 +775,7 @@ fn render_window(
         .shadow_lg()
         .occlude()
         .on_hover(cx.listener({
-            let dock_scope = format!("dm-dock-{id}");
+            let dock_scope = crate::ui::room::dm_dock_hover_scope(slot, id);
             move |this, hovered: &bool, _, cx| {
                 if *hovered
                     && this
@@ -1049,5 +1049,20 @@ mod tests {
         dock.close("b");
         assert_eq!(dock.bubbles, ["a"]);
         assert!(dock.open.is_empty());
+    }
+
+    #[test]
+    fn dock_hover_scope_matches_rendered_message_rows_across_all_slots() {
+        for slot in 0..=2 {
+            let scope = crate::ui::room::dm_dock_hover_scope(slot, "friend-42");
+            let row_scope = format!("{}{}", crate::ui::room::dm_dock_group_prefix(slot), "friend-42");
+            assert_eq!(scope, row_scope, "dock window hover guard must share exact scope with its message rows");
+            assert_ne!(scope, "dm-dock-friend-42", "stale hardcoded prefix would clear every hovered message toolbar");
+        }
+        assert_ne!(
+            crate::ui::room::dm_dock_hover_scope(0, "friend-42"),
+            crate::ui::room::dm_dock_hover_scope(1, "friend-42"),
+            "distinct dock slots keep distinct hover scopes"
+        );
     }
 }

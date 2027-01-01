@@ -90,7 +90,9 @@ pub(super) use format::is_gif_url;
 pub(in crate::ui) use format::{line_cards, line_gif, LineCards};
 use cards::extract_preview_url;
 pub(in crate::ui) use chat_line::OutboxAnnouncer;
-pub(in crate::ui) use chat_column::{ChatColumnCache, jump_to_end_pill, jump_to_end_row, render_dm_dock_thread, render_dock_composer};
+pub(in crate::ui) use chat_column::{ChatColumnCache, dm_dock_hover_scope, jump_to_end_pill, jump_to_end_row, render_dm_dock_thread, render_dock_composer};
+#[cfg(test)]
+pub(in crate::ui) use chat_column::dm_dock_group_prefix;
 pub(in crate::ui) use attachments::render_chat_drop_overlay;
 pub use no_conversation::{FriendsFilter, render_no_conversation};
 #[cfg(test)]

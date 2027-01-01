@@ -85,6 +85,7 @@ export const openPlaceE2ee = (place: Place) => {
         if (sock.data.e2eeDeviceId === deviceId) sock.data.e2eeDeviceId = undefined
       }
     },
+    acceptKeyPackages: () => store.channels().some((c) => c.kind === 'text' && c.encrypted),
     authorizeScope(ws, callerMemberId, scope, target) {
       const ch = store.channel(target)
       if (!ch || ch.kind !== 'text' || !ch.encrypted) return null

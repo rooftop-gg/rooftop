@@ -107,10 +107,15 @@
   }
   html.sober[data-ambiance] #win:not(.login) #lootpanel .lp-empty-crates,
   html.sober[data-ambiance] #win:not(.login) #lootpanel .lp-badge-card,
-  html.sober[data-ambiance] #win:not(.login) #lootpanel .lp-pill {
-    background: rgba(var(--amb-tint-rgb, 11, 10, 20), var(--amb-head-alpha, 0.68));
+  html.sober[data-ambiance] #win:not(.login) #lootpanel .lp-pill,
+  html.sober[data-ambiance] #win:not(.login) .dmnone .dn-list,
+  html.sober[data-ambiance] #win:not(.login) .dmnone .dn-tabs button {
+    background: rgba(var(--amb-tint-rgb, 11, 10, 20), var(--amb-head-alpha, 0.72));
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
+  }
+  html.sober[data-ambiance] #win:not(.login) .dmnone .dn-tabs button[aria-pressed=true] {
+    background: var(--s2);
   }
   html.sober[data-ambiance] #win:not(.login) .talkhead {
     background: rgba(var(--amb-tint-rgb, 11, 10, 20), var(--amb-head-alpha, 0.62));

@@ -88,6 +88,10 @@ public final class AppModel: ObservableObject {
     @Published public var toastMessage: String?
     /// What « Retry » does beside it, when there is something to try again.
     @Published private(set) var toastRetry: (() -> Void)?
+    /// Sticky security alert (e.g. `new_device`) shown in a dedicated banner with direct action to review Devices.
+    @Published public var securityAlertMessage: String?
+    /// Triggers pushing AccountSettingsView from ProfileView when tapping "Review" on a security alert.
+    @Published public var openDevicesFromAlert: Bool = false
     @Published public var wizzPulseCount: Int = 0
     @Published public private(set) var wizzCooldowns: [String: Date] = [:]
     private var wizzCooldownTasks: [String: Task<Void, Never>] = [:]
@@ -431,8 +435,41 @@ public final class AppModel: ObservableObject {
         return activeUnread + otherSpacesUnread
     }
 
+    nonisolated public static func totalServerMentionCount(
+        spaces: [SpaceEntry],
+        activeSlug: String,
+        channelReads: [String: ChannelRead],
+        serverConnected: Bool,
+        isSpaceMuted: (String) -> Bool = { _ in false }
+    ) -> Int {
+        let activeMentions = (serverConnected && !isSpaceMuted(activeSlug))
+            ? channelReads.values.reduce(0) { $0 + max(0, $1.tagged) }
+            : 0
+        let otherSpacesMentions = spaces.reduce(0) { acc, sp in
+            if serverConnected && sp.slug.caseInsensitiveCompare(activeSlug) == .orderedSame {
+                return acc
+            }
+            if isSpaceMuted(sp.slug) {
+                return acc
+            }
+            return acc + max(0, sp.mentions ?? 0)
+        }
+        return activeMentions + otherSpacesMentions
+    }
+
     public var totalUnreadChannels: Int {
         Self.totalServerUnreadCount(
+            spaces: spaces,
+            activeSlug: selectedSpaceSlug,
+            channelReads: countedReads(channelReads),
+            serverConnected: serverConnected,
+            isSpaceMuted: { isSpaceMuted($0) }
+        )
+    }
+
+    /// Server @mentions only (non-muted spaces/channels): drives the red Servers tab badge and app icon badge.
+    public var totalServerMentions: Int {
+        Self.totalServerMentionCount(
             spaces: spaces,
             activeSlug: selectedSpaceSlug,
             channelReads: countedReads(channelReads),
@@ -4354,8 +4391,22 @@ public final class AppModel: ObservableObject {
         if !Self.shouldToastKtAlert(code, isPlace: isPlace, hasHomeE2ee: homeE2ee != nil) {
             return
         }
-        if code != "new_device" { api.reportErrorAsync(whereTag: "ios_e2ee_kt", message: "\(what): \(code)") }
+        if code == "new_device" {
+            securityAlertMessage = l10n.ktAlert(code)
+            return
+        }
+        api.reportErrorAsync(whereTag: "ios_e2ee_kt", message: "\(what): \(code)")
         showToast(l10n.ktAlert(code))
+    }
+
+    public func openDevicesForSecurityAlert() {
+        securityAlertMessage = nil
+        selectedTab = .profile
+        openDevicesFromAlert = true
+    }
+
+    public func dismissSecurityAlert() {
+        securityAlertMessage = nil
     }
 
     internal func applyPlaceE2eeOutcome(_ outcome: E2eeStepOutcome) {
@@ -5333,7 +5384,8 @@ public final class AppModel: ObservableObject {
     }
 
     func updateAppBadge() {
-        let total = totalUnreadDMs + totalUnreadChannels
+        // SOTA signal-to-noise rule: red numeric badges count DMs and server @mentions only (never ordinary chatter).
+        let total = totalUnreadDMs + totalServerMentions
         push.setBadge(total)
         syncWidgetSnapshot()
     }
@@ -6596,6 +6648,7 @@ public final class AppModel: ObservableObject {
         case .roles(let url, let list):
             if url == activeServerURL {
                 roles = list.sorted { $0.position > $1.position }
+                serverToldAnew()
                 persistCurrentSpaceSnapshot()
             }
         case .emojis(let url, let list):

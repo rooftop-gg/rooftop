@@ -166,11 +166,13 @@ export function layoutPart(db: Database, {
       db.query('DELETE FROM reactions WHERE message IN (SELECT id FROM messages WHERE channel = ?)').run(tid)
       db.query('DELETE FROM messages WHERE channel = ?').run(tid)
       db.query('DELETE FROM deleted_messages WHERE channel = ?').run(tid)
+      db.query('DELETE FROM channel_reads WHERE channel = ?').run(tid)
     }
     db.query('DELETE FROM threads WHERE parent_channel = ?').run(id)
     db.query('DELETE FROM reactions WHERE message IN (SELECT id FROM messages WHERE channel = ?)').run(id)
     db.query('DELETE FROM messages WHERE channel = ?').run(id)
     db.query('DELETE FROM deleted_messages WHERE channel = ?').run(id)
+    db.query('DELETE FROM channel_reads WHERE channel = ?').run(id)
     db.query('DELETE FROM room_mods WHERE channel = ?').run(id)
     db.query('DELETE FROM channel_overrides WHERE channel_id = ?').run(id)
     db.query('DELETE FROM room_bans WHERE channel = ?').run(id)

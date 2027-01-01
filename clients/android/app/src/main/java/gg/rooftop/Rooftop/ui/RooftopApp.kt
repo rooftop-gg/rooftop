@@ -448,6 +448,10 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         spaces = ui.spaces,
         roomNotifyPrefs = ui.roomNotifyPrefs,
     )
+    val totalServerMentions = totalVisibleServerMentions(
+        spaces = ui.spaces,
+        roomNotifyPrefs = ui.roomNotifyPrefs,
+    )
 
     Box(
         modifier = Modifier
@@ -517,7 +521,12 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                 onClick = { viewModel.selectTab(MainTab.SERVERS) },
                                 icon = {
                                     BadgedBox(badge = {
-                                        if (totalServerUnread > 0) Badge(containerColor = p.accent) { Text("$totalServerUnread", color = p.accentInk) }
+                                        when {
+                                            totalServerMentions > 0 -> Badge(containerColor = p.red) {
+                                                Text(if (totalServerMentions > 99) "99+" else "$totalServerMentions", color = Color.White)
+                                            }
+                                            totalServerUnread > 0 -> Badge(containerColor = p.t2)
+                                        }
                                     }) {
                                         Icon(Icons.Rounded.Hub, contentDescription = strings.tabServers)
                                     }
@@ -542,18 +551,13 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                 selected = ui.selectedTab == MainTab.PROFILE,
                                 onClick = { viewModel.selectTab(MainTab.PROFILE) },
                                 icon = {
-                                    val crates = ui.inventory?.crates?.count { it.openedAt == null } ?: 0
-                                    BadgedBox(badge = {
-                                        if (crates > 0) Badge(containerColor = p.green) { Text("$crates", color = p.greenInk) }
-                                    }) {
-                                        TabBarUserAvatar(
-                                            name = ui.account.name ?: "Rooftop",
-                                            avatarUrl = MediaUrls.fileUrl(viewModel.http.frontUrl, true, ui.selfAvatar),
-                                            status = ui.selfStatus,
-                                            selected = ui.selectedTab == MainTab.PROFILE,
-                                            contentDescription = strings.tabProfile,
-                                        )
-                                    }
+                                    TabBarUserAvatar(
+                                        name = ui.account.name ?: "Rooftop",
+                                        avatarUrl = MediaUrls.fileUrl(viewModel.http.frontUrl, true, ui.selfAvatar),
+                                        status = ui.selfStatus,
+                                        selected = ui.selectedTab == MainTab.PROFILE,
+                                        contentDescription = strings.tabProfile,
+                                    )
                                 },
                                 label = { Text(strings.tabProfile, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 colors = navColors,

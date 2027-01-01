@@ -1,14 +1,18 @@
 #include "vaapi_h264_encoder_wrapper.h"
+#include "livekit/video_encoder_factory.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <map>
 
 #include "rtc_base/checks.h"
 #include "rtc_base/logging.h"
+#include "third_party/libyuv/include/libyuv/convert.h"
+#include "third_party/libyuv/include/libyuv/planar_functions.h"
 
 #define NAL_REF_IDC_NONE 0
 #define NAL_REF_IDC_LOW 1
@@ -61,17 +65,23 @@ static int upload_surface_yuv(VADisplay va_dpy,
                               int src_fourcc,
                               int src_width,
                               int src_height,
-                              uint8_t* src_Y,
-                              uint8_t* src_U,
-                              uint8_t* src_V) {
+                              const uint8_t* src_Y,
+                              int stride_Y,
+                              const uint8_t* src_U,
+                              int stride_U,
+                              const uint8_t* src_V,
+                              int stride_V) {
   VAImage surface_image;
-  uint8_t *surface_p = NULL, *Y_start = NULL, *U_start = NULL;
-  int Y_pitch = 0, U_pitch = 0, row;
+  uint8_t* surface_p = NULL;
   VAStatus va_status;
+  bool derived = false;
 
   va_status = vaDeriveImage(va_dpy, surface_id, &surface_image);
-  if (va_status != VA_STATUS_SUCCESS) {
-    // If the driver does not support vaDeriveImage, create a new image.
+  if (va_status == VA_STATUS_SUCCESS) {
+    derived = true;
+  } else {
+    // If the driver does not support vaDeriveImage, create a staging image and
+    // push it via vaPutImage after copying the planes.
     va_status = vaCreateImage(va_dpy, &kImageFormatI420, src_width, src_height,
                               &surface_image);
     if (va_status != VA_STATUS_SUCCESS) {
@@ -80,59 +90,74 @@ static int upload_surface_yuv(VADisplay va_dpy,
     }
   }
 
-  vaMapBuffer(va_dpy, surface_image.buf, (void**)&surface_p);
-  assert(VA_STATUS_SUCCESS == va_status);
-
-  Y_start = surface_p;
-  Y_pitch = surface_image.pitches[0];
-  switch (surface_image.format.fourcc) {
-    case VA_FOURCC_NV12:
-      U_start = (unsigned char*)surface_p + surface_image.offsets[1];
-      U_pitch = surface_image.pitches[1];
-      break;
-    case VA_FOURCC_I420:
-      U_start = (unsigned char*)surface_p + surface_image.offsets[1];
-      U_pitch = surface_image.pitches[1];
-      break;
-    case VA_FOURCC_YV12:
-      U_start = (unsigned char*)surface_p + surface_image.offsets[2];
-      U_pitch = surface_image.pitches[2];
-      break;
-    case VA_FOURCC_YUY2:
-      U_start = surface_p + 1;
-      U_pitch = surface_image.pitches[0];
-      break;
-    default:
-      assert(0);
+  va_status = vaMapBuffer(va_dpy, surface_image.buf, (void**)&surface_p);
+  if (va_status != VA_STATUS_SUCCESS || !surface_p) {
+    RTC_LOG(LS_ERROR) << "vaMapBuffer failed with status " << va_status;
+    vaDestroyImage(va_dpy, surface_image.image_id);
+    return -1;
   }
 
-  /* copy Y plane */
-  for (row = 0; row < src_height; row++) {
-    uint8_t* Y_row = Y_start + row * Y_pitch;
-    memcpy(Y_row, src_Y + row * src_width, src_width);
-  }
-  for (row = 0; row < src_height / 2; row++) {
-    uint8_t* U_row = U_start + row * U_pitch;
-    uint8_t *u_ptr = NULL, *v_ptr = NULL;
-    int j;
-    if (src_fourcc == VA_FOURCC_NV12) {
-      memcpy(U_row, src_U + row * src_width, src_width);
-      break;
-    } else if (src_fourcc == VA_FOURCC_I420) {
-      u_ptr = src_U + row * (src_width / 2);
-      v_ptr = src_V + row * (src_width / 2);
-    } else if (src_fourcc == VA_FOURCC_YV12) {
-      v_ptr = src_U + row * (src_width / 2);
-      u_ptr = src_V + row * (src_width / 2);
+  uint8_t* dst_y = surface_p + surface_image.offsets[0];
+  int dst_y_pitch = static_cast<int>(surface_image.pitches[0]);
+
+  if (src_fourcc == VA_FOURCC_I420 &&
+      surface_image.format.fourcc == VA_FOURCC_NV12) {
+    uint8_t* dst_uv = surface_p + surface_image.offsets[1];
+    int dst_uv_pitch = static_cast<int>(surface_image.pitches[1]);
+    libyuv::I420ToNV12(src_Y, stride_Y, src_U, stride_U, src_V, stride_V,
+                       dst_y, dst_y_pitch, dst_uv, dst_uv_pitch, src_width,
+                       src_height);
+  } else if (src_fourcc == VA_FOURCC_I420 &&
+             surface_image.format.fourcc == VA_FOURCC_I420) {
+    uint8_t* dst_u = surface_p + surface_image.offsets[1];
+    uint8_t* dst_v = surface_p + surface_image.offsets[2];
+    libyuv::I420Copy(src_Y, stride_Y, src_U, stride_U, src_V, stride_V, dst_y,
+                     dst_y_pitch, dst_u, static_cast<int>(surface_image.pitches[1]),
+                     dst_v, static_cast<int>(surface_image.pitches[2]),
+                     src_width, src_height);
+  } else if (src_fourcc == VA_FOURCC_I420 &&
+             surface_image.format.fourcc == VA_FOURCC_YV12) {
+    uint8_t* dst_v = surface_p + surface_image.offsets[1];
+    uint8_t* dst_u = surface_p + surface_image.offsets[2];
+    libyuv::I420Copy(src_Y, stride_Y, src_U, stride_U, src_V, stride_V, dst_y,
+                     dst_y_pitch, dst_u, static_cast<int>(surface_image.pitches[2]),
+                     dst_v, static_cast<int>(surface_image.pitches[1]),
+                     src_width, src_height);
+  } else {
+    uint8_t* U_start = surface_p + surface_image.offsets[1];
+    int U_pitch = static_cast<int>(surface_image.pitches[1]);
+    for (int row = 0; row < src_height; row++) {
+      memcpy(dst_y + row * dst_y_pitch, src_Y + row * stride_Y, src_width);
     }
-    if ((src_fourcc == VA_FOURCC_I420) || (src_fourcc == VA_FOURCC_YV12)) {
-      for (j = 0; j < src_width / 2; j++) {
-        U_row[2 * j] = u_ptr[j];
-        U_row[2 * j + 1] = v_ptr[j];
+    for (int row = 0; row < src_height / 2; row++) {
+      uint8_t* U_row = U_start + row * U_pitch;
+      if (src_fourcc == VA_FOURCC_NV12) {
+        memcpy(U_row, src_U + row * stride_U, src_width);
+      } else {
+        const uint8_t* u_ptr = (src_fourcc == VA_FOURCC_YV12)
+                                   ? (src_V + row * stride_V)
+                                   : (src_U + row * stride_U);
+        const uint8_t* v_ptr = (src_fourcc == VA_FOURCC_YV12)
+                                   ? (src_U + row * stride_U)
+                                   : (src_V + row * stride_V);
+        for (int j = 0; j < src_width / 2; j++) {
+          U_row[2 * j] = u_ptr[j];
+          U_row[2 * j + 1] = v_ptr[j];
+        }
       }
     }
   }
+
   vaUnmapBuffer(va_dpy, surface_image.buf);
+  if (!derived) {
+    va_status = vaPutImage(va_dpy, surface_id, surface_image.image_id, 0, 0,
+                           src_width, src_height, 0, 0, src_width, src_height);
+    if (va_status != VA_STATUS_SUCCESS) {
+      RTC_LOG(LS_ERROR) << "vaPutImage failed with status " << va_status;
+      vaDestroyImage(va_dpy, surface_image.image_id);
+      return -1;
+    }
+  }
   vaDestroyImage(va_dpy, surface_image.image_id);
 
   return 0;
@@ -993,7 +1018,8 @@ static int setup_encode(VA264Context* context) {
   va_status = vaCreateSurfaces(context->va_dpy, VA_RT_FORMAT_YUV420,
                                context->frame_width_mbaligned,
                                context->frame_height_mbaligned,
-                               &context->src_surface[0], SURFACE_NUM, NULL, 0);
+                               &context->src_surface[0], SRC_SURFACE_NUM, NULL,
+                               0);
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaCreateSurfaces failed va_status = " << va_status;
     return -1;
@@ -1003,24 +1029,26 @@ static int setup_encode(VA264Context* context) {
   va_status = vaCreateSurfaces(context->va_dpy, VA_RT_FORMAT_YUV420,
                                context->frame_width_mbaligned,
                                context->frame_height_mbaligned,
-                               &context->ref_surface[0], SURFACE_NUM, NULL, 0);
+                               &context->ref_surface[0], REF_SURFACE_NUM, NULL,
+                               0);
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaCreateSurfaces failed va_status = " << va_status;
     return -1;
   }
 
-  tmp_surfaceid = new VASurfaceID[2 * SURFACE_NUM];
+  constexpr int total_surfaces = SRC_SURFACE_NUM + REF_SURFACE_NUM;
+  tmp_surfaceid = new VASurfaceID[total_surfaces];
   assert(tmp_surfaceid);
   memcpy(tmp_surfaceid, context->src_surface,
-         SURFACE_NUM * sizeof(VASurfaceID));
-  memcpy(tmp_surfaceid + SURFACE_NUM, context->ref_surface,
-         SURFACE_NUM * sizeof(VASurfaceID));
+         SRC_SURFACE_NUM * sizeof(VASurfaceID));
+  memcpy(tmp_surfaceid + SRC_SURFACE_NUM, context->ref_surface,
+         REF_SURFACE_NUM * sizeof(VASurfaceID));
 
   /* Create a context for this encode pipe */
   va_status = vaCreateContext(
       context->va_dpy, context->config_id, context->frame_width_mbaligned,
       context->frame_height_mbaligned, VA_PROGRESSIVE, tmp_surfaceid,
-      2 * SURFACE_NUM, &context->context_id);
+      total_surfaces, &context->context_id);
 
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaCreateContext failed va_status = " << va_status;
@@ -1030,11 +1058,17 @@ static int setup_encode(VA264Context* context) {
 
   delete[] tmp_surfaceid;
 
-  codedbuf_size =
-      (context->frame_width_mbaligned * context->frame_height_mbaligned * 400) /
-      (16 * 16);
+  // Size the single synchronous coded bitstream buffer to at least 1 MB and up
+  // to half the raw luma byte size (4.1 MB at 4K) — ample for high-bitrate IDR
+  // frames without burning >200 MB of VRAM on 16 unused coded buffers.
+  const uint64_t luma_pixels =
+      static_cast<uint64_t>(context->frame_width_mbaligned) *
+      static_cast<uint64_t>(context->frame_height_mbaligned);
+  codedbuf_size = static_cast<int>(
+      std::clamp<uint64_t>(luma_pixels / 2, 1024 * 1024, 8 * 1024 * 1024));
+  context->coded_buf_size = static_cast<uint32_t>(codedbuf_size);
 
-  for (i = 0; i < SURFACE_NUM; i++) {
+  for (i = 0; i < CODED_BUF_NUM; i++) {
     /* Coded buffers are created once and reused. All other VA buffers are
      * created per frame and destroyed after vaEndPicture() (see
      * release_frame_param_bufs).
@@ -1256,12 +1290,14 @@ static void release_frame_param_bufs(VA264Context* context) {
 }
 
 static int render_sequence(VA264Context* context) {
-  VABufferID seq_param_buf, rc_param_buf, misc_param_tmpbuf, render_id[2];
+  VABufferID seq_param_buf;
   VAStatus va_status;
-  VAEncMiscParameterBuffer *misc_param, *misc_param_tmp;
-  VAEncMiscParameterRateControl* misc_rate_ctrl;
 
-  context->seq_param.level_idc = 41 /*SH_LEVEL_3*/;
+  const uint32_t fps = static_cast<uint32_t>(
+      context->config.frame_rate > 0 ? context->config.frame_rate : 30);
+  context->seq_param.level_idc = livekit_ffi::RequiredH264LevelIdc(
+      static_cast<uint32_t>(context->frame_width_mbaligned),
+      static_cast<uint32_t>(context->frame_height_mbaligned), fps);
   context->seq_param.picture_width_in_mbs = context->frame_width_mbaligned / 16;
   context->seq_param.picture_height_in_mbs =
       context->frame_height_mbaligned / 16;
@@ -1273,9 +1309,9 @@ static int render_sequence(VA264Context* context) {
 
   context->seq_param.max_num_ref_frames = num_ref_frames;
   context->seq_param.seq_fields.bits.frame_mbs_only_flag = 1;
-  context->seq_param.time_scale = 900;
+  context->seq_param.time_scale = fps * 2;
   context->seq_param.num_units_in_tick =
-      15; /* Tc = num_units_in_tick / time_sacle */
+      1; /* Tc = num_units_in_tick / time_scale (frame_rate = time_scale / (2 * num_units_in_tick)) */
   context->seq_param.seq_fields.bits.log2_max_pic_order_cnt_lsb_minus4 =
       Log2MaxPicOrderCntLsb - 4;
   context->seq_param.seq_fields.bits.log2_max_frame_num_minus4 =
@@ -1305,33 +1341,8 @@ static int render_sequence(VA264Context* context) {
   }
   track_frame_param_buf(context, seq_param_buf);
 
-  va_status = vaCreateBuffer(
-      context->va_dpy, context->context_id, VAEncMiscParameterBufferType,
-      sizeof(VAEncMiscParameterBuffer) + sizeof(VAEncMiscParameterRateControl),
-      1, NULL, &rc_param_buf);
-  if (va_status != VA_STATUS_SUCCESS) {
-    RTC_LOG(LS_ERROR) << "vaCreateBuffer failed va_status = " << va_status;
-    return -1;
-  }
-  track_frame_param_buf(context, rc_param_buf);
-
-  vaMapBuffer(context->va_dpy, rc_param_buf, (void**)&misc_param);
-  misc_param->type = VAEncMiscParameterTypeRateControl;
-  misc_rate_ctrl = (VAEncMiscParameterRateControl*)misc_param->data;
-  memset(misc_rate_ctrl, 0, sizeof(*misc_rate_ctrl));
-  misc_rate_ctrl->bits_per_second = context->config.bitrate;
-  misc_rate_ctrl->target_percentage = 66;
-  misc_rate_ctrl->window_size = 1000;
-  misc_rate_ctrl->initial_qp = context->config.initial_qp;
-  misc_rate_ctrl->min_qp = context->config.minimal_qp;
-  misc_rate_ctrl->basic_unit_size = 0;
-  vaUnmapBuffer(context->va_dpy, rc_param_buf);
-
-  render_id[0] = seq_param_buf;
-  render_id[1] = rc_param_buf;
-
   va_status =
-      vaRenderPicture(context->va_dpy, context->context_id, &render_id[0], 2);
+      vaRenderPicture(context->va_dpy, context->context_id, &seq_param_buf, 1);
 
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaRenderPicture failed va_status = " << va_status;
@@ -1354,16 +1365,77 @@ static std::string frametype_to_string(int ftype) {
   return "Unknown";
 }
 
+static int render_rate_control(VA264Context* context) {
+  VABufferID rc_param_buf = VA_INVALID_ID;
+  VABufferID fr_param_buf = VA_INVALID_ID;
+  VAEncMiscParameterBuffer* misc_param = NULL;
+  VAStatus va_status;
+
+  va_status = vaCreateBuffer(
+      context->va_dpy, context->context_id, VAEncMiscParameterBufferType,
+      sizeof(VAEncMiscParameterBuffer) + sizeof(VAEncMiscParameterRateControl),
+      1, NULL, &rc_param_buf);
+  if (va_status != VA_STATUS_SUCCESS) {
+    RTC_LOG(LS_ERROR) << "vaCreateBuffer(RC) failed va_status = " << va_status;
+    return -1;
+  }
+  track_frame_param_buf(context, rc_param_buf);
+
+  vaMapBuffer(context->va_dpy, rc_param_buf, (void**)&misc_param);
+  misc_param->type = VAEncMiscParameterTypeRateControl;
+  auto* misc_rate_ctrl =
+      reinterpret_cast<VAEncMiscParameterRateControl*>(misc_param->data);
+  memset(misc_rate_ctrl, 0, sizeof(*misc_rate_ctrl));
+  misc_rate_ctrl->bits_per_second = context->config.bitrate;
+  misc_rate_ctrl->target_percentage = 90;
+  misc_rate_ctrl->window_size = 1000;
+  misc_rate_ctrl->initial_qp = context->config.initial_qp;
+  misc_rate_ctrl->min_qp = context->config.minimal_qp;
+  misc_rate_ctrl->basic_unit_size = 0;
+  vaUnmapBuffer(context->va_dpy, rc_param_buf);
+
+  va_status = vaCreateBuffer(
+      context->va_dpy, context->context_id, VAEncMiscParameterBufferType,
+      sizeof(VAEncMiscParameterBuffer) + sizeof(VAEncMiscParameterFrameRate), 1,
+      NULL, &fr_param_buf);
+  if (va_status != VA_STATUS_SUCCESS) {
+    RTC_LOG(LS_ERROR) << "vaCreateBuffer(FR) failed va_status = " << va_status;
+    return -1;
+  }
+  track_frame_param_buf(context, fr_param_buf);
+
+  vaMapBuffer(context->va_dpy, fr_param_buf, (void**)&misc_param);
+  misc_param->type = VAEncMiscParameterTypeFrameRate;
+  auto* misc_fr =
+      reinterpret_cast<VAEncMiscParameterFrameRate*>(misc_param->data);
+  memset(misc_fr, 0, sizeof(*misc_fr));
+  misc_fr->framerate =
+      static_cast<uint32_t>(context->config.frame_rate > 0
+                                ? context->config.frame_rate
+                                : 30);
+  vaUnmapBuffer(context->va_dpy, fr_param_buf);
+
+  VABufferID render_id[2] = {rc_param_buf, fr_param_buf};
+  va_status =
+      vaRenderPicture(context->va_dpy, context->context_id, render_id, 2);
+  if (va_status != VA_STATUS_SUCCESS) {
+    RTC_LOG(LS_ERROR) << "vaRenderPicture(RC/FR) failed va_status = "
+                      << va_status;
+    return -1;
+  }
+  context->rates_dirty = false;
+  return 0;
+}
+
 static int calc_poc(VA264Context* context, int pic_order_cnt_lsb) {
-  static int PicOrderCntMsb_ref = 0, pic_order_cnt_lsb_ref = 0;
   int prevPicOrderCntMsb, prevPicOrderCntLsb;
   int PicOrderCntMsb, TopFieldOrderCnt;
 
   if (context->current_frame_type == FRAME_IDR)
     prevPicOrderCntMsb = prevPicOrderCntLsb = 0;
   else {
-    prevPicOrderCntMsb = PicOrderCntMsb_ref;
-    prevPicOrderCntLsb = pic_order_cnt_lsb_ref;
+    prevPicOrderCntMsb = context->pic_order_cnt_msb_ref;
+    prevPicOrderCntLsb = context->pic_order_cnt_lsb_ref;
   }
 
   if ((pic_order_cnt_lsb < prevPicOrderCntLsb) &&
@@ -1380,8 +1452,8 @@ static int calc_poc(VA264Context* context, int pic_order_cnt_lsb) {
   TopFieldOrderCnt = PicOrderCntMsb + pic_order_cnt_lsb;
 
   if (context->current_frame_type != FRAME_B) {
-    PicOrderCntMsb_ref = PicOrderCntMsb;
-    pic_order_cnt_lsb_ref = pic_order_cnt_lsb;
+    context->pic_order_cnt_msb_ref = PicOrderCntMsb;
+    context->pic_order_cnt_lsb_ref = pic_order_cnt_lsb;
   }
 
   return TopFieldOrderCnt;
@@ -1393,7 +1465,7 @@ static int render_picture(VA264Context* context) {
   int i = 0;
 
   context->pic_param.CurrPic.picture_id =
-      context->ref_surface[(context->current_frame_display % SURFACE_NUM)];
+      context->ref_surface[(context->current_frame_display % REF_SURFACE_NUM)];
   context->pic_param.CurrPic.frame_idx = context->current_frame_num;
   context->pic_param.CurrPic.flags = 0;
   context->pic_param.CurrPic.TopFieldOrderCnt = calc_poc(
@@ -1419,7 +1491,7 @@ static int render_picture(VA264Context* context) {
   context->pic_param.pic_fields.bits.deblocking_filter_control_present_flag = 1;
   context->pic_param.frame_num = context->current_frame_num;
   context->pic_param.coded_buf =
-      context->coded_buf[(context->current_frame_display % SURFACE_NUM)];
+      context->coded_buf[(context->current_frame_display % CODED_BUF_NUM)];
   context->pic_param.last_picture =
       0;  // (context->current_frame_encoding == frame_count);
   context->pic_param.pic_init_qp = context->config.initial_qp;
@@ -1674,9 +1746,13 @@ static void reset_context(VA264Context* context) {
   context->context_id = VA_INVALID_ID;
   context->requested_entrypoint = -1;
   context->selected_entrypoint = -1;
-  for (int i = 0; i < SURFACE_NUM; ++i) {
+  for (int i = 0; i < SRC_SURFACE_NUM; ++i) {
     context->src_surface[i] = VA_INVALID_SURFACE;
+  }
+  for (int i = 0; i < REF_SURFACE_NUM; ++i) {
     context->ref_surface[i] = VA_INVALID_SURFACE;
+  }
+  for (int i = 0; i < CODED_BUF_NUM; ++i) {
     context->coded_buf[i] = VA_INVALID_ID;
   }
 }
@@ -1695,7 +1771,7 @@ void VaapiH264EncoderWrapper::Destroy() {
   // Release VAAPI resources in reverse initialization order.
   if (context_->va_dpy) {
     release_frame_param_bufs(context_.get());
-    for (int i = 0; i < SURFACE_NUM; ++i) {
+    for (int i = 0; i < CODED_BUF_NUM; ++i) {
       if (context_->coded_buf[i] != VA_INVALID_ID) {
         vaDestroyBuffer(context_->va_dpy, context_->coded_buf[i]);
       }
@@ -1705,11 +1781,11 @@ void VaapiH264EncoderWrapper::Destroy() {
     }
     if (context_->src_surface[0] != VA_INVALID_SURFACE) {
       vaDestroySurfaces(context_->va_dpy, &context_->src_surface[0],
-                        SURFACE_NUM);
+                        SRC_SURFACE_NUM);
     }
     if (context_->ref_surface[0] != VA_INVALID_SURFACE) {
       vaDestroySurfaces(context_->va_dpy, &context_->ref_surface[0],
-                        SURFACE_NUM);
+                        REF_SURFACE_NUM);
     }
     if (context_->config_id != VA_INVALID_ID) {
       vaDestroyConfig(context_->va_dpy, context_->config_id);
@@ -1741,7 +1817,9 @@ bool VaapiH264EncoderWrapper::Initialize(int width,
   // Release any previous or partially initialized encoder before reinitializing.
   Destroy();
 
-  context_->config.h264_entropy_mode = 1;  // cabac
+  context_->config.h264_entropy_mode =
+      (profile == VAProfileH264ConstrainedBaseline) ? ENTROPY_MODE_CAVLC
+                                                    : ENTROPY_MODE_CABAC;
   context_->config.frame_width = width;
   context_->config.frame_height = height;
   context_->config.frame_rate = frame_rate;
@@ -1825,8 +1903,11 @@ bool VaapiH264EncoderWrapper::Initialize(int width,
 
 bool VaapiH264EncoderWrapper::Encode(int fourcc,
                                      const uint8_t* y,
+                                     int stride_y,
                                      const uint8_t* u,
+                                     int stride_u,
                                      const uint8_t* v,
+                                     int stride_v,
                                      bool forceIDR,
                                      std::vector<uint8_t>& encoded) {
   if (forceIDR) {
@@ -1837,10 +1918,10 @@ bool VaapiH264EncoderWrapper::Encode(int fourcc,
 
   uint8_t* output = context_->encoded_buffer;
   VASurfaceID surface =
-      context_->src_surface[context_->current_frame_encoding % SURFACE_NUM];
+      context_->src_surface[context_->current_frame_encoding % SRC_SURFACE_NUM];
   int retv = upload_surface_yuv(
       context_->va_dpy, surface, fourcc, context_->config.frame_width,
-      context_->config.frame_height, (uint8_t*)y, (uint8_t*)u, (uint8_t*)v);
+      context_->config.frame_height, y, stride_y, u, stride_u, v, stride_v);
 
   if (retv != 0) {
     RTC_LOG(LS_ERROR) << "Failed to upload surface";
@@ -1858,9 +1939,10 @@ bool VaapiH264EncoderWrapper::Encode(int fourcc,
     context_->current_idr_display = context_->current_frame_display;
   }
 
-  VAStatus va_status = vaBeginPicture(
-      context_->va_dpy, context_->context_id,
-      context_->src_surface[(context_->current_frame_display % SURFACE_NUM)]);
+  VASurfaceID encode_surface =
+      context_->src_surface[context_->current_frame_display % SRC_SURFACE_NUM];
+  VAStatus va_status =
+      vaBeginPicture(context_->va_dpy, context_->context_id, encode_surface);
 
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaBeginPicture failed va_status = " << va_status;
@@ -1870,12 +1952,16 @@ bool VaapiH264EncoderWrapper::Encode(int fourcc,
   // render sequence and picture parameters
   if (context_->current_frame_type == FRAME_IDR) {
     render_sequence(context_.get());
+    render_rate_control(context_.get());
     render_picture(context_.get());
     if (context_->h264_packedheader) {
       render_packedsequence(context_.get());
       render_packedpicture(context_.get());
     }
   } else {
+    if (context_->rates_dirty) {
+      render_rate_control(context_.get());
+    }
     render_picture(context_.get());
   }
   render_slice(context_.get());
@@ -1890,9 +1976,7 @@ bool VaapiH264EncoderWrapper::Encode(int fourcc,
     RTC_LOG(LS_ERROR) << "vaEndPicture failed va_status = " << va_status;
     return false;
   }
-  va_status = vaSyncSurface(
-      context_->va_dpy,
-      context_->src_surface[context_->current_frame_display % SURFACE_NUM]);
+  va_status = vaSyncSurface(context_->va_dpy, encode_surface);
 
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaSyncSurface failed va_status = " << va_status;
@@ -1900,24 +1984,26 @@ bool VaapiH264EncoderWrapper::Encode(int fourcc,
   }
   VACodedBufferSegment* buf_list = NULL;
   uint32_t coded_size = 0;
+  VABufferID coded_buf_id =
+      context_->coded_buf[context_->current_frame_display % CODED_BUF_NUM];
 
-  va_status = vaMapBuffer(
-      context_->va_dpy,
-      context_->coded_buf[context_->current_frame_display % SURFACE_NUM],
-      (void**)(&buf_list));
+  va_status = vaMapBuffer(context_->va_dpy, coded_buf_id, (void**)(&buf_list));
   if (va_status != VA_STATUS_SUCCESS) {
     RTC_LOG(LS_ERROR) << "vaMapBuffer failed va_status = " << va_status;
     return false;
   }
+  const uint32_t max_output =
+      static_cast<uint32_t>(context_->frame_width_mbaligned) *
+      static_cast<uint32_t>(context_->frame_height_mbaligned) * 3;
   while (buf_list != NULL) {
-    memcpy(&output[coded_size], buf_list->buf, buf_list->size);
-    coded_size += buf_list->size;
+    const uint32_t copy_len =
+        std::min<uint32_t>(buf_list->size, max_output - coded_size);
+    memcpy(&output[coded_size], buf_list->buf, copy_len);
+    coded_size += copy_len;
     buf_list = (VACodedBufferSegment*)buf_list->next;
   }
 
-  vaUnmapBuffer(
-      context_->va_dpy,
-      context_->coded_buf[context_->current_frame_display % SURFACE_NUM]);
+  vaUnmapBuffer(context_->va_dpy, coded_buf_id);
 
   update_ReferenceFrames(context_.get());
 

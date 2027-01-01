@@ -416,7 +416,12 @@ export function openUsage(folder: string, at = Date.now(), options: UsageOptions
   const usage = {
     metrics,
     platformForSession, versionForSession,
-    metricSeat(person: string, room: string, platform: string, screen: boolean, now = Date.now(), version = '?', camera: boolean | null = null, callType?: 'duo'|'multi') { metrics.seat(person, room, platform, screen, now, true, camera, callType); metricVoiceDevice.set(person,{platform:platformOf(platform),version:version.slice(0,16)||'?'}) },
+    metricSeat(person: string, room: string, platform: string, screen: boolean, now = Date.now(), version = '?', camera: boolean | null = null, callType?: 'duo'|'multi', sid?: string | null) {
+      metrics.seat(person, room, platform, screen, now, true, camera, callType, sid ?? null)
+      const p = platformOf(platform)
+      const prevDev = metricVoiceDevice.get(person)
+      if (p !== 'unknown' || !prevDev) metricVoiceDevice.set(person, { platform: p, version: version.slice(0, 16) || '?' })
+    },
     metricAction(person: string, platform: string, kind: CountKind, key: string, now = Date.now()) { metrics.individual.action(person,platform,kind,key,now) },
     individualReport(platform: import('./usage-metrics').MetricPlatform, from: number, to = Date.now(), historical: import('./usage-metrics').HistoricalActivity[] = []) { return metrics.individualReport(platform,from,to,historical) },
     metricActivity(person: string, platform: string, now = Date.now()) { metrics.record(person, platform, 'active', '', now) },
@@ -487,7 +492,13 @@ export function openUsage(folder: string, at = Date.now(), options: UsageOptions
     /** An account opened the app, in this version, on this platform. */
     appDay(account: string, version: string, platform: string, now = Date.now(), sid?: string | null, metricPlatform = platform): void {
       if (ours(account)) return
-      if (sid) metricDevices.set(account+'\n'+sid, { platform: metricPlatform, version:version.slice(0,16)||'?', at: now })
+      if (sid) {
+        const cleanVer = version.slice(0, 16) || '?'
+        metricDevices.set(account + '\n' + sid, { platform: metricPlatform, version: cleanVer, at: now })
+        if (metrics.resolveUnknownSession(account, sid, metricPlatform, now) && metricVoiceDevice.get(account)?.platform === 'unknown') {
+          metricVoiceDevice.set(account, { platform: platformOf(metricPlatform), version: cleanVer })
+        }
+      }
       metrics.record(account, metricPlatform, 'active', '', now)
       metrics.record(account, metricPlatform, 'app', version.slice(0,16) || '?', now)
       const device = { version: version.slice(0, 16) || '?', platform: platform.slice(0, 24) || '?' }

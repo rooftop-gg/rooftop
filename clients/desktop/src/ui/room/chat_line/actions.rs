@@ -532,7 +532,8 @@ pub(in super::super) fn message_hover_actions(
                     cx.notify();
                 }))
         })
-        .child(
+        .child({
+            let at = at.clone();
             icon_button(SharedString::from(format!("mact-react-{mid}")), 28., icon("smile-plus", 15., t.c(t.t2)), t.c(t.s3))
                 .transitions(motion::tr_btn)
                 .tip_button(w.t("Réagir", "Add reaction"), t)
@@ -540,9 +541,9 @@ pub(in super::super) fn message_hover_actions(
                     cx.stop_propagation();
                     this.clear_hovered_msg();
                     this.react_target = Some((is_dm, react_target_id.clone(), mid));
-                    this.open_picker_board_at(&At::Main, BoardTab::Emoji, Some(ev.position()), cx);
-                })),
-        )
+                    this.open_picker_board_at(&at, BoardTab::Emoji, Some(ev.position()), cx);
+                }))
+        })
         .when(
             !narrow
                 && !m.text.trim().is_empty()

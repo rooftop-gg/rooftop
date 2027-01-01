@@ -81,6 +81,10 @@ struct ActiveCall {
     e2ee: Arc<Mutex<Option<e2ee::VoiceE2eeEngine>>>,
     pending_screen: Option<PendingScreenShare>,
     pending_camera: Option<PendingCamera>,
+    /// Latest `"watch"` peer list deferred until voice E2EE keys are installed (replayed once ready, never stale duplicates).
+    pending_watching: Option<Vec<String>>,
+    /// Deferred topic-deduplicated room signals (e.g. recording notice) queued until voice E2EE keys are installed.
+    pending_signals: Vec<(String, serde_json::Value)>,
     watched: Arc<Mutex<HashSet<String>>>,
     hidden_video: Arc<Mutex<(bool, HashSet<String>)>>,
     watched_resync: Arc<tokio::sync::Notify>,
@@ -486,6 +490,10 @@ impl MediaTask {
                     if dc {
                         call.pending_camera = None;
                     }
+                    if e2ee_degraded {
+                        call.pending_watching = None;
+                        call.pending_signals.clear();
+                    }
                     (ds, dc, call.room.local_participant().identity().0)
                 }
                 None => return,
@@ -503,10 +511,21 @@ impl MediaTask {
             }
             return;
         }
-        let (pending_screen, pending_camera) = match self.active.as_mut() {
-            Some(call) => (call.pending_screen.take(), call.pending_camera.take()),
+        let (pending_screen, pending_camera, pending_watching, pending_signals) = match self.active.as_mut() {
+            Some(call) => (
+                call.pending_screen.take(),
+                call.pending_camera.take(),
+                call.pending_watching.take(),
+                std::mem::take(&mut call.pending_signals),
+            ),
             None => return,
         };
+        if let Some(watching) = pending_watching {
+            self.broadcast_watching(watching);
+        }
+        for (topic, payload) in pending_signals {
+            self.send_signal(topic, payload);
+        }
         if let Some(s) = pending_screen {
             self.start_screen_share(
                 s.target_id,

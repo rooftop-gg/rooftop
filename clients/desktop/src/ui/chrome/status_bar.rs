@@ -35,9 +35,14 @@ pub fn render_status_bar(
                 } else {
                     format!("En appel · {count}")
                 };
+                let voice_ms = app
+                    .voice_conn_stats
+                    .as_ref()
+                    .and_then(|s| s.rtt_ms)
+                    .or(app.latency_ms);
                 if weak_link {
                     Some(format!("{base} · {}", w.t("liaison faible", "weak link")))
-                } else if let Some(ms) = app.latency_ms {
+                } else if let Some(ms) = voice_ms {
                     Some(format!("{base} · {ms} ms"))
                 } else {
                     Some(base)
@@ -57,9 +62,14 @@ pub fn render_status_bar(
                         }
                     })
                     .unwrap_or_else(|| w.t("En vocal", "In voice").to_string());
+                let voice_ms = app
+                    .voice_conn_stats
+                    .as_ref()
+                    .and_then(|s| s.rtt_ms)
+                    .or(app.latency_ms);
                 if weak_link {
                     Some(format!("{rname} · {}", w.t("liaison faible", "weak link")))
-                } else if let Some(ms) = app.latency_ms {
+                } else if let Some(ms) = voice_ms {
                     Some(format!("{rname} · {ms} ms"))
                 } else {
                     Some(rname)

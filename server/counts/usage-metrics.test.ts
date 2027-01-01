@@ -226,3 +226,36 @@ test('legacy Hub counts only recognised human accounts and a pre-collection post
   expect(u.metrics.report('android','7d',boot+2*MINUTE,history).values?.silentHub).toBe(1)
  }finally{u.close(boot+3*MINUTE)}
 }))
+
+test('server restart restores upgrade unknown seats in place without leaving phantom short unknown rows',()=>fixture(folder=>{
+ const u=openUsage(folder,base)
+ try {
+  // 1. Server restart restores an active voice participant before their WebSocket reconnects.
+  u.enter('alice','place:hub/talk',base)
+  // 4 seconds later, client reconnects and reports desktop platform.
+  u.metricSeat('alice','place:hub/talk','desktop',false,base+4_000,'3991',false,undefined,'sid-desk')
+  // A transient WS drop (unknown UA/sid) must never downgrade the confirmed desktop seat back to unknown.
+  u.metricSeat('alice','place:hub/talk','unknown',false,base+2*MINUTE,'?',false,undefined,null)
+  u.leave('alice','place:hub/talk',base+10*MINUTE)
+
+  // 2. Web caller reconnects place WS before Home WS registers sid -> appDay upgrades the exact sid only.
+  u.enter('bob','place:hub/talk',base)
+  u.metricSeat('bob','place:hub/talk','unknown',false,base+3_000,'?',false,undefined,'sid-web')
+  // A different device opening on Android must NOT hijack Bob's Web voice seat.
+  u.appDay('bob','3991','android',base+4_000,'sid-phone','android')
+  // Bob's matching Web session registers on Home WS 1s later -> upgrades his seat in place.
+  u.appDay('bob','3991','web',base+5_000,'sid-web','web')
+  u.leave('bob','place:hub/talk',base+10*MINUTE)
+
+  const db=new (require('bun:sqlite').Database)(join(folder,'usage.db'),{readonly:true})
+  const rows=db.query('SELECT person, platform, started, ended FROM metric_seats ORDER BY id').all() as {person:string;platform:string;started:number;ended:number}[]
+  db.close()
+  expect(rows).toEqual([
+   {person:'alice',platform:'desktop',started:base,ended:base+10*MINUTE},
+   {person:'bob',platform:'web',started:base,ended:base+10*MINUTE},
+  ])
+  expect(u.metrics.report('desktop','24h',base+11*MINUTE).values?.minutes).toBe(10)
+  expect(u.metrics.report('web','24h',base+11*MINUTE).values?.minutes).toBe(10)
+  expect(u.metrics.report('android','24h',base+11*MINUTE).values?.minutes).toBe(0)
+ }finally{u.close(base+12*MINUTE)}
+}))

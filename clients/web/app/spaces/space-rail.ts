@@ -5,7 +5,7 @@ import { shouldShowLootRailIcon } from '../../../../shared/badges'
 import { type SpaceFolder, type SpaceShows, spaceFolderShows } from '../../../../shared/space-folders'
 import type { Member } from '../../../../shared/protocol'
 import { memberDisplayRole, roleDisplayName } from '../../../../shared/roles'
-import { botBadgeEl, early26BadgeEl, o4bBadgeEl, roleBadgeEl, teamBadgeEl, werewolfBadgeEl } from '../../roles-ui'
+import { botBadgeEl, early26BadgeEl, memberListRoleBadgeEl, o4bBadgeEl, teamBadgeEl, werewolfBadgeEl } from '../../roles-ui'
 import { icon } from '../../icons'
 import { glyphButton } from '../../buttons'
 import { setEmojiText } from '../../runtime/emoji-sprites'
@@ -13,6 +13,7 @@ import { adaptTextColor } from '../../../../shared/profiles'
 import { lang, t } from '../../words'
 import { $, addresses, kept, make, net, voice, voiceNet } from '../core'
 import { shell } from '../shell'
+import { MEMBER_ROW_PX, MEMBER_ROWS, measureMembers, membersWindow } from './members-window'
 import {
   applySurfaceScroll,
   captureSurfaceScroll,
@@ -344,11 +345,9 @@ export function paintSpaceRail(visible: boolean): void {
   }
 }
 
-/** Rows built at a time: two screens of the tallest monitor (2160 px of 44 px rows is 49). */
-const MEMBER_ROWS = 100
-const MEMBER_ROW_PX = 44
-let memberRows = MEMBER_ROWS
 let memberRowsOf = ''
+/** Gone up to rows not built: the next paint starts at this one at most, so it always gets closer to the top. */
+let membersFromAtMost = Infinity
 let moreMembers: IntersectionObserver | null = null
 let membersScrollWired = false
 
@@ -418,8 +417,8 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
   }
   host.dataset.scrollScope = serverScope
   const targetMemberScroll = serverScope ? enterSurfaceScroll('members', serverScope) : 0
-  // Another server, or back at the top: the first rows are enough again.
-  if (memberRowsOf !== net.base || targetMemberScroll < host.clientHeight) memberRows = MEMBER_ROWS
+  // Only what is around the rows in sight is built again. Another server: its own rows are not measured yet.
+  const measured = memberRowsOf === net.base ? measureMembers(host) : null
   memberRowsOf = net.base
   moreMembers?.disconnect()
   moreMembers = null
@@ -459,9 +458,26 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
     return sec
   })
   const everyone = groups.flatMap(({ items, off }, i) => items.map((m) => ({ m, off, sec: heads[i]! })))
+  const { pitch, gap } = measured ?? { pitch: MEMBER_ROW_PX, gap: 0 }
+  const around = measured ? membersWindow(targetMemberScroll, groups.map(({ items }) => items.length), measured) : { from: 0, to: MEMBER_ROWS }
+  const from = Math.min(around.from, membersFromAtMost)
+  membersFromAtMost = Infinity
+  // The rows above keep their exact place, group by group: nothing moves under the eyes.
+  const above: HTMLElement[] = []
+  let start = 0
+  groups.forEach(({ items }, i) => {
+    const skipped = Math.min(items.length, from - start)
+    start += items.length
+    if (skipped <= 0) return
+    const hole = make('div', 'mp-rest')
+    hole.style.height = `${skipped * pitch - gap}px`
+    heads[i]!.append(hole)
+    nodes.push(heads[i]!)
+    above.push(hole)
+  })
   // Holds the place of the rows not built yet, so the scrollbar says how long the list is.
   const rest = make('div', 'mp-rest')
-  let built = 0
+  let built = from
   const build = (upTo: number): void => {
     for (const { m, off, sec } of everyone.slice(built, upTo)) {
       const disp = dispOf(m)
@@ -479,9 +495,7 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
       if (m.bot) nr.append(botBadgeEl())
       if (m.rooftopTeam && trustedServer) nr.append(teamBadgeEl())
       if (!off) {
-        const badge = roleBadgeEl(disp)
-        // The owner's star, as on the desktop app.
-        if (badge && disp.icon === 'crown') badge.innerHTML = icon('star')
+        const badge = memberListRoleBadgeEl(disp)
         if (badge) nr.append(badge)
         if (m.early26) nr.append(early26BadgeEl('hover', row))
         if (m.o4b) nr.append(o4bBadgeEl('hover', row))
@@ -506,23 +520,33 @@ export function paintMembersPanel(visible: boolean, overlay = false, roomBans?: 
       sec.append(row)
     }
     built = Math.min(upTo, everyone.length)
-    rest.style.height = `${(everyone.length - built) * MEMBER_ROW_PX}px`
+    rest.style.height = `${(everyone.length - built) * pitch}px`
   }
-  build(memberRows)
+  build(around.to)
   if (built < everyone.length) nodes.push(rest)
   host.replaceChildren(...nodes)
   applySurfaceScroll(host, targetMemberScroll)
-  if (built >= everyone.length) return
+  if (built >= everyone.length && !above.length) return
   const observer = new IntersectionObserver((seen) => {
-    if (!seen.some((one) => one.isIntersecting)) return
-    memberRows = built + MEMBER_ROWS
-    build(memberRows)
+    const near = seen.filter((one) => one.isIntersecting)
+    if (near.some((one) => one.target !== rest)) {
+      // Going back up: the list is built again around where one is now, and the keyboard stays on its row.
+      const held = host.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined
+      membersFromAtMost = Math.max(0, from - MEMBER_ROWS)
+      sidebarState.membersPanelSig = ''
+      paintMembersPanel(true, overlay, roomBans)
+      if (held) host.querySelector<HTMLElement>(`.mp-row[data-id="${CSS.escape(held)}"]`)?.focus({ preventScroll: true })
+      return
+    }
+    if (!near.length) return
+    build(built + MEMBER_ROWS)
     observer.unobserve(rest)
     // Asked again: still in sight after a long jump, it goes on with the next rows.
     if (built < everyone.length) observer.observe(rest)
     else rest.remove()
   }, { root: host, rootMargin: '100% 0px' })
-  observer.observe(rest)
+  if (built < everyone.length) observer.observe(rest)
+  for (const hole of above) observer.observe(hole)
   moreMembers = observer
 }
 export const LAST_ROOM = 'rooftop.lastRoom'

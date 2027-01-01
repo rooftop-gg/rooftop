@@ -41,6 +41,9 @@ struct HardwareLayer {
   uint32_t kbps;
 };
 
+// Minimum H.264 Annex A level_idc (41=4.1 .. 62=6.2) that accommodates width x height @ fps.
+uint8_t RequiredH264LevelIdc(uint32_t width, uint32_t height, uint32_t fps);
+
 class VideoEncoderFactory : public webrtc::VideoEncoderFactory {
   class InternalFactory : public webrtc::VideoEncoderFactory {
    public:

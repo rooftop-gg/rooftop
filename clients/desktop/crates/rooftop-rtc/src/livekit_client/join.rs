@@ -529,6 +529,8 @@ impl MediaTask {
             e2ee: e2ee_shared,
             pending_screen: None,
             pending_camera: None,
+            pending_watching: None,
+            pending_signals: Vec::new(),
             watched: watched_shared,
             hidden_video: hidden_video_shared,
             watched_resync,

@@ -269,3 +269,56 @@ test('Web watching stage clears #talkhead and lays out speaker pills cleanly abo
   expect(companionCss).toContain('margin-bottom: 68px')
   expect(companionCss).toContain('.roomstage > .stage-body')
 })
+
+test('Feedback Wave 3: grouped text frames, clean member role badges, Web Friends card, E2EE data gate, mobile roles & quiet badges', () => {
+  // 1. Continuation messages keep chosen text decorations on Desktop and Web (matching iOS & Android)
+  const desktopWords = read('clients/desktop/src/ui/room/chat_line/words.rs')
+  expect(desktopWords).not.toContain('style_view,\n        !follows,')
+  const webMsgText = read('clients/web/app/chat/message-text.ts')
+  expect(webMsgText).toContain('showFrames: true')
+  expect(webMsgText).not.toContain('showFrames: Boolean(head)')
+
+  // 2. Member list removes duplicate Admin shield and redundant hoisted role pills while keeping Owner star & Guest pill
+  const desktopMembers = read('clients/desktop/src/ui/sidebar/members.rs')
+  expect(desktopMembers).toContain('mp-owner-badge-')
+  expect(desktopMembers).not.toContain('disp.icon == "shield"')
+  expect(desktopMembers).toContain('!dimmed && disp.id == "guest"')
+  const webRolesUi = read('clients/web/roles-ui.ts')
+  expect(webRolesUi).toContain('export function memberListRoleBadgeEl')
+  const webRail = read('clients/web/app/spaces/space-rail.ts')
+  expect(webRail).toContain('memberListRoleBadgeEl(disp)')
+
+  // 3. Web Friends directory (.dmnone .dn-list) has a card surface matching /list both with and without Ambiance
+  const friendsCss = read('clients/web/app/friends/friends.css')
+  expect(friendsCss).toContain('border: 1px solid var(--hairline-strong); background: var(--s1)')
+  const ambiancesCss = read('clients/web/app/shell/ambiances.css')
+  expect(ambiancesCss).toContain('.dmnone .dn-list')
+
+  // 4. Desktop RTC defers watch/signal data packets until voice E2EE is ready and status bar prefers voice RTT
+  const rtcData = read('clients/desktop/crates/rooftop-rtc/src/livekit_client/data.rs')
+  expect(rtcData).toContain('self.e2ee_blocks_plaintext_publish()')
+  expect(rtcData).toContain('call.pending_watching = Some(watching)')
+  const statusBar = read('clients/desktop/src/ui/chrome/status_bar.rs')
+  expect(statusBar).toContain('.voice_conn_stats')
+  const liveDock = read('clients/desktop/src/ui/chrome/live_dock.rs')
+  expect(liveDock).toContain('format!("{ms} ms · {l:.0}%")')
+
+  // 5. Mobile dark-theme custom room icons get deterministic neutral contrast backing plate
+  const iosCommon = read('clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Common/CommonComponents.swift')
+  expect(iosCommon).toContain('Color(hex: 0x666A73)')
+  const androidCommon = read('clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/components/CommonComponents.kt')
+  expect(androidCommon).toContain('Color(0xFF666A73)')
+
+  // 6. Mobile servers support native role creation & moderation permissions
+  const iosRoles = read('clients/ios/App/RooftopApp/Sources/RooftopApp/Views/Servers/ServerRolesView.swift')
+  expect(iosRoles).toContain('struct ServerRolesView')
+  const androidRoles = read('clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/screens/ServerRolesScreen.kt')
+  expect(androidRoles).toContain('fun ServerRolesScreen')
+
+  // 7. Mobile unread badges count mentions + DMs for red numbers (no noisy Server/Profile red spam) and iOS new_device uses security banner
+  const iosRoot = read('clients/ios/App/RooftopApp/Sources/RooftopApp/Views/RootView.swift')
+  expect(iosRoot).toContain('.badge(app.totalServerMentions)')
+  expect(iosRoot).toContain('securityAlertBanner')
+  const androidApp = read('clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/RooftopApp.kt')
+  expect(androidApp).toContain('totalVisibleServerMentions')
+})

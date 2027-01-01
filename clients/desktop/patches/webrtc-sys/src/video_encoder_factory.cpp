@@ -906,6 +906,21 @@ std::unique_ptr<webrtc::VideoEncoder> VideoEncoderFactory::Create(
   return encoder;
 }
 
+uint8_t RequiredH264LevelIdc(uint32_t width, uint32_t height, uint32_t fps) {
+  const uint64_t mb_w = (static_cast<uint64_t>(width) + 15) / 16;
+  const uint64_t mb_h = (static_cast<uint64_t>(height) + 15) / 16;
+  const uint64_t mb_frame = mb_w * mb_h;
+  const uint64_t mb_sec = mb_frame * std::max<uint32_t>(1, fps);
+  // ITU-T H.264 Annex A Table A-1 (MaxFS & MaxMBPS) from 4.1 up to 6.2.
+  if (mb_frame <= 8192 && mb_sec <= 245760) return 41;     // 4.1: up to 1080p30
+  if (mb_frame <= 8704 && mb_sec <= 522240) return 42;     // 4.2: up to 1080p60
+  if (mb_frame <= 22080 && mb_sec <= 589824) return 50;    // 5.0
+  if (mb_frame <= 36864 && mb_sec <= 983040) return 51;    // 5.1: up to 4K30 / 1440p60
+  if (mb_frame <= 36864 && mb_sec <= 2073600) return 52;   // 5.2: up to 4K60 / 1440p120
+  if (mb_frame <= 139264 && mb_sec <= 4177920) return 60;  // 6.0: up to 4K120
+  return 62;                                               // 6.2: up to 8K120 / 4K240
+}
+
 // Rooftop: the encoder the Hardware backend would give, and never another one.
 std::unique_ptr<webrtc::VideoEncoder>
 VideoEncoderFactory::InternalFactory::CreateHardware(
@@ -918,10 +933,10 @@ VideoEncoderFactory::InternalFactory::CreateHardware(
     for (const auto& format : backend_factory.factory->GetSupportedFormats()) {
       if (!IsSameCodecName(format.name, codec)) continue;
       webrtc::SdpVideoFormat asked = format;
-      // Level 5.1, which a call agrees on: at the 3.1 some lists carry, a card
-      // rightly refuses anything above 720p.
+      // Level 5.2 (highest enum value in WebRTC's H264Level): at 3.1/5.1 some cards
+      // refuse 1440p/4K high-fps layers while NVENC/VAAPI auto-select up to 6.0+.
       if (asked.parameters.count("profile-level-id")) {
-        asked.parameters["profile-level-id"] = "42e033";
+        asked.parameters["profile-level-id"] = "42e034";
       }
       if (auto encoder = backend_factory.factory->Create(env, asked)) {
         return encoder;
@@ -987,4 +1002,10 @@ extern "C" bool rooftop_hardware_opens(const char* codec,
                                        const livekit_ffi::HardwareLayer* layers,
                                        size_t count) {
   return livekit_ffi::VideoEncoderFactory::HardwareOpens(codec, layers, count);
+}
+
+extern "C" uint8_t rooftop_required_h264_level_idc(uint32_t width,
+                                                   uint32_t height,
+                                                   uint32_t fps) {
+  return livekit_ffi::RequiredH264LevelIdc(width, height, fps);
 }

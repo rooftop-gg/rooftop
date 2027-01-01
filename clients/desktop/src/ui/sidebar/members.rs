@@ -625,25 +625,21 @@ pub fn render_members_panel(
                                                     )
                                                 })
                                                 .when(!dimmed && disp.icon == "crown", |el| {
-                                                    el.child(icon(
-                                                        "star",
-                                                        11.,
-                                                        role_color(disp.color_rgb, &disp.color_hex),
-                                                    ))
+                                                    let owner_tip = w.t("Propriétaire du serveur", "Server owner");
+                                                    el.child(
+                                                        div()
+                                                            .id(SharedString::from(format!("mp-owner-badge-{}", m.id)))
+                                                            .role(gpui::Role::Label)
+                                                            .aria_label(owner_tip)
+                                                            .tooltip(tooltip_pill(owner_tip, t))
+                                                            .child(icon(
+                                                                "star",
+                                                                11.,
+                                                                role_color(disp.color_rgb, &disp.color_hex),
+                                                            )),
+                                                    )
                                                 })
-                                                .when(!dimmed && disp.icon == "shield", |el| {
-                                                    el.child(icon(
-                                                        "shield",
-                                                        11.,
-                                                        role_color(disp.color_rgb, &disp.color_hex),
-                                                    ))
-                                                })
-                                                .when(!dimmed && disp.icon.is_empty() && !disp.badge.is_empty(), |el| {
-                                                    let label = if disp.id == "guest" {
-                                                        w.t("INVITÉ", "GUEST").to_string()
-                                                    } else {
-                                                        disp.badge.clone()
-                                                    };
+                                                .when(!dimmed && disp.id == "guest", |el| {
                                                     el.child(
                                                         div()
                                                             .px(px(4.))
@@ -658,7 +654,7 @@ pub fn render_members_panel(
                                                                 disp.color_rgb,
                                                                 &disp.color_hex,
                                                             ))
-                                                            .child(label),
+                                                            .child(w.t("INVITÉ", "GUEST")),
                                                     )
                                                 })
                                                 .when_some(early26_img.zip(early26_id), |el, (im, badge_id)| {

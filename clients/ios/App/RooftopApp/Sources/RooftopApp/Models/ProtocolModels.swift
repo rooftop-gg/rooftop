@@ -846,6 +846,30 @@ public struct Role: Codable, Identifiable, Equatable, Sendable {
     public let isDefault: Bool?
     public let isSystem: Bool?
 
+    public init(
+        id: String,
+        name: String,
+        color: String = "#9CA3AF",
+        badge: String? = nil,
+        icon: String? = nil,
+        position: Int = 0,
+        hoist: Bool = false,
+        perms: Int = 0,
+        isDefault: Bool? = nil,
+        isSystem: Bool? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.color = color
+        self.badge = badge
+        self.icon = icon
+        self.position = position
+        self.hoist = hoist
+        self.perms = perms
+        self.isDefault = isDefault
+        self.isSystem = isSystem
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? c.decode(String.self, forKey: .id)) ?? ""

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -102,7 +103,7 @@ internal data class Writing(
 
 /**
  * Everything about a server that is set on a phone, on one page: the same parts, in the same order, as the iPhone's
- * (`ServerSettingsView.swift`). Each shows with its right alone. Roles, emojis, away room and log are on the web and the desktop.
+ * (`ServerSettingsView.swift`). Each shows with its right alone. Emojis, away room and log are on the web and the desktop.
  */
 @Composable
 fun ServerSettingsScreen(
@@ -124,6 +125,17 @@ fun ServerSettingsScreen(
     LaunchedEffect(space.baseUrl, rights.any) { if (space.baseUrl != opened || !rights.any) onBack() }
 
     val mainScrollState = rememberScrollState()
+    var rolesOpen by remember { mutableStateOf(false) }
+    if (rolesOpen && rights.roles) {
+        ServerRolesScreen(
+            space = space,
+            strings = strings,
+            onBack = { rolesOpen = false },
+            onChange = onChange,
+            onSay = onSay,
+        )
+        return
+    }
     var hostingPage by remember { mutableStateOf<HostingSubPage?>(null) }
     val activeHostingPage = hostingPage
     if (activeHostingPage != null && rights.hosting && hostingActions != null) {
@@ -216,6 +228,16 @@ fun ServerSettingsScreen(
                 })
                 if (mayShare && rights.resetLink) Rule()
                 if (rights.resetLink) IconRow(Icons.Rounded.Refresh, words.resetLink, enabled = !busy) { ask(ServerChange.NewLink(space.inviteCode)) }
+            }
+
+            if (rights.roles) {
+                val isFr = strings == gg.rooftop.Rooftop.ui.i18n.FrStrings
+                Part(if (isFr) "Rôles" else "Roles") {
+                    IconRow(
+                        Icons.Rounded.Security,
+                        if (isFr) "Gérer les rôles et permissions (${space.roles.size})" else "Manage roles & permissions (${space.roles.size})",
+                    ) { rolesOpen = true }
+                }
             }
 
             if (rights.categories) Part(words.categories) {

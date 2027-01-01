@@ -226,7 +226,7 @@ public struct RooftopRootView: View {
                 .tabItem {
                     Label(app.l10n.tabServers, systemImage: "globe")
                 }
-                .badge(app.totalUnreadChannels)
+                .badge(app.totalServerMentions)
                 .tag(AppTab.servers)
 
             MessagesView()
@@ -242,7 +242,7 @@ public struct RooftopRootView: View {
                         .renderingMode(.original)
                     Text(app.l10n.tabProfile)
                 }
-                .badge(app.inventory.unopenedCount)
+                .badge(app.securityAlertMessage != nil ? "!" : nil)
                 .tag(AppTab.profile)
         }
         .onAppear { syncProfileTabAvatar() }
@@ -376,10 +376,15 @@ private struct RootTopOverlays: View {
             } else if app.account.signedIn && !app.isBootstrapping && app.appUpdateStatus.showSoftBanner {
                 softUpdateBanner(app.appUpdateStatus)
             }
+            if let alert = app.securityAlertMessage {
+                securityAlertBanner(alert)
+            }
             if let toast = app.toastMessage {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     Text(toast)
                         .font(.ui(.subheadline, .medium))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 10)
                     if app.toastRetry != nil {
                         Button { app.retryFromToast() } label: {
@@ -392,18 +397,78 @@ private struct RootTopOverlays: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .foregroundColor(.white)
+                .foregroundColor(palette.textPrimary)
                 .padding(.horizontal, 16)
-                .background(Color.black.opacity(0.84), in: Capsule())
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(palette.surfaceElevated)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(palette.border, lineWidth: 1)
+                        )
+                )
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .padding(.top, 8)
+        .padding(.top, 10)
         .padding(.horizontal, 16)
         .animation(.spring(response: 0.3), value: app.toastMessage)
+        .animation(.spring(response: 0.3), value: app.securityAlertMessage)
         .animation(.spring(response: 0.3), value: app.incomingRing)
         .animation(.spring(response: 0.3), value: app.appUpdateStatus.showSoftBanner)
+    }
+
+    private func securityAlertBanner(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(palette.warning)
+                    .padding(.top, 2)
+                Text(message)
+                    .font(.ui(.subheadline, .medium))
+                    .foregroundColor(palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    app.dismissSecurityAlert()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(palette.textMuted)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.l10n.t("Fermer l'alerte", "Dismiss alert"))
+            }
+            HStack {
+                Spacer()
+                Button {
+                    app.openDevicesForSecurityAlert()
+                } label: {
+                    Text(app.l10n.t("Vérifier mes appareils", "Review my devices"))
+                        .font(.ui(.footnote, .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(palette.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.surfaceElevated)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(palette.warning.opacity(0.6), lineWidth: 1)
+                )
+        )
+        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     private func incomingCallBanner(_ ring: IncomingRing) -> some View {

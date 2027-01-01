@@ -43,7 +43,8 @@ pub(in super::super) fn add_message_words(
         m.persona.as_ref(),
         surfaces,
         style_view,
-        !follows,
+        // Keep chosen text frame decorations on grouped continuation messages too (matches iOS & Android).
+        true,
         inline_edited,
         is_dm && fold_toggle.is_none(),
         selection_scope,

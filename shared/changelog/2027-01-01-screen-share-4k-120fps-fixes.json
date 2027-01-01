@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Le partage d'écran en 4K à 120 images par seconde reste fluide sans bloquer ta carte graphique.",
+      "en": "4K 120 fps screen sharing stays smooth without stalling your graphics card.",
+      "es": "Compartir pantalla en 4K a 120 fps se mantiene fluido sin bloquear tu tarjeta gráfica.",
+      "es-419": "Compartir pantalla en 4K a 120 fps se mantiene fluido sin trabar tu tarjeta gráfica.",
+      "pt": "O compartilhamento de tela em 4K a 120 fps continua fluido sem travar sua placa de vídeo.",
+      "pt-PT": "A partilha de ecrã em 4K a 120 fps mantém-se fluida sem bloquear a tua placa gráfica.",
+      "de": "Bildschirmfreigabe in 4K mit 120 Bildern pro Sekunde läuft flüssig, ohne die Grafikkarte auszubremsen.",
+      "ja": "4K・120fpsの画面共有がグラフィックボードを詰まらせず滑らかに続きます。",
+      "zh-CN": "4K 120 帧屏幕共享保持流畅，不再卡住显卡。",
+      "zh-TW": "4K 120 幀螢幕分享保持流暢，不再卡住顯示卡。",
+      "ar": "تبقى مشاركة الشاشة بدقة 4K وبمعدل 120 إطاراً في الثانية سلسة من دون تجميد بطاقة الرسومات."
+    },
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Passer en 1440p ou en 4K pendant un partage d'écran augmente maintenant vraiment la netteté.",
+      "en": "Switching up to 1440p or 4K during a screen share now actually sharpens the picture.",
+      "es": "Subir a 1440p o 4K durante una pantalla compartida ahora sí mejora la nitidez de la imagen.",
+      "es-419": "Subir a 1440p o 4K durante una pantalla compartida ahora sí mejora la nitidez de la imagen.",
+      "pt": "Subir para 1440p ou 4K durante um compartilhamento de tela agora realmente aumenta a nitidez.",
+      "pt-PT": "Subir para 1440p ou 4K durante uma partilha de ecrã agora aumenta mesmo a nitidez da imagem.",
+      "de": "Das Hochschalten auf 1440p oder 4K während einer Bildschirmfreigabe macht das Bild jetzt wirklich schärfer.",
+      "ja": "画面共有の途中で1440pや4Kへ切り替えたとき、画質がすぐ鮮明になるようになりました。",
+      "zh-CN": "在屏幕共享中途切换到 1440p 或 4K 时，画面现在会立刻变得更清晰。",
+      "zh-TW": "在螢幕分享途中切換到 1440p 或 4K 時，畫面現在會立刻變得更清晰。",
+      "ar": "الترقية إلى 1440p أو 4K أثناء مشاركة الشاشة تجعل الصورة أكثر وضوحاً فعلياً الآن."
+    }
+  ]
+}
