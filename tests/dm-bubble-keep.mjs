@@ -79,6 +79,7 @@ try {
   await page.press(say('Ben'), 'Control+b')
   await plus('Ben', 'style')
   await page.locator('.stylev2-rhythm button', { hasText: /Dégradé|Gradient/ }).click()
+  await page.locator('.stylev2-tab', { hasText: /Signes|Signs/ }).click()
   await page.locator('.stylev2-sign-in').first().fill('«')
   await page.screenshot({ path: join(shots, '02-style.png') })
   const worn = await page.evaluate((sel) => { const foot = document.querySelector(sel); const [layer, field] = [foot.querySelector('.draft-style-layer'), foot.querySelector('.say-input')].map((one) => one.getBoundingClientRect()); return { words: foot.querySelector('.draft-style-layer').textContent, sign: foot.querySelector('.composer-frame-open').textContent, off: Math.max(Math.abs(layer.x - field.x), Math.abs(layer.y - field.y), Math.abs(layer.width - field.width)) } }, `${box('Ben')} .say`)
