@@ -40,7 +40,7 @@ use pw::{
         pod::{Object, Pod, Value, serialize::PodSerializer},
         utils::{Direction, SpaTypes},
     },
-    stream::{StreamBox, StreamFlags, StreamState},
+    stream::{StreamBox, StreamFlags, StreamRc, StreamState},
     types::ObjectType,
 };
 

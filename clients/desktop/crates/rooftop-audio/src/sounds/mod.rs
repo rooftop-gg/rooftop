@@ -576,6 +576,14 @@ impl SoundPlayer {
         self.soundbox_clips.lock().clear();
     }
 
+    /// Whether a cue, a Soundbox clip, the sound of a message or the radio plays or is about to.
+    pub(crate) fn has_something_to_play(&self) -> bool {
+        !self.cue_queue.lock().is_empty()
+            || self.is_soundbox_playing()
+            || self.clip_state.lock().playing
+            || self.radio.is_on()
+    }
+
     /// True while at least one Soundbox clip is actively playing locally.
     pub fn is_soundbox_playing(&self) -> bool {
         !self.soundbox_clips.lock().is_empty()

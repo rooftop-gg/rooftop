@@ -3,6 +3,7 @@
 mod blocks;
 mod fallback;
 mod health;
+pub(crate) mod rest;
 
 use cpal::{
     BufferSize, SampleFormat, SupportedStreamConfig, SupportedStreamConfigRange,
@@ -26,6 +27,7 @@ use crate::audio::{
 use blocks::SpeakerBlocks;
 use fallback::find_working_fallback_output_device;
 use health::{OutputHealthTracker, PlayoutLog};
+use rest::{SpeakerRest, Turn};
 
 /// Handle for the always-on output playback thread; guarantees clean WASAPI/CoreAudio
 /// stream teardown (`IAudioClient::Stop` + drop) before process exit.
@@ -78,6 +80,9 @@ pub fn start_global_output(shared: Arc<AudioShared>) -> GlobalOutputHandle {
         .ok();
     GlobalOutputHandle { stop, thread }
 }
+
+/// Where a stopped `cpal` stream was seen to start again at once. Not tried on macOS; Linux mostly plays by PipeWire.
+const CPAL_RESTS: bool = cfg!(target_os = "windows");
 
 const SPEAKER_RETRY_MIN_MS: u64 = 250;
 const SPEAKER_RETRY_MAX_MS: u64 = 4_000;
@@ -460,7 +465,7 @@ impl Speaker {
                     "speaker opened device='{}' rate={rate} ch={channels} fmt={format:?} buf={block:?}",
                     out.name
                 ));
-                stalled = self.watch(&out, &beat, &mut heard);
+                stalled = self.watch(&out, &stream, &beat, &mut heard);
                 drop(stream);
                 *self.shared.active_output_name.lock() = None;
                 self.shared.active_output_rate_hz.store(0, Ordering::Release);
@@ -522,13 +527,33 @@ impl Speaker {
     }
 
     /// Stays until the speaker fails or another one must be used. True when it stalled.
-    fn watch(&mut self, out: &Output, beat: &Heartbeat, heard: &mut bool) -> bool {
+    fn watch(&mut self, out: &Output, stream: &cpal::Stream, beat: &Heartbeat, heard: &mut bool) -> bool {
+        let mut rest = SpeakerRest::default();
         let mut last_check = Instant::now();
         let mut playout = PlayoutLog::new(&self.shared);
         let mut last_healthy_wall = SystemTime::now();
         let mut last_healthy_mono = Instant::now();
         let mut recent_tick_jump_ms: Option<u64> = None;
         while self.is_current() && !beat.has_failed() {
+            if *heard && CPAL_RESTS {
+                match rest.turn(self.shared.has_something_to_play(), Instant::now()) {
+                    Some(Turn::Rest) if stream.pause().is_err() => rest.refused(),
+                    Some(Turn::Play) => {
+                        // A headset plugged in meanwhile: the first sound goes to it, not to the old one.
+                        if self.is_another_due(out) {
+                            break;
+                        }
+                        if stream.play().is_err() {
+                            return true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if rest.is_resting() {
+                // No block is asked for, and that is no stall.
+                beat.beat();
+            }
             let healthy_now = beat.has_beaten() && beat.silent_ms() < 1_000;
             if !*heard && beat.has_beaten() {
                 *heard = true;
@@ -569,7 +594,8 @@ impl Speaker {
                 }
                 return true;
             }
-            if last_check.elapsed() >= Duration::from_secs(1) {
+            // At rest, the system is asked less often: it is asked again before the first sound.
+            if last_check.elapsed() >= Duration::from_secs(if rest.is_resting() { 5 } else { 1 }) {
                 last_check = Instant::now();
                 if self.is_another_due(out) {
                     break;

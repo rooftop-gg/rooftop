@@ -1,5 +1,6 @@
 //! The speaker stream.
 use super::*;
+use crate::audio::speaker_rest::{SpeakerRest, Turn};
 
 /// Run Rooftop's main Linux voice/Soundbox/UI output loop over native PipeWire.
 ///
@@ -92,7 +93,7 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                 set_explicit_output_target(&mut props, target.as_str());
             }
 
-            let stream = StreamBox::new(&core, "Rooftop Voice", props)
+            let stream = StreamRc::new(core.clone(), "Rooftop Voice", props)
                 .map_err(|e| anyhow::anyhow!("PipeWire output stream: {e}"))?;
 
             struct PlaybackState {
@@ -280,6 +281,8 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
             let saved_returned_watch = saved_returned.clone();
             let last_dev_check = Rc::new(Cell::new(Instant::now()));
             let retry_after_watch = Rc::new(Cell::new(saved_retry_after));
+            let stream_watch = stream.clone();
+            let rest = std::cell::RefCell::new(SpeakerRest::default());
             let watch_timer = main_loop.loop_().add_timer(move |_| {
                 if stop_watch.load(Ordering::Relaxed)
                     || shared_watch.output_device_gen.load(Ordering::Acquire) != cur_gen
@@ -289,6 +292,21 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                     return;
                 }
                 let elapsed_ms = stream_started.elapsed().as_millis() as u64;
+                let mut rest = rest.borrow_mut();
+                if cb_ms_watch.load(Ordering::Relaxed) > 0 {
+                    match rest.turn(shared_watch.has_something_to_play(), Instant::now()) {
+                        Some(Turn::Rest) if stream_watch.set_active(false).is_err() => rest.refused(),
+                        Some(Turn::Play) if stream_watch.set_active(true).is_err() => {
+                            loop_watch.quit();
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                if rest.is_resting() {
+                    // No block is asked for, and that is no stall.
+                    cb_ms_watch.store(elapsed_ms.max(1), Ordering::Relaxed);
+                }
                 let seen_ms = cb_ms_watch.load(Ordering::Relaxed);
                 if elapsed_ms > 5000 && elapsed_ms.saturating_sub(seen_ms) > 3500 {
                     rooftop_core::diag::log(format!(

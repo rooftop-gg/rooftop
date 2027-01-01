@@ -25,6 +25,8 @@ pub use screen::{
 };
 pub use shared::{AudioShared, MicNotice};
 pub use speaker::{GlobalOutputHandle, start_global_output};
+#[cfg(target_os = "linux")]
+pub(crate) use speaker::rest as speaker_rest;
 #[cfg(target_os = "windows")]
 pub use screen::windows_capture::windows_has_process_loopback;
 #[cfg(target_os = "linux")]

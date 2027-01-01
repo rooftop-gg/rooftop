@@ -393,6 +393,11 @@ impl RadioPlayer {
         });
     }
 
+    /// Whether a station plays or is being reached.
+    pub(crate) fn is_on(&self) -> bool {
+        matches!(self.state.lock().status, RadioStatus::Playing | RadioStatus::Connecting)
+    }
+
     /// Real-time lock-free-friendly pull into `cpal` 48 kHz stereo output (`try_lock`, never blocks).
     /// When `deafened` is true, frames are still drained so playback stays at the live edge on undeafen.
     pub fn pull_stereo(&self, out_l: &mut [f32], out_r: &mut [f32], deafened: bool) {

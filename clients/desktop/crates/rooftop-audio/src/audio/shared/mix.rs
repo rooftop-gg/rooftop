@@ -150,6 +150,18 @@ impl AudioShared {
         }
     }
 
+    /// Whether the speaker is needed: something plays, or may at any moment. A call keeps it, even silent: its first
+    /// word must not wait, and the echo canceller listens to it.
+    pub(crate) fn has_something_to_play(&self) -> bool {
+        self.is_live_call_active()
+            || self.hear_self.load(Ordering::Relaxed)
+            || self.far_end_tx.lock().is_some()
+            || self.recorder.is_recording()
+            || self.sounds.has_something_to_play()
+            || !self.mixer.lock().is_empty()
+            || !self.screen_mixer.lock().is_empty()
+    }
+
     fn add_voices(
         &self,
         n: usize,
@@ -330,6 +342,47 @@ mod tests {
         audio::peer::buffer::{PEER_PREBUFFER_FRAMES, PeerAudioBuf},
         recorder::CallRecorder, sounds::SoundPlayer,
     };
+
+    #[test]
+    fn the_speaker_is_needed_by_each_sound_until_it_ends() {
+        let recorder = CallRecorder::new(true, 30);
+        let shared = AudioShared::new(false, SoundPlayer::new(), recorder.clone());
+        let mut scratch = OutputScratch::default();
+        let mut play = |blocks: usize| {
+            for _ in 0..blocks {
+                let (mut l, mut r) = ([0.0; 480], [0.0; 480]);
+                shared.pull_mixed_block(&mut l, &mut r, &mut scratch);
+            }
+        };
+        assert!(!shared.has_something_to_play(), "nothing plays, clips kept or not");
+
+        shared.sounds.play_cue("message", 1.0);
+        assert!(shared.has_something_to_play(), "a message sounds");
+        play(1_000);
+        assert!(!shared.has_something_to_play(), "it sounded");
+
+        shared.sounds.play_soundbox_pcm(&[9_000; 48_000], 1.0);
+        assert!(shared.has_something_to_play(), "the soundbox");
+        play(1_000);
+        assert!(!shared.has_something_to_play());
+
+        shared.hear_self.store(true, Ordering::Relaxed);
+        assert!(shared.has_something_to_play(), "one tries one's microphone");
+        shared.hear_self.store(false, Ordering::Relaxed);
+
+        shared.live_call_count.fetch_add(1, Ordering::AcqRel);
+        assert!(shared.has_something_to_play(), "a call, even silent");
+        shared.live_call_count.fetch_sub(1, Ordering::AcqRel);
+
+        shared.push_remote_pcm("ana", &[9_000; 480], 48_000, 1, false);
+        assert!(shared.has_something_to_play(), "someone's voice waits");
+        shared.clear_mixer();
+
+        recorder.start_recording();
+        assert!(shared.has_something_to_play(), "a recording goes at the pace of the speaker");
+        recorder.take_session_for_save();
+        assert!(!shared.has_something_to_play());
+    }
 
     #[test]
     fn the_sound_of_our_share_is_in_clips_and_never_played_to_us() {

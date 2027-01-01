@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Hors appel, Rooftop met la sortie son au repos quand rien ne joue. Le son revient aussitôt.",
+      "en": "Outside calls, Rooftop rests the sound output when nothing plays. Sound comes back at once.",
+      "es": "Fuera de las llamadas, Rooftop deja descansar la salida de audio si no suena nada. El sonido vuelve al instante.",
+      "es-419": "Fuera de las llamadas, Rooftop deja descansar la salida de audio si no suena nada. El sonido vuelve al instante.",
+      "pt": "Fora das chamadas, o Rooftop deixa a saída de som em repouso quando nada toca. O som volta na hora.",
+      "pt-PT": "Fora das chamadas, o Rooftop deixa a saída de som em repouso quando nada toca. O som volta de imediato.",
+      "de": "Außerhalb von Anrufen ruht die Tonausgabe, wenn nichts läuft. Der Ton ist sofort wieder da.",
+      "ja": "通話していないときに何も再生されていなければ、音声出力を休ませます。音はすぐに戻ります。",
+      "zh-CN": "不在通话中且没有声音播放时，Rooftop 会让音频输出休息。声音会立即恢复。",
+      "zh-TW": "不在通話中且沒有聲音播放時，Rooftop 會讓音訊輸出休息。聲音會立即恢復。",
+      "ar": "خارج المكالمات، يريح Rooftop مخرج الصوت عندما لا يعمل أي صوت. ويعود الصوت فورًا."
+    }
+  ]
+}
