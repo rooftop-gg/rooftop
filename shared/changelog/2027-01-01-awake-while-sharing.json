@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Sur Mac et Windows, ton écran ne se met plus en veille pendant que tu partages.",
+      "en": "On Mac and Windows, your screen no longer goes to sleep while you share it.",
+      "es": "En Mac y Windows, tu pantalla ya no entra en reposo mientras compartes.",
+      "es-419": "En Mac y Windows, tu pantalla ya no entra en reposo mientras compartes.",
+      "pt": "No Mac e no Windows, sua tela não entra mais em repouso enquanto você compartilha.",
+      "pt-PT": "No Mac e no Windows, o teu ecrã já não entra em suspensão enquanto partilhas.",
+      "de": "Auf Mac und Windows geht dein Bildschirm beim Übertragen nicht mehr in den Ruhezustand.",
+      "ja": "MacとWindowsで、共有中に画面がスリープしなくなりました。",
+      "zh-CN": "在 Mac 和 Windows 上，共享时屏幕不再进入睡眠。",
+      "zh-TW": "在 Mac 和 Windows 上，分享時螢幕不再進入睡眠。",
+      "ar": "على Mac وWindows، لم تعد شاشتك تدخل في وضع السكون أثناء المشاركة."
+    },
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Sur Mac, si tu verrouilles ton écran, ton partage se met en pause puis reprend tout seul.",
+      "en": "On a Mac, if you lock your screen, your share pauses and then resumes on its own.",
+      "es": "En Mac, si bloqueas la pantalla, lo que compartes se pausa y luego se reanuda solo.",
+      "es-419": "En Mac, si bloqueas la pantalla, lo que compartes se pausa y luego se reanuda solo.",
+      "pt": "No Mac, se você bloquear a tela, seu compartilhamento pausa e depois volta sozinho.",
+      "pt-PT": "No Mac, se bloqueares o ecrã, a tua partilha fica em pausa e depois retoma sozinha.",
+      "de": "Sperrst du auf dem Mac den Bildschirm, pausiert deine Übertragung und läuft danach von selbst weiter.",
+      "ja": "Macで画面をロックすると共有が一時停止し、解除すると自動で再開します。",
+      "zh-CN": "在 Mac 上锁定屏幕时，共享会暂停，之后自动恢复。",
+      "zh-TW": "在 Mac 上鎖定螢幕時，分享會暫停，之後自動恢復。",
+      "ar": "على Mac، إذا أقفلت شاشتك تتوقف مشاركتك مؤقتًا ثم تُستأنف تلقائيًا."
+    }
+  ]
+}

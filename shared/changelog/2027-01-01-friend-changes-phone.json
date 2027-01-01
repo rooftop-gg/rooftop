@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Un ami qui change de téléphone ne déclenche plus de fausse alerte de sécurité dans vos messages chiffrés.",
+      "en": "A friend who changes phone no longer sets off a false security alert in your encrypted messages.",
+      "es": "Un amigo que cambia de móvil ya no provoca una falsa alerta de seguridad en vuestros mensajes cifrados.",
+      "es-419": "Un amigo que cambia de celular ya no provoca una falsa alerta de seguridad en sus mensajes cifrados.",
+      "pt": "Um amigo que troca de celular não dispara mais um falso alerta de segurança nas suas mensagens criptografadas.",
+      "pt-PT": "Um amigo que muda de telemóvel já não provoca um falso alerta de segurança nas vossas mensagens encriptadas.",
+      "de": "Wenn ein Freund das Handy wechselt, erscheint in euren verschlüsselten Nachrichten keine falsche Sicherheitswarnung mehr.",
+      "ja": "友だちがスマホを替えても、暗号化されたメッセージに誤ったセキュリティ警告が出なくなりました。",
+      "zh-CN": "好友更换手机后，加密消息中不再出现错误的安全警告。",
+      "zh-TW": "好友更換手機後，加密訊息中不再出現錯誤的安全警告。",
+      "ar": "لم يعد تغيير صديقك لهاتفه يُظهر تنبيهًا أمنيًا خاطئًا في رسائلكما المشفرة."
+    }
+  ]
+}

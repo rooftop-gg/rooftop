@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Sur Mac, le son ne se coupe plus plusieurs fois quand tu changes de casque ou d'enceinte.",
+      "en": "On a Mac, the sound no longer cuts out several times when you change headphones or speakers.",
+      "es": "En Mac, el sonido ya no se corta varias veces cuando cambias de auriculares o de altavoz.",
+      "es-419": "En Mac, el sonido ya no se corta varias veces cuando cambias de audífonos o de bocina.",
+      "pt": "No Mac, o som não corta mais várias vezes quando você troca de fone ou de caixa de som.",
+      "pt-PT": "No Mac, o som já não se corta várias vezes quando mudas de auscultadores ou de coluna.",
+      "de": "Auf dem Mac setzt der Ton nicht mehr mehrmals aus, wenn du Kopfhörer oder Lautsprecher wechselst.",
+      "ja": "Macで、ヘッドホンやスピーカーを切り替えたときに音が何度も途切れなくなりました。",
+      "zh-CN": "在 Mac 上切换耳机或扬声器时，声音不再多次中断。",
+      "zh-TW": "在 Mac 上切換耳機或喇叭時，聲音不再多次中斷。",
+      "ar": "على Mac، لم يعد الصوت ينقطع عدة مرات عند تغيير السماعات."
+    },
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Si ta carte son ne répond plus, tu entends tes amis sur une autre sortie sans rien toucher.",
+      "en": "If your sound card stops responding, you hear your friends on another output without touching anything.",
+      "es": "Si tu tarjeta de sonido deja de responder, oyes a tus amigos por otra salida sin tocar nada.",
+      "es-419": "Si tu tarjeta de sonido deja de responder, escuchas a tus amigos por otra salida sin tocar nada.",
+      "pt": "Se a sua placa de som parar de responder, você ouve seus amigos por outra saída sem mexer em nada.",
+      "pt-PT": "Se a tua placa de som deixar de responder, ouves os teus amigos noutra saída sem mexer em nada.",
+      "de": "Reagiert deine Soundkarte nicht mehr, hörst du deine Freunde ohne dein Zutun über einen anderen Ausgang.",
+      "ja": "サウンドカードが応答しなくなっても、何もせずに別の出力から友だちの声が聞こえます。",
+      "zh-CN": "声卡停止响应时，无需任何操作即可通过其他输出听到好友的声音。",
+      "zh-TW": "音效卡停止回應時，無需任何操作即可透過其他輸出聽到好友的聲音。",
+      "ar": "إذا توقفت بطاقة الصوت عن الاستجابة، تسمع أصدقاءك عبر مخرج آخر دون أن تلمس شيئًا."
+    }
+  ]
+}
