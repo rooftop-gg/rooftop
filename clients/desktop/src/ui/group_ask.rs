@@ -33,10 +33,6 @@ impl GroupAsk {
 impl RooftopApp {
     /// The one way to leave a group, take someone out or give it away: the panel asks first.
     pub fn ask_group(&mut self, ask: GroupAsk, cx: &mut Context<Self>) {
-        if ask.what == GroupAct::Leave {
-            // The question is taller than the button it replaces, at the very foot of the panel.
-            self.dm_info_scroll.scroll_to_bottom();
-        }
         self.group_ask = Some(ask);
         cx.notify();
     }
