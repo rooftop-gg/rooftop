@@ -919,7 +919,7 @@ mod tests {
     /// (24 Mbps, 360p30/720p60/2160p120 simulcast) via `publish_screen_track_with_fallback`, feeds real
     /// moving 4K I420 frames, and asserts the remote native Rust subscriber decodes live frames at HIGH quality.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn native_4k_120fps_screen_share_streams_over_real_livekit_sfu() {
+    async fn net_loopback_native_4k_120fps_screen_share_streams_over_real_livekit_sfu() {
         use futures_util::StreamExt;
         use livekit::{
             RoomEvent, RoomOptions,
