@@ -266,9 +266,10 @@ pub fn render_status_bar(
     } else {
         let has_cached_view = !app.channels.is_empty();
         let connecting_grace = has_cached_view
-            && app.conn_connecting_since.is_some_and(|at| {
-                at.elapsed() < std::time::Duration::from_millis(super::super::CONNECTING_UI_GRACE_MS)
-            });
+            && (app.short_cut()
+                || app.conn_connecting_since.is_some_and(|at| {
+                    at.elapsed() < std::time::Duration::from_millis(super::super::CONNECTING_UI_GRACE_MS)
+                }));
         let offline = !matches!(app.conn_status, ConnStatus::Online) && !connecting_grace;
         let initial_sync = !app.rooms_synced
             && matches!(app.conn_status, ConnStatus::Idle | ConnStatus::Connecting)

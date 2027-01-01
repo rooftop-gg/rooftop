@@ -672,6 +672,8 @@ pub struct RooftopApp {
     pub(super) conn_connecting_since: Option<Instant>,
     /// Flips true once `conn_connecting_since` exceeds `CONNECTING_UI_GRACE_MS` so `pump_events` repaints the status bar once.
     pub(super) conn_connecting_grace_elapsed: bool,
+    /// When the viewed space was lost; the status bar says nothing of it before `SHORT_CUT_SECS` (`short_cut`).
+    pub(super) conn_lost_at: Option<Instant>,
     pub server_info: Option<ServerInfo>,
     pub front_translate_available: bool,
     /// What the front said of its GIFs; `None` until it answers.

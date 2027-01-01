@@ -104,6 +104,7 @@ import gg.rooftop.Rooftop.ui.doorWords
 import gg.rooftop.Rooftop.ui.components.AvatarView
 import gg.rooftop.Rooftop.ui.components.DialogButton
 import gg.rooftop.Rooftop.ui.components.RoomPicture
+import gg.rooftop.Rooftop.ui.components.connectionIsLost
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.addServerWordsFor
 import gg.rooftop.Rooftop.ui.i18n.discoverWordsFor
@@ -321,7 +322,7 @@ fun ServersScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     // Its numbers are on its card.
-                    if (!sp.connected && sp.refused == null) Text(
+                    if (sp.refused == null && connectionIsLost(sp.baseUrl, sp.connected, ui.isNetworkAvailable)) Text(
                         text = if (ui.isNetworkAvailable) strings.connecting else strings.offline,
                         color = p.amber,
                         fontSize = 12.sp,

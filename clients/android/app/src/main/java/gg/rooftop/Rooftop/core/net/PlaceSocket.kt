@@ -203,6 +203,7 @@ class PlaceSocket(
     private val generation = AtomicInteger(0)
     private val lastInboundAt = AtomicLong(0L)
     private val immediateReconnect = AtomicBoolean(false)
+    private val heldActions = HeldActions()
     @Volatile
     private var backoffWake: CompletableSignal? = null
 
@@ -240,6 +241,7 @@ class PlaceSocket(
         rejoin: Boolean = false,
     ) {
         val cleanBase = serverBase.trimEnd('/')
+        if (lastTarget?.serverBase != cleanBase) heldActions.clear()
         lastTarget = ConnectTarget(
             serverBase = cleanBase,
             displayName = displayName,
@@ -363,6 +365,7 @@ class PlaceSocket(
                                 runCatching { webSocket.send("""{"t":"viewing","on":false}""") }
                             }
                             startPing(gen, webSocket)
+                            for (action in heldActions.take()) runCatching { webSocket.send(action) }
                         } else if (evt is PlaceEvent.Channels) {
                             encryptedChannels = encryptedIds(evt.channels)
                         } else if (evt is PlaceEvent.Refused) {
@@ -480,6 +483,7 @@ class PlaceSocket(
 
     fun disconnect() {
         lastTarget = null
+        heldActions.clear()
         generation.incrementAndGet()
         immediateReconnect.set(false)
         resumeProbeJob?.cancel()
@@ -511,8 +515,10 @@ class PlaceSocket(
         private set
 
     fun send(payload: JsonObject): Boolean {
-        val ws = socket ?: return false
         val t = runCatching { payload["t"]?.jsonPrimitive?.content }.getOrNull()?.take(24).orEmpty()
+        // Away, or before its welcome, the server listens to nothing.
+        if (_connectedBase.value == null && connectJob?.isActive == true && heldActions.keep(t, payload.toString())) return true
+        val ws = socket ?: return false
         if (t.isNotEmpty() && t != "ping") {
             val op = runCatching { payload["op"]?.jsonPrimitive?.content }.getOrNull()?.take(24).orEmpty()
             lastSentOp = sentTrail(lastSentOp, t, op)

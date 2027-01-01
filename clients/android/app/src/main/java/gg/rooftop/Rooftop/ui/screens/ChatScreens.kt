@@ -261,6 +261,7 @@ import gg.rooftop.Rooftop.ui.components.SheetField
 import gg.rooftop.Rooftop.ui.components.chatFontFamily
 import gg.rooftop.Rooftop.ui.components.colorToHex
 import gg.rooftop.Rooftop.ui.components.composerStyleVisualTransformation
+import gg.rooftop.Rooftop.ui.components.connectionIsLost
 import gg.rooftop.Rooftop.ui.components.formatFileSize
 import gg.rooftop.Rooftop.ui.components.formatTimeShort
 import gg.rooftop.Rooftop.ui.components.openWebLink
@@ -1957,7 +1958,7 @@ private fun ChatScaffoldBody(
                     }
                 }
                 // Who is writing is said here: nothing in the conversation moves for it.
-                val connectionLine = if (!isConnected) {
+                val connectionLine = if (connectionIsLost(conversationKey, isConnected, ui.isNetworkAvailable)) {
                     if (ui.isNetworkAvailable) strings.connecting else strings.offline
                 } else null
                 val line = typingText?.takeIf { it.isNotBlank() } ?: connectionLine ?: subtitle

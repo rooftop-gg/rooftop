@@ -195,7 +195,7 @@ export function paintUpdate(): void {
   ver.classList.toggle('on', notesOpen)
 
   // Left side: the live connection dot, or a 1-click reload pill when a newer web version is live outside a call.
-  const offline = net.status === 'offline'
+  const offline = net.lost
   const showWebUpdate = !inLogin && !offline && Boolean(webUpdateAvailable) && !voice.channel && !voice.call
   const isOfflineAlert = !inLogin && offline
   win.classList.toggle('status-alert', isOfflineAlert || showWebUpdate)

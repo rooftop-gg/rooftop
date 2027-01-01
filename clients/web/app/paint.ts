@@ -334,7 +334,7 @@ function paintAll(): void {
   server.className = 'b b-quiet'
   const named = net.info?.name ?? servers().find((s) => s.base === net.base)?.name ?? (onShared ? 'Rooftop' : '')
   const serverTitle = talkingTo?.name ?? (online() || net.status === 'offline' || net.status === 'connecting' ? named || t.noServer : (onShared ? 'Rooftop' : t.noServer))
-  const serverTrouble = talkingTo ? friendState(talkingTo) : net.status === 'offline' ? t.reconnecting : pageState.weakLink && online() ? t.weak : ''
+  const serverTrouble = talkingTo ? friendState(talkingTo) : net.lost ? t.reconnecting : pageState.weakLink && online() ? t.weak : ''
 
   if (onShared) {
     const peopleCount = [...net.members.values()].filter((m) => m.online && !!m.voice?.channel).length
@@ -383,7 +383,7 @@ function paintAll(): void {
     newRoom.setAttribute('aria-label', t.openRoom)
   }
   // The arrow only takes back from a step: a conversation, a place met by a link, a line being waited for.
-  $('#home').hidden = !talkingTo && !(net.status === 'offline' && !navigationState.door)
+  $('#home').hidden = !talkingTo && !(net.lost && !navigationState.door)
   $('#door').hidden = !navigationState.door
   $('#people').hidden = !!navigationState.door
   paintDoor()

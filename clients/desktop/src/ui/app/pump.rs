@@ -65,6 +65,11 @@ impl RooftopApp {
                 dirty = true;
             }
         }
+        // The cut lasts: the status bar says so from now on.
+        if self.conn_lost_at.is_some() && !self.short_cut() {
+            self.conn_lost_at = None;
+            dirty = true;
+        }
         // Expire transient in-game overlay join/leave banner after 3.2s and chat pills after 5s
         dirty |= self.expire_overlay_notices(now, cx);
         // Repeat incoming ring every 2400ms (matching Electron src/main.ts:8664-8674).
