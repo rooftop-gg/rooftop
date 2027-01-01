@@ -1,6 +1,7 @@
 package gg.rooftop.Rooftop.core.net
 
 import gg.rooftop.Rooftop.core.crypto.DeviceIdentity
+import gg.rooftop.Rooftop.core.model.CallRatingReason
 import gg.rooftop.Rooftop.core.model.ChannelRead
 import gg.rooftop.Rooftop.core.model.FileMeta
 import gg.rooftop.Rooftop.core.model.MessagePersona
@@ -513,4 +514,21 @@ class PlaceSocketPool(
         memberId: String? = null,
         detail: String? = null,
     ): Boolean = activeSocket()?.reportMessage(why, channelId, nonce, messageId, memberId, detail) ?: false
+
+    private fun socketForBase(serverBase: String): PlaceSocket? {
+        val key = normalizePlaceBaseKey(serverBase)
+        if (key.isEmpty()) return activeSocket()
+        return synchronized(lock) { lru.get(key)?.socket ?: lru.active()?.socket }
+    }
+
+    fun sendRate(
+        ask: String,
+        score: Int,
+        reasons: Collection<CallRatingReason> = emptyList(),
+        text: String = "",
+        serverBase: String = "",
+    ): Boolean = socketForBase(serverBase)?.sendRate(ask, score, reasons, text) ?: false
+
+    fun sendRateSkip(ask: String, serverBase: String = ""): Boolean =
+        socketForBase(serverBase)?.sendRateSkip(ask) ?: false
 }

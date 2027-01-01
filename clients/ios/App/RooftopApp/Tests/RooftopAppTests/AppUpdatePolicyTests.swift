@@ -8,7 +8,7 @@ final class AppUpdatePolicyTests: XCTestCase {
     func testRecentReleaseWaitsGracePeriodButShowsFeedbackHintImmediately() {
         let remote = StoreVersionInfo(
             latest: 3948,
-            releasedAt: t0.addingTimeInterval(-2 * 24 * 3600),
+            releasedAt: t0.addingTimeInterval(-12 * 3600),
             minSupported: 0
         )
         let status = AppUpdatePolicy.evaluate(
@@ -22,12 +22,12 @@ final class AppUpdatePolicyTests: XCTestCase {
             firstSeenLatestAt: t0
         )
         XCTAssertTrue(status.hasUpdate)
-        XCTAssertFalse(status.showSoftBanner, "Must wait 5 days so iOS auto-update runs silently")
+        XCTAssertFalse(status.showSoftBanner, "Must wait 24 h so iOS auto-update runs silently")
         XCTAssertFalse(status.requiresBlockingUpdate)
         XCTAssertTrue(status.showFeedbackHint, "Feedback sheet must warn immediately on outdated builds")
     }
 
-    func testStaleReleaseShowsSoftBannerAfterFiveDays() {
+    func testStaleReleaseShowsSoftBannerAfterGracePeriod() {
         let remote = StoreVersionInfo(
             latest: 3948,
             releasedAt: t0.addingTimeInterval(-AppUpdatePolicy.gracePeriodSeconds - 60),
@@ -48,7 +48,27 @@ final class AppUpdatePolicyTests: XCTestCase {
         XCTAssertFalse(status.requiresBlockingUpdate)
     }
 
-    func testDismissalEnforcesFourteenDayCooldownAcrossNewerVersions() {
+    func testRapidReleasesNeverResetOutdatedGraceTimer() {
+        // User on 3916 first saw 3948 30 hours ago; 3982 just shipped 2 hours ago.
+        let remote = StoreVersionInfo(
+            latest: 3982,
+            releasedAt: t0.addingTimeInterval(-2 * 3600),
+            minSupported: 0
+        )
+        let status = AppUpdatePolicy.evaluate(
+            currentVersion: 3916,
+            channel: .appStore,
+            remote: remote,
+            now: t0,
+            isInVoiceOrCall: false,
+            lastDismissedAt: nil,
+            firstSeenLatestVersion: 3948,
+            firstSeenLatestAt: t0.addingTimeInterval(-30 * 3600)
+        )
+        XCTAssertTrue(status.showSoftBanner, "Rapid releases must not starve outdated installs from seeing the update banner")
+    }
+
+    func testDismissalEnforcesCooldownAcrossNewerVersions() {
         let remote = StoreVersionInfo(
             latest: 3960,
             releasedAt: t0.addingTimeInterval(-8 * 24 * 3600),
@@ -60,11 +80,11 @@ final class AppUpdatePolicyTests: XCTestCase {
             remote: remote,
             now: t0,
             isInVoiceOrCall: false,
-            lastDismissedAt: t0.addingTimeInterval(-10 * 24 * 3600),
+            lastDismissedAt: t0.addingTimeInterval(-2 * 24 * 3600),
             firstSeenLatestVersion: 0,
             firstSeenLatestAt: nil
         )
-        XCTAssertFalse(recentlyDismissed.showSoftBanner, "Must not re-prompt before 14 days")
+        XCTAssertFalse(recentlyDismissed.showSoftBanner, "Must not re-prompt before cooldown expires")
         XCTAssertTrue(recentlyDismissed.showFeedbackHint, "Feedback hint stays visible despite banner dismiss")
 
         let cooldownOver = AppUpdatePolicy.evaluate(
@@ -167,7 +187,7 @@ final class AppUpdatePolicyTests: XCTestCase {
             isInVoiceOrCall: false,
             lastDismissedAt: nil,
             firstSeenLatestVersion: 3948,
-            firstSeenLatestAt: t0.addingTimeInterval(-2 * 24 * 3600)
+            firstSeenLatestAt: t0.addingTimeInterval(-12 * 3600)
         )
         XCTAssertFalse(fresh.showSoftBanner)
 

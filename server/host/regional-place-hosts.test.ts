@@ -376,3 +376,63 @@ test('public directory hides 0-member ghosts and abandoned solo offline servers 
   // Multi-member public server stays visible even when nobody is online right now
   expect(isDirectoryEligible({ access: 'public', members: 2, online: 0, voice: 0, created: now - 24 * PUBLIC_SOLO_GRACE_MS }, now)).toBe(true)
 })
+
+test('remoteDirectory uses stale-while-revalidate so /api/places never blocks on slow regional nodes', async () => {
+  const { openPlaceHostRouter } = await import('./place-hosts')
+  let calls = 0
+  let delayMs = 0
+  const remoteStub = Bun.serve({
+    port: 0,
+    async fetch() {
+      calls += 1
+      if (delayMs > 0) await Bun.sleep(delayMs)
+      return Response.json({
+        places: [{
+          slug: 'tokyo-club',
+          name: `Tokyo Club #${calls}`,
+          address: 'https://tokyo-club.ap.example.test',
+          online: calls,
+          voice: 0,
+          members: 5,
+          rooms: 2,
+          open: false,
+          invitation: false,
+          access: 'public',
+          tags: [],
+        }],
+      })
+    },
+  })
+  try {
+    const router = openPlaceHostRouter({
+      primary: { id: 'eu-west', label: 'Europe', domain: 'example.test' },
+      remotes: [
+        { id: 'ap-tokyo', label: 'Tokyo', domain: 'ap.example.test', apiUrl: `http://127.0.0.1:${remoteStub.port}`, secret: 's' },
+      ],
+      quiet: true,
+      dirCacheMs: 25,
+    })
+    // Initial fetch warms the cache
+    const first = await router.remoteDirectory()
+    expect(first.length).toBe(1)
+    expect(first[0]?.slug).toBe('tokyo-club.ap')
+    const initialCalls = calls
+
+    // Let the fresh cache expire so the next call hits the stale-while-revalidate branch
+    await Bun.sleep(40)
+    delayMs = 250
+    const t0 = performance.now()
+    const staleServed = await router.remoteDirectory()
+    const elapsed = performance.now() - t0
+    expect(staleServed[0]?.slug).toBe('tokyo-club.ap')
+    expect(elapsed).toBeLessThan(80)
+
+    // Background refresh completes asynchronously and updates the cache
+    await Bun.sleep(320)
+    const refreshed = await router.remoteDirectory()
+    expect(calls).toBeGreaterThan(initialCalls)
+    expect(refreshed[0]?.name).toBe(`Tokyo Club #${calls}`)
+  } finally {
+    remoteStub.stop(true)
+  }
+})

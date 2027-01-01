@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Les partages d'écran haute résolution sur Windows basculent plus vite pour éviter les écrans noirs.",
+      "en": "High-resolution screen shares on Windows fall back faster to prevent black screens.",
+      "es": "Las pantallas compartidas en alta resolución en Windows cambian más rápido para evitar pantallas negras.",
+      "es-419": "Las pantallas compartidas en alta resolución en Windows cambian más rápido para evitar pantallas negras.",
+      "pt": "Compartilhamentos de tela em alta resolução no Windows alternam mais rápido para evitar telas pretas.",
+      "pt-PT": "As partilhas de ecrã em alta resolução no Windows alternam mais depressa para evitar ecrãs pretos.",
+      "de": "Hochauflösende Bildschirmfreigaben unter Windows wechseln schneller, um schwarze Bildschirme zu vermeiden.",
+      "ja": "Windowsの高解像度画面共有で黒画面を防ぐため、より速くフォールバックするようになりました。",
+      "zh-CN": "Windows 高分辨率屏幕共享现在能更快切换解码，避免黑屏。",
+      "zh-TW": "Windows 高解析度螢幕分享現在能更快切換解碼，避免黑畫面。",
+      "ar": "تنتقل مشاركة الشاشة عالية الدقة على Windows بشكل أسرع لتجنب الشاشات السوداء."
+    },
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Note tes appels en un geste sur Android et iPhone, et reçois les rappels de mise à jour plus tôt.",
+      "en": "Rate calls in one tap on Android and iPhone, and get update prompts sooner on mobile and web.",
+      "es": "Valora tus llamadas con un toque en Android y iPhone, y recibe los avisos de actualización antes.",
+      "es-419": "Califica tus llamadas con un toque en Android y iPhone, y recibe los avisos de actualización antes.",
+      "pt": "Avalie suas chamadas em um toque no Android e iPhone, e receba avisos de atualização mais cedo.",
+      "pt-PT": "Avalia as tuas chamadas num toque no Android e iPhone, e recebe avisos de atualização mais cedo.",
+      "de": "Bewerte Anrufe mit einem Tipp auf Android und iPhone und erhalte Update-Hinweise früher.",
+      "ja": "AndroidとiPhoneで通話をワンタップ評価でき、更新のお知らせも早く届くようになりました。",
+      "zh-CN": "现在可在 Android 和 iPhone 上一键评价通话，并更早收到更新提醒。",
+      "zh-TW": "現在可在 Android 和 iPhone 上一鍵評價通話，並更早收到更新提醒。",
+      "ar": "قيّم مكالماتك بنقرة واحدة على Android وiPhone واحصل على تنبيهات التحديث بشكل أسرع."
+    }
+  ]
+}

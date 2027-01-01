@@ -138,6 +138,7 @@ public final class AppModel: ObservableObject {
     internal var updateNowForTesting: Date?
     @Published public var pendingShare: SharedIntakePayload?
     @Published public var incomingRing: IncomingRing?
+    @Published public var pendingCallRating: PendingCallRating?
     @Published public var pendingChatNavigation: ChatDestination?
     @Published public var pendingJumpTarget: PendingJumpTarget?
     @Published public var channelHasNewer: [String: Bool] = [:]
@@ -1298,6 +1299,45 @@ public final class AppModel: ObservableObject {
     /// Whether to ask why they leave, as the server says it now. Unheard, nothing is asked.
     func askGoodbye() async -> Goodbye? {
         (try? await api.getAccount())?.goodbye
+    }
+
+    private func handleRateAsk(ask: String, ctx: String, isHome: Bool, serverURL: String = "") {
+        guard ctx == "voice" else { return }
+        let clean = ask.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        if pendingCallRating != nil {
+            if isHome { homeSocket.sendRateSkip(ask: clean) }
+            else { placeSocket.sendRateSkip(serverURL: serverURL, ask: clean) }
+            return
+        }
+        pendingCallRating = PendingCallRating(ask: clean, isHome: isHome, serverURL: serverURL)
+    }
+
+    public func submitCallRating(score: Int, reasons: [CallRatingReason], text: String) {
+        guard let pending = pendingCallRating else { return }
+        pendingCallRating = nil
+        let clamped = min(5, max(0, score))
+        if clamped <= 1 {
+            let why = reasons.isEmpty ? "none" : reasons.map(\.rawValue).joined(separator: ",")
+            let ctx = pending.isHome ? "dm" : "room"
+            api.reportErrorAsync(whereTag: "call_rating_low", message: "ctx=\(ctx) score=\(clamped) reasons=\(why)")
+        }
+        if pending.isHome {
+            homeSocket.sendRate(ask: pending.ask, score: clamped, reasons: reasons, text: text)
+        } else {
+            placeSocket.sendRate(serverURL: pending.serverURL, ask: pending.ask, score: clamped, reasons: reasons, text: text)
+        }
+        showToast(l10n.t("Merci, c'est noté.", "Thanks, noted."))
+    }
+
+    public func dismissCallRating() {
+        guard let pending = pendingCallRating else { return }
+        pendingCallRating = nil
+        if pending.isHome {
+            homeSocket.sendRateSkip(ask: pending.ask)
+        } else {
+            placeSocket.sendRateSkip(serverURL: pending.serverURL, ask: pending.ask)
+        }
     }
 
     func deleteAccount(_ answer: GoodbyeAnswer) async throws {
@@ -4964,9 +5004,17 @@ public final class AppModel: ObservableObject {
         }
         store.updateLastCheckedAt = now
         guard let info = await AppUpdatePolicy.fetchLatest() else { return }
-        if info.latest > 0 && store.updateFirstSeenVersion != info.latest {
-            store.updateFirstSeenVersion = info.latest
-            store.updateFirstSeenAt = now
+        let current = AppUpdatePolicy.parseVersionInteger(RooftopConfig.appVersionString)
+        if info.latest > current {
+            // Anchor the grace timer to the first time this install became outdated;
+            // never reset `updateFirstSeenAt` when rapid releases advance `info.latest`.
+            if store.updateFirstSeenAt == nil || store.updateFirstSeenVersion <= current {
+                store.updateFirstSeenVersion = info.latest
+                store.updateFirstSeenAt = now
+            }
+        } else if info.latest > 0 {
+            store.updateFirstSeenVersion = 0
+            store.updateFirstSeenAt = nil
         }
         remoteStoreVersion = info
     }
@@ -6345,6 +6393,8 @@ public final class AppModel: ObservableObject {
             showToast(detail ?? "Push test: \(sent) sent, \(failed) failed")
         case .reported:
             showToast(l10n.t("Signalement envoyé, merci.", "Report sent, thank you."))
+        case .rateAsk(let ask, let ctx):
+            handleRateAsk(ask: ask, ctx: ctx, isHome: true)
         case .error(let code, let nonce):
             if let nonce, nonce.hasPrefix(PersonBlocks.nonce) {
                 blockRefused = nonce
@@ -6901,6 +6951,8 @@ public final class AppModel: ObservableObject {
         case .reported(let url):
             guard url == activeServerURL else { return }
             showToast(l10n.t("Signalement envoyé, merci.", "Report sent, thank you."))
+        case .rateAsk(let url, let ask, let ctx):
+            handleRateAsk(ask: ask, ctx: ctx, isHome: false, serverURL: url)
         case .error(let url, let code, let named):
             if !Self.nonFaultServerErrorCodes.contains(code.lowercased()) {
                 api.reportErrorAsync(whereTag: "place_ws", message: "server_error:\(code)")

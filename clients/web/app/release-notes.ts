@@ -1,5 +1,6 @@
 /** The status bar, updates and what each version changed. */
 import type { Change, Release } from '../../../shared/notes'
+import { isNewerWebVersion, parseWebVersion, webVersionUrl } from '../../../shared/web-update'
 import { later } from '../runtime/later'
 
 /** Positive when `one` is the newer version. As in shared/notes.ts, whose long list must not weigh on the first screen. */
@@ -108,6 +109,54 @@ function localizedChangeWord(change: Change): string {
 
 export let linkMs: number | null = null
 let notesUnread = false
+let webUpdateAvailable: string | null = null
+let webUpdateLastCheckAt = 0
+let webUpdateWatchStarted = false
+const WEB_UPDATE_POLL_MS = 60 * 60_000
+const WEB_UPDATE_VISIBLE_MIN_MS = 30 * 60_000
+
+async function checkWebUpdateNow(): Promise<void> {
+  if (rooftop.platform !== 'web' || voice.channel || voice.call) return
+  const override = (window as unknown as { __ROOFTOP_WEB_VERSION_URL__?: string }).__ROOFTOP_WEB_VERSION_URL__
+  const base = webVersionUrl(window.location.hostname, override)
+  if (!base) return
+  webUpdateLastCheckAt = Date.now()
+  try {
+    const sep = base.includes('?') ? '&' : '?'
+    const res = await fetch(`${base}${sep}at=${Math.floor(Date.now() / 1000)}`, { cache: 'no-store' })
+    if (!res.ok) return
+    const remote = parseWebVersion(await res.json())
+    if (remote && isNewerWebVersion(remote, addresses.version)) {
+      const next = remote.split('.')[0] ?? remote
+      if (webUpdateAvailable !== next) {
+        webUpdateAvailable = next
+        paintUpdate()
+      }
+    }
+  } catch {
+    // Fail open on offline or transient fetch errors.
+  }
+}
+
+export function startWebUpdateWatch(): void {
+  if (webUpdateWatchStarted || rooftop.platform !== 'web') return
+  webUpdateWatchStarted = true
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') void checkWebUpdateNow()
+  }, WEB_UPDATE_POLL_MS)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    if (Date.now() - webUpdateLastCheckAt >= WEB_UPDATE_VISIBLE_MIN_MS) {
+      void checkWebUpdateNow()
+    }
+  })
+}
+
+export function applyWebUpdate(): void {
+  if (!webUpdateAvailable || voice.channel || voice.call) return
+  location.reload()
+}
+
 /** The status bar: the connection on the left, the call in the middle, feedback, what's new and the version on the right. */
 export function paintUpdate(): void {
   const check = $<HTMLButtonElement>('#sbcheck')
@@ -145,22 +194,28 @@ export function paintUpdate(): void {
   }
   ver.classList.toggle('on', notesOpen)
 
-  // Left side: the live connection dot (status bar only visible when offline/reconnecting).
-  const isOfflineAlert = !inLogin && net.status === 'offline'
-  win.classList.toggle('status-alert', isOfflineAlert)
+  // Left side: the live connection dot, or a 1-click reload pill when a newer web version is live outside a call.
+  const offline = net.status === 'offline'
+  const showWebUpdate = !inLogin && !offline && Boolean(webUpdateAvailable) && !voice.channel && !voice.call
+  const isOfflineAlert = !inLogin && offline
+  win.classList.toggle('status-alert', isOfflineAlert || showWebUpdate)
   check.hidden = inLogin
   if (!inLogin) {
-    const offline = net.status === 'offline'
-    const dotClass = offline ? 'sb-dot amber' : 'sb-dot'
-    const labelText = offline ? t.reconnecting : t.statusConnected
-    const checkSig = `${dotClass}|${labelText}|${lang}`
+    const dotClass = offline ? 'sb-dot amber' : showWebUpdate ? 'sb-dot accent' : 'sb-dot'
+    const labelText = offline
+      ? t.reconnecting
+      : showWebUpdate
+        ? tr(`Mettre à jour · ${webUpdateAvailable}`, `Update · ${webUpdateAvailable}`)
+        : t.statusConnected
+    const checkSig = `${dotClass}|${labelText}|${showWebUpdate}|${lang}`
     if (check.dataset.shown !== checkSig) {
       check.dataset.shown = checkSig
       check.innerHTML = `<i class="${dotClass}"></i><span></span>`
       check.lastElementChild!.textContent = labelText
     }
-    check.disabled = true
-    check.title = ''
+    check.disabled = !showWebUpdate
+    check.classList.toggle('on', showWebUpdate)
+    check.title = showWebUpdate ? tr('Recharger pour appliquer la mise à jour', 'Reload to apply the update') : ''
   }
 
   // Middle telemetry: only active voice room/latency or friend call (never idle "1 live" clutter).

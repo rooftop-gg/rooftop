@@ -15,7 +15,7 @@ import {
   hydrateCustomAmbiance, iconButton, initE2eeListeners, type Invited, isStreamerMode, joiningState, loadNotes, menu, myStatus, navigationState, notesOpen,
   openPushPrePrompt, openSpace, paint, paintStyle,
   prepareSpace, recorder, recUi, reportTelemetry, rolesModal, searchLocalE2ee, SEEN_VERSION, serverSettings, setHero, setLogin,
-  setMyMood, setMyStatus, setNotes, setSize, settle, syncFeatureControls, syncSendButton, talk, thumb, tr,
+  setMyMood, setMyStatus, setNotes, setSize, settle, startWebUpdateWatch, syncFeatureControls, syncSendButton, talk, thumb, tr,
 } from './index'
 
 // ---- start
@@ -232,6 +232,7 @@ const afterFirstScreen = (): void => {
   void loadSounds().catch(() => undefined)
   void loadStarters().catch(() => undefined)
   void loadNotes()
+  startWebUpdateWatch()
 }
 if (document.readyState === 'complete') afterFirstScreen()
 else addEventListener('load', afterFirstScreen, { once: true })

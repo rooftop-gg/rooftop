@@ -47,7 +47,7 @@ import {
 const STATE_DB_PREFIX = 'rooftop-e2ee-state-v1:'
 const STATE_STORE = 'kv'
 const MAX_TAB_SLOTS = 8
-const KP_BATCH_SIZE = 12
+const KP_BATCH_SIZE = 6
 const KP_REFILL_THRESHOLD = 4
 const MAX_OBJECT_URLS = 128
 const MAX_DECRYPT_CACHE = 4000

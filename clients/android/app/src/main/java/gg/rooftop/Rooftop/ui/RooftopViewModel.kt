@@ -22,6 +22,8 @@ import gg.rooftop.Rooftop.core.model.RoomAsked
 import gg.rooftop.Rooftop.core.model.RoomShown
 import gg.rooftop.Rooftop.core.model.RoomStep
 import gg.rooftop.Rooftop.core.model.CallAsked
+import gg.rooftop.Rooftop.core.model.CallRatingReason
+import gg.rooftop.Rooftop.core.model.PendingCallRating
 import gg.rooftop.Rooftop.core.model.VoiceAsked
 import gg.rooftop.Rooftop.core.model.know
 import gg.rooftop.Rooftop.core.model.nameOf
@@ -32,6 +34,7 @@ import gg.rooftop.Rooftop.core.net.uploadRefusal
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.accountStringsFor
 import gg.rooftop.Rooftop.ui.i18n.goodbyeWordsFor
+import gg.rooftop.Rooftop.ui.i18n.rateWordsFor
 import gg.rooftop.Rooftop.BuildConfig
 import gg.rooftop.Rooftop.DirectShareShortcuts
 import gg.rooftop.Rooftop.PushPlugin
@@ -639,6 +642,8 @@ data class RooftopUiState(
     val pendingSelfHostPassword: PendingSelfHost? = null,
     /** The official server was left on purpose. */
     val hubLeft: Boolean = false,
+    /** Pending 0-5 post-call rating card requested by the server (`rate_ask`). */
+    val pendingCallRating: PendingCallRating? = null,
     /** What one asked of each room, kept by the account: the same on every device. */
     val roomPrefs: Map<String, RoomPref> = emptyMap(),
     /** Account-synced per-DM / group preferences: pin, hide, mute. */
@@ -1938,6 +1943,51 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
 
     /** Whether the service asks why, on deleting. Unknown is no question: it never holds a deletion back. */
     suspend fun goodbye(): Goodbye? = http.getAccount(prefs.language).goodbye
+
+    private fun onRateAsk(ask: String, isHome: Boolean, serverBase: String = "") {
+        val clean = ask.trim()
+        if (clean.isEmpty()) return
+        if (_ui.value.pendingCallRating != null) {
+            sendRateSkipFor(PendingCallRating(clean, isHome, serverBase))
+            return
+        }
+        _ui.update { it.copy(pendingCallRating = PendingCallRating(clean, isHome, serverBase)) }
+    }
+
+    fun submitCallRating(score: Int, reasons: Set<CallRatingReason>, text: String) {
+        val pending = _ui.value.pendingCallRating ?: return
+        _ui.update { it.copy(pendingCallRating = null) }
+        val clamped = score.coerceIn(0, 5)
+        if (clamped <= 1) {
+            val why = if (reasons.isNotEmpty()) reasons.joinToString(",") { it.wire } else "none"
+            val ctx = if (pending.isHome) "dm" else "room"
+            AndroidErrorReporter.report("call_rating_low", "ctx=$ctx score=$clamped reasons=$why")
+        }
+        if (pending.isHome) {
+            homeSocket.sendRate(pending.ask, clamped, reasons, text)
+        } else if (pending.serverBase.isNotEmpty() && voiceTargetBase.equals(pending.serverBase, ignoreCase = true)) {
+            voicePlaceSocket.sendRate(pending.ask, clamped, reasons, text)
+        } else {
+            viewPlaceSocket.sendRate(pending.ask, clamped, reasons, text, pending.serverBase)
+        }
+        showToast(rateWordsFor(stringsFor(prefs.language)).thanks)
+    }
+
+    fun dismissCallRating() {
+        val pending = _ui.value.pendingCallRating ?: return
+        _ui.update { it.copy(pendingCallRating = null) }
+        sendRateSkipFor(pending)
+    }
+
+    private fun sendRateSkipFor(pending: PendingCallRating) {
+        if (pending.isHome) {
+            homeSocket.sendRateSkip(pending.ask)
+        } else if (pending.serverBase.isNotEmpty() && voiceTargetBase.equals(pending.serverBase, ignoreCase = true)) {
+            voicePlaceSocket.sendRateSkip(pending.ask)
+        } else {
+            viewPlaceSocket.sendRateSkip(pending.ask, pending.serverBase)
+        }
+    }
 
     fun deleteAccount(answer: GoodbyeAnswer, onDone: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
@@ -6491,8 +6541,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         redecryptAllDmNotes()
                         if (activeVoiceInHome) resumeVoiceAfterReconnect()
                         outbox.wake()
-                        pendingPushToken?.let { (tok, key) ->
-                            homeSocket.registerPushDevice(tok, key, prefs.language)
+                        val push = pendingPushToken
+                        if (push != null) {
+                            homeSocket.registerPushDevice(push.first, push.second, prefs.language)
+                        } else {
+                            PushPlugin.retryIfNeeded()
                         }
                         homeSocket.setLooking(appInForeground)
                         // Replay pending notification / deep link / share BEFORE falling back to lastSpaceSlug
@@ -7118,6 +7171,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         outbox.pump()
                     }
                     is HomeEvent.Reported -> reportWait.reported(true, evt.nonce)?.let(::sayReport)
+                    is HomeEvent.RateAsk -> if (evt.ctx == "voice") onRateAsk(evt.ask, isHome = true)
                     is HomeEvent.Error -> {
                         evt.gone?.let { gone ->
                             noteDeleted(gone)
@@ -7291,6 +7345,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             }
                         }
                         is PlaceEvent.Reported -> reportWait.reported(false, evt.nonce)?.let(::sayReport)
+                        is PlaceEvent.RateAsk -> if (evt.ctx == "voice") onRateAsk(evt.ask, isHome = false, serverBase = evt.serverBase)
                         is PlaceEvent.Sanction -> onSanction(evt)
                         is PlaceEvent.Moved -> onMovedToRoom(evt)
                         is PlaceEvent.ServerError -> {
@@ -7811,6 +7866,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                     is PlaceEvent.Reported -> reportWait.reported(false, evt.nonce)?.let(::sayReport)
+                    is PlaceEvent.RateAsk -> if (evt.ctx == "voice") onRateAsk(evt.ask, isHome = false, serverBase = evt.serverBase)
                     is PlaceEvent.Refused -> {
                         firstVoiceAt = null
                         val lower = evt.reason.trim().lowercase()

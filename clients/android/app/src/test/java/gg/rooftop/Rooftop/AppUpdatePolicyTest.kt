@@ -22,11 +22,11 @@ class AppUpdatePolicyTest {
     )
 
     @Test
-    fun recentPlayUpdateWaitsFiveDaysButWarnsInFeedbackImmediately() {
+    fun recentPlayUpdateWaitsGracePeriodButWarnsInFeedbackImmediately() {
         val d = AppUpdatePolicy.evaluate(
             currentVersion = 3875,
             isPlayInstall = true,
-            play = playAvailable(stalenessDays = 2),
+            play = playAvailable(stalenessDays = 0),
             remote = RemoteAndroidVersion(latest = 3948, minSupported = 0),
             nowMs = t0,
             isInVoiceOrCall = false,
@@ -35,18 +35,18 @@ class AppUpdatePolicyTest {
             firstSeenAvailableAtMs = t0,
         )
         assertTrue(d.hasUpdate)
-        assertFalse("Must wait 5 days for Play auto-update", d.showSoftBanner)
+        assertFalse("Must wait 24 h for Play auto-update", d.showSoftBanner)
         assertFalse(d.requiresImmediateUpdate)
         assertTrue("Feedback must warn immediately on outdated builds", d.showFeedbackHint)
         assertEquals(3948, d.latestVersion)
     }
 
     @Test
-    fun stalePlayUpdateShowsSoftBannerAfterFiveDays() {
+    fun stalePlayUpdateShowsSoftBannerAfterGracePeriod() {
         val d = AppUpdatePolicy.evaluate(
             currentVersion = 3875,
             isPlayInstall = true,
-            play = playAvailable(stalenessDays = 5),
+            play = playAvailable(stalenessDays = AppUpdatePolicy.GRACE_PERIOD_DAYS),
             remote = RemoteAndroidVersion(latest = 3948, minSupported = 0),
             nowMs = t0,
             isInVoiceOrCall = false,
@@ -60,7 +60,24 @@ class AppUpdatePolicyTest {
     }
 
     @Test
-    fun dismissedBannerEnforcesFourteenDayCooldownWhileFeedbackStaysActive() {
+    fun rapidReleasesNeverResetOutdatedGraceTimer() {
+        // User on 3903 first saw 3948 30 hours ago; Play just published 3984 with stalenessDays=0.
+        val d = AppUpdatePolicy.evaluate(
+            currentVersion = 3903,
+            isPlayInstall = true,
+            play = playAvailable(stalenessDays = 0),
+            remote = RemoteAndroidVersion(latest = 3984, minSupported = 0),
+            nowMs = t0,
+            isInVoiceOrCall = false,
+            lastDismissedAtMs = 0L,
+            firstSeenAvailableVersion = 3948,
+            firstSeenAvailableAtMs = t0 - (30L * 3600L * 1000L),
+        )
+        assertTrue("Rapid releases must not starve outdated installs from seeing the update banner", d.showSoftBanner)
+    }
+
+    @Test
+    fun dismissedBannerEnforcesCooldownWhileFeedbackStaysActive() {
         val recentDismiss = AppUpdatePolicy.evaluate(
             currentVersion = 3875,
             isPlayInstall = true,
@@ -68,7 +85,7 @@ class AppUpdatePolicyTest {
             remote = RemoteAndroidVersion(latest = 3960, minSupported = 0),
             nowMs = t0,
             isInVoiceOrCall = false,
-            lastDismissedAtMs = t0 - (10L * 24L * 3600L * 1000L),
+            lastDismissedAtMs = t0 - (2L * 24L * 3600L * 1000L),
             firstSeenAvailableVersion = 0,
             firstSeenAvailableAtMs = 0L,
         )
@@ -175,7 +192,7 @@ class AppUpdatePolicyTest {
             isInVoiceOrCall = false,
             lastDismissedAtMs = 0L,
             firstSeenAvailableVersion = 3948,
-            firstSeenAvailableAtMs = t0 - (2L * 24L * 3600L * 1000L),
+            firstSeenAvailableAtMs = t0 - (12L * 3600L * 1000L),
         )
         assertFalse(fresh.showSoftBanner)
 
