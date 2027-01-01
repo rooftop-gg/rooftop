@@ -158,7 +158,7 @@ Every login method is configurable live in **Server settings → Self-hosted VPS
 | --- | --- |
 | **Web (Browser)** | Direct: open `https://chat.example.com` (served directly by your container, zero calls to `rooftop.gg`) |
 | **Desktop (Windows, macOS, Linux)** | Native: paste `https://chat.example.com` (or your invite / `#owner=` link) in **Add a server** (`+`) to pin it directly in the left rail with isolated local credentials |
-| **Mobile (iOS, Android)** | Native: paste `https://chat.example.com` (or your invite / `#owner=` link) in **Add a server** (`+`) to pin it in the server rail with isolated credentials. With no rooftop.gg account, on Android, tap **Self-hosted server only?** on the sign-in page. Or open it in your mobile browser |
+| **Mobile (iOS, Android)** | Native: paste `https://chat.example.com` (or your invite / `#owner=` link) in **Add a server** (`+`) to pin it in the server rail with isolated credentials. With no rooftop.gg account, tap **Self-hosted server only?** on the sign-in page. Or open it in your mobile browser |
 
 **Current self-hosted caveats to know upfront:**
 - **Mobile background push notifications (APNs / FCM):** official App Store / Play Store builds register push tokens with Rooftop's managed push gateway, so standalone self-hosted servers do not yet send native iOS/Android background push notifications while the mobile app is suspended (in-app notifications and desktop notifications work normally).

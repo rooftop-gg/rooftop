@@ -268,6 +268,13 @@ struct ServerRailItems: View {
 
     @ViewBuilder
     private func serverMenu(_ slug: String, spaces: [SpaceEntry], rail: [SpaceRailItem]) -> some View {
+        // The order and the folders are kept by the Rooftop account.
+        if !app.onOwnServersOnly { placeMenu(slug, spaces: spaces, rail: rail) }
+        LeaveServerItem(slug: slug, asking: $leaving)
+    }
+
+    @ViewBuilder
+    private func placeMenu(_ slug: String, spaces: [SpaceEntry], rail: [SpaceRailItem]) -> some View {
         let folders = rail.compactMap(\.folder)
         let inIt = SpaceFolders.holder(of: slug, in: rail)
         Menu {
@@ -292,7 +299,6 @@ struct ServerRailItems: View {
             Label(app.l10n.t("Déplacer dans un dossier", "Move to folder"), systemImage: "folder")
         }
         moveButtons(.server(slug), rail: rail)
-        LeaveServerItem(slug: slug, asking: $leaving)
     }
 
     private func choice(_ title: String, checked: Bool, action: @escaping () -> Void) -> some View {

@@ -14,43 +14,28 @@ public struct ProfileView: View {
     public var body: some View {
         NavigationStack {
             List {
-                ProfileCard()
-
-                // Gifts / Drops & Badges entry
-                Section {
-                    NavigationLink {
-                        DropsInventoryView()
-                    } label: {
-                        HStack(spacing: 12) {
-                            if let crateImg = RooftopAssets.uiImage(named: "lootbox-closed") {
-                                Image(uiImage: crateImg)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 26, height: 26)
-                            } else {
-                                Image(systemName: "gift.fill")
-                                    .foregroundColor(Color(hex: 0xF59E0B))
-                                    .frame(width: 24)
-                            }
-                            Text(app.l10n.dropsAndBadges)
-                                .foregroundColor(palette.textPrimary)
-                            Spacer()
-                            if app.inventory.unopenedCount > 0 {
-                                Text("\(app.inventory.unopenedCount)")
-                                    .font(.ui(.caption, .bold))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(Color(hex: 0xF59E0B), in: Capsule())
-                            } else {
-                                Text("\(app.inventory.badges.count)")
-                                    .font(.ui(.caption))
-                                    .foregroundColor(palette.textMuted)
+                if app.onOwnServersOnly {
+                    Section {
+                        Button {
+                            app.askRooftopSignIn()
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.l10n.t("Se connecter à rooftop.gg", "Sign in to rooftop.gg"))
+                                    Text(app.l10n.t("Serveurs auto-hébergés uniquement", "Self-hosted servers only"))
+                                        .font(.ui(.caption))
+                                        .foregroundColor(palette.textMuted)
+                                }
+                            } icon: {
+                                Image(systemName: "person.crop.circle.badge.plus")
                             }
                         }
                     }
+                    .listRowBackground(palette.surface)
+                } else {
+                    ProfileCard()
+                    drops
                 }
-                .listRowBackground(palette.surface)
 
                 // Grouped Native Settings (fixes Solix's cluttered all-in-one profile page!)
                 Section(app.l10n.t("Réglages", "Settings")) {
@@ -73,24 +58,26 @@ public struct ProfileView: View {
                         Label(app.l10n.t("Audio & Vocal", "Audio & Voice"), systemImage: "waveform")
                     }
 
-                    NavigationLink {
-                        NotificationSettingsView()
-                    } label: {
-                        Label(app.l10n.notifications, systemImage: "bell.badge.fill")
-                    }
+                    if !app.onOwnServersOnly {
+                        NavigationLink {
+                            NotificationSettingsView()
+                        } label: {
+                            Label(app.l10n.notifications, systemImage: "bell.badge.fill")
+                        }
 
-                    NavigationLink {
-                        AccountSettingsView()
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(app.l10n.t("Compte", "Account"))
-                                Text(app.l10n.t("Connexion, confidentialité, appareils", "Sign-in, privacy, devices"))
-                                    .font(.ui(.caption))
-                                    .foregroundColor(palette.textMuted)
+                        NavigationLink {
+                            AccountSettingsView()
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.l10n.t("Compte", "Account"))
+                                    Text(app.l10n.t("Connexion, confidentialité, appareils", "Sign-in, privacy, devices"))
+                                        .font(.ui(.caption))
+                                        .foregroundColor(palette.textMuted)
+                                }
+                            } icon: {
+                                Image(systemName: "lock.fill")
                             }
-                        } icon: {
-                            Image(systemName: "lock.fill")
                         }
                     }
                 }
@@ -98,16 +85,18 @@ public struct ProfileView: View {
 
                 // Support, Feedback & What's New
                 Section {
-                    Button {
-                        app.openFeedbackWithSnapshot()
-                    } label: {
-                        HStack {
-                            Label(app.l10n.sendFeedback, systemImage: "exclamationmark.bubble.fill")
-                            Spacer()
-                            if !app.store.feedbackDraft.isEmpty {
-                                Text(app.l10n.t("Brouillon", "Draft"))
-                                    .font(.ui(.caption2, .semibold))
-                                    .foregroundColor(palette.accent)
+                    if !app.onOwnServersOnly {
+                        Button {
+                            app.openFeedbackWithSnapshot()
+                        } label: {
+                            HStack {
+                                Label(app.l10n.sendFeedback, systemImage: "exclamationmark.bubble.fill")
+                                Spacer()
+                                if !app.store.feedbackDraft.isEmpty {
+                                    Text(app.l10n.t("Brouillon", "Draft"))
+                                        .font(.ui(.caption2, .semibold))
+                                        .foregroundColor(palette.accent)
+                                }
                             }
                         }
                     }
@@ -158,6 +147,44 @@ public struct ProfileView: View {
             .navigationDestination(isPresented: $app.openDevicesFromAlert) { AccountSettingsView() }
             .navigationTitle(app.l10n.tabProfile)
         }
+    }
+
+    // Gifts / Drops & Badges entry
+    private var drops: some View {
+        Section {
+            NavigationLink {
+                DropsInventoryView()
+            } label: {
+                HStack(spacing: 12) {
+                    if let crateImg = RooftopAssets.uiImage(named: "lootbox-closed") {
+                        Image(uiImage: crateImg)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 26, height: 26)
+                    } else {
+                        Image(systemName: "gift.fill")
+                            .foregroundColor(Color(hex: 0xF59E0B))
+                            .frame(width: 24)
+                    }
+                    Text(app.l10n.dropsAndBadges)
+                        .foregroundColor(palette.textPrimary)
+                    Spacer()
+                    if app.inventory.unopenedCount > 0 {
+                        Text("\(app.inventory.unopenedCount)")
+                            .font(.ui(.caption, .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: 0xF59E0B), in: Capsule())
+                    } else {
+                        Text("\(app.inventory.badges.count)")
+                            .font(.ui(.caption))
+                            .foregroundColor(palette.textMuted)
+                    }
+                }
+            }
+        }
+        .listRowBackground(palette.surface)
     }
 }
 

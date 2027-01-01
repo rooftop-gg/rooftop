@@ -34,6 +34,7 @@ public final class SessionStore: @unchecked Sendable {
         static let recentEmails = "rooftop.ios.recentEmails"
         static let customServers = "rooftop.ios.customServers"
         static let savedCustomServers = "rooftop.ios.savedCustomServers"
+        static let lastOwnServer = "rooftop.ios.lastOwnServer"
         static let pushShowText = "rooftop.ios.pushShowText"
         static let speakerDefault = "rooftop.ios.speakerDefault"
         static let cameraQuality = "rooftop.ios.cameraQuality"
@@ -674,11 +675,18 @@ public final class SessionStore: @unchecked Sendable {
         }
     }
 
+    /// The self-hosted server opened last, by its slug.
+    var lastOwnServer: String? {
+        get { defaults.string(forKey: Keys.lastOwnServer) }
+        set { defaults.set(newValue, forKey: Keys.lastOwnServer) }
+    }
+
     /// Clear all user-scoped state on explicit sign-out while preserving non-PII UI theme/language.
     public func clearAccountData() {
         _ = replaceCookieHeader(nil)
         defaults.removeObject(forKey: Keys.customServers)
         defaults.removeObject(forKey: Keys.savedCustomServers)
+        defaults.removeObject(forKey: Keys.lastOwnServer)
         if useKeychain {
             DeviceIdentity.deleteKeychainData(service: Self.cookieService, account: Self.customServersAccount)
         }

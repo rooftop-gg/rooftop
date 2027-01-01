@@ -8,6 +8,10 @@ public struct SavedCustomServer: Codable, Equatable, Sendable {
     public var icon: String?
     public var invite: String?
     public var password: String?
+    /// Its own session, from its own accounts: never the one of rooftop.gg, and never sent anywhere but there.
+    public var accountCookie: String?
+    /// One's handle on it.
+    public var accountName: String?
     public var addedAtMs: Int64
 
     public var slug: String { AddServer.customSpaceSlug(for: url) }
@@ -18,6 +22,8 @@ public struct SavedCustomServer: Codable, Equatable, Sendable {
         icon: String? = nil,
         invite: String? = nil,
         password: String? = nil,
+        accountCookie: String? = nil,
+        accountName: String? = nil,
         addedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
         self.url = url
@@ -25,7 +31,25 @@ public struct SavedCustomServer: Codable, Equatable, Sendable {
         self.icon = icon
         self.invite = invite
         self.password = password
+        self.accountCookie = accountCookie
+        self.accountName = accountName
         self.addedAtMs = addedAtMs
+    }
+}
+
+/// How one signs in to a self-hosted server: `auth` of its `/api/info`, with the desktop's defaults for what it leaves out.
+public struct SelfHostAuthMethods: Equatable, Sendable {
+    public var emailCode = true
+    public var emailPassword = true
+    public var passkey = true
+    /// Whether it can send a mail at all.
+    public var emailCodeReady = false
+
+    public init(emailCode: Bool = true, emailPassword: Bool = true, passkey: Bool = true, emailCodeReady: Bool = false) {
+        self.emailCode = emailCode
+        self.emailPassword = emailPassword
+        self.passkey = passkey
+        self.emailCodeReady = emailCodeReady
     }
 }
 
@@ -35,33 +59,14 @@ public struct SelfHostProbe: Equatable, Sendable {
     public let icon: String?
     public let password: Bool
     public let access: String?
+    public let auth: SelfHostAuthMethods
 
-    public init(name: String, icon: String? = nil, password: Bool = false, access: String? = nil) {
+    public init(name: String, icon: String? = nil, password: Bool = false, access: String? = nil, auth: SelfHostAuthMethods = .init()) {
         self.name = name
         self.icon = icon
         self.password = password
         self.access = access
-    }
-}
-
-/// A verified password-protected self-hosted server awaiting a password before connecting natively.
-public struct PendingSelfHost: Equatable, Sendable {
-    public let base: String
-    public let name: String
-    public let icon: String?
-    public let invite: String?
-    public let admin: String?
-    public var error: String?
-    /// The room its link leads to.
-    var visit: RoomVisit?
-
-    public init(base: String, name: String, icon: String? = nil, invite: String? = nil, admin: String? = nil, error: String? = nil) {
-        self.base = base
-        self.name = name
-        self.icon = icon
-        self.invite = invite
-        self.admin = admin
-        self.error = error
+        self.auth = auth
     }
 }
 
@@ -137,6 +142,8 @@ enum AddServer {
                 icon: item.icon?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
                 invite: item.invite?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
                 password: item.password?.isEmpty == false ? item.password : nil,
+                accountCookie: item.accountCookie?.isEmpty == false ? item.accountCookie : nil,
+                accountName: item.accountName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
                 addedAtMs: item.addedAtMs
             )
             if let prev = byURL[canonical], prev.addedAtMs > clean.addedAtMs { continue }
@@ -431,7 +438,15 @@ enum AddServer {
         let icon = (obj["icon"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         let password = (obj["password"] as? Bool) ?? false
         let access = (obj["access"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        return SelfHostProbe(name: name, icon: icon, password: password, access: access)
+        let said = obj["auth"] as? [String: Any] ?? [:]
+        let usual = SelfHostAuthMethods()
+        let auth = SelfHostAuthMethods(
+            emailCode: said["emailCode"] as? Bool ?? usual.emailCode,
+            emailPassword: said["emailPassword"] as? Bool ?? usual.emailPassword,
+            passkey: said["passkey"] as? Bool ?? usual.passkey,
+            emailCodeReady: said["emailCodeReady"] as? Bool ?? usual.emailCodeReady
+        )
+        return SelfHostProbe(name: name, icon: icon, password: password, access: access, auth: auth)
     }
 
     /// True when `/api/info` answers as a standalone Rooftop server (never a multi-tenant hub carrying `places`).
