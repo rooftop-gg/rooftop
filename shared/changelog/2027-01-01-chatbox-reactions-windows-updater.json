@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Survoler un message dans une bulle de discussion affiche bien les boutons réagir, répondre et plus.",
+      "en": "Hovering a message in a floating chat bubble now keeps the react, reply, and more actions visible.",
+      "es": "Al pasar el cursor sobre un mensaje en una burbuja de chat ahora se mantienen visibles reaccionar, responder y más.",
+      "es-419": "Al pasar el cursor sobre un mensaje en una burbuja de chat ahora se mantienen visibles reaccionar, responder y más.",
+      "pt": "Passar o cursor sobre uma mensagem na bolha de conversa agora mantém visíveis reagir, responder e mais.",
+      "pt-PT": "Passar o cursor sobre uma mensagem na bolha de conversa agora mantém visíveis reagir, responder e mais.",
+      "de": "Beim Überfahren einer Nachricht in einer Chatblase bleiben Reagieren, Antworten und Mehr sichtbar.",
+      "ja": "フローティングチャット内のメッセージにカーソルを合わせると、リアクションや返信ボタンが正しく表示されるようになりました。",
+      "zh-CN": "现在在悬浮聊天窗口中悬停消息时，回应、回复和更多按钮会正常保持显示。",
+      "zh-TW": "現在在懸浮聊天視窗中懸停訊息時，回應、回覆和更多按鈕會正常保持顯示。",
+      "ar": "عند تمرير المؤشر فوق رسالة في نافذة الدردشة العائمة تبقى أزرار التفاعل والرد والمزيد ظاهرة."
+    },
+    {
+      "on": "windows",
+      "kind": "fixed",
+      "fr": "Les mises à jour Windows remplacent l'app de façon atomique même quand un antivirus scanne le fichier.",
+      "en": "Windows updates now replace the app atomically even when antivirus software scans the binary.",
+      "es": "Las actualizaciones de Windows reemplazan la app de forma atómica incluso cuando un antivirus analiza el archivo.",
+      "es-419": "Las actualizaciones de Windows reemplazan la app de forma atómica incluso cuando un antivirus analiza el archivo.",
+      "pt": "As atualizações do Windows substituem o app de forma atômica mesmo quando um antivírus verifica o arquivo.",
+      "pt-PT": "As atualizações do Windows substituem a app de forma atómica mesmo quando um antivírus analisa o ficheiro.",
+      "de": "Windows-Updates tauschen die App jetzt atomar aus, selbst wenn ein Antivirus die Datei prüft.",
+      "ja": "Windowsの自動更新でウイルス対策ソフトがファイルをスキャン中でも、アプリを安全に置き換えられるようになりました。",
+      "zh-CN": "Windows 自动更新现在即使在杀毒软件扫描文件时也能原子替换应用。",
+      "zh-TW": "Windows 自動更新現在即使在防毒軟體掃描檔案時也能原子替換應用程式。",
+      "ar": "تستبدل التحديثات التلقائية على Windows التطبيق بشكل ذري حتى عند فحص الملف بواسطة مضاد الفيروسات."
+    }
+  ]
+}

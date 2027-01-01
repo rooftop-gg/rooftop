@@ -173,7 +173,7 @@ export const openAccounts = (host: Host) => {
   }
   const metricSeatIn = (slug: string) => (account: string | null, member: string, room: string, sid: string | null, ua: string, screen: boolean, camera?: boolean): void => {
     const u = host.usage
-    if (u) u.metricSeat(account ?? `guest:${roomHash(`${slug}/${member}`)}`, `place:${slug}/${room}`, u.platformForSession(account, sid, ua), screen, Date.now(), u.versionForSession(account,sid,ua),camera)
+    if (u) u.metricSeat(account ?? `guest:${roomHash(`${slug}/${member}`)}`, `place:${slug}/${room}`, u.platformForSession(account, sid, ua), screen, Date.now(), u.versionForSession(account, sid, ua), camera, undefined, sid)
   }
   /** Gives the 2026 crate to whoever has earned it by now: nothing once its time has passed, unless `force`. */
   const syncEarly26 = (now = Date.now(), force = false): void => {

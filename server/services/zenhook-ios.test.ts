@@ -47,7 +47,8 @@ test('ios-native /api/report payload parses cleanly and routes real faults to Ze
   while (heard.length === before && Date.now() < deadline) await nap()
   expect(heard.length).toBe(before + 1)
   appError({ where: 'ios_e2ee', message: 'init_home_engine | crypto_ffi_failed', version: '2842', system: 'ios-native' })
-  await nap()
+  const deadline2 = Date.now() + 2000
+  while (heard.length < before + 2 && Date.now() < deadline2) await nap()
   expect(heard.length).toBe(before + 2)
   expect(heard[before]!.title).toBe('Rooftop · App error')
   expect(heard[before]!.fields).toContainEqual({ label: 'System', value: 'ios-native' })

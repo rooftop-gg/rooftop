@@ -196,36 +196,66 @@ Section "Install"
   Delete "$INSTDIR\LICENSE.electron.txt"
   Delete "$INSTDIR\LICENSES.chromium.html"
 
-  ; Best-effort prune of any leftover backups from earlier runs, then move the current binary aside
+  ; Best-effort prune of any leftover backups/staged binaries from earlier runs, then move the current binary aside
   ; into a unique backup filename (Windows allows renaming a mapped/AV-scanned exe even when Delete fails).
   Delete "$INSTDIR\Rooftop.exe.old"
   Delete "$INSTDIR\Rooftop.exe.old.*"
+  Delete "$INSTDIR\Rooftop.exe.new.*"
   System::Call 'kernel32::GetTickCount()i.r6'
   StrCpy $R6 "Rooftop.exe.old.$R4.$6"
+  StrCpy $R9 "Rooftop.exe.new.$R4.$6"
+
+  ; Stage the new native Rust binary once onto the same NTFS volume before swapping it into Rooftop.exe.
+  ; Extracting directly to Rooftop.exe inside a retry loop fails when AV scans a newly written exe mid-extract.
+  SetOverwrite on
+  ClearErrors
+  File "/oname=$R9" "${BINARY_PATH}"
+  ${If} ${Errors}
+    Delete "$INSTDIR\$R9"
+    CreateDirectory "$LOCALAPPDATA\rooftop-native\updates"
+    ClearErrors
+    FileOpen $R7 "$LOCALAPPDATA\rooftop-native\updates\install-err.txt" w
+    ${IfNot} ${Errors}
+      FileWrite $R7 "nsis_stage_failed$\r$\n"
+      FileClose $R7
+    ${EndIf}
+    ${If} $R2 == "1"
+    ${AndIf} ${FileExists} "$INSTDIR\Rooftop.exe"
+      System::Call 'kernel32::SetPriorityClass(p -1, i 0x20)'
+      ${If} $R8 != 0
+        System::Call 'kernel32::CloseHandle(p R8)'
+      ${EndIf}
+      Exec '"$INSTDIR\Rooftop.exe"'
+    ${EndIf}
+    Abort "Failed to stage Rooftop.exe"
+  ${EndIf}
+
   ${If} ${FileExists} "$INSTDIR\Rooftop.exe"
     Rename "$INSTDIR\Rooftop.exe" "$INSTDIR\$R6"
   ${EndIf}
 
-  ; Install native Rust binary as Rooftop.exe with retry in case AV or process teardown holds a brief handle
-  SetOverwrite try
+  ; Atomically swap the staged binary into Rooftop.exe with retry in case AV or process teardown holds a brief handle.
+  ; When a locked Rooftop.exe remains after $R6 exists, rename it to a unique per-retry backup ($R6.$R5) instead of
+  ; relying solely on Delete (Windows permits renaming a mapped/AV-scanned exe even when Delete fails).
   StrCpy $R5 0
   retry_install_exe:
     ${If} ${FileExists} "$INSTDIR\Rooftop.exe"
       ${IfNot} ${FileExists} "$INSTDIR\$R6"
         Rename "$INSTDIR\Rooftop.exe" "$INSTDIR\$R6"
       ${Else}
-        Delete "$INSTDIR\Rooftop.exe"
+        Rename "$INSTDIR\Rooftop.exe" "$INSTDIR\$R6.$R5"
+        ${If} ${FileExists} "$INSTDIR\Rooftop.exe"
+          Delete "$INSTDIR\Rooftop.exe"
+        ${EndIf}
       ${EndIf}
     ${EndIf}
     ClearErrors
-    File "/oname=Rooftop.exe" "${BINARY_PATH}"
+    Rename "$INSTDIR\$R9" "$INSTDIR\Rooftop.exe"
     ${If} ${Errors}
-      ${If} ${FileExists} "$INSTDIR\$R6"
-        Delete "$INSTDIR\Rooftop.exe"
-      ${EndIf}
       IntOp $R5 $R5 + 1
       ${If} $R5 == 3
       ${OrIf} $R5 == 15
+      ${OrIf} $R5 == 35
         ; Never kill by stale PID after CloseHandle (PID may already be reused by an unrelated process).
         nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\taskkill.exe" /F /IM Rooftop.exe'
         Pop $0
@@ -234,7 +264,7 @@ Section "Install"
         Sleep 300
         Goto retry_install_exe
       ${EndIf}
-      SetOverwrite on
+      Delete "$INSTDIR\$R9"
       ; Record a one-line diagnostic reason so the relaunched app reports why post-quit replacement failed.
       CreateDirectory "$LOCALAPPDATA\rooftop-native\updates"
       ClearErrors
@@ -259,7 +289,6 @@ Section "Install"
       ${EndIf}
       Abort "Failed to replace Rooftop.exe"
     ${EndIf}
-  SetOverwrite on
   ; Versions that do not know the name above, opened again by the user during the installation, still run
   ; from the file moved aside: they would keep the new version from opening. Ours is not started yet.
   ${If} $R2 == "1"
@@ -271,6 +300,7 @@ Section "Install"
   ${EndIf}
   Delete "$INSTDIR\$R6"
   Delete "$INSTDIR\Rooftop.exe.old.*"
+  Delete "$INSTDIR\Rooftop.exe.new.*"
 
   ; Install open-source license and third-party notices alongside the binary
   SetOutPath "$INSTDIR\licenses"

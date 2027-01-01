@@ -1042,6 +1042,21 @@ fn flashed_line(app: &RooftopApp, at: &At) -> Option<u64> {
     app.jump_flash_msg.filter(|(_, exp)| app.jump_flash_at == *at && *exp > std::time::Instant::now()).map(|(id, _)| id)
 }
 
+/// Stable GPUI element prefix for a floating DM dock window slot (shared between the dock container's
+/// hover guard and every message row rendered inside it so hovering a message never clears its own toolbar).
+pub(in crate::ui) fn dm_dock_group_prefix(slot: usize) -> &'static str {
+    match slot {
+        0 => "dk0-",
+        1 => "dk1-",
+        _ => "dkx-",
+    }
+}
+
+/// Hover scope key matching the `hover_key` emitted by `chat_line` inside a floating DM dock window.
+pub(in crate::ui) fn dm_dock_hover_scope(slot: usize, target_id: &str) -> String {
+    format!("{}{}", dm_dock_group_prefix(slot), target_id)
+}
+
 /// Renders a floating DM dock window's message thread using the exact same `build_chat_rows` +
 /// `render_row_content` pipeline as the main Messages view (day dividers, 7-minute grouping,
 /// custom fonts, persona styles, markdown, code blocks, GIFs, reactions, replies, inline edit,
@@ -1066,11 +1081,7 @@ pub(in crate::ui) fn render_dm_dock_thread(
     let (_, my_aliases) = app.my_mention_aliases_cached();
     let pending = if app.dm_dock_is_away(target_id) { Vec::new() } else { app.pending_of(true, target_id) };
     let media_max_w = (bubble_max_w - 24.0).max(180.0);
-    let group_prefix: &'static str = match slot {
-        0 => "dk0-",
-        1 => "dk1-",
-        _ => "dkx-",
-    };
+    let group_prefix = dm_dock_group_prefix(slot);
     let at = At::Dock(target_id.to_string());
     let zone = chrono::Local::now().offset().local_minus_utc();
     let mut fresh_painted = false;
