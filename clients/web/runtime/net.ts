@@ -329,7 +329,7 @@ export function createNet(identity: Identity): Net {
     void trySend(message)
   }
   const sealFirst = createSealing({
-    seal: () => seals.room && ((channel, text) => seals.room!(base, channel, text)),
+    seal: () => seals.room && ((channel, text, persona) => seals.room!(base, channel, text, persona)),
     held: (one) => outbox.includes(one) && one.me === me,
     sealed: (one) => { keepOutbox(); if (one.state === 'sending') post(one); changed() },
     failed: (one) => { one.state = 'failed'; keepOutbox(); changed() },

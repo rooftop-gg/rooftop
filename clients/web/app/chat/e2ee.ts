@@ -25,6 +25,7 @@ import {
 import type { MessagePersona } from '../../../../shared/profiles'
 import type { SearchSort } from '../../../../shared/search'
 import { icon } from '../../icons'
+import { type Appearance, cleanAppearance, personaOfAppearance } from '../../runtime/crypto/appearance'
 import { DmE2eeController, type DmE2eeSessionInfo, type E2eeUnreadableReason } from '../../runtime/crypto/dm-e2ee'
 import { canPasskey } from '../../runtime/passkey'
 import { prepare, replaceFileExtensionForMime } from '../../runtime/pictures'
@@ -99,6 +100,8 @@ const failedAttachments = new Map<string, number>()
 const FAILED_ATTACHMENT_TTL_MS = 30_000
 /** Last decrypted attachment list per message (`scope:msgId`) so editing an E2EE message preserves its attachments. */
 const lastAttachmentsByMsg = new Map<string, E2eeAttachmentDescriptor[]>()
+/** How each decrypted message looks (`scope:msgId`), so editing it does not take its style away. */
+const lastLookByMsg = new Map<string, Appearance>()
 /** Tracks message keys decrypted in this session so editing never silently drops un-decrypted attachments. */
 const decryptedMsgKeys = new Set<string>()
 /** Real-time message keys arriving live over WebSocket (enforce strict live revocation checks via `decryptMessageLive`). */
@@ -242,6 +245,9 @@ function scheduleControllerStartRetry(kind: 'home' | 'place'): void {
 function purgeScopePrefix(prefix: string): void {
   for (const k of lastAttachmentsByMsg.keys()) {
     if (k.startsWith(prefix)) lastAttachmentsByMsg.delete(k)
+  }
+  for (const k of lastLookByMsg.keys()) {
+    if (k.startsWith(prefix)) lastLookByMsg.delete(k)
   }
   for (const k of decryptedMsgKeys) {
     if (k.startsWith(prefix)) decryptedMsgKeys.delete(k)
@@ -694,6 +700,9 @@ function applyDecrypted(
   }
   const atts = dec.attachments ?? []
   decryptedMsgKeys.add(`${scope}:${msg.id}`)
+  const look = cleanAppearance(dec.appearance)
+  if (look) lastLookByMsg.set(`${scope}:${msg.id}`, look)
+  else lastLookByMsg.delete(`${scope}:${msg.id}`)
   if (atts.length) {
     lastAttachmentsByMsg.set(`${scope}:${msg.id}`, atts)
     if (ctrl) {
@@ -720,6 +729,7 @@ function applyDecrypted(
   return {
     ...msg,
     text: dec.text,
+    persona: personaOfAppearance(look),
     ...(atts.length ? { files: atts.map(descriptorToFileRef) } : { files: undefined }),
   }
 }
@@ -879,7 +889,7 @@ export function isEncryptedChannel(channelId: string | null | undefined): boolea
 }
 
 /** Encrypts a text for a conversation; null when its session is not ready, or the account changed meanwhile. */
-async function sealDmText(target: string, text: string): Promise<EncryptedMessageEnvelope | null> {
+async function sealDmText(target: string, text: string, persona?: MessagePersona): Promise<EncryptedMessageEnvelope | null> {
   const boundMe = home.me
   const ctrl = ensureHomeController()
   const scope = dmScopeFor(target)
@@ -889,7 +899,7 @@ async function sealDmText(target: string, text: string): Promise<EncryptedMessag
   try {
     await ctrl.start()
     if (await ctrl.ensureSession(scope, target, { requireE2ee: true }) !== 'ready' || !same()) return null
-    const env = await ctrl.encryptOutgoing(scope, target, text, [], { requireE2ee: true })
+    const env = await ctrl.encryptOutgoing(scope, target, text, [], { requireE2ee: true, persona })
     return same() ? env : null
   } finally {
     endHomeOp(ctrl)
@@ -897,13 +907,13 @@ async function sealDmText(target: string, text: string): Promise<EncryptedMessag
 }
 
 /** The same for an encrypted room, on the server on screen only: its keys are not here for the others. */
-async function sealRoomText(base: string, channelId: string, text: string): Promise<EncryptedMessageEnvelope | null> {
+async function sealRoomText(base: string, channelId: string, text: string, persona?: MessagePersona): Promise<EncryptedMessageEnvelope | null> {
   const bound = ensurePlaceControllerWithNet()
   const scope = bound ? channelMlsScope(bound.origin, channelId) : ''
   if (!bound || !scope || bound.origin !== base) return null
   beginPlaceOp(bound.ctrl)
   try {
-    return await bound.ctrl.encryptOutgoing(scope, channelId, text, [], { requireE2ee: true })
+    return await bound.ctrl.encryptOutgoing(scope, channelId, text, [], { requireE2ee: true, persona })
   } finally {
     endPlaceOp(bound.ctrl)
   }
@@ -947,7 +957,7 @@ export async function sendDmTextWithE2ee(
       )
       return false
     }
-    const env = await ctrl.encryptOutgoing(scope, target, text, [], { requireE2ee: true })
+    const env = await ctrl.encryptOutgoing(scope, target, text, [], { requireE2ee: true, persona })
     if (signal?.aborted || loggedOut || home.me !== boundMe || homeCtrl !== ctrl) return false
     if (!env) return false
     // Always pass empty plaintext text alongside `e2ee` so zero plaintext leaves this module.
@@ -989,7 +999,7 @@ export async function sendChannelTextWithE2ee(
   }
   beginPlaceOp(bound.ctrl)
   try {
-    const env = await bound.ctrl.encryptOutgoing(scope, channelId, text, [], { requireE2ee: true })
+    const env = await bound.ctrl.encryptOutgoing(scope, channelId, text, [], { requireE2ee: true, persona })
     if (signal?.aborted || !env) return false
     // Always pass empty plaintext text alongside `e2ee` so zero plaintext leaves this module.
     bound.boundNet.say(channelId, '', undefined, reply, quiet, undefined, { e2ee: env })
@@ -1027,7 +1037,7 @@ export async function sendStagedWithE2ee(params: {
   nonce?: string
   up?: Map<number, SealedFile>
 }): Promise<'handled' | 'plaintext_allowed'> {
-  const { friend, channel, items, text, reply, quiet, signal, onFileProgress, nonce, up } = params
+  const { friend, channel, items, text, reply, quiet, persona, signal, onFileProgress, nonce, up } = params
   // Without the conversations' connection, whether this one is encrypted is not sure: nothing goes up until it is back.
   const from = home.owner
   for (const until = Date.now() + 30_000; friend && !home.connected;) {
@@ -1122,7 +1132,7 @@ export async function sendStagedWithE2ee(params: {
     const fileIds = uploaded.map((u) => u.fileRef.id)
     const descriptors = uploaded.map((u) => u.descriptor)
     // Once opaque ciphertext blobs are uploaded, NEVER fall back to plaintext (throws cleanly so caller restores composer).
-    const env = await ctrl.encryptOutgoing(scope, target, text, descriptors, { requireE2ee: true })
+    const env = await ctrl.encryptOutgoing(scope, target, text, descriptors, { requireE2ee: true, persona })
     if (signal?.aborted) {
       throw new Error('encrypted send timed out')
     }
@@ -1175,7 +1185,7 @@ export async function editMessageWithE2ee(
   if (placeBound) beginPlaceOp(placeBound.ctrl)
   try {
     const prevAtts = lastAttachmentsByMsg.get(`${scope}:${msgId}`) ?? []
-    const env = await ctrl.encryptOutgoing(scope, target, newText, prevAtts, { requireE2ee: true, editMsgId: msgId })
+    const env = await ctrl.encryptOutgoing(scope, target, newText, prevAtts, { requireE2ee: true, editMsgId: msgId, persona: lastLookByMsg.get(`${scope}:${msgId}`) })
     if (signal?.aborted || !env) return 'failed'
     if (useDm) {
       if (loggedOut || home.me !== boundHomeMe || homeCtrl !== ctrl) return 'failed'
@@ -1627,6 +1637,7 @@ export async function clearAllE2eeOnLogout(): Promise<boolean> {
     activeDescriptors.clear()
     failedAttachments.clear()
     lastAttachmentsByMsg.clear()
+    lastLookByMsg.clear()
     decryptedMsgKeys.clear()
     placeCtrlUnsub?.()
     placeCtrlUnsub = null
