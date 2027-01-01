@@ -2989,7 +2989,8 @@ fun localizeServerError(code: String, lang: String, strings: UiStrings = strings
         "offline", "unavailable" -> strings.offlineTitle
         "not_found", "gone", "missing" -> strings.messageGone
         "bad", "invalid", "error" -> if (isFr) "Action impossible pour le moment." else "Action could not be completed."
-        "refused", "kicked", "left" -> if (isFr) "Connexion au serveur refusée." else "Server connection refused."
+        "left" -> addServerWordsFor(strings).youLeft
+        "refused", "kicked" -> if (isFr) "Connexion au serveur refusée." else "Server connection refused."
         else -> localizeE2eeNotice(code, lang)
     }
 }

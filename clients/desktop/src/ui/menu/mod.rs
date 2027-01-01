@@ -55,6 +55,8 @@ pub enum MenuKind {
     Room(String),
     Category(String),
     SpaceMenu(String),
+    /// The « … » of a server one is in, in « Découvrir ».
+    DiscoverPlace { slug: String, name: String },
     /// A folder of servers in the rail.
     SpaceFolder(String),
     Message {
@@ -216,7 +218,7 @@ pub fn render_open_menu(
         MenuKind::StreamViewers { .. } => 264.0,
         MenuKind::ChatInput(_) => 214.0,
         MenuKind::RoomSwitch => 304.0,
-        MenuKind::SpaceMenu(_) | MenuKind::SpaceFolder(_) => 244.0,
+        MenuKind::SpaceMenu(_) | MenuKind::DiscoverPlace { .. } | MenuKind::SpaceFolder(_) => 244.0,
         MenuKind::ChatStyle(_) => 388.0,
         MenuKind::ClipVolume => 236.0,
         MenuKind::TranslateLang => 336.0,
@@ -385,6 +387,7 @@ fn fill_root(
         MenuKind::RoomSwitch => switcher::switcher(app, card, w, t, cx),
         MenuKind::Category(id) => space::category(app, card, id, w, t, cx),
         MenuKind::SpaceMenu(slug) => space::space(app, card, slug, w, t, cx),
+        MenuKind::DiscoverPlace { slug, name } => space::leave(card, slug, name, w, t, cx),
         MenuKind::SpaceFolder(id) => space_folder::folder(app, card, id, w, t, cx),
         MenuKind::Message { is_dm, target, msg_id, file_id } => {
             message::message(app, card, *is_dm, target, *msg_id, file_id.as_deref(), w, t, cx)

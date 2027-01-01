@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import gg.rooftop.Rooftop.BuildConfig
+import gg.rooftop.Rooftop.core.model.SpaceEntry
+import gg.rooftop.Rooftop.core.model.OFFICIAL_SLUG
 import gg.rooftop.Rooftop.core.model.Category
 import gg.rooftop.Rooftop.core.model.MediaUrls
 import gg.rooftop.Rooftop.core.model.SERVER_ABOUT_MAX
@@ -78,6 +81,9 @@ import gg.rooftop.Rooftop.ui.components.DialogButton
 import gg.rooftop.Rooftop.ui.components.DialogCancel
 import gg.rooftop.Rooftop.ui.components.PageHeader
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
+import gg.rooftop.Rooftop.ui.i18n.addServerWordsFor
+import gg.rooftop.Rooftop.ui.i18n.leaveAbout
+import gg.rooftop.Rooftop.ui.i18n.smallWordsFor
 import gg.rooftop.Rooftop.ui.i18n.serverWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 
@@ -317,7 +323,7 @@ internal fun WritingDialog(writing: Writing, strings: UiStrings, onChange: (Serv
 
 /** What cannot be undone: asked once more, and closed once it is done. */
 @Composable
-internal fun DeleteDialog(ask: String, about: String, label: String, strings: UiStrings, onDelete: ((String?) -> Unit) -> Unit, onDismiss: () -> Unit) {
+internal fun DeleteDialog(ask: String, about: String, label: String, strings: UiStrings, onDelete: ((String?) -> Unit) -> Unit, icon: ImageVector = Icons.Rounded.DeleteForever, onDismiss: () -> Unit) {
     val p = LocalRooftopPalette.current
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -325,7 +331,7 @@ internal fun DeleteDialog(ask: String, about: String, label: String, strings: Ui
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = p.s1,
         titleContentColor = p.t1,
-        icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = p.red) },
+        icon = { Icon(icon, contentDescription = null, tint = p.red) },
         title = { Text(ask, fontWeight = FontWeight.Bold) },
         text = {
             Column {
@@ -344,6 +350,21 @@ internal fun DeleteDialog(ask: String, about: String, label: String, strings: Ui
             }
         },
         dismissButton = { DialogCancel(strings.cancel, enabled = !busy, onClick = onDismiss) },
+    )
+}
+
+@Composable
+internal fun LeaveServerDialog(entry: SpaceEntry, leads: Boolean, strings: UiStrings, onLeave: (String, (String?) -> Unit) -> Unit, onDismiss: () -> Unit) {
+    val small = smallWordsFor(strings)
+    val private = entry.access == "private" && entry.slug != OFFICIAL_SLUG
+    DeleteDialog(
+        ask = small.leaveAsk(entry.name),
+        about = addServerWordsFor(strings).leaveAbout(private, leads),
+        label = small.leave,
+        strings = strings,
+        onDelete = { done -> onLeave(entry.slug, done) },
+        icon = Icons.AutoMirrored.Rounded.Logout,
+        onDismiss = onDismiss,
     )
 }
 

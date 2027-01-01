@@ -783,43 +783,81 @@ impl RooftopApp {
         self.push_toast(w.t("Serveur retiré.", "Server removed."));
     }
 
+    /// Us in one of our spaces: as it shows now, or as we last saw it.
+    fn my_member_in(&self, slug: &str) -> Option<&Member> {
+        if self.current_space_slug().as_deref() == Some(slug) {
+            return self.my_member();
+        }
+        let url = self.space_url(slug)?;
+        if let Some(kept) = self.voice_space.iter().chain(&self.warm_spaces).find(|s| crate::store::same_server_url(&s.url, &url)) {
+            return kept.members.get(kept.me.as_deref()?);
+        }
+        let (_, seen) = self.space_cache.entries.get(&SpaceViewCache::key(&url)?)?;
+        seen.members.get(seen.me.as_deref()?)
+    }
+
+    /// Whether we are in this space of Rooftop: the shared one until we leave it, the others when they are on our list
+    /// or let us in (a public one entered from « Découvrir » is on no list).
+    pub fn is_in_space(&self, slug: &str) -> bool {
+        self.spaces.iter().any(|s| s.slug == slug)
+            || if slug == "hub" { !self.store.hub_left } else { self.my_member_in(slug).is_some() }
+    }
+
+    /// Anyone signed in may leave a space they are in, its admins and mods included: all but its owner.
+    pub fn can_leave_space(&self, slug: &str) -> bool {
+        self.has_rooftop_account()
+            && self.is_in_space(slug)
+            && !self.spaces.iter().any(|s| s.slug == slug && s.owner == Some(true))
+            && !roles::owns(None, self.my_member_in(slug))
+    }
+
+    /// Whether leaving this space takes a role away from us (admin or mod).
+    pub(in crate::ui) fn has_role_in_space(&self, slug: &str) -> bool {
+        roles::leads(None, self.my_member_in(slug))
+    }
+
+    /// Asks before leaving a space.
+    pub fn ask_leave_space(&mut self, slug: &str, name: &str) {
+        self.modal_open_seq = self.modal_open_seq.wrapping_add(1);
+        self.active_modal = Some(ModalKind::LeaveSpace { slug: slug.to_string(), name: name.to_string() });
+    }
+
+    /// Our list as the account now has it. A server gone from it was left from another device: the connection kept to it is
+    /// closed, for it would come back by itself and join again. The one we look at or talk in stays.
+    pub(in crate::ui) fn take_spaces(&mut self, list: Vec<SpaceEntry>) {
+        let before = std::mem::replace(&mut self.spaces, list);
+        for SpaceEntry { slug, .. } in before {
+            // The shared one says it apart (`hub_left`).
+            if slug == "hub" || self.spaces.iter().any(|s| s.slug == slug) || self.voice_space_slug().as_ref() == Some(&slug) {
+                continue;
+            }
+            let current = self.current_space_slug().as_ref() == Some(&slug);
+            if current && !matches!(self.active_view, ActiveView::Home | ActiveView::Discover | ActiveView::Dm { .. } | ActiveView::Loot) {
+                continue;
+            }
+            self.forget_space(&slug);
+            if current {
+                self.disconnect_viewed_space();
+            }
+        }
+    }
+
+    /// Closes the connection kept to a space, and drops what was kept of it.
+    pub(in crate::ui) fn forget_space(&mut self, slug: &str) {
+        if let Some(url) = self.space_url(slug) {
+            self.evict_warm_space_by_url(&url);
+            self.space_cache.remove(&url);
+            self.remove_space_disk_cache(&url);
+        }
+    }
+
     pub fn leave_space(&mut self, slug: &str) {
-        if crate::store::is_custom_space_slug(slug) {
-            self.remove_custom_server(slug);
+        if !self.can_leave_space(slug) {
             return;
         }
-        let is_hub = slug == "hub";
-        let entry = self.spaces.iter().find(|e| e.slug == slug).cloned();
-        if !is_hub && entry.is_none() {
+        let Some(base) = self.space_url(slug) else {
             return;
-        }
-        let is_owner = entry.as_ref().and_then(|e| e.owner) == Some(true)
-            || (is_hub
-                && self.current_space_slug().as_deref() == Some("hub")
-                && self.is_self_admin());
-        if is_owner {
-            self.push_toast(Words::new(self.store.lang).t(
-                "Tu diriges ce serveur : il ne se quitte pas.",
-                "You lead this server: it can't be left.",
-            ));
-            return;
-        }
-        if !is_hub && entry.as_ref().is_some_and(|e| e.is_recent()) {
-            self.spaces.retain(|e| e.slug != slug);
-            let _ = self.home_cmd_tx.send(HomeCommand::SpaceDrop(slug.to_string()));
-            return;
-        }
-        let base = if is_hub {
-            self.space_url("hub").unwrap_or_else(|| self.place_url.lock().clone())
-        } else {
-            let Some(u) = self.space_url(slug) else {
-                return;
-            };
-            u
         };
-        if base.trim().is_empty() {
-            return;
-        }
         // Leaving the space where we talk ends the call there first.
         if self.voice_space_slug().as_deref() == Some(slug) {
             self.leave_voice();

@@ -437,8 +437,8 @@ test('leaving: out of the count and off the list, words kept, and whoever runs t
   expect((await ben.next('refused')).reason).toBe('left')
   expect((await lea.next('member', (message) => message.member.id === his.me && !!message.member.left)).member.name).toBe('Ben')
   expect(await (await at(host, '/api/info')).json()).toMatchObject({ members: 1 })
-  // Their old key is no way back: an invitation is.
-  expect((await leave('a-2', 'Ben')).status).toBe(403)
+  // Their old key is no way back: an invitation is. Leaving again changes nothing.
+  expect((await leave('a-2', 'Ben')).status).toBe(204)
   expect((await (await person(server.port, 'x', { account: await pass('a-2', 'Ben', { aud: host }), host })).next('refused')).reason).toBe('invite')
   const again = await person(server.port, 'x', { account: await pass('a-2', 'Ben', { aud: host }), invite: hers.invite!, host })
   expect((await again.next('welcome')).me).toBe(his.me)

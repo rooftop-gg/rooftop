@@ -95,7 +95,7 @@ import kotlinx.coroutines.launch
 
 /** Opening or dismissing the menu alone must never capture the screen. */
 @Composable
-internal fun FeedbackMenu(strings: UiStrings, onOpenFeedback: () -> Unit) {
+internal fun FeedbackMenu(strings: UiStrings, onOpenFeedback: () -> Unit, more: @Composable (close: () -> Unit) -> Unit = {}) {
     val p = LocalRooftopPalette.current
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -110,6 +110,7 @@ internal fun FeedbackMenu(strings: UiStrings, onOpenFeedback: () -> Unit) {
                     onOpenFeedback()
                 },
             )
+            more { expanded = false }
         }
     }
 }

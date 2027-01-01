@@ -627,7 +627,7 @@ fn ui_guardrail_leave_and_rejoin_official_hub() {
             "Hub tile must reappear in the rail after rejoining"
         );
 
-        // 3. Space context menu on Hub shows Leave server for non-admin, hides it for Hub admin.
+        // 3. Space context menu on Hub shows Leave server to everyone signed in, admins included, but not to its owner.
         b.window.update(|this, _, _| {
             this.open_menu_at(
                 "space:hub",
@@ -642,18 +642,24 @@ fn ui_guardrail_leave_and_rejoin_official_hub() {
             "Hub space menu must offer Leave server to non-admin signed-in users"
         );
         b.window.update(|this, _, _| {
-            this.members.get_mut("me").unwrap().admin = true;
-            this.open_menu_at(
-                "space:hub",
-                menu::MenuKind::SpaceMenu("hub".into()),
-                gpui::point(px(64.), px(120.)),
-                false,
-            );
+            // The server let us in: it says who we are there.
+            this.me = Some("me".into());
+            this.members.get_mut("me").unwrap().role_ids = Some(vec!["admin".into()]);
+        });
+        b.frame(|_| {});
+        assert!(
+            !labelled_bounds(&mut b, "Quitter le serveur").is_empty(),
+            "Hub space menu must offer Leave server to Hub admins"
+        );
+        b.window.update(|this, _, _| {
+            let me = this.members.get_mut("me").unwrap();
+            me.role_ids = None;
+            me.admin = true;
         });
         b.frame(|_| {});
         assert!(
             labelled_bounds(&mut b, "Quitter le serveur").is_empty(),
-            "Hub space menu must hide Leave server from Hub admins"
+            "Hub space menu must hide Leave server from its owner"
         );
 
         // 3b. Clicking the server header opens SpaceMenu, and clicking it a second time closes it
@@ -705,6 +711,19 @@ fn ui_guardrail_leave_and_rejoin_official_hub() {
             }
         }
         assert!(disconnected_view, "leaving Hub must send NetCommand::DisconnectView");
+        // A regional server does not hold the list: Home is told, for any server but the Hub.
+        let dropped = |b: &mut Bench| {
+            std::iter::from_fn(|| b.home_rx.try_recv().ok())
+                .filter_map(|cmd| if let HomeCommand::SpaceDrop(slug) = cmd { Some(slug) } else { None })
+                .collect::<Vec<_>>()
+        };
+        assert!(dropped(&mut b).is_empty(), "leaving Hub is not a dropped server");
+        b.window.update(|this, _, _| {
+            let cur_epoch = this.http.current_auth_epoch();
+            this.on_space_left("squad".into(), cur_epoch, Err("owner".into()));
+            this.on_space_left("squad".into(), cur_epoch, Ok(()));
+        });
+        assert_eq!(dropped(&mut b), ["squad"]);
         b.window.read(|this, _| {
             assert!(this.store.hub_left);
             assert!(this.active_server_url.is_empty());

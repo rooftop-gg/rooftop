@@ -13,6 +13,7 @@ struct DiscoverServersView: View {
     @State private var sort: AddServer.DiscoverSort = .active
     @State private var activeTag: String? = nil
     @State private var tries = 0
+    @State private var leaving: PlaceDeparture.Ask?
 
     private struct SearchKey: Equatable { var words: String; var tries: Int }
 
@@ -96,6 +97,7 @@ struct DiscoverServersView: View {
         .task(id: SearchKey(words: query.trimmingCharacters(in: .whitespacesAndNewlines), tries: tries)) {
             await app.loadDiscoverPlaces(query: query)
         }
+        .asksBeforeLeaving($leaving)
     }
 
     private var controlsSection: some View {
@@ -160,7 +162,21 @@ struct DiscoverServersView: View {
             ForEach(result.rows) { place in
                 let joined = mine.contains(place.slug.lowercased())
                 let act = joined ? app.l10n.t("Ouvrir", "Open") : app.l10n.join
-                serverRow(place, joined: joined, act: act)
+                HStack(spacing: 4) {
+                    serverRow(place, joined: joined, act: act)
+                    if joined, app.leaveAsk(place.slug) != nil {
+                        Menu {
+                            LeaveServerItem(slug: place.slug, asking: $leaving)
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.icon(size: 16, weight: .semibold))
+                                .foregroundColor(palette.textSecondary)
+                                .frame(width: 32, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("\(app.l10n.t("Plus", "More")), \(place.name)")
+                    }
+                }
             }
             if result.rows.isEmpty {
                 switch app.discoverLoad {
@@ -300,7 +316,10 @@ struct DiscoverServersView: View {
                     )
             }
             .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
+        // Its own touch, beside the menu of the line.
+        .buttonStyle(.plain)
     }
 
     private func logo(_ place: PublicPlace) -> some View {

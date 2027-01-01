@@ -5,7 +5,7 @@ import { buildHostingAccountsTab, buildHostingAuthTab, buildHostingHealthTab, ho
 import { spaceBase, spaceSlug } from '../../../../shared/spaces'
 import { play as sound } from '../../runtime/sounds'
 import type { Member } from '../../../../shared/protocol'
-import { roleDisplayName } from '../../../../shared/roles'
+import { leads as leadsIn, owns as ownsIn, roleDisplayName } from '../../../../shared/roles'
 import { createRolesPanel } from '../../roles-ui'
 import {
   MOOD_EMOJI_MAX, MOOD_MAX, type MoodExpiry, MOOD_EXPIRIES, cleanMood, cleanMoodEmoji, moodExpiryEnd,
@@ -19,8 +19,9 @@ import { win } from '../../scene'
 import { $, addresses, coreState, kept, make, net, rooftop, spacePool, voice, voiceNet } from '../core'
 import { uploadErrorReason } from '../chat/upload-reason'
 import { shell } from '../shell'
+import { askFirst } from '../shell/small-window'
 import {
-  accountState, clearPeople, face, hasSpaceRail, home, iconButton, inviteLink, isSpaceMuted, joiningState, leads, leaveRoomVoice, markServerAllRead, me, modLogOf, moveToFolderRow, muteSpace,
+  accountState, clearPeople, discoverPanel, face, hasSpaceRail, home, iconButton, inviteLink, isSpaceMuted, joiningState, leads, leaveRoomVoice, markServerAllRead, me, modLogOf, moveToFolderRow, muteSpace,
   myPhoto, myStatus, myStatusLine, navigationState, online, openEventsModal, openProfilePage, openSpace, paint, pickPicture, placeCaps,
   placeName, serverBansCard, serverMembers, presenceState, resolveAvatarUrl, roomIsNew, rooms, serverAfkCard, serverAuditKey, serverAuditLogCard, serverEmojisCard, setMyMood,
   setMyStatus, setNotifyGloballyMuted, settingsControlsState, shared, showNoticeToast, spaceCutUntil, stamp, statusDotClass, statusLabel, switchRows, tagCount,
@@ -344,24 +345,52 @@ function copySpaceLink(slug: string): void {
   showNoticeToast(t.copied)
 }
 
+const spaceAddress = (slug: string): string => (slug === 'hub' && shared) || spaceBase(addresses.front, slug)
+/** Oneself in a space, while a connection to it is held: null when none says it. */
+const meIn = (slug: string): Member | null => {
+  const held = spacePool.find(spaceAddress(slug))
+  return (held?.me && held.members.get(held.me)) || null
+}
+/** Whoever is in a space may leave it, admins and moderators too: all but its owner, who would leave it to nobody. */
+export function canLeaveSpace(slug: string): boolean {
+  const entry = home.spaces.find((s) => s.slug === slug)
+  const isIn = Boolean(entry) || (slug === 'hub' && Boolean(accountState.account.signedIn) && !home.hubLeft && kept.get('rooftop.hubLeft') !== '1')
+  return isIn && !entry?.owner && !ownsIn(null, meIn(slug))
+}
+/** « Quitter {nom} ? », with what one loses by it. */
+function askLeaveSpace(slug: string, opener: () => HTMLElement | null): void {
+  const entry = home.spaces.find((s) => s.slug === slug)
+  const name = entry?.name || (slug === 'hub' ? 'Rooftop' : slug)
+  const about = [entry?.access === 'private' && slug !== 'hub'
+    ? tr('Tu ne recevras plus ses notifications. Il faudra une invitation pour revenir.', "You'll stop getting its notifications. You'll need an invite to come back.")
+    : tr('Tu ne recevras plus ses notifications. Tu peux revenir quand tu veux.', "You'll stop getting its notifications. You can come back anytime.")]
+  if (leadsIn(null, meIn(slug))) about.push(tr('Tu perdras ton rôle.', "You'll lose your role."))
+  askFirst(tr(`Quitter ${name} ?`, `Leave ${name}?`), tr('Quitter', 'Leave'), () => { void leaveSpace(slug) }, about.join(' '), opener)
+}
+/** « Quitter le serveur », in its menu and in Discover. `opener` is what opened it, drawn again or not. */
+export const leaveSpaceItem = (slug: string, opener: () => HTMLElement | null): HTMLButtonElement => menu.item({
+  icon: 'log-out',
+  label: tr('Quitter le serveur', 'Leave server'),
+  danger: true,
+  asks: true,
+  run: () => askLeaveSpace(slug, opener),
+})
+/** The space on screen was left: Home comes in its place, unless one is already elsewhere, as in Discover. */
+export function leaveScreen(): void {
+  serverSettings.closeAll()
+  net.disconnect()
+  clearPeople()
+  navigationState.door = null
+  navigationState.note = ''
+  if (!shell.isHomeOpen() && !discoverPanel.isOpen()) shell.openHome(false)
+}
 let leaveSpaceBusySlug = ''
 export const isLeavingSpace = (slug: string): boolean => Boolean(slug) && leaveSpaceBusySlug === slug
 async function leaveSpace(slug: string): Promise<void> {
-  if (!slug || leaveSpaceBusySlug === slug) return
+  if (!slug || leaveSpaceBusySlug === slug || !canLeaveSpace(slug)) return
   const isHub = slug === 'hub'
   const entry = home.spaces.find((s) => s.slug === slug)
-  if (!isHub && !entry) return
-  if (entry?.owner) {
-    showNoticeToast(tr('Tu diriges ce serveur : il ne se quitte pas.', "You lead this server: it can't be left."), 'warn')
-    return
-  }
-  if (!isHub && entry?.kind === 'recent') {
-    home.dropSpace(slug)
-    sound('tick')
-    paint()
-    return
-  }
-  const base = isHub ? (shared || spaceBase(addresses.front, 'hub')) : spaceBase(addresses.front, slug)
+  const base = spaceAddress(slug)
   if (!base) return
   const displayName = entry?.name || (isHub ? 'Rooftop' : slug)
   leaveSpaceBusySlug = slug
@@ -374,25 +403,21 @@ async function leaveSpace(slug: string): Promise<void> {
       showNoticeToast(tr('Impossible de quitter ce serveur pour le moment.', 'Could not leave this server right now.'), 'warn')
       return
     }
+    if (voice.channel && baseKey(voiceNet.base) === baseKey(base)) leaveRoomVoice()
     const res = await fetch(`${base.replace(/\/$/, '')}/api/leave`, { method: 'POST', body: pass, signal: AbortSignal.timeout(10_000) })
     if (res.ok) {
-      if (voice.channel && baseKey(voiceNet.base) === baseKey(base)) leaveRoomVoice()
       if (isHub) {
         home.markHubLeft()
         kept.set('rooftop.hubLeft', '1')
-      }
+      // A regional server does not hold the list: said here too.
+      } else home.dropSpace(slug)
       if (kept.get('rooftop.current') && baseKey(kept.get('rooftop.current')) === baseKey(base)) kept.set('rooftop.current', '')
       // Capture active-view check BEFORE removing the server from the pool so cleanup & Home switch always run,
       // including when the socket is offline or refused during reconnect backoff.
       const wasViewing = Boolean(net.base) && baseKey(net.base) === baseKey(base) && net.status !== 'idle'
       if (wasViewing) {
         clearPendingSpaceAction()
-        serverSettings.closeAll()
-        net.disconnect()
-        clearPeople()
-        navigationState.door = null
-        navigationState.note = ''
-        if (!shell.isHomeOpen()) shell.openHome(false)
+        leaveScreen()
       }
       spacePool.remove(base)
       sound('tick')
@@ -579,18 +604,10 @@ export function openSpaceMenu(target: Element | { x: number; y: number }, slug: 
         run: () => openSpaceSettings(slug, false, true),
       }))
     }
-    const canLeaveHere = isHub
-      ? (accountState.account.signedIn && !canAdmin)
-      : (!isOwner && Boolean(entry))
-    if (canLeaveHere) {
+    const leaveSlug = isHub ? 'hub' : slug
+    if (canLeaveSpace(leaveSlug)) {
       box.append(menu.sep())
-      const isRecent = !isHub && entry?.kind === 'recent'
-      box.append(menu.item({
-        icon: 'log-out',
-        label: isRecent ? tr('Retirer de la liste', 'Remove from list') : tr('Quitter le serveur', 'Leave server'),
-        danger: true,
-        run: () => { void leaveSpace(slug || 'hub') },
-      }))
+      box.append(leaveSpaceItem(leaveSlug, () => document.querySelector(`#spacerail [data-space-slug="${leaveSlug}"]`)))
     }
   }
   const opts = { tag: tag ?? `space:${slug || 'active'}`, ariaLabel: name, classes: ['space-menu'] }

@@ -477,6 +477,37 @@ internal fun applySpaceActivity(
     return if (changed) updated else spaces
 }
 
+/** Without a server one is no longer in: off every list, and back to the home when it was on screen. */
+internal fun RooftopUiState.withoutServer(slug: String): RooftopUiState {
+    val off = copy(
+        spaces = spaces.filterNot { it.slug.equals(slug, ignoreCase = true) },
+        hubLeft = hubLeft || slug.equals(OFFICIAL_SLUG, ignoreCase = true),
+        catchupItems = catchupItems.filterNot { it.serverSlug.equals(slug, ignoreCase = true) },
+        catchupServers = catchupServers.filterNot { it.slug.equals(slug, ignoreCase = true) },
+    )
+    if (!activeSpace.slug.equals(slug, ignoreCase = true)) return off
+    return off.copy(
+        activeSpace = ActiveSpaceState(),
+        openChannelId = null,
+        lookedRoom = null,
+        stagedAttachments = if (openChannelId != null) emptyList() else stagedAttachments,
+        selectedTab = if (selectedTab == MainTab.SERVERS) MainTab.HOME else selectedTab,
+    )
+}
+
+/** Oneself in a server, as last seen: on screen, else as [kept]. */
+internal fun RooftopUiState.meIn(slug: String, kept: (String) -> ActiveSpaceState?): Member? {
+    val space = activeSpace.takeIf { it.slug.equals(slug, ignoreCase = true) } ?: kept(slug)
+    return space?.members?.firstOrNull { it.id == space.meMemberId }
+}
+
+/** What a new list no longer holds. A recent one goes off it by itself: on screen, it stays there. */
+internal fun RooftopUiState.serversGone(list: List<SpaceEntry>, left: Boolean): Set<String> =
+    (serversOneIsIn(spaces, hubLeft) - serversOneIsIn(list, left)).filterNotTo(HashSet()) { slug ->
+        slug != OFFICIAL_SLUG && activeSpace.slug.equals(slug, ignoreCase = true) &&
+            spaces.any { it.slug.equals(slug, ignoreCase = true) && it.kind == "recent" }
+    }
+
 enum class AuthStep { LOADING, OFFLINE, EMAIL, CODE, PSEUDO, READY }
 enum class MainTab { HOME, SERVERS, MESSAGES, PROFILE }
 
@@ -2935,14 +2966,66 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 pendingSelfHostPassword = st.pendingSelfHostPassword?.takeUnless { it.base.equals(base, ignoreCase = true) },
             )
         }
-        forgetCachedServer(target.slug, base)
-        if (wasActive) {
-            selectSpace(OFFICIAL_SLUG)
-        }
+        if (wasActive && !_ui.value.hubLeft) selectSpace(OFFICIAL_SLUG)
+        serverGone(target.slug, base)
         showToast(addServerWordsFor(stringsFor(prefs.language)).serverRemoved)
     }
 
+    private var leavingServer: Job? = null
+
+    /** Leaves a server for good. [onDone] gets null once out, or why not: only the call one had there is over then. */
+    fun leaveServer(slug: String, onDone: (String?) -> Unit) {
+        val words = addServerWordsFor(stringsFor(prefs.language))
+        if (leavingServer?.isActive == true) return onDone(words.notLeft)
+        val base = addressOf(slug)
+        if (!activeVoiceInHome && voiceTargetBase.equals(base, ignoreCase = true)) leaveVoice()
+        leavingServer = viewModelScope.launch {
+            when (http.leavePlace(slug, base)) {
+                in 200..299 -> {
+                    if (!slug.equals(OFFICIAL_SLUG, ignoreCase = true)) homeSocket.dropSpace(slug)
+                    serverGone(slug, base)
+                    onDone(null)
+                }
+                403 -> onDone(words.mayNotLeave)
+                else -> onDone(words.notLeft)
+            }
+        }
+    }
+
+    /** Asked while drawing: memory only, never the disk nor a message to decrypt. */
+    fun meIn(slug: String): Member? = _ui.value.meIn(slug, ::getSpaceMemoryCache)
+
+    /** One is no longer in it: nothing is kept of it, nor left on screen. */
+    private fun serverGone(slug: String, base: String) {
+        val wasActive = _ui.value.activeSpace.slug.equals(slug, ignoreCase = true)
+        _ui.update { it.withoutServer(slug) }
+        if (wasActive) {
+            prefs.lastSpaceSlug = null
+            firstVoiceAt = null
+            roomAsked = null
+            channelAround.clear()
+            serverWait.silent()
+        }
+        forgetCachedServer(slug, base)
+        scheduleHomeCacheSave()
+    }
+
+    /** The server itself says one left, from here or from another device. Asked from here, there is nothing to add. */
+    private fun leftSaidBy(base: String) {
+        val here = _ui.value.activeSpace
+        val shown = here.baseUrl == base
+        val slug = if (shown) here.slug else _ui.value.spaces.firstOrNull { it.baseUrl(http.frontUrl) == base }?.slug
+        if (slug != null) serverGone(slug, base)
+        if (shown && leavingServer?.isActive != true) showToast(addServerWordsFor(stringsFor(prefs.language)).youLeft)
+    }
+
+    /** What the list of servers no longer holds, left from another device or deleted. */
+    private fun forgetGone(list: List<SpaceEntry>, hubLeft: Boolean) {
+        for (slug in _ui.value.serversGone(list, hubLeft)) serverGone(slug, addressOf(slug))
+    }
+
     private fun forgetCachedServer(slug: String, base: String) {
+        PushService.cancelForServer(getApplication(), base)
         viewPlaceSocket.evict(base)
         synchronized(spaceMemoryCache) { spaceMemoryCache.remove(slug.lowercase()) }
         val normPrefix = "${base.trim().lowercase().trimEnd('/')}::"
@@ -3033,8 +3116,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             when (answer) {
                 ServerAnswer.Made -> {
                     if (change is ServerChange.Delete) {
-                        selectSpace("hub")
-                        forgetCachedServer(space.slug, space.baseUrl)
+                        if (!_ui.value.hubLeft) selectSpace(OFFICIAL_SLUG)
+                        serverGone(space.slug, space.baseUrl)
                     }
                     // The conversation it was opened from goes with the room.
                     if (change is ServerChange.DeleteRoom) {
@@ -6341,20 +6424,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         syncedDms.clear()
                         ringingCalls.clear()
                         stopEndedCallsSoon()
-                        val previousHosted = _ui.value.spaces
-                        val previousHubLeft = _ui.value.hubLeft
                         // Preserve exact server-ordered spaces (`shared/spaces.ts` orderSpaces + user's synced spaceOrder).
                         val orderedSpaces = evt.spaces
                         val front = http.frontUrl
-                        val nextSlugs = orderedSpaces.map { it.slug.lowercase() }.toSet()
-                        for (prev in previousHosted) {
-                            if (prev.slug.lowercase() !in nextSlugs) {
-                                forgetCachedServer(prev.slug, prev.baseUrl(front))
-                            }
-                        }
-                        if (evt.hubLeft && !previousHubLeft) {
-                            forgetCachedServer("hub", addressOf("hub"))
-                        }
+                        forgetGone(orderedSpaces, evt.hubLeft)
                         spaceLayoutSync.welcome(evt.me, evt.spaceLayout, evt.spaceOrder)
                         _ui.update {
                             it.copy(
@@ -6427,10 +6500,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             val savedCustom = _ui.value.savedCustomServers
                             val initialSlug = prefs.lastSpaceSlug
                                 ?.takeIf { s -> orderedSpaces.any { it.slug == s } || savedCustom.any { it.slug.equals(s, ignoreCase = true) } }
-                                ?: orderedSpaces.firstOrNull { it.slug == "hub" }?.slug
+                                ?: orderedSpaces.firstOrNull { it.slug == OFFICIAL_SLUG }?.slug
                                 ?: orderedSpaces.firstOrNull()?.slug
-                                ?: "hub"
-                            selectSpace(initialSlug)
+                                ?: OFFICIAL_SLUG.takeUnless { evt.hubLeft }
+                            initialSlug?.let { selectSpace(it) }
                         }
                         _ui.value.openDmId?.let { dmId ->
                             requestDmSync(dmId)
@@ -6449,18 +6522,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         profileSaves.answered(true)
                     }
                     is HomeEvent.Spaces -> {
-                        val previousHosted = _ui.value.spaces
-                        val previousHubLeft = _ui.value.hubLeft
                         val front = http.frontUrl
-                        val nextSlugs = evt.list.map { it.slug.lowercase() }.toSet()
-                        for (prev in previousHosted) {
-                            if (prev.slug.lowercase() !in nextSlugs) {
-                                forgetCachedServer(prev.slug, prev.baseUrl(front))
-                            }
-                        }
-                        if (evt.hubLeft && !previousHubLeft) {
-                            forgetCachedServer("hub", addressOf("hub"))
-                        }
+                        // One's own deletion says where to go next, before the server is gone from the screen.
+                        serverWait.servers(evt.list.map { it.baseUrl(front) }.toSet())
+                        forgetGone(evt.list, evt.hubLeft)
                         // Preserve exact server-ordered spaces (`shared/spaces.ts` + user's synced custom spaceOrder).
                         _ui.update { st ->
                             val reconciled = if (st.activeSpace.connected && st.activeSpace.reads.isNotEmpty()) {
@@ -6468,7 +6533,6 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             } else evt.list
                             st.copy(spaces = reconciled, hubLeft = evt.hubLeft)
                         }
-                        serverWait.servers(evt.list.map { it.baseUrl(front) }.toSet())
                         for (sp in evt.list) {
                             if (sp.unread == 0 && sp.mentions == 0) {
                                 PushService.cancelForServer(getApplication(), sp.baseUrl(front))
@@ -7238,6 +7302,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         is PlaceEvent.Wizz -> triggerLocalWizzFeedback(_ui.value.voiceSpaceMembers.firstOrNull { it.id == evt.from }?.name)
                         else -> Unit
                     }
+                    return@collect
+                }
+                if (evt is PlaceEvent.Refused && evt.reason == "left" && customServerByUrl(evt.serverBase) == null) {
+                    leftSaidBy(evt.serverBase)
                     return@collect
                 }
                 if (evt.serverBase != _ui.value.activeSpace.baseUrl) {

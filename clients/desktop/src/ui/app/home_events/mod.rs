@@ -255,7 +255,7 @@ impl RooftopApp {
                 }
                 HomeEvent::SpaceLayout(layout) => self.on_space_layout(layout, false),
                 HomeEvent::Spaces { list, space_order, hub_left } => {
-                    self.spaces = list;
+                    self.take_spaces(list);
                     let prewarm_urls: Vec<String> = self
                         .spaces
                         .iter()
@@ -437,7 +437,7 @@ impl RooftopApp {
             self.store.first_launch_choice_seen = true;
             self.store.save();
         }
-        self.spaces = spaces;
+        self.take_spaces(spaces);
         self.space_layout_on_account = space_layout.is_some();
         if let Some(layout) = space_layout {
             self.on_space_layout(layout, true);

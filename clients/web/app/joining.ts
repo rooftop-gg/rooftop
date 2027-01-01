@@ -12,7 +12,7 @@ import { onHostingTokenReady } from './spaces/hosting-panel'
 import {
   accountState, askRoom, callWhere, carryPhoto, checkVoiceMicError, clearPendingSpaceAction, clearPeople,
   consumePendingSpaceAction, feedTokensByBase, findShared, friendsProfileState, goBackTo, handleSanctionEvent,
-  home, inboxState, inviteFunnel, inviteServerFacts, isAfk, isLeavingSpace, liveEventsState, maybePlayEntranceSound, navigationState, openRoomChat, paint,
+  home, inboxState, inviteFunnel, inviteServerFacts, isAfk, isLeavingSpace, leaveScreen, liveEventsState, maybePlayEntranceSound, navigationState, openRoomChat, paint,
   playSanctionSound, readWritten, recordRecentRoom, refreshHomeFeed, refreshInviteCards, reportTelemetry, resetMicRecovery, roomActionsState,
   roomLink, roomPeopleState, rooms, searchState, serverSettings, setLogin, shared, showNoticeToast,
   syncActiveProfileToServer, syncFeatureControls, talksHere, textOf, toHome, tr, voiceAway, voiceRoom,
@@ -442,14 +442,9 @@ net.onStatus((status) => {
       if (refusedBase && kept.get('rooftop.current') && baseKey(kept.get('rooftop.current')) === baseKey(refusedBase)) {
         kept.set('rooftop.current', '')
       }
-      serverSettings.closeAll()
       if (voice.channel && voiceNet.current === net.current) voice.leave()
-      net.disconnect()
+      leaveScreen()
       if (refusedBase) spacePool.remove(refusedBase)
-      clearPeople()
-      navigationState.door = null
-      navigationState.note = ''
-      if (!shell.isHomeOpen()) shell.openHome(false)
       if (wasInteractiveView) {
         showNoticeToast(
           refusedSlug === 'hub'

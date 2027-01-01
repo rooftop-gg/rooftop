@@ -258,7 +258,7 @@ fn self_hosted_server_connects_natively_isolates_credentials_and_cleans_up_on_re
         // 5. Removing the custom server works locally with zero rooftop.gg calls and returns Home.
         let _rt_guard = b._rt.enter();
         b.window.update(|this, _, _| {
-            this.leave_space(&expected_slug);
+            this.remove_custom_server(&expected_slug);
             assert!(this.store.custom_servers.is_empty());
             assert!(!this.rail_spaces().iter().any(|s| s.slug == expected_slug));
             assert!(this.active_server_url.is_empty());

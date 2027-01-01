@@ -1,9 +1,10 @@
 // Spaces on the hub: many places, read from the index, counted live, closed when nobody is in.
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HomeClient, HomeServer } from '../../shared/home'
+import { spaceNotifyKey, type HomeClient, type HomeServer } from '../../shared/home'
 import { PROTOCOL, type ClientMessage, type ServerMessage } from '../../shared/protocol'
 import { start } from '../host/start'
 
@@ -54,13 +55,13 @@ async function person(port: number, host: string, name: string, extra: { account
 }
 
 /** One device on the front desk (home): what it is told of one's spaces. */
-async function homeOf(port: number, account: string) {
+async function homeOf(port: number, account: string, device?: { kind: 'desktop' }) {
   const socket = new WebSocket(`ws://localhost:${port}/api/home`, { headers: { host: 'new.places.test' } } as unknown as string[])
   const inbox: HomeServer[] = []
   socket.onmessage = (event) => { inbox.push(JSON.parse(String(event.data)) as HomeServer) }
   await new Promise((resolve) => { socket.onopen = resolve })
   const send = (message: HomeClient): void => socket.send(JSON.stringify(message))
-  send({ t: 'hello', pass: await pass(account, account, 'new.places.test') })
+  send({ t: 'hello', pass: await pass(account, account, 'new.places.test'), ...(device ? { device } : {}) })
   /** The list as last said, once it says what is wanted. */
   const spaces = async (wanted: (list: { slug: string; kind: string; name?: string; icon?: string; access?: string; owner?: boolean; unread?: number; mentions?: number }[]) => boolean): Promise<{ slug: string; kind: string; name?: string; icon?: string; access?: string; owner?: boolean; unread?: number; mentions?: number }[]> => {
     const end = Date.now() + 3000
@@ -257,7 +258,7 @@ test('two choices only: public is listed, private and an old « on a link » are
   await server.stop()
 })
 
-test('one\'s spaces, kept on the hub: the last where one talked first, a public one talked in goes to Récents, leaving takes it off', async () => {
+test('one\'s spaces, kept on the hub: the last where one talked first, a public one come into with them, leaving takes it off', async () => {
   const { server, create } = hub()
   const home = await homeOf(server.port, 'a-lea')
   await home.spaces((list) => list.length === 0)
@@ -277,10 +278,10 @@ test('one\'s spaces, kept on the hub: the last where one talked first, a public 
   ;(await talk('bravo')).socket.close()
   ;(await talk('alpha')).socket.close()
   expect((await home.spaces((list) => list[0]?.slug === 'alpha')).map((one) => one.slug)).toEqual(['alpha', 'bravo'])
-  // Someone else's public space where she talked: in Récents, after her own.
+  // Someone else's public space where she talked last: hers like the others, and first.
   await create('Open Mic', 'a-ben', 'public')
   const there = await talk('open-mic')
-  expect(await home.spaces((list) => list.length === 3)).toMatchObject([{ slug: 'alpha', kind: 'mine' }, { slug: 'bravo', kind: 'mine' }, { slug: 'open-mic', kind: 'recent' }])
+  expect(await home.spaces((list) => list.length === 3 && list[0]?.slug === 'open-mic')).toMatchObject([{ slug: 'open-mic', kind: 'mine' }, { slug: 'alpha', kind: 'mine' }, { slug: 'bravo', kind: 'mine' }])
   // She leaves it: off the list.
   const left = await fetch(`http://localhost:${server.port}/api/leave`, { method: 'POST', headers: { host: 'open-mic.places.test' }, body: await pass('a-lea', 'Lea', 'open-mic.places.test') })
   expect(left.status).toBe(204)
@@ -292,6 +293,204 @@ test('one\'s spaces, kept on the hub: the last where one talked first, a public 
   home.close()
   await server.stop()
 })
+
+/** Lea and her phone, and Ben's public server: what her phone is told of it, and what her list says. */
+async function phoneAndPublic(run: (with_: {
+  at: ReturnType<typeof hub>['at']
+  home: Awaited<ReturnType<typeof homeOf>>
+  host: string
+  dir: string
+  ben: Awaited<ReturnType<typeof person>>
+  /** Lea's computer, open too. */
+  desk: () => Promise<Awaited<ReturnType<typeof homeOf>>>
+  /** Lea comes in, and goes: her member id there. */
+  visit: () => Promise<string>
+  heard: (word: string) => Promise<string[]>
+  told: string[]
+  db: <T>(use: (db: Database) => T) => T
+}) => Promise<void>, more: Parameters<typeof hub>[0] = {}): Promise<void> {
+  const told: string[] = []
+  const dir = folder()
+  const one = hub({ ...more, data: dir, presenceGraceMs: 0, push: { send: async (_device, words) => { told.push(words.body); return { result: 'sent' as const } } } })
+  const open: { close: () => void }[] = []
+  try {
+    const home = await homeOf(one.server.port, 'a-lea')
+    open.push(home)
+    await home.spaces(() => true)
+    home.send({ t: 'device', token: 'lea-phone', platform: 'android', key: Buffer.alloc(32, 7).toString('base64'), lang: 'en', text: true, sandbox: false })
+    home.send({ t: 'looking', on: false })
+    await one.create('Open Mic', 'a-ben', 'public')
+    const host = 'open-mic.places.test'
+    const enter = async (account: string, name: string) => {
+      const who = await person(one.server.port, host, name, { account: await pass(account, name, host) })
+      open.push(who.socket)
+      return { who, welcome: await who.next('welcome') }
+    }
+    const { who: ben, welcome } = await enter('a-ben', 'Ben')
+    const text = welcome.channels.find((channel) => channel.kind === 'text')!.id
+    const visit = async (): Promise<string> => {
+      const { who, welcome } = await enter('a-lea', 'Lea')
+      who.socket.close()
+      return welcome.me
+    }
+    /** Ben says it: what reached her phone. */
+    const heard = async (word: string): Promise<string[]> => {
+      ben.send({ t: 'say', channel: text, text: word })
+      await ben.next('message', (m) => m.message.text === word)
+      await Bun.sleep(150)
+      return told.filter((line) => line === word)
+    }
+    const db = <T>(use: (db: Database) => T): T => {
+      const kept = new Database(join(dir, 'home', 'home.db'), { readwrite: true })
+      try { return use(kept) } finally { kept.close() }
+    }
+    const desk = async () => {
+      const it = await homeOf(one.server.port, 'a-lea', { kind: 'desktop' })
+      open.push(it)
+      await it.spaces(() => true)
+      return it
+    }
+    await run({ at: one.at, desk, home, host, dir, ben, visit, heard, told, db })
+  } finally {
+    for (const it of open) it.close()
+    await one.server.stop()
+  }
+}
+const DAY = 24 * 3600 * 1000
+
+test('a public server one joins is on one\'s list, which is where it is left from, and then it rings no more', () => phoneAndPublic(async ({ at, home, host, visit, heard }) => {
+  await visit()
+  expect(await home.spaces((list) => list.length === 1)).toMatchObject([{ slug: 'open-mic', kind: 'mine' }])
+  expect(await heard('hello')).toEqual(['hello'])
+  expect(await heard('@Lea hello')).toEqual(['@Lea hello'])
+  expect((await at(host, '/api/leave', { method: 'POST', body: await pass('a-lea', 'Lea', host) })).status).toBe(204)
+  await home.spaces((list) => list.length === 0)
+  expect(await heard('gone')).toEqual([])
+  expect(await heard('@Lea gone')).toEqual([])
+  await home.spaces((list) => list.length === 0)
+}))
+
+for (const [what, word] of [['a message', 'still there'], ['a tag', '@Lea still there']] as const) {
+  test(`${what} from a server off one's list still rings, and puts it back on the list, counted once`, () => phoneAndPublic(async ({ home, visit, heard }) => {
+    await visit()
+    // « Remove from list », as the apps installed before say it: one is still a member.
+    home.send({ t: 'space_drop', slug: 'open-mic' })
+    await home.spaces((list) => list.length === 0)
+    expect(await heard(word)).toEqual([word])
+    expect(await home.spaces((list) => list[0]?.unread === 1 || home.inbox.some((m) => m.t === 'space_activity'))).toMatchObject([{ slug: 'open-mic', kind: 'mine' }])
+    const activity = await home.activity((m) => m.slug === 'open-mic')
+    expect(activity).toMatchObject({ unread: 1, mentions: word.startsWith('@') ? 1 : 0 })
+    // Already there: the next ones write and say no list again.
+    const lists = home.inbox.filter((m) => m.t === 'spaces').length
+    await heard(`${word} again`)
+    expect(home.inbox.filter((m) => m.t === 'spaces').length).toBe(lists)
+  }))
+}
+
+test('with the app closed, the phone alone is enough to put the server on the list, with its count', () => phoneAndPublic(async ({ home, visit, heard, db }) => {
+  await visit()
+  home.send({ t: 'space_drop', slug: 'open-mic' })
+  await home.spaces((list) => list.length === 0)
+  home.close()
+  await Bun.sleep(100)
+  expect(await heard('@Lea knock')).toEqual(['@Lea knock'])
+  expect(db((it) => it.query("SELECT kind, unread, mentions FROM spaces WHERE account = 'a-lea' AND slug = 'open-mic'").get())).toEqual({ kind: 'mine', unread: 1, mentions: 1 })
+}))
+
+test('a Récent of 31 days ago is on the list again as soon as one comes back, or is notified', () => phoneAndPublic(async ({ home, visit, heard, db }) => {
+  await visit()
+  const old = (): unknown => db((it) => it.run("UPDATE spaces SET kind = 'recent', talked = ? WHERE account = 'a-lea' AND slug = 'open-mic'", [Date.now() - 31 * DAY]))
+  const mine = (list: { slug: string; kind: string }[]): boolean => list.some((one) => one.slug === 'open-mic' && one.kind === 'mine')
+  for (const again of [visit, () => heard('any news?')]) {
+    old()
+    home.inbox.length = 0
+    await again()
+    await home.spaces(mine)
+  }
+}))
+
+test('an event one is invited to puts its server on the list too', () => phoneAndPublic(async ({ home, ben, visit, told }) => {
+  const lea = await visit()
+  home.send({ t: 'space_drop', slug: 'open-mic' })
+  await home.spaces((list) => list.length === 0)
+  ben.send({ t: 'event_create', title: 'Jam', startAt: Date.now() + 2 * 3600_000, locationKind: 'external', location: 'The bar', invitedMemberIds: [lea] })
+  await home.spaces((list) => list.length === 1)
+  await Bun.sleep(100)
+  expect(told.some((line) => line.includes('Jam'))).toBe(true)
+}))
+
+test('an event of a server with voice rooms only, held for the phone, does not ring once one has left, nor puts it back', () => phoneAndPublic(async ({ at, desk, home, host, dir, ben, visit, told }) => {
+  const lea = await visit()
+  await home.spaces((list) => list.length === 1)
+  // No text room to tell it in.
+  const place = new Database(join(dir, 'places', 'open-mic', 'rooftop.db'), { readwrite: true })
+  place.run("DELETE FROM channels WHERE kind = 'text'")
+  place.close()
+  const invite = (title: string): void => ben.send({ t: 'event_create', title, startAt: Date.now() + 2 * 3600_000, locationKind: 'external', location: 'The bar', invitedMemberIds: [lea] })
+  // At her computer, the phone waits, then rings.
+  const computer = await desk()
+  computer.send({ t: 'desk', state: 'active', ago: 0 })
+  await Bun.sleep(50)
+  invite('Jam')
+  await Bun.sleep(150)
+  expect(told.some((line) => line.includes('Jam'))).toBe(false)
+  await Bun.sleep(600)
+  expect(told.some((line) => line.includes('Jam'))).toBe(true)
+  // The same, left meanwhile.
+  computer.send({ t: 'desk', state: 'active', ago: 0 })
+  await Bun.sleep(50)
+  invite('Encore')
+  await Bun.sleep(150)
+  expect((await at(host, '/api/leave', { method: 'POST', body: await pass('a-lea', 'Lea', host) })).status).toBe(204)
+  await Bun.sleep(700)
+  expect(told.some((line) => line.includes('Encore'))).toBe(false)
+  await home.spaces((list) => list.length === 0)
+}, { deskHold: { locked: 100, idle: 500 } }))
+
+for (const op of ['ban', 'remove'] as const) {
+  test(`after a ${op}, a server never comes back on the list, and leaving takes it off without undoing the ${op}`, () => phoneAndPublic(async ({ at, home, host, dir, ben, visit, heard }) => {
+    const lea = await visit()
+    await home.spaces((list) => list.length === 1)
+    ben.send({ t: 'moderate', op, member: lea })
+    await ben.next('member', (m) => m.member.id === lea && !!(m.member.banned || m.member.left))
+    const standing = (): unknown => {
+      const place = new Database(join(dir, 'places', 'open-mic', 'rooftop.db'), { readwrite: true })
+      try { return place.query('SELECT banned, "left" FROM members WHERE id = ?').get(lea) } finally { place.close() }
+    }
+    const before = standing()
+    const leave = async (account: string, name: string) => at(host, '/api/leave', { method: 'POST', body: await pass(account, name, host) })
+    const left = await leave('a-lea', 'Lea')
+    expect([left.status, await left.text()]).toEqual([204, ''])
+    await home.spaces((list) => list.length === 0)
+    expect(standing()).toEqual(before)
+    // Neither a line, a tag nor an event puts it back.
+    ben.send({ t: 'event_create', title: 'Jam', startAt: Date.now() + 2 * 3600_000, locationKind: 'external', location: 'The bar', invitedMemberIds: [lea] })
+    expect(await heard('gone')).toEqual([])
+    expect(await heard('@Lea gone')).toEqual([])
+    await home.spaces((list) => list.length === 0)
+    // Someone who never came gets the same answer; whoever runs it is still refused.
+    expect((await leave('a-tom', 'Tom')).status).toBe(204)
+    expect((await leave('a-ben', 'Ben')).status).toBe(403)
+  }))
+}
+
+test('who is not notified gets nothing on the list: a muted server, no phone and no app open', () => phoneAndPublic(async ({ home, visit, heard, db }) => {
+  await visit()
+  home.send({ t: 'roompref', room: spaceNotifyKey('open-mic'), notify: 'muted' })
+  home.send({ t: 'space_drop', slug: 'open-mic' })
+  await home.spaces((list) => list.length === 0)
+  expect(await heard('@Lea muted')).toEqual([])
+  expect(await heard('muted')).toEqual([])
+  await home.spaces((list) => list.length === 0)
+  home.send({ t: 'roompref', room: spaceNotifyKey('open-mic'), notify: 'all' })
+  await Bun.sleep(50)
+  home.close()
+  await Bun.sleep(100)
+  db((it) => it.run("DELETE FROM devices WHERE account = 'a-lea'"))
+  await heard('@Lea nobody')
+  await heard('nobody')
+  expect(db((it) => it.query("SELECT 1 FROM spaces WHERE account = 'a-lea' AND slug = 'open-mic'").get())).toBeNull()
+}))
 
 test('standalone text channel syncs exact unread across reconnect, close, read, and space_read', async () => {
   const { server, create } = hub({ legacyRoomKeys: true })
@@ -645,6 +844,35 @@ test('server owner can transfer ownership to a member with an account, updating 
   lea.socket.close()
   benHome.close()
   leaHome.close()
+  await server.stop()
+})
+
+test('whoever owns a server cannot leave it: by its owner role, or Rooftop itself for its platform owner, come in or not', async () => {
+  const dir = folder()
+  const { server, at, create } = hub({ data: dir })
+  server.admin.setRole('system', 'a-boss', 'owner')
+  const leave = async (host: string, account: string, name: string) => (await at(host, '/api/leave', { method: 'POST', body: await pass(account, name, host) })).status
+  const hubHost = 'hub.places.test'
+  // The first one in administers the hub: its platform owner is neither its `admin` nor even a member.
+  const lea = await person(server.port, hubHost, 'Lea', { account: await pass('a-lea', 'Lea', hubHost) })
+  await lea.next('welcome')
+  expect(await leave(hubHost, 'a-boss', 'Boss')).toBe(403)
+  const boss = await person(server.port, hubHost, 'Boss', { account: await pass('a-boss', 'Boss', hubHost) })
+  await boss.next('welcome')
+  expect(await leave(hubHost, 'a-boss', 'Boss')).toBe(403)
+  // Elsewhere, they leave like anyone; whoever holds the owner role does not.
+  await create('Open Mic', 'a-ben', 'public')
+  const host = 'open-mic.places.test'
+  const inIt = await person(server.port, host, 'Boss', { account: await pass('a-boss', 'Boss', host) })
+  await inIt.next('welcome')
+  const tom = await person(server.port, host, 'Tom', { account: await pass('a-tom', 'Tom', host) })
+  const { me } = await tom.next('welcome')
+  const place = new Database(join(dir, 'places', 'open-mic', 'rooftop.db'), { readwrite: true })
+  place.run("INSERT INTO member_roles (member_id, role_id) VALUES (?, 'owner')", [me])
+  place.close()
+  expect(await leave(host, 'a-tom', 'Tom')).toBe(403)
+  expect(await leave(host, 'a-boss', 'Boss')).toBe(204)
+  for (const one of [lea, boss, inIt, tom]) one.socket.close()
   await server.stop()
 })
 

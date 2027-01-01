@@ -38,6 +38,7 @@ const GROUPS: Record<string, Omit<Screen, "group">[]> = {
     s("looked-room", "window", "Voice room a link leads to", { ios: "Servers/LookedRoomSheet.swift#struct LookedRoomSheet", android: "screens/LookedRoomSheet.kt#fun LookedRoomSheet" }),
     s("server-rules", "window", "Server rules on arrival", { web: "app/spaces/rules-card.ts#aria-modal", desktop: modal("ServerRules"), ios: "Servers/ServerCardView.swift#struct ServerRulesWindow", android: "screens/ServerCard.kt#fun ServerRulesWindow" }),
     s("server-settings", "window", "Server settings", { web: "server-settings.ts#'Server settings')", desktop: modal("ServerOptions"), ios: "Servers/ServerSettingsView.swift#struct ServerSettingsView", android: "screens/ServerSettingsScreen.kt#fun ServerSettingsScreen" }),
+    s("server-leave", "window", "Leave a server", { desktop: modal("LeaveSpace"), android: "screens/ServerSettingsScreen.kt#fun LeaveServerDialog" }),
     s("folder", "window", "Server folder", { web: "app/spaces/space-folders.ts#function openFolderSettings", desktop: modal("SpaceFolder"), ios: "Servers/ServerRailItems.swift#struct FolderSettingsSheet", android: "screens/ServerRail.kt#fun FolderSettingsDialog" }),
     s("members", "panel", "Members", { web: "index.html#memberspanel", desktop: "sidebar/members.rs#pub fn render_members_panel", ios: chat + "$showMembers", android: chats + "fun MembersSheet" }),
     s("events", "window", "Server events", { web: "app/spaces/events.ts#export function openEventsModal", desktop: modal("Events") }),

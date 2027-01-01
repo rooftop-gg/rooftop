@@ -33,9 +33,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,7 +70,11 @@ import gg.rooftop.Rooftop.core.model.DiscoverSort
 import gg.rooftop.Rooftop.core.model.MediaUrls
 import gg.rooftop.Rooftop.core.model.OFFICIAL_SLUG
 import gg.rooftop.Rooftop.core.model.PublicPlace
+import gg.rooftop.Rooftop.core.model.Member
+import gg.rooftop.Rooftop.core.model.SpaceEntry
 import gg.rooftop.Rooftop.core.model.discoverFilterAndSort
+import gg.rooftop.Rooftop.core.model.leadsThere
+import gg.rooftop.Rooftop.core.model.mayBeLeft
 import gg.rooftop.Rooftop.core.model.serversOneIsIn
 import gg.rooftop.Rooftop.ui.ListLoad
 import gg.rooftop.Rooftop.ui.RooftopUiState
@@ -77,6 +83,7 @@ import gg.rooftop.Rooftop.ui.i18n.memberCount
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.addServerWordsFor
 import gg.rooftop.Rooftop.ui.i18n.discoverWordsFor
+import gg.rooftop.Rooftop.ui.i18n.soundboxWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 
 /**
@@ -90,6 +97,8 @@ fun DiscoverServersScreen(
     onLoadDiscover: (String) -> Unit,
     onOpenPublic: (String) -> Unit,
     onOpenAddServer: () -> Unit,
+    onLeaveServer: (String, (String?) -> Unit) -> Unit = { _, _ -> },
+    meIn: (String) -> Member? = { null },
 ) {
     val p = LocalRooftopPalette.current
     val addWords = addServerWordsFor(strings)
@@ -103,6 +112,10 @@ fun DiscoverServersScreen(
     LaunchedEffect(asked) { onLoadDiscover(asked) }
 
     val mine = remember(ui.spaces, ui.hubLeft) { serversOneIsIn(ui.spaces, ui.hubLeft) }
+    var leaving by remember { mutableStateOf<SpaceEntry?>(null) }
+    leaving?.let { entry ->
+        LeaveServerDialog(entry, remember(entry.slug) { meIn(entry.slug)?.leadsThere() == true }, strings, onLeaveServer) { leaving = null }
+    }
     val result = remember(ui.discoverPlaces, query, sort, activeTag) {
         discoverFilterAndSort(ui.discoverPlaces, query = query, sort = sort, tag = activeTag)
     }
@@ -264,12 +277,16 @@ fun DiscoverServersScreen(
                 items(result.rows, key = { it.slug }) { place ->
                     val joined = place.slug.lowercase() in mine
                     val act = if (joined) addWords.open else strings.join
+                    // The official one may not be on the list yet: it is everyone's until they leave it.
+                    val entry = remember(place, ui.spaces, ui.activeSpace.members, joined) { if (!joined) null else (ui.spaces.firstOrNull { it.slug.equals(place.slug, ignoreCase = true) }
+                        ?: SpaceEntry(slug = place.slug, name = place.name)).takeIf { it.mayBeLeft(meIn(it.slug)) } }
                     DiscoverServerRow(
                         place = place,
                         joined = joined,
                         act = act,
                         strings = strings,
                         words = words,
+                        onLeave = entry?.let { { leaving = it } },
                         onClick = { onOpenPublic(place.slug) },
                     )
                     HorizontalDivider(color = p.hairline, modifier = Modifier.padding(horizontal = 16.dp))
@@ -378,6 +395,7 @@ private fun DiscoverServerRow(
     act: String,
     strings: UiStrings,
     words: gg.rooftop.Rooftop.ui.i18n.DiscoverWords,
+    onLeave: (() -> Unit)?,
     onClick: () -> Unit,
 ) {
     val p = LocalRooftopPalette.current
@@ -454,6 +472,17 @@ private fun DiscoverServerRow(
                 .background(if (joined) p.s2 else p.accent)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         )
+        if (onLeave != null) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { open = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "${soundboxWordsFor(strings).options}, ${place.name}", tint = p.t2)
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.s2) {
+                    LeaveServerRow(strings) { open = false; onLeave() }
+                }
+            }
+        }
     }
 }
 

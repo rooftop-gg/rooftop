@@ -13,7 +13,8 @@ export interface SmallWindow {
 let current: SmallWindow | null = null
 let serial = 0
 
-export function smallWindow(className: string, title: string, onClose?: () => void): SmallWindow {
+/** Closed, the focus goes back where it was; gone or hidden meanwhile, to what `returnTo` finds. */
+export function smallWindow(className: string, title: string, onClose?: () => void, returnTo?: () => HTMLElement | null): SmallWindow {
   current?.close()
   const from = document.activeElement
   const back = el('div', 'fwd-backdrop')
@@ -30,6 +31,7 @@ export function smallWindow(className: string, title: string, onClose?: () => vo
     document.removeEventListener('keydown', onKey, true)
     back.remove()
     if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
+    if (from === document.body || document.activeElement !== from) returnTo?.()?.focus({ preventScroll: true })
     onClose?.()
   }
   const onKey = (event: KeyboardEvent): void => {
@@ -49,9 +51,15 @@ export function smallWindow(className: string, title: string, onClose?: () => vo
   return made
 }
 
-/** A question before something that cannot be taken back: nothing is done until its second button. */
-export function askFirst(title: string, yes: string, run: () => void): void {
-  const asked = smallWindow('ask-first', title)
+/** A question before something that cannot be taken back, `about` saying what it changes: nothing is done until its second button. */
+export function askFirst(title: string, yes: string, run: () => void, about = '', returnTo?: () => HTMLElement | null): void {
+  const asked = smallWindow('ask-first', title, undefined, returnTo)
+  if (about) {
+    const words = el('p', 'small-about', about)
+    words.id = `small-window-about-${serial}`
+    asked.card.setAttribute('aria-describedby', words.id)
+    asked.card.append(words)
+  }
   const foot = el('div', 'small-foot')
   const no = textButton('b b-soft', t.cancel, asked.close)
   foot.append(no, textButton('b b-danger ask-yes', yes, () => { asked.close(); run() }))

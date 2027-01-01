@@ -331,6 +331,8 @@
 }
 
 @layer shell {
+  /* On a narrow page the servers' column does not cut Discover. */
+  html.sober #win.compact #discoverpanel:not([hidden]) ~ #spacerail { visibility: hidden; pointer-events: none }
   /* Keep underlying views mounted at their scroll position, out of Inventory's
      paint and hit-testing even when the background is transparent. */
   html.sober #win.compact #lootpanel:not([hidden]) ~ :is(.col, #contactbook, #spacerail, #homeview, #homedock, #memberspanel, #membersbackdrop) {

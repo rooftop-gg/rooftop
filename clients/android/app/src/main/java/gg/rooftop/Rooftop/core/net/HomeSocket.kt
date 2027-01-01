@@ -916,6 +916,12 @@ class HomeSocket(
         }.toString())
     }
 
+    /** Off one's list of servers after leaving one: a regional server does not hold the list. Waits for the connection. */
+    fun dropSpace(slug: String) = send(buildJsonObject {
+        put("t", "space_drop")
+        put("slug", slug)
+    })
+
     /** Leaves now or not at all (false): kept for later, it would go after we said it had not. */
     fun reportDm(withId: String, why: String, nonce: String, noteId: Long? = null, detail: String? = null): Boolean {
         val ws = socket ?: return false

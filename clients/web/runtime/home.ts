@@ -1005,7 +1005,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
       hubLeft = false
       changed()
     },
-    /** Drop a Récent entry from the user's synced space list (shared/home.ts `space_drop`). */
+    /** Take a server one is no longer in off the user's synced space list (shared/home.ts `space_drop`). */
     dropSpace(slug: string): void {
       const clean = slug.trim().slice(0, 64)
       if (!clean) return

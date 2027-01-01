@@ -9,7 +9,8 @@ use crate::{
     theme::ThemeTokens,
     ui::{
         DiscoverSort, RooftopApp, discover_filter_and_sort,
-        pieces::button::{Kind, icon_button, on_fill, sign_button, text_button},
+        menu::{MenuKind, new_anchor_slot, track_anchor_bounds},
+        pieces::button::{Kind, button, icon_button, on_fill, sign_button, text_button},
         sidebar::{hub_gradient, space_initial_of, space_tint_of},
         styled_text_input,
     },
@@ -61,15 +62,6 @@ pub fn render_discover(
     let known = app.directory.places.as_deref().unwrap_or_default();
     let filtered = discover_filter_and_sort(known, &query, active_sort, active_tag.as_deref());
     let waiting = app.directory.places.is_none() && !app.directory.failed;
-
-    let hub_left = app.store.hub_left && !app.spaces.iter().any(|s| s.slug == "hub");
-    let is_joined = |slug: &str| {
-        if slug == "hub" {
-            !hub_left
-        } else {
-            app.spaces.iter().any(|s| s.slug == slug)
-        }
-    };
 
     let servers_word = if filtered.total_servers == 1 {
         w.t("serveur public", "public server")
@@ -308,7 +300,7 @@ pub fn render_discover(
         .flex_col();
 
     for (idx, p) in filtered.rows.iter().enumerate() {
-        let joined = is_joined(&p.slug);
+        let joined = app.is_in_space(&p.slug);
         let cta = if joined { open_lbl } else { join_lbl };
         let is_hub = p.slug == "hub";
         let address = p.address.clone();
@@ -431,6 +423,26 @@ pub fn render_discover(
             }
         }));
 
+        let more_btn = app.can_leave_space(&slug).then(|| {
+            let (slug, name) = (slug.clone(), p.name.clone());
+            let at = new_anchor_slot();
+            button(SharedString::from(format!("discover-more-{slug}")), Kind::Quiet, format!("{} : {name}", w.t("Plus", "More")), t)
+                .relative()
+                .flex_none()
+                .size(px(32.))
+                .px(px(0.))
+                .mx(px(-6.))
+                .border_1()
+                .border_color(t.hairline())
+                .child(track_anchor_bounds(at.clone()))
+                .child(icon("more", 16., t.c(t.t2)))
+                .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                    let kind = MenuKind::DiscoverPlace { slug: slug.clone(), name: name.clone() };
+                    this.open_menu_from(format!("discover-more-{slug}"), kind, at.get(), ev.position(), false);
+                    cx.notify();
+                }))
+        });
+
         list = list.child(
             div()
                 .id(SharedString::from(format!("discover-row-{slug}")))
@@ -464,7 +476,8 @@ pub fn render_discover(
                         }),
                 )
                 .child(stats)
-                .child(action_btn),
+                .child(action_btn)
+                .children(more_btn),
         );
     }
 

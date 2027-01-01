@@ -108,36 +108,19 @@ impl RooftopApp {
             Ok(()) => {
                 let is_hub = slug == "hub";
                 self.spaces.retain(|e| e.slug != slug);
-                if let Some(url) = self.space_url(&slug) {
-                    self.evict_warm_space_by_url(&url);
-                    self.space_cache.remove(&url);
-                    self.remove_space_disk_cache(&url);
-                }
+                self.forget_space(&slug);
                 if is_hub {
                     self.store.hub_left = true;
                     self.store.save();
                 } else {
+                    // A regional server does not hold the list: said here too.
                     let _ = self.home_cmd_tx.send(HomeCommand::SpaceDrop(slug.clone()));
                 }
                 if self.current_space_slug().as_deref() == Some(slug.as_str()) {
+                    // Left from « Découvrir » or a conversation: we stay there.
+                    let viewing_space = matches!(self.active_view, ActiveView::Place | ActiveView::Room { .. });
                     self.disconnect_viewed_space();
-                    if is_hub {
-                        self.go_home();
-                    } else if !self.store.hub_left {
-                        let hub = self.place_url.lock().clone();
-                        if !hub.trim().is_empty() {
-                            self.open_space(hub);
-                        } else {
-                            self.go_home();
-                        }
-                    } else if let Some(next_url) = self
-                        .spaces
-                        .iter()
-                        .find(|s| s.slug != "hub")
-                        .and_then(|s| self.space_url(&s.slug))
-                    {
-                        self.open_space(next_url);
-                    } else {
+                    if viewing_space {
                         self.go_home();
                     }
                 }

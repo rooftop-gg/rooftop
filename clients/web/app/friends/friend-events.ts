@@ -6,21 +6,22 @@ import { type Note, isGroupId, pseudoIn } from '../../../../shared/home'
 import { SOUNDS_MAX } from '../../../../shared/soundbox'
 import { pings } from '../../../../shared/mentions'
 import { BANNER_DEFAULT, bannerColor } from '../../../../shared/banners'
+import { spaceBase } from '../../../../shared/spaces'
 import { DEFAULT_PROFILE_ID } from '../../../../shared/profiles'
 import { shouldNotifyFriendVoice } from '../../../../shared/friend-voice-notify'
 import { t } from '../../words'
 import { win } from '../../scene'
-import { $, kept, make, net, norm, rooftop, spacePool, viewer, voice, voiceNet } from '../core'
+import { $, addresses, kept, make, net, norm, rooftop, spacePool, viewer, voice, voiceNet } from '../core'
 import { shell } from '../shell'
 import {
-  accountState, blockFailed, isBlocked, boardMode, cancelDeferredHubBoot, clearPeople, closeDm, closeSpaces, conversation, conversationsState, dismissFriendVoiceToast, ensureFrontInfo, enter, erasure, feedbackUi, finishRebootIfActive,
-  dmDockArrive, dmDockShows, friendOnlineTold, friendsState, goToRoom, hearSound, home, inboxState, inviteScope, isAlertsSilenced, isLeavingSpace, isStreamerMode,
+  accountState, blockFailed, isBlocked, boardMode, cancelDeferredHubBoot, closeDm, closeSpaces, conversation, conversationsState, dismissFriendVoiceToast, ensureFrontInfo, enter, erasure, feedbackUi, finishRebootIfActive,
+  dmDockArrive, dmDockShows, friendOnlineTold, friendsState, goToRoom, hearSound, home, inboxState, inviteScope, isAlertsSilenced, isLeavingSpace, isStreamerMode, leaveScreen,
   knownBase, leaveNothing, lineRefused, liveEventsState, lookingChanged, discoverPanel, lootPanel, maybeOpenFirstLaunchChoice,
   myMentionAliases, myName, navigationState, noteAsMessage, notesOpen, NOTIFY_TEXT, notifyCallsOn, notifyDmOn, notifyFriendVoiceOn, notifyFriendsOn,
   notifyMentionsOn, online, ONLINE_COOLDOWN, ONLINE_RECONNECT_QUIET, openDm, openRoomChat, openSettingsAt, paint, paintBoard,
   paintSettings, pendingSoundAddAt, playSanctionSound, presenceState, prewarmRecentSpaces, PROFILE_BANNER,
   receiveCallSound, refreshHomeFeed, reportTelemetry, resolvePendingFriendLink, resolveRouteDm, roomModalState, roomPeopleState, scheduleRefreshHomeFeed,
-  serverSettings, setNotes, setPrefs, setTab, settingsControlsState, shared, showFriendVoiceToast, showNoticeToast, showOnlineToast,
+  setNotes, setPrefs, setTab, settingsControlsState, shared, showFriendVoiceToast, showNoticeToast, showOnlineToast,
   sizeBars, soundboxState, soundEmoji, startRebootCountdown, syncActiveProfileToServer, syncFriendsKnown,
   syncFromHomeAvatar, syncRoomPrefsFromHome, syncRoute, syncSendButton, syncSpaceOrderFromHome, tagsAway, tellSystem, toHome, told, tr,
   WEB_ONBOARD_CHOICE_DONE_KEY,
@@ -144,12 +145,7 @@ function syncHubLeftState(fromServer = false): void {
   const wasOnHub = Boolean(net.base) && baseKey(net.base) === baseKey(shared) && net.status !== 'idle'
   if (wasOnHub) {
     const wasInteractiveHubView = !shell.isHomeOpen() && !isLeavingSpace('hub')
-    serverSettings.closeAll()
-    net.disconnect()
-    clearPeople()
-    navigationState.door = null
-    navigationState.note = ''
-    if (!shell.isHomeOpen()) shell.openHome(false)
+    leaveScreen()
     if (wasInteractiveHubView) {
       showNoticeToast(
         tr('Tu as quitté Rooftop. Tu peux le rejoindre depuis « + Ajouter un serveur ».', 'You left Rooftop. You can rejoin anytime from "+ Add a server".'),
@@ -159,7 +155,29 @@ function syncHubLeftState(fromServer = false): void {
   }
   spacePool.remove(shared)
 }
-home.onSpaces(() => { syncHubLeftState(true); syncSpaceOrderFromHome() })
+/** Whose list was last said, and what was on it. */
+let lastList: { me: string; slugs: string[] } = { me: '', slugs: [] }
+/**
+ * A server gone from the list, left from another device say: its kept connection closes, or coming back by itself it would
+ * make one a member again. Only what this hub's list had and has no more: never a server hosted elsewhere, nor a regional
+ * one (its card may be missing for a moment), nor one whose connection holds on screen or in a call; the hub has its own way.
+ */
+function closeGoneSpaces(): void {
+  const slugs = home.spaces.map((one) => one.slug)
+  const gone = lastList.me === home.me ? lastList.slugs.filter((slug) => slug !== 'hub' && !slug.includes('.') && !slugs.includes(slug)) : []
+  lastList = { me: home.me, slugs }
+  for (const slug of gone) {
+    const base = spaceBase(addresses.front, slug)
+    const held = spacePool.find(base)
+    if (!held || (held === net.current && held.status === 'online') || (held === voiceNet.current && voice.channel)) continue
+    if (held === net.current) {
+      if (baseKey(kept.get('rooftop.current') ?? '') === baseKey(base)) kept.set('rooftop.current', '')
+      leaveScreen()
+    }
+    spacePool.remove(base)
+  }
+}
+home.onSpaces(() => { closeGoneSpaces(); syncHubLeftState(true); syncSpaceOrderFromHome() })
 home.onDmStart(id => openDm(id))
 home.onChange(() => {
   if (home.connected) ensureFrontInfo()

@@ -2236,8 +2236,10 @@ public final class AppModel: ObservableObject {
         let norm = LocalCacheStore.normalizeServerURL(url)
         if norm == LocalCacheStore.normalizeServerURL(spaceBaseURL(for: AddServer.official)) {
             hubLeft = true
-            persistHomeSnapshot()
         }
+        // Off the list at once: the home may say it late.
+        spaces.removeAll { LocalCacheStore.normalizeServerURL($0.baseURL(frontURL: api.frontURL)) == norm }
+        persistHomeSnapshot()
         endCall(at: url)
         // Another server is on screen since: there is nothing to leave.
         guard norm == LocalCacheStore.normalizeServerURL(activeServerURL) else { return forgetCachedServer(url) }
@@ -2745,6 +2747,23 @@ public final class AppModel: ObservableObject {
         discoverLoad = found == nil ? .failed : .ready
     }
 
+    /// What to ask before leaving a server of one's list, nil when it cannot be left.
+    func leaveAsk(_ slug: String) -> PlaceDeparture.Ask? {
+        guard let space = listedSpaces.first(where: { $0.slug.caseInsensitiveCompare(slug) == .orderedSame }) else { return nil }
+        let base = space.baseURL(frontURL: api.frontURL)
+        let shot = snapshots[base]
+        let me = base == activeServerURL ? members.first { $0.id == myMemberID } : shot?.members.first { $0.id == shot?.me }
+        return PlaceDeparture.Ask(space, me: me)
+    }
+
+    func leave(_ asked: PlaceDeparture.Ask) async {
+        do {
+            try await leaveServer(slug: asked.slug)
+        } catch {
+            showToast(PlaceDeparture.refusal(error, l10n))
+        }
+    }
+
     public func leaveServer(slug: String) async throws {
         if let cs = customServer(forSlug: slug) {
             let base = cs.url
@@ -2769,16 +2788,17 @@ public final class AppModel: ObservableObject {
             return
         }
         let base = RooftopConfig.spaceBaseURL(slug: slug, frontURL: api.frontURL)
+        guard leavingServerURL != base else { return }
+        leavingServerURL = base
+        defer { leavingServerURL = nil }
         if let v = voice.session, !v.isHome,
            LocalCacheStore.normalizeServerURL(v.serverURL) == LocalCacheStore.normalizeServerURL(base) {
             await voice.leave(notifyServer: true)
         }
-        leavingServerURL = base
-        defer { leavingServerURL = nil }
         try await api.leavePlace(baseURL: base)
         homeSocket.dropSpace(slug: slug)
         // The server, or the home, may have said it first.
-        if selectedSpaceSlug == slug { exitServer(saying: nil) } else { forgetCachedServer(base) }
+        serverLeft(at: base)
     }
 
     /// Gone for everyone: nothing to leave, and nothing kept of it.

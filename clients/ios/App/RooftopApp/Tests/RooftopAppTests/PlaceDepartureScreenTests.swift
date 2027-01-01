@@ -33,6 +33,29 @@ final class PlaceDepartureScreenTests: XCTestCase {
         XCTAssertEqual(app.selectedSpaceSlug, "guild")
     }
 
+    func testTheHubLeftLeavesTheListAndDiscoverOffersToJoinIt() {
+        let app = phone(on: "guild", [SpaceEntry(slug: "hub", name: "Rooftop"), SpaceEntry(slug: "guild", name: "Guild")])
+        app.handlePlaceEvent(.refused(serverURL: hub, reason: "left"))
+        XCTAssertEqual(app.orderedSpaces.map(\.slug), ["guild"])
+        XCTAssertEqual(AddServer.mine(app.spaces, leftOfficial: app.hubLeft), ["guild"])
+        XCTAssertNil(app.leaveAsk("hub"))
+        XCTAssertEqual(app.selectedSpaceSlug, "guild")
+    }
+
+    func testEveryServerOfTheListCanBeLeftButOnesOwn() throws {
+        // The home does not always list the hub: it shows all the same, and is left all the same.
+        let app = phone(on: "hub", [SpaceEntry(slug: "guild", name: "Guild", access: "private"), SpaceEntry(slug: "own", name: "Own", owner: true)])
+        XCTAssertEqual(app.leaveAsk("hub")?.name, "Rooftop")
+        XCTAssertEqual(app.leaveAsk("guild")?.isPublic, false)
+        XCTAssertNil(app.leaveAsk("own"))
+        XCTAssertNil(app.leaveAsk("elsewhere"))
+        // Only the hub itself says who owns it.
+        app.myMemberID = "me"
+        app.members = [try JSONDecoder().decode(Member.self, from: Data(#"{"id":"me","name":"Mia","platformOwner":true}"#.utf8))]
+        XCTAssertNil(app.leaveAsk("hub"))
+        XCTAssertNotNil(app.leaveAsk("guild"))
+    }
+
     func testTheLastServerLeftShowsTheHomePageThenTheFirstOneJoined() {
         let app = phone(on: "hub", [])
         app.handlePlaceEvent(.refused(serverURL: hub, reason: "left"))

@@ -639,6 +639,18 @@ class RooftopHttp(
             }.getOrElse { Result.failure(it) }
         }
 
+    /** Leaves a server for good (`/api/leave`, `server/place/answers/directory.ts`). What it answered, 0 when it could not be asked. */
+    suspend fun leavePlace(slug: String, baseUrl: String): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            val pass = getPass(placeAudience(slug, baseUrl)) ?: return@runCatching 0
+            val req = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/leave")
+                .post(pass.toRequestBody("text/plain".toMediaType()))
+                .build()
+            client.newCall(req).apply { timeout().timeout(10, TimeUnit.SECONDS) }.execute().use { it.code }
+        }.getOrDefault(0)
+    }
+
     /** One use, counted without who (`server/counts/steps.ts`). It never holds nor fails what it counts. */
     suspend fun countUse(event: String, detail: String) {
         withContext(Dispatchers.IO) {

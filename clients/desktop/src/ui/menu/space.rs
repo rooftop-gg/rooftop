@@ -49,7 +49,7 @@ pub(super) fn space(
         "users"
     };
     let head_sub = custom.map(|cs| cs.host());
-    card = card.child(menu_head_icon(head_icon, name, head_sub, t));
+    card = card.child(menu_head_icon(head_icon, name.clone(), head_sub, t));
     let space_has_unread = app.space_has_unread(slug);
     let slug_read = slug.to_string();
     card = card.child(menu_row(
@@ -214,42 +214,37 @@ pub(super) fn space(
             cx,
         ));
     }
-    let can_leave_here = if is_custom {
-        true
-    } else {
-        !app.is_self_guest()
-            && if is_hub {
-                !can_admin
-            } else {
-                !is_owner && space.is_some()
-            }
-    };
-    if can_leave_here {
-        let slug_lv = slug.to_string();
+    if is_custom {
+        let slug_off = slug.to_string();
         card = card.child(menu_sep(t)).child(menu_row(
-            RowSpec::new(
-                "ms-leave",
-                // A bookmarked self-hosted server is removed locally; a non-hub public server one only talked in is taken off the list; the official hub is left cleanly via /api/leave.
-                if is_custom {
-                    w.t("Retirer le serveur", "Remove server")
-                } else if !is_hub && space.is_some_and(|s| s.is_recent()) {
-                    w.t("Retirer de la liste", "Remove from list")
-                } else {
-                    w.t("Quitter le serveur", "Leave server")
-                },
-            )
-                .ico("log-out")
-                .danger(),
+            RowSpec::new("ms-leave", w.t("Retirer le serveur", "Remove server")).ico("log-out").danger(),
             t,
             move |this, _, cx| {
                 this.close_menu();
-                this.leave_space(&slug_lv);
+                this.remove_custom_server(&slug_off);
                 cx.notify();
             },
             cx,
         ));
+    } else if app.can_leave_space(slug) {
+        card = leave(card.child(menu_sep(t)), slug, &name, w, t, cx);
     }
     card
+}
+
+/// « Quitter le serveur », in its menu and in « Découvrir ».
+pub(super) fn leave(card: Card, slug: &str, name: &str, w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> Card {
+    let (slug, name) = (slug.to_string(), name.to_string());
+    card.child(menu_row(
+        RowSpec::new("ms-leave", w.t("Quitter le serveur", "Leave server")).ico("log-out").danger(),
+        t,
+        move |this, _, cx| {
+            this.close_menu();
+            this.ask_leave_space(&slug, &name);
+            cx.notify();
+        },
+        cx,
+    ))
 }
 
 pub(super) fn mute_space_sub(
