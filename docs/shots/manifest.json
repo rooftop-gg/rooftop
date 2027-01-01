@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-01T00:04:24.608Z",
+  "updatedAt": "2027-01-01T18:20:49.645Z",
   "shots": {
     "windows": {
       "file": "docs/shots/desktop-windows.webp",
@@ -10,9 +10,9 @@
       "scene": "Floating window over Windows 11 desktop: live E2EE voice room with screen sharing",
       "width": 1920,
       "height": 1080,
-      "sha256": "20a7bba3e53faab4bbbd0cb1177eed1c6dc30db219fcf000613df65d8ba4152a",
-      "uiHash": "bd2bf98694ec0d1e994bd1d1d8677edf8cc3cc65251d6339eaf311fa2a3940ff",
-      "capturedAt": "2027-01-01T00:04:24.608Z"
+      "sha256": "b6b8b02e5f82b81b6d9f6044d647bd2fd9f5f552a5b848d5150aba34827c4bc4",
+      "uiHash": "14a59a5032cad1aea3c9f2d64346e32029d80635c00e303b323f1e2473b73606",
+      "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "macos": {
       "file": "docs/shots/desktop-macos.webp",
@@ -20,11 +20,11 @@
       "os": "macOS 27.2",
       "version": 3907,
       "scene": "Floating Rooftop.app over macOS desktop: live E2EE voice room with screen sharing",
-      "width": 1919,
-      "height": 1248,
-      "sha256": "bc36f7f4eef9c56035a9fcb8a81e5a06bb7086db0386ed10eabd3dffef4cbd5d",
-      "uiHash": "bd2bf98694ec0d1e994bd1d1d8677edf8cc3cc65251d6339eaf311fa2a3940ff",
-      "capturedAt": "2027-01-01T00:04:24.608Z"
+      "width": 1920,
+      "height": 1200,
+      "sha256": "e6eb27d6764b28f38aad8ecd0868e74ec566c799119094eaf5815591dce3206d",
+      "uiHash": "14a59a5032cad1aea3c9f2d64346e32029d80635c00e303b323f1e2473b73606",
+      "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "ubuntu": {
       "file": "docs/shots/desktop-ubuntu.webp",
@@ -34,9 +34,9 @@
       "scene": "Floating window over Ubuntu 26.04 desktop: live E2EE voice room with screen sharing",
       "width": 1920,
       "height": 1080,
-      "sha256": "c9249fdbe07fdfe9da679037789a78e06238369565a9c265d04d694d99da8f59",
-      "uiHash": "bd2bf98694ec0d1e994bd1d1d8677edf8cc3cc65251d6339eaf311fa2a3940ff",
-      "capturedAt": "2027-01-01T00:04:24.608Z"
+      "sha256": "7e1bd62995abc4889bb67e67a11fd049859197acc5b632a40438988f17206c27",
+      "uiHash": "14a59a5032cad1aea3c9f2d64346e32029d80635c00e303b323f1e2473b73606",
+      "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "web": {
       "file": "docs/shots/desktop-web.webp",
@@ -44,11 +44,11 @@
       "os": "Web (Chromium)",
       "version": 3907,
       "scene": "Browser client: live E2EE voice room with screen sharing",
-      "width": 1920,
-      "height": 1280,
-      "sha256": "68e2dc0a7c75d648e5e032706a750da89206739caa276c565eb25b69c4e7fcc4",
-      "uiHash": "6dec98b0b0eecf8afc9beec38fed1991b31b2456a79a8066b89bf834fb5f3d81",
-      "capturedAt": "2027-01-01T00:04:24.608Z"
+      "width": 2760,
+      "height": 1840,
+      "sha256": "1c0a43ebbd601116c888f9f01e84ad2884762a0a26b875ab64a4a5fd1ef737b6",
+      "uiHash": "da80b3a29eef0d0b7af75fcbf003b1ee5f29fd23bbf23e845c6713bb71b1ecf3",
+      "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "ios": {
       "file": "docs/shots/mobile-ios.webp",
@@ -57,10 +57,10 @@
       "version": 3907,
       "scene": "Native SwiftUI iPhone app: live post-quantum E2EE voice call with screen sharing",
       "width": 776,
-      "height": 1688,
-      "sha256": "a8eac5fd2deb41c1e2655adf4e38058e51eeaa04b88b4f2fcacc1ef595768567",
-      "uiHash": "49f8901fde4ce7af20001a71fd975261679199efe9c70fdb236a287d3663e171",
-      "capturedAt": "2027-01-01T00:04:24.608Z"
+      "height": 1687,
+      "sha256": "7d4ea47744a73a173cdf289811fb3626d8b47ef8c916ccd4810a2387e973d345",
+      "uiHash": "e68eec4437ed9e9bf331ace2f0a5ac9a4c90958b5e8bf14dc1d2c772e17961e5",
+      "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "android": {
       "file": "docs/shots/mobile-android.webp",
@@ -70,9 +70,9 @@
       "scene": "Native Kotlin Compose Android app: live post-quantum E2EE voice call with screen sharing",
       "width": 780,
       "height": 1733,
-      "sha256": "a1b1041f0b3fa26c84ca3dd3cf07eee563d23085ef65bf2b0c208e6a6040ae2c",
-      "uiHash": "cd6ce2cec63732ed4dda5ba34510e65930a49a5d4100c525a10c16fd837e1c32",
-      "capturedAt": "2027-01-01T00:04:24.608Z"
+      "sha256": "b8d4375bed8fcb8d32e8fae1420cb1e2a698f424f49ff6574387ecc0d633d510",
+      "uiHash": "2c7c70c630430fe02ea63cbe05944dedcdd4534a853a0ea28159abc922edcc46",
+      "capturedAt": "2027-01-01T18:20:49.645Z"
     }
   }
 }
