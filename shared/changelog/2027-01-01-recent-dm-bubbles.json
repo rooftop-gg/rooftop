@@ -3,8 +3,8 @@
     {
       "on": "all",
       "kind": "better",
-      "fr": "Ferme une discussion et retrouve-la dans les bulles récentes avec les mêmes outils que dans Messages.",
-      "en": "Close a chat and reopen it from recent bubbles with the same tools as Messages.",
+      "fr": "Réduis une discussion et retrouve-la dans les bulles récentes avec les mêmes outils que dans Messages.",
+      "en": "Minimize a chat and reopen it from recent bubbles with the same tools as Messages.",
       "es": "Cierra un chat y ábrelo desde las burbujas recientes con las mismas herramientas de Mensajes.",
       "es-419": "Cierra un chat y ábrelo desde las burbujas recientes con las mismas herramientas de Mensajes.",
       "pt": "Feche um chat e reabra nas bolhas recentes com as mesmas ferramentas de Mensagens.",

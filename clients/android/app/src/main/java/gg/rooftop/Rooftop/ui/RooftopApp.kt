@@ -27,6 +27,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -79,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -955,8 +958,14 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                         Box(Modifier.fillMaxSize().background(p.s0.copy(alpha = 0.62f))
                             .clickable(onClickLabel = strings.close) { viewModel.closeDm() })
                     }
-                    val panel = if (bubbleOpen) Modifier.fillMaxWidth().fillMaxHeight(0.86f)
-                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)) else Modifier.fillMaxSize()
+                    val panel = if (bubbleOpen) {
+                        Modifier.fillMaxWidth().fillMaxHeight(0.86f)
+                            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                            // Hit-test empty space above the scrim without stealing child gestures.
+                            .pointerInput(Unit) {}
+                            // The panel starts below the status bar. Keep navigation and IME insets.
+                            .consumeWindowInsets(WindowInsets.statusBars)
+                    } else Modifier.fillMaxSize()
                     Box(panel.background(p.s0)) {
                         DmChatScreen(
                             withId = openWithId,
