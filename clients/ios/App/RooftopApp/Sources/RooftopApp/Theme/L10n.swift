@@ -704,6 +704,7 @@ public struct L10n: Sendable {
         "More": .init(es: "Más", de: "Mehr", pt: "Mais", ja: "その他", zh: "更多", zhTw: "更多", ar: "المزيد"),
         "Translate messages": .init(es: "Traducir los mensajes", de: "Nachrichten übersetzen", pt: "Traduzir as mensagens", ja: "メッセージを翻訳", zh: "翻译消息", zhTw: "翻譯訊息", ar: "ترجمة الرسائل"),
         "Close": .init(es: "Cerrar", de: "Schließen", pt: "Fechar", ja: "閉じる", zh: "关闭", zhTw: "關閉", ar: "إغلاق"),
+        "Minimize": .init(es: "Minimizar", de: "Minimieren", pt: "Minimizar", ja: "最小化", zh: "最小化", zhTw: "最小化", ar: "تصغير"),
         "Create": .init(es: "Crear", de: "Erstellen", pt: "Criar", ja: "作成", zh: "创建", zhTw: "建立", ar: "إنشاء"),
         "Search": .init(es: "Buscar", de: "Suchen", pt: "Pesquisar", ja: "検索", zh: "搜索", zhTw: "搜尋", ar: "بحث"),
         "React": .init(es: "Reaccionar", de: "Reagieren", pt: "Reagir", ja: "リアクション", zh: "添加回应", zhTw: "新增表情反應", ar: "تفاعل"),

@@ -3,6 +3,7 @@ import UIKit
 
 public struct RooftopRootView: View {
     @StateObject private var app: AppModel
+    @State private var bubble: ChatDestination?
     @StateObject private var tabAvatarLoader = TabBarUserAvatarLoader()
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.displayScale) private var displayScale
@@ -215,12 +216,77 @@ public struct RooftopRootView: View {
             }
         }
         .animation(.spring(response: 0.28), value: app.pendingCallRating)
+        .onChange(of: app.myAccountID) { _ in bubble = nil }
+        .sheet(item: $bubble) { destination in
+            NavigationStack {
+                ChatView(destination: destination)
+                    .id(destination.id)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button { bubble = nil } label: { Image(systemName: "chevron.down") }
+                                .accessibilityLabel(app.l10n.t("Réduire", "Minimize"))
+                        }
+                    }
+            }
+            .presentationDetents([.fraction(0.82), .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    // Keep only identifiers. Resolve current names and access before displaying any shortcut.
+    private var recentChats: [HomeChat] {
+        app.recentDMs.compactMap { id in
+            guard app.dmPrefs[id]?.hidden != true, !app.blockedUsers.contains(where: { $0.id == id }) else { return nil }
+            if let friend = app.friends.first(where: { $0.id == id }) {
+                return HomeChat(id: id, title: friend.homeName, avatar: friend.avatar, color: friend.color, isGroup: false, unread: friend.unread, lastAt: friend.lastAt)
+            }
+            guard let group = app.groups.first(where: { $0.id == id }) else { return nil }
+            return HomeChat(id: id, title: group.displayTitle, avatar: group.icon, color: nil, isGroup: true, unread: group.unread, lastAt: group.lastAt)
+        }
+    }
+
+    @ViewBuilder private var recentBar: some View {
+        let chats = recentChats
+        if !chats.isEmpty && app.activeChat == nil && app.voice.session == nil {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(chats) { item in
+                        Button {
+                            bubble = .direct(targetID: item.id, title: item.title, isGroup: item.isGroup)
+                        } label: {
+                            RooftopAvatarView(name: item.title, avatarID: item.avatar, colorHex: item.color, size: 42)
+                                .frame(width: 50, height: 50)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if item.unread > 0 {
+                                        Text(item.unread > 99 ? "99+" : String(item.unread))
+                                            .font(.ui(.caption, .semibold))
+                                            .foregroundColor(activePalette.textPrimary)
+                                            .padding(4).background(activePalette.surfaceElevated, in: Capsule())
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.title)
+                        .accessibilityValue(item.unread > 0 ? String(item.unread) : "")
+                        .contextMenu {
+                            Button(app.l10n.t("Fermer", "Close"), role: .destructive) {
+                                app.recentDMs.removeAll { $0 == item.id }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+            }
+            .background(activePalette.bg)
+        }
     }
 
     private var tabs: some View {
         TabView(selection: $app.selectedTab) {
             if app.tabs.contains(.home) {
                 HomeView()
+                    .safeAreaInset(edge: .bottom, spacing: 0) { recentBar }
                     .tabItem {
                         Label(app.l10n.tabHome, systemImage: "house.fill")
                     }
@@ -228,6 +294,7 @@ public struct RooftopRootView: View {
             }
 
             ServersView()
+                .safeAreaInset(edge: .bottom, spacing: 0) { recentBar }
                 .tabItem {
                     Label(app.l10n.tabServers, systemImage: "globe")
                 }
@@ -236,6 +303,7 @@ public struct RooftopRootView: View {
 
             if app.tabs.contains(.messages) {
                 MessagesView()
+                    .safeAreaInset(edge: .bottom, spacing: 0) { recentBar }
                     .tabItem {
                         Label(app.l10n.tabMessages, systemImage: "bubble.left.and.bubble.right.fill")
                     }

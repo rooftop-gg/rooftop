@@ -2,7 +2,7 @@
  * Private messages without leaving where one is: a round bubble with the friend's photo at the bottom right, one per
  * conversation written in or opened, in place of the message card. On a computer a bubble opens a small window (two
  * at most); on a phone, a panel that comes up from the bottom, with the faces on top to go from one to the other.
- * Closing a window takes its bubble away. The pile of bubbles never grows past the window: it scrolls.
+ * Closing a window moves its bubble to the most recent position. The pile of bubbles never grows past the window: it scrolls.
  * Inside, the conversation is the one of Messages, small: a view (talk-view.ts) with its lines and its field.
  */
 import { isGroupId, personStatus, type PresenceStatus } from '../../../../shared/home'
@@ -14,7 +14,7 @@ import { t } from '../../words'
 import { win } from '../../scene'
 import { $, make, voice } from '../core'
 import { shell } from '../shell'
-import { type DmDock, DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockReduce, emptyDock } from './dm-dock-state'
+import { type DmDock, DM_WINDOWS_MAX, dockArrive, dockClose, dockFit, dockOpen, dockRecent, dockReduce, emptyDock } from './dm-dock-state'
 import type { TalkView } from './talk-view'
 import {
   awayFromPresent, closeBoardOf, closeTagsOf, conversationsState, defaultAvatar, desk, distFromBottom, dmWhere, dropVoiceNote, fillSay, forgetVoiceNote, groupAvatarEl, groupDisplayName, putEditAside, takeEditBack,
@@ -143,6 +143,10 @@ export function dmDockArrive(id: string, words: string, quiet = false): void {
 export function dmDockForget(id: string): void { if (dock.bubbles.includes(id)) set(dockClose(dock, id)) }
 export const dmDockOpen = (id: string): void => set(dockOpen(dock, id, windowsMax()))
 export const dmDockReduce = (id: string): void => set(dockReduce(dock, id))
+/** A window closes back into recent conversations. Only dismissing the avatar removes the shortcut. */
+function closeWindow(id: string): void {
+  set(dockRecent(dock, id))
+}
 /** Closed for good: the files put in it are taken back and its line is no longer rewritten, as when one leaves a conversation of Messages. */
 export function dmDockClose(id: string): void {
   const key = whereKey(dmWhere(id))
@@ -268,10 +272,14 @@ function headOf(id: string): HTMLElement {
   title.append(make('b', 'dmd-name', nameOf(id)))
   if (friend?.official) title.append(officialBadgeEl())
   else if (friend?.rooftopTeam) title.append(teamBadgeEl())
-  head.append(face(id, 'dmd-face'), title,
+  const identity = make('div', 'dmd-identity')
+  identity.append(title)
+  const status = stateOf(id)
+  if (friend && !friend.official) identity.append(make('span', 'dmd-status', status === 'offline' ? tr('Hors ligne', 'Offline') : statusLabel(status)))
+  head.append(face(id, 'dmd-face'), identity,
     headButton('maximize-2', tr('Ouvrir dans Messages', 'Open in Messages'), 'dmd-grow', () => grow(id)),
     headButton('minus', tr('Réduire', 'Minimize'), 'dmd-fold', () => dmDockReduce(id)),
-    headButton('x', t.close, 'dmd-close', () => dmDockClose(id)))
+    headButton('x', t.close, 'dmd-close', () => closeWindow(id)))
   return head
 }
 
@@ -297,7 +305,7 @@ function topOf(id: string, sheet: HTMLElement): HTMLElement {
   const top = make('header', 'dmd-top')
   top.append(make('span', 'dmd-grab'))
   const faces = make('div', 'dmd-faces')
-  for (const one of [...dock.bubbles].reverse()) {
+  for (const one of [id, ...dock.bubbles.filter(one => one !== id).reverse()]) {
     const pick = make('button', `dmd-pick${one === id ? ' on' : ''}`) as HTMLButtonElement
     pick.type = 'button'
     pick.dataset.id = one
@@ -313,7 +321,9 @@ function topOf(id: string, sheet: HTMLElement): HTMLElement {
   all.innerHTML = `<span class="dmd-face dmd-all-ico">${icon('message-square')}</span>`
   all.append(make('span', 'dmd-pick-name', tr('Messages', 'Messages')))
   all.addEventListener('click', toMessages)
-  top.append(faces, all)
+  const remove = headButton('x', `${tr('Fermer la bulle de', 'Close bubble of')} ${nameOf(id)}`, 'dmd-dismiss', () => dmDockClose(id))
+  const reduce = headButton('minus', tr('Réduire', 'Minimize'), 'dmd-reduce', () => closeWindow(id))
+  top.append(faces, all, reduce, remove)
   swipeToClose(top, sheet, id)
   return top
 }
@@ -328,7 +338,7 @@ function voiceStripOf(id: string): HTMLElement {
   return strip
 }
 
-/** Pulled down past a third of its height, or flicked, the panel closes with its conversation's bubble. */
+/** Pulled down past a third of its height, or flicked, the panel folds back into the recent bubbles. */
 function swipeToClose(handle: HTMLElement, sheet: HTMLElement, id: string): void {
   let from: { y: number; at: number; pointer: number } | null = null
   handle.addEventListener('pointerdown', (event) => {
@@ -346,7 +356,7 @@ function swipeToClose(handle: HTMLElement, sheet: HTMLElement, id: string): void
     const fast = dy > 40 && Date.now() - from.at < 250
     from = null
     sheet.style.transform = ''
-    if (dy > sheet.offsetHeight / 3 || fast) dmDockClose(id)
+    if (dy > sheet.offsetHeight / 3 || fast) closeWindow(id)
   }
   handle.addEventListener('pointerup', end)
   handle.addEventListener('pointercancel', end)
@@ -371,6 +381,7 @@ function bubbleOf(id: string): HTMLElement {
   one.type = 'button'
   one.dataset.id = id
   one.title = nameOf(id)
+  one.setAttribute('aria-expanded', String(dock.open.includes(id)))
   one.append(face(id, 'dmd-face'))
   paintState(one, id)
   const n = badge(id)
@@ -471,7 +482,7 @@ export function paintDmDock(): void {
     const wins = root.querySelector<HTMLElement>(':scope > .dmd-wins') ?? make('div', 'dmd-wins')
     const boxes = dock.open.map((id) => {
       const { box } = bubbleViewOf(id).view
-      const head = swap(box, 'dmd-head', looks(id), () => headOf(id))
+      const head = swap(box, 'dmd-head', looks(id) + ':' + stateOf(id), () => headOf(id))
       if (box.firstElementChild !== head) box.prepend(head)
       return box
     })
@@ -486,7 +497,8 @@ export function paintDmDock(): void {
     pile.setAttribute('aria-live', 'off')
     if (pile.dataset.key !== pileKey) {
       const fromEnd = was ? was.scrollHeight - was.scrollTop - was.clientHeight : 0
-      const grew = !was || was.childElementCount < dock.bubbles.length
+      const grew = !was || was.childElementCount < dock.bubbles.length || pile.dataset.latest !== dock.bubbles.at(-1)
+      pile.dataset.latest = dock.bubbles.at(-1) ?? ''
       pile.dataset.key = pileKey
       pile.replaceChildren(...dock.bubbles.map(bubbleOf))
       pile.scrollTop = Math.max(0, pile.scrollHeight - pile.clientHeight - (grew ? 0 : fromEnd))

@@ -57,15 +57,21 @@ html.sober #dmdock .dmd-tip span { font: 400 calc(13px * var(--font-scale, 1))/1
 
 html.sober #dmdock .dmd-wins { display: flex; align-items: flex-end; gap: 12px; height: 100%; min-width: 0 }
 html.sober #dmdock .dmd-win {
-  position: relative; width: 340px; height: min(460px, 100%); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  position: relative; width: 340px; height: min(500px, 100%); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   border: 1px solid var(--hairline); border-radius: 14px; background: var(--s1); box-shadow: 0 18px 40px rgb(0 0 0 / .5);
   animation: dmdIn 200ms cubic-bezier(.22, 1, .36, 1) }
 html.sober #dmdock .dmd-head {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--hairline) }
-html.sober #dmdock .dmd-head .dmd-face { width: 28px; height: 28px }
+html.sober #dmdock .dmd-head .dmd-face { width: 34px; height: 34px; border-radius: 50% }
+html.sober #dmdock .dmd-identity { min-width: 0; flex: 1 }
+html.sober #dmdock .dmd-status { display: block; font-size: calc(12px * var(--font-scale, 1)); line-height: 1.15; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+html.sober #dmdock .dmd-head { background: var(--s2) }
+html.sober #dmdock .dmd-head > .b:is(:hover, :focus-visible) { color: var(--accent-soft); background: var(--s3) }
+html.sober #dmdock .dmd-top > .b { flex: none; align-self: center; width: 44px; height: 44px; border-radius: 50%; background: var(--s2) }
+html.sober #dmdock .dmd-top > .b .ico { height: 18px; width: 18px }
 html.sober #dmdock .dmd-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px }
 html.sober #dmdock .dmd-name { min-width: 0; font: 600 calc(14px * var(--font-scale, 1))/calc(23px * var(--font-scale, 1)) var(--body); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-html.sober #dmdock .dmd-head > .b { width: 26px; height: 26px; border-radius: 6px }
+html.sober #dmdock .dmd-head > .b { width: 32px; height: 32px; border-radius: 50% }
 html.sober #dmdock .dmd-head > .b .ico { width: 14px; height: 14px }
 /* The conversation of Messages (chat/lines.css, chat/dms.css), in the width of a small window. */
 html.sober #dmdock .dmd-win .lines {
@@ -102,7 +108,7 @@ html.sober #dmdock .dmd-voice {
   flex: none; display: flex; align-items: center; gap: 8px; margin: 10px 12px 0; padding: 10px 14px; border: 0; border-radius: 12px;
   font: 650 calc(14px * var(--font-scale, 1))/1.2 var(--body); color: var(--green); background: color-mix(in oklab, var(--green) 14%, var(--s1)); text-align: left }
 html.sober #dmdock .dmd-voice .ico { width: 18px; height: 18px; flex: none }
-html.sober #dmdock .dmd-top { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 6px 12px 10px; border-bottom: 1px solid var(--hairline); position: relative; touch-action: none }
+html.sober #dmdock .dmd-top { flex: none; display: flex; align-items: flex-start; gap: 5px; padding: 6px 10px 10px; border-bottom: 1px solid var(--hairline); position: relative; touch-action: none }
 html.sober #dmdock .dmd-grab { position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--t3); opacity: .6 }
 html.sober #dmdock .dmd-faces { flex: 1; min-width: 0; display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding-top: 14px; touch-action: pan-x }
 html.sober #dmdock .dmd-faces::-webkit-scrollbar { display: none }

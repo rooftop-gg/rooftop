@@ -163,7 +163,10 @@ public final class AppModel: ObservableObject {
 
     // MARK: - Home State
     @Published public var homeConnected = false
-    @Published public var myAccountID = ""
+    @Published public var myAccountID = "" {
+        didSet { if myAccountID != oldValue { recentDMs.removeAll() } }
+    }
+    @Published var recentDMs: [String] = []
     @Published public var myDisplayName = ""
     @Published public var myStatus: PresenceStatus = .online
     @Published public var myMood = ""
@@ -3127,6 +3130,9 @@ public final class AppModel: ObservableObject {
         if case .channel(let serverURL, let chID, _) = destination, let room = channels.onlyToJoin(chID),
            LocalCacheStore.normalizeServerURL(serverURL) == LocalCacheStore.normalizeServerURL(activeServerURL) {
             return look(at: room)
+        }
+        if case .direct(let id, _, _) = destination, !myAccountID.isEmpty {
+            recentDMs = Array(([id] + recentDMs.filter { $0 != id }).prefix(5))
         }
         activeChat = destination
         switch destination {

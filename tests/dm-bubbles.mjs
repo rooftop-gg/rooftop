@@ -1,6 +1,6 @@
 // Private messages in bubbles (clients/web/app/chat/dm-dock.ts): a bubble per conversation in place of the message card,
-// a pile that stays inside the window and scrolls, two small windows at most on a computer, a window closed takes its
-// bubble away; on a phone the panel from the bottom, its faces, swiped down to close. Chromium without GPU, nothing
+// a pile that stays inside the window and scrolls, two small windows at most on a computer, a closed window keeps its
+// bubble; on a phone the panel from the bottom, its faces, swiped down to close. Chromium without GPU, nothing
 // real reached. Build first: node tools/build-web.mjs web && bun tools/build-server.ts
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -77,6 +77,8 @@ try {
   check('a line written in the window reaches the friend', !!(await until(() => dee.page.evaluate((id) => window.__rooftop.home.talk(id).notes.some((n) => n.text === 'oui je viens'), ada.id), 8000)))
   check('the window shows the friend\'s line', !!(await until(() => ada.page.evaluate(() => [...document.querySelectorAll('#dmdock .dmd-win[aria-label="Dee"] .lines > p[data-message]')].some((l) => /c'est moi/.test(l.textContent ?? '')) || null), 5000)))
   // Iso check: 1-on-1 bubble uses the exact same `.dm-bubbles .lines > p.dm-mine / p.dm-theirs > .bub` component and `--dm-mine-bg` surface as Messages.
+  // Receipt by the peer may precede the sender replacing the pending row with its acknowledged message.
+  await ada.page.locator('#dmdock .dmd-win[aria-label="Dee"] p.dm-mine[data-message]').first().waitFor({ state: 'attached' })
   const iso = await ada.page.evaluate(() => {
     const lines = document.querySelector('#dmdock .dmd-win[aria-label="Dee"] .lines')
     const mine = lines?.querySelector('p.dm-mine[data-message]')
@@ -128,7 +130,7 @@ try {
   await ada.page.click('#dmdock .dmd-win[aria-label="Cyd"] .dmd-close')
   await wait(300)
   const closed = await dock(ada.page)
-  check('closing a window takes its bubble away', !closed.bubbles.includes('Cyd') && JSON.stringify(closed.open) === '["Dee"]', JSON.stringify(closed))
+  check('closing a window keeps its bubble nearest the corner', closed.bubbles.at(-1) === 'Cyd' && JSON.stringify(closed.open) === '["Dee"]', JSON.stringify(closed))
   await ada.page.click('#dmdock .dmd-win[aria-label="Dee"] .dmd-fold')
   await wait(300)
   const folded = await dock(ada.page)
@@ -176,10 +178,11 @@ try {
   await wait(400)
   const panel = await dock(ada.page)
   check('a phone: the bubble opens the panel', panel.sheet, JSON.stringify(panel))
-  check('the panel shows every conversation on top, the newest first', JSON.stringify(panel.faces) === JSON.stringify([...folded.bubbles].reverse()), JSON.stringify(panel.faces))
+  check('the panel pins the active face ahead of recents', JSON.stringify(panel.faces) === JSON.stringify(['Eve', ...folded.bubbles.filter(id => id !== 'Eve').reverse()]), JSON.stringify(panel.faces))
   await ada.page.click('#dmdock .dmd-pick:has(.dmd-pick-name:text-is("Fay"))')
   await wait(400)
   check('a face goes to its conversation', await ada.page.evaluate(() => !!document.querySelector('#dmdock .dmd-win[aria-label="Fay"]')?.checkVisibility()))
+  check('the selected face stays visible even with many conversations', (await dock(ada.page)).faces[0] === 'Fay')
   await ada.page.screenshot({ path: join(shots, '03-phone-panel.png') })
   const top = await ada.page.locator('#dmdock .dmd-top').boundingBox()
   await ada.page.mouse.move(top.x + top.width / 2, top.y + 4)
@@ -193,7 +196,10 @@ try {
   await ada.page.mouse.up()
   await wait(400)
   const swiped = await dock(ada.page)
-  check('swiped down, the panel closes with its bubble', !swiped.sheet && !swiped.bubbles.includes('Fay'), JSON.stringify(swiped))
+  check('swiping down keeps a recent shortcut', !swiped.sheet && swiped.bubbles.at(-1) === 'Fay', JSON.stringify(swiped))
+  await ada.page.click('#dmdock .dmd-bubble[title="Fay"]')
+  await ada.page.click('#dmdock .dmd-dismiss')
+  check('a recent shortcut can be removed explicitly', !(await dock(ada.page)).bubbles.includes('Fay'))
   // Someone blocked, in a group we share: no bubble, no first line; a friend in it still makes one.
   const [ben, cyd] = friends
   // Made by Ben, so that Ada's app does not open it.

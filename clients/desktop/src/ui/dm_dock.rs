@@ -1,6 +1,6 @@
 //! Private messages without leaving where one is: a round bubble with the friend's photo in the bottom right corner,
 //! one per conversation written in or opened, in place of the message card. A bubble opens a small window (two at
-//! most, the oldest folds back into its bubble); closing a window takes its bubble away; the pile of bubbles never
+//! most, the oldest folds back into its bubble); closing a window keeps its bubble nearby; the pile of bubbles never
 //! grows past the window, it scrolls. The same rules as the site and the phones (src/app/chat/dm-dock-state.ts).
 
 use crate::ui::*;
@@ -12,7 +12,7 @@ use crate::ui::pieces::button::icon_button;
 /// Windows open at once, at most.
 pub const DM_WINDOWS_MAX: usize = 2;
 const WINDOW_W: f32 = 340.;
-const WINDOW_H: f32 = 460.;
+const WINDOW_H: f32 = 500.;
 const BUBBLE: f32 = 52.;
 /// Lines drawn in a window, and as many more each time one scrolls up to the first; past the most, Messages.
 /// Every line is laid out at each frame: 120 fit in one at 60 Hz (14 ms in release), 240 took 31 ms.
@@ -107,7 +107,15 @@ impl DmDock {
         self.open.retain(|o| o != id);
     }
 
-    /// A window closed: its bubble goes with it.
+    /// Unlike removing the avatar, leaving a window keeps a recent shortcut.
+    pub fn to_recent(&mut self, id: &str) {
+        if self.is_open(id) {
+            self.reduce(id);
+            self.arrive(id);
+        }
+    }
+
+    /// Remove the shortcut too, e.g. on dismissal or transfer to Messages.
     pub fn close(&mut self, id: &str) {
         self.open.retain(|o| o != id);
         self.bubbles.retain(|b| b != id);
@@ -606,7 +614,8 @@ fn render_window(
     let friend_opt = app.friends.iter().find(|f| f.id == id);
     let is_official = friend_opt.is_some_and(|f| f.official);
     let is_team = !is_official && friend_opt.is_some_and(|f| f.rooftop_team);
-    let head_av = dock_face(app, id, 28., false, t);
+    let presence = friend_opt.filter(|f| !f.official).map(|f| app.presence_for_friend(f).label(app.store.status, w));
+    let head_av = dock_face(app, id, 34., true, t);
     let head = div()
         .flex_none()
         .flex()
@@ -614,6 +623,7 @@ fn render_window(
         .gap(px(8.))
         .px(px(10.))
         .py(px(8.))
+        .bg(t.c(t.s2))
         .border_b_1()
         .border_color(t.hairline())
         .child(div().id(SharedString::from(format!("dm-dock-face-{slot}"))).role(gpui::Role::Image).flex_none().child(head_av))
@@ -626,12 +636,17 @@ fn render_window(
                 .gap(px(5.))
                 .child(
                     div()
+                        .flex()
+                        .flex_col()
                         .min_w_0()
                         .truncate()
                         .text_size(crate::theme::fsz(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(t.c(t.t1))
-                        .child(name.clone()),
+                        .child(name.clone())
+                        .when_some(presence, |el, label| {
+                            el.child(div().truncate().text_size(crate::theme::fsz(12.)).font_weight(FontWeight::NORMAL).text_color(t.c(t.t2)).child(label))
+                        }),
                 )
                 .when(is_official, |el| {
                     el.child(
@@ -677,7 +692,9 @@ fn render_window(
             let id = id.to_string();
             head_button(format!("dm-dock-close-{slot}"), "x", w.t("Fermer", "Close"), t).on_click(cx.listener(
                 move |this, _, _, cx| {
-                    this.dm_dock_close(&id, cx);
+                    this.dm_dock.to_recent(&id);
+                    this.dm_dock_forget_view(&id, cx);
+                    this.dm_dock_pile.scroll_to_bottom();
                     cx.notify();
                 },
             ))
@@ -1039,7 +1056,20 @@ mod tests {
     }
 
     #[test]
-    fn closing_a_window_takes_its_bubble_folding_keeps_it() {
+    fn closing_a_window_keeps_one_recent_shortcut_until_dismissed() {
+        let mut dock = DmDock::default();
+        dock.open("a", 2);
+        dock.open("b", 2);
+        dock.to_recent("a");
+        dock.to_recent("a");
+        assert_eq!(dock.open, ["b"]);
+        assert_eq!(dock.bubbles, ["b", "a"]);
+        dock.close("a");
+        assert_eq!(dock.bubbles, ["b"]);
+    }
+
+    #[test]
+    fn dismissing_an_avatar_removes_its_bubble_folding_keeps_it() {
         let mut dock = DmDock::default();
         dock.open("a", DM_WINDOWS_MAX);
         dock.open("b", DM_WINDOWS_MAX);
