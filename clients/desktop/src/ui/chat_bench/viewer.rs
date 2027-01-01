@@ -121,6 +121,71 @@ fn the_arrows_go_through_the_pictures_of_the_message_and_stop_at_its_ends() {
     });
 }
 
+/// A photo as the apps send it, in bytes.
+fn photo() -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_fn(2560, 1920, |x, y| image::Rgb([(x / 10) as u8, (y / 8) as u8, 90]))
+        .write_to(&mut bytes, image::ImageFormat::Jpeg)
+        .expect("jpeg");
+    bytes.into_inner()
+}
+
+/// The size of the picture the chat shows, and of the whole one, when they are in memory.
+fn kept(app: &RooftopApp, key: &str) -> (Option<(i32, i32)>, Option<(i32, i32)>) {
+    let size = |im: Arc<gpui::RenderImage>| (im.size(0).width.0, im.size(0).height.0);
+    (app.images.get_remote_chat(key).map(size), app.images.get_remote(key).map(size))
+}
+
+/// Shows the photo of the last message, enlarges it, and closes it.
+fn the_photo_is_whole_only_while_enlarged(b: &mut Bench, msg: u64, server: LocalFile, key: &str) {
+    let small = Some((683, 512));
+    wait_for(b, |this| this.images.get_remote_chat(key).is_some());
+    assert_eq!(b.window.read(|this, _| kept(this, key)), (small, None), "the chat keeps what it shows, twice as sharp");
+
+    let id = server.url.clone();
+    // Not asked to the server again: what was received serves the viewer.
+    drop(server);
+    assert!(open(b, msg, &id));
+    assert_eq!(b.window.read(|this, _| this.viewed_picture_size()), Some((2560., 1920.)), "in its place at once, at its own size");
+    wait_for(b, |this| this.images.get_remote(key).is_some());
+    assert_eq!(b.window.read(|this, _| kept(this, key)), (small, Some((2560, 1920))));
+    assert_eq!(b.window.read(|this, _| this.viewed_picture_size()), Some((2560., 1920.)));
+
+    self::key(b, "escape");
+    assert_eq!(b.window.read(|this, _| kept(this, key)), (small, None), "the whole one is let go");
+}
+
+#[test]
+fn net_loopback_a_photo_is_kept_as_the_chat_shows_it_and_whole_only_while_enlarged() {
+    on_big_stack(|| {
+        let server = LocalFile::lend(Arc::new(photo()), "image/jpeg", "photo.jpg").expect("server");
+        let url = server.url.clone();
+        let (mut b, msg) = room_with(Vec::new());
+        b.frame(|this| {
+            let mut f = file_ref(&url, "photo.jpg", "image/jpeg");
+            (f.width, f.height) = (2560, 1920);
+            this.messages.get_mut(ROOM).and_then(|m| m.last_mut()).expect("line").files = Some(vec![f]);
+        });
+        the_photo_is_whole_only_while_enlarged(&mut b, msg, server, &url);
+    });
+}
+
+#[test]
+fn net_loopback_an_encrypted_photo_is_kept_the_same_way() {
+    on_big_stack(|| {
+        let (server, mut f, desc) = sealed(&photo(), "photo.jpg", "image/jpeg");
+        (f.width, f.height) = (2560, 1920);
+        let (url, id) = (server.url.clone(), f.id.clone());
+        let (mut b, msg) = room_with(Vec::new());
+        b.frame(|this| {
+            let key = this.attachment_descriptor_key(false, &id);
+            this.e2ee_attachments.insert(key, desc);
+            this.messages.get_mut(ROOM).and_then(|m| m.last_mut()).expect("line").files = Some(vec![f]);
+        });
+        the_photo_is_whole_only_while_enlarged(&mut b, msg, server, &format!("e2ee:{url}"));
+    });
+}
+
 #[test]
 fn a_double_click_zooms_a_click_does_nothing_and_only_the_dark_closes() {
     on_big_stack(|| {

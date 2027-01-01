@@ -1048,7 +1048,7 @@ pub(super) fn health_pane(
                 .gap_2()
                 .child(preset_btn("so-host-ul-100", 100, "100 MB"))
                 .child(preset_btn("so-host-ul-500", 500, "500 MB"))
-                .child(preset_btn("so-host-ul-1024", 1024, "1 GB"))
+                .child(preset_btn("so-host-ul-1100", 1100, "1.1 GB"))
                 .child(preset_btn("so-host-ul-2048", 2048, "2 GB")),
         )
         .child(

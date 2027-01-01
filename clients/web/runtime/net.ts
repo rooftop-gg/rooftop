@@ -1,4 +1,5 @@
 import { whenBack } from './comeback'
+import { createHeldActions, SHORT_CUT } from './held-actions'
 import {
   PROTOCOL, replySnippet,
   type Category, type Channel, type ChannelRead, type ClientMessage, type CustomEmoji, type ErrorCode, type FileAttachmentMeta, type FileRef, type Member, type Message, type PasskeyRef, type PlaceCapabilities, type Refusal, type Role, type ServerEvent, type ServerInfo, type ServerMessage, type VoiceState,
@@ -75,6 +76,8 @@ export interface Credentials { name: string; password?: string; admin?: string; 
 
 export interface Net {
   readonly status: Status
+  /** Offline for long enough to be said: an update of the server is over before. */
+  readonly lost: boolean
   readonly refusal: Refusal | undefined
   readonly base: string
   readonly info: ServerInfo | null
@@ -314,9 +317,19 @@ export function createNet(identity: Identity): Net {
   const changeHandlers = new Set<() => void>()
 
   const changed = (): void => { for (const handler of changeHandlers) handler() }
+  let lostAt = 0
+  let lostTimer: ReturnType<typeof setTimeout> | undefined
   const setStatus = (next: Status): void => {
     if (status === next) return
+    const before = status
     status = next
+    if (before === 'online' && (next === 'offline' || next === 'connecting')) {
+      lostAt = Date.now()
+      lostTimer = setTimeout(() => changed(), SHORT_CUT)
+    } else if (next !== 'offline' && next !== 'connecting') {
+      lostAt = 0
+      clearTimeout(lostTimer)
+    }
     for (const handler of statusHandlers) handler(next)
     changed()
   }
@@ -325,7 +338,9 @@ export function createNet(identity: Identity): Net {
     socket.send(JSON.stringify(message))
     return true
   }
+  const held = createHeldActions()
   const send = (message: ClientMessage): void => {
+    if (base && status !== 'online' && held.keep(message)) return
     void trySend(message)
   }
   const sealFirst = createSealing({
@@ -434,6 +449,7 @@ export function createNet(identity: Identity): Net {
         if (socket) startHeartbeat(socket)
         setStatus('online')
         if (watched) ask(watched)
+        for (const action of held.take()) send(action)
         // What we wrote while the connection was down goes now; a channel gone takes its messages with it.
         outbox = outbox.filter((one) => one.me === me && channels.some((channel) => channel.id === one.channel))
         keepOutbox()
@@ -684,6 +700,7 @@ export function createNet(identity: Identity): Net {
   const turnTo = (nextBase: string): void => {
     const target = nextBase.replace(/\/$/, '')
     if (target !== base) {
+      held.clear()
       info = null
       me = undefined
       staff = false
@@ -797,6 +814,7 @@ export function createNet(identity: Identity): Net {
 
   return {
     get status() { return status },
+    get lost() { return status === 'offline' && Date.now() - lostAt >= SHORT_CUT },
     get refusal() { return refusal },
     get base() { return base },
     get info() { return info },

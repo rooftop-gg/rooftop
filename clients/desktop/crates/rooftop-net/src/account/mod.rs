@@ -473,7 +473,7 @@ impl RooftopHttp {
     }
 
     /// Upload a public file from either in-memory `bytes` or a `disk_path` (streaming 8 MiB slices straight
-    /// from disk without buffering 500 MiB in RAM). Negotiates direct-to-R2 presigned PUT (>= 256 KiB non-image)
+    /// from disk without buffering 1100 MiB in RAM). Negotiates direct-to-R2 presigned PUT (>= 256 KiB non-image)
     /// and resumable S3/R2 multipart (>= 16 MiB), falling back cleanly to POST on self-hosted servers.
     #[allow(clippy::too_many_arguments)]
     pub async fn upload_file_source_with_progress<F>(

@@ -356,7 +356,7 @@ export interface DirectUploadCtx {
   answer: (status: number, body: unknown) => Response
   /** Optional guard invoked before allowing `?encrypted=1` uploads (e.g. room E2EE access check). */
   canEncrypt?: () => boolean
-  /** Server-configured max bytes per public upload (defaults to `UPLOAD_MAX` = 500 MiB). */
+  /** Server-configured max bytes per public upload (defaults to `UPLOAD_MAX` = 1100 MiB). */
   serverMaxBytes?: number
   /** Public base endpoint URL (`https://host/api/files` or `/api/home/files`) enabling local-disk 8 MiB multipart on self-hosted servers without R2. */
   publicEndpointUrl?: string
@@ -367,12 +367,12 @@ export interface DirectUploadCtx {
 /**
  * Handles direct-to-object-storage AND local-disk self-hosted chunked multipart uploads
  * (`?presign=1` -> `PUT` or 8 MiB multipart -> `?confirm=1`, plus `?presign_part=1` and `?abort=1`)
- * for BOTH encrypted blobs (`?encrypted=1`) and all public file types up to `serverMaxBytes` (default 500 MiB).
+ * for BOTH encrypted blobs (`?encrypted=1`) and all public file types up to `serverMaxBytes` (default 1100 MiB).
  *
  * Security invariants (fail-closed):
  * - Images always return `{ direct: false }` so server-side EXIF stripping is never bypassed.
  * - Self-hosted servers without S3/R2 accept local-disk 8 MiB multipart (`multipart: true` and `size > 8 MiB`)
- *   so 500 MiB+ files upload cleanly in constant low RAM even behind reverse proxies; smaller files fall back to POST.
+ *   so 1100 MiB+ files upload cleanly in constant low RAM even behind reverse proxies; smaller files fall back to POST.
  * - All public files undergo magic-byte verification, structural checks, and ClamAV screening before promotion.
  */
 export async function handleDirectUpload(
@@ -988,7 +988,7 @@ export async function handleDirectUpload(
 
     let fullBytes: Uint8Array | null = null
     if (isLargeFile) {
-      // Large (> 100 MiB) files: bounded-memory inspection so 500 MiB+ uploads never OOM or exceed ClamAV's 100 MiB INSTREAM cap.
+      // Large (> 100 MiB) files: bounded-memory inspection so 1100 MiB+ uploads never OOM or exceed ClamAV's 100 MiB INSTREAM cap.
       const tailLen = isPdf ? 256 * 1024 : TAIL_INSPECT_BYTES
       const tailStart = Math.max(MAGIC_INSPECT_BYTES, size - tailLen)
       const tailBytes = await readRangeAt(tailStart, size - 1)

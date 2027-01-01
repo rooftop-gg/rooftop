@@ -48,7 +48,7 @@ final class OutboxCourier: ObservableObject {
         var connected: @MainActor (HeldSend) -> Bool
         var sealed: @MainActor (HeldSend) -> Bool
         var upload: @MainActor (HeldSend, HeldFile, Data, @escaping @Sendable (Double) -> Void) async throws -> Arrived
-        /// Streams a large public file (>= 16 MiB) straight from disk without loading 500 MiB into RAM.
+        /// Streams a large public file (>= 16 MiB) straight from disk without loading 1100 MiB into RAM.
         var uploadFileURL: (@MainActor (HeldSend, HeldFile, URL, @escaping @Sendable (Double) -> Void) async throws -> Arrived)? = nil
         var deliver: @MainActor (HeldSend) -> Delivery
         /// Nil once it left after a trouble that was told.

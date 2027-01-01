@@ -75,8 +75,11 @@ public final class AppModel: ObservableObject {
     /// Signed in, but nobody could say yet under which name: no network, and nothing kept from the last time.
     @Published public private(set) var accountUnheard = false
     @Published public var selectedTab: AppTab = .home {
-        // One left before the room of the link came: it must not open, nor count as read, behind.
-        didSet { if selectedTab != .servers { roomVisit = nil } }
+        didSet {
+            if !tabs.contains(selectedTab) { selectedTab = .servers }
+            // One left before the room of the link came: it must not open, nor count as read, behind.
+            if selectedTab != .servers { roomVisit = nil }
+        }
     }
     @Published public var themeChoice: RooftopThemeChoice
     @Published public var lang: RooftopLang {
@@ -196,8 +199,15 @@ public final class AppModel: ObservableObject {
     @Published public var groups: [GroupChat] = []
     @Published public var dmRequests: [DmRequest] = []
     @Published public var spaces: [SpaceEntry] = []
-    @Published public private(set) var savedCustomServers: [SavedCustomServer] = []
-    @Published public var pendingSelfHostPassword: PendingSelfHost? = nil
+    @Published public private(set) var savedCustomServers: [SavedCustomServer] = [] {
+        didSet { api.selfHost.keep(savedCustomServers) }
+    }
+    /// The self-hosted server that asks one to sign in, on the page that adds a server.
+    @Published public private(set) var pendingSelfHost: PendingSelfHost? = nil
+    /// The self-hosted server that turned us away until one signs in there, and why.
+    @Published private var signInNeeded: (url: String, words: String)?
+    /// Without a Rooftop account, whether the page to sign in to it was asked for.
+    @Published private(set) var signInAsked = false
     /// Volatile in-memory tracking for newly added custom servers (never persisted).
     private var pendingSelfHostAddedURL: String? = nil
     private var pendingSelfHostAdmin: (url: String, key: String)? = nil
@@ -485,10 +495,10 @@ public final class AppModel: ObservableObject {
         self.init(store: store, identity: identity, outbox: nil)
     }
 
-    internal init(store: SessionStore = SessionStore(), identity: DeviceIdentity = .loadOrCreate(), outbox: MessageOutbox? = nil) {
+    internal init(store: SessionStore = SessionStore(), identity: DeviceIdentity = .loadOrCreate(), outbox: MessageOutbox? = nil, selfHost: SelfHostAccounts = SelfHostAccounts()) {
         self.store = store
         self.identity = identity
-        self.api = RooftopAPI(store: store)
+        self.api = RooftopAPI(store: store, selfHost: selfHost)
         self.homeSocket = HomeSocket(api: api)
         self.placeSocket = PlaceSocketManager(api: api, identity: identity)
         self.voice = VoiceEngine(store: store)
@@ -508,6 +518,7 @@ public final class AppModel: ObservableObject {
         self.ambiance = store.ambiance
         self.unsentLook = UnsentLook(kept: store.unsentLook)
         self.savedCustomServers = store.savedCustomServers
+        api.selfHost.keep(savedCustomServers)
         self.homeCatchupHiddenServers = Set(store.homeCatchupHiddenServers)
         self.updateBannerDismissedAt = store.updateDismissedAt
 
@@ -560,6 +571,12 @@ public final class AppModel: ObservableObject {
                 await checkAccount()
             }
         }
+        // Like the session above, they could not be read before the phone was unlocked once.
+        if savedCustomServers.isEmpty { savedCustomServers = store.savedCustomServers }
+        if onOwnServersOnly {
+            openOwnServers()
+            maybePresentWhatsNewOnce()
+        }
         isBootstrapping = false
         checkPendingShareIntake()
     }
@@ -577,6 +594,9 @@ public final class AppModel: ObservableObject {
                     enter(info, heard: true)
                 } else if account.signedIn {
                     await signOut()
+                } else {
+                    // Kept, it would stand for an account one is not in any more.
+                    _ = store.replaceCookieHeader(nil)
                 }
                 return
             } catch {
@@ -924,6 +944,7 @@ public final class AppModel: ObservableObject {
         guard account.signedIn, homeConnected, !myAccountID.isEmpty else {
             pendingFriendLinkPseudo = clean
             if !account.signedIn && !isBootstrapping {
+                if onOwnServersOnly { askRooftopSignIn() }
                 showToast(l10n.t("Connecte-toi pour ajouter cet ami.", "Sign in to add this friend."))
             }
             return
@@ -1029,6 +1050,7 @@ public final class AppModel: ObservableObject {
                     return
                 }
             case "dm":
+                guard !onOwnServersOnly else { return }
                 if let targetID = comps.first, !targetID.isEmpty {
                     let isGrp = targetID.hasPrefix("g:")
                     let title = isGrp ? (groups.first(where: { $0.id == targetID })?.displayTitle ?? "Group") : memberName(for: targetID)
@@ -1053,7 +1075,10 @@ public final class AppModel: ObservableObject {
         }
         // Handle rooftop.gg/i/<slug> invite links.
         guard let invited = AddServer.invitation(url.absoluteString, site: api.siteURL) else { return }
-        guard homeConnected, account.signedIn else { return pendingInvitation = invited }
+        guard homeConnected, account.signedIn else {
+            if onOwnServersOnly { askRooftopSignIn() }
+            return pendingInvitation = invited
+        }
         follow(invited)
     }
 
@@ -1408,6 +1433,10 @@ public final class AppModel: ObservableObject {
         } else {
             showLook(unsentLook.shown(over: info.prefs))
         }
+        if signInAsked {
+            signInAsked = false
+            selectedTab = .home
+        }
         homeSocket.connect()
         openSelectedServer()
         push.requestAuthorizationIfNeeded()
@@ -1605,7 +1634,7 @@ public final class AppModel: ObservableObject {
 
     internal func persistHomeSnapshot() {
         let acct = accountInUse
-        guard !acct.isEmpty, let cache = ensureLocalCache(accountID: acct) else { return }
+        guard !acct.isEmpty, !onOwnServersOnly, let cache = ensureLocalCache(accountID: acct) else { return }
         let snap = CachedHomeSnapshot(
             spaces: spaces,
             hubLeft: hubLeft,
@@ -1993,10 +2022,13 @@ public final class AppModel: ObservableObject {
         dropHeldReturn()
         serverOpening = nil
         leftServerURL = nil
+        for server in savedCustomServers { signOutThere(server) }
         savedCustomServers = []
-        pendingSelfHostPassword = nil
+        pendingSelfHost = nil
         pendingSelfHostAddedURL = nil
         pendingSelfHostAdmin = nil
+        signInNeeded = nil
+        signInAsked = false
         channels = []
         categories = []
         members = []
@@ -2205,7 +2237,7 @@ public final class AppModel: ObservableObject {
 
     private var listedSpaces: [SpaceEntry] {
         var list = spaces
-        if !hubLeft && !list.contains(where: { $0.slug == AddServer.official }) {
+        if !hubLeft && !onOwnServersOnly && !list.contains(where: { $0.slug == AddServer.official }) {
             list.insert(SpaceEntry(slug: AddServer.official, name: "Rooftop", kind: "mine", access: "public"), at: 0)
         }
         let existing = Set(list.map { $0.slug.lowercased() })
@@ -2354,14 +2386,16 @@ public final class AppModel: ObservableObject {
         Task { await voice.leave(notifyServer: false) }
     }
 
-    public func connectToSpace(slug: String, invite: String? = nil, password: String? = nil, admin: String? = nil, rejoin: Bool = false) {
+    public func connectToSpace(slug: String, invite: String? = nil, password: String? = nil, admin: String? = nil, rejoin: Bool = false, renewed: Bool = false) {
         let custom = customServer(forSlug: slug)
         let targetURL = custom?.url ?? RooftopConfig.spaceBaseURL(slug: slug, frontURL: api.frontURL)
         let effInvite = invite ?? custom?.invite
         let effPassword = password ?? custom?.password
         let isCustom = custom != nil || AddServer.isCustomSpaceSlug(slug)
         let useAccountPass = !isCustom && RooftopConfig.isTrustedRooftopHost(targetURL, frontURL: api.frontURL)
-        let forceReconnect = (invite?.isEmpty == false) || (password?.isEmpty == false) || (admin?.isEmpty == false) || rejoin
+        // Opened again at the next launch, when there is no Rooftop account to remember it.
+        if isCustom { store.lastOwnServer = slug }
+        let forceReconnect = (invite?.isEmpty == false) || (password?.isEmpty == false) || (admin?.isEmpty == false) || rejoin || renewed
         // Another server was chosen meanwhile.
         if pendingVoiceJoin?.wait.serverURL != targetURL { pendingVoiceJoin = nil }
         // Never wipe channels/members when re-selecting the already-connected active server!
@@ -2377,6 +2411,7 @@ public final class AppModel: ObservableObject {
     /// Puts a server on screen: as it was when one left it, or its name alone the first time.
     private func show(serverURL: String, slug: String, targetAlreadyWarm: Bool = false) {
         dropHeldReturn()
+        signInNeeded = nil
         if leftServerURL == serverURL { leftServerURL = nil }
         let oldNorm = LocalCacheStore.normalizeServerURL(activeServerURL)
         let newNorm = LocalCacheStore.normalizeServerURL(serverURL)
@@ -2690,7 +2725,10 @@ public final class AppModel: ObservableObject {
     /// What joining from the Add Server page led to.
     enum JoinServerResult: Equatable {
         case joined
-        case needsPassword
+        /// The server found asks one to sign in: `pendingSelfHost` says with what.
+        case needsSignIn
+        /// One of Rooftop's servers, which takes an account there.
+        case needsRooftop
         case invalid
         case notFound
     }
@@ -2703,59 +2741,178 @@ public final class AppModel: ObservableObject {
         return true
     }
 
-    /// A hosted invite opens in the app; a standalone self-hosted server is verified via `/api/info`, saved locally, and connected natively.
+    /// A hosted invite opens in the app; a standalone self-hosted server is verified via `/api/info`, signed in to, saved locally,
+    /// and connected natively.
     func joinServer(_ raw: String) async -> JoinServerResult {
+        if !hasRooftopAccount, AddServer.invitation(raw, site: api.siteURL) != nil { return .needsRooftop }
         if joinByInvite(raw) { return .joined }
         guard let own = AddServer.selfHost(raw, site: api.siteURL, front: api.frontURL) else { return .invalid }
+        pendingSelfHost = nil
         guard let probe = await api.probeSelfHost(base: own.base) else { return .notFound }
-        let existingPassword = customServer(forURL: own.base)?.password
-        if probe.password && existingPassword == nil {
-            pendingSelfHostPassword = PendingSelfHost(
-                base: own.base,
-                name: probe.name,
-                icon: probe.icon,
-                invite: own.invite,
-                admin: own.admin,
-                error: nil
-            )
-            pendingSelfHostPassword?.visit = own.visit
-            return .needsPassword
-        }
-        finishAddCustomServer(
+        guard !Task.isCancelled else { return .notFound }
+        let known = customServer(forURL: own.base)
+        var pending = PendingSelfHost(
             base: own.base,
             name: probe.name,
             icon: probe.icon,
             invite: own.invite,
             admin: own.admin,
-            password: existingPassword,
-            visit: own.visit
+            auth: probe.auth,
+            needsAccount: known?.accountCookie == nil,
+            needsPassword: probe.password && known?.password == nil
         )
+        pending.visit = own.visit
+        if pending.needsAccount || pending.needsPassword {
+            pendingSelfHost = pending
+            return .needsSignIn
+        }
+        enter(pending, password: nil, entry: nil)
         return .joined
     }
 
-    /// Submits the inline password for a password-protected self-hosted server and connects natively.
-    func submitSelfHostPassword(_ rawPassword: String) -> String? {
-        guard let pending = pendingSelfHostPassword else { return nil }
-        guard !rawPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return l10n.t("Mot de passe requis pour ce serveur.", "A password is required for this server.")
-        }
-        finishAddCustomServer(
-            base: pending.base,
-            name: pending.name,
-            icon: pending.icon,
-            invite: pending.invite,
-            admin: pending.admin,
-            password: rawPassword,
-            visit: pending.visit
+    /// What the page typed, before anything is typed on it.
+    func selfHostForm(_ pending: PendingSelfHost) -> SelfHostForm {
+        SelfHostForm(
+            pending,
+            email: store.rememberedEmail ?? account.email ?? "",
+            handle: customServer(forURL: pending.base)?.accountName ?? account.name ?? ""
         )
-        return nil
     }
 
-    func cancelSelfHostPassword() {
-        pendingSelfHostPassword = nil
+    enum SelfHostAnswer: Equatable {
+        case entered
+        case codeSent
+        case refused(String)
+        /// Another server was asked for meanwhile, or none any more.
+        case dropped
+    }
+
+    /// Signs in to the server that waits, one step at a time, and opens it once it is done.
+    func submitSelfHost(_ form: SelfHostForm) async -> SelfHostAnswer {
+        guard let pending = pendingSelfHost else { return .dropped }
+        if let wrong = form.wrong(pending, l10n) { return .refused(wrong) }
+        pendingSelfHost?.error = nil
+        let server = api.selfHost
+        let (base, said) = (pending.base, lang.rawValue)
+        func words(_ code: String) -> SelfHostAnswer { .refused(SelfHostForm.words(code, way: form.way, mails: pending.auth.emailCodeReady, l10n)) }
+        let entry: SelfHostEntry
+        do {
+            switch form.step(pending) {
+            case .serverPassword:
+                enter(pending, password: form.serverPassword, entry: nil)
+                return .entered
+            case .sendCode:
+                try await server.sendCode(base, email: form.cleanEmail, lang: said)
+                return pendingSelfHost?.base == base ? .codeSent : .dropped
+            case .checkCode:
+                entry = try await server.enter(base, email: form.cleanEmail, code: form.digits, handle: form.cleanHandle, lang: said)
+            case .signIn, .create:
+                let creating = form.step(pending) == .create
+                entry = try await server.enter(base, email: form.cleanEmail, password: form.password, creating: creating, handle: form.cleanHandle, lang: said)
+            case .handle:
+                entry = try await server.setHandle(base, cookie: pending.session ?? "", handle: form.cleanHandle, lang: said)
+            }
+        } catch {
+            guard pendingSelfHost?.base == base else { return .dropped }
+            // The session of this sign-in ended before it had a handle: it starts over.
+            if pending.session != nil, (error as? SelfHostRefusal)?.endsSession == true { pendingSelfHost?.session = nil }
+            return words((error as? SelfHostRefusal)?.code ?? "")
+        }
+        guard pendingSelfHost?.base == base else {
+            server.signOut(base, cookie: entry.cookie, lang: said)
+            return .dropped
+        }
+        guard entry.name != nil else {
+            pendingSelfHost?.session = entry.cookie
+            return words(entry.handleRefused ?? "handle_required")
+        }
+        enter(pending, password: pending.needsPassword ? form.serverPassword : nil, entry: entry)
+        return .entered
+    }
+
+    private func signOutThere(_ server: SavedCustomServer) {
+        if let cookie = server.accountCookie { api.selfHost.signOut(server.url, cookie: cookie, lang: lang.rawValue) }
+    }
+
+    func cancelSelfHost() {
+        pendingSelfHost = nil
         pendingSelfHostAddedURL = nil
         pendingSelfHostAdmin = nil
     }
+
+    /// Why the server on screen shows nothing before one signs in there.
+    var serverNeedsSignIn: String? {
+        guard !serverConnected, let signInNeeded, signInNeeded.url == LocalCacheStore.normalizeServerURL(activeServerURL) else { return nil }
+        return signInNeeded.words
+    }
+
+    /// Opens the page that signs in to a saved server again.
+    func askOwnSignIn(at url: String, lacksPassword: Bool = false, visit: RoomVisit? = nil, saying words: String? = nil) {
+        guard let kept = customServer(forURL: url) else { return }
+        let norm = LocalCacheStore.normalizeServerURL(kept.url)
+        let admin = pendingSelfHostAdmin.flatMap { LocalCacheStore.normalizeServerURL($0.url) == norm ? $0.key : nil }
+        var pending = PendingSelfHost(
+            base: kept.url, name: kept.name, icon: kept.icon, invite: kept.invite, admin: admin,
+            needsAccount: kept.accountCookie == nil, needsPassword: lacksPassword, error: words
+        )
+        pending.visit = visit
+        pendingSelfHost = pending
+        // What it takes to come in may have changed since it was added.
+        Task {
+            guard let probe = await api.probeSelfHost(base: kept.url), pendingSelfHost?.base == kept.url else { return }
+            pendingSelfHost?.auth = probe.auth
+            pendingSelfHost?.needsPassword = lacksPassword || (probe.password && customServer(forURL: kept.url)?.password == nil)
+        }
+    }
+
+    /// A self-hosted server does not know who we are. The session kept for it is over, and its page opens only when that
+    /// server is the one on screen.
+    private func ownSessionEnded(at url: String, visit: RoomVisit?) {
+        let norm = LocalCacheStore.normalizeServerURL(url)
+        savedCustomServers = savedCustomServers.map { server in
+            guard LocalCacheStore.normalizeServerURL(server.url) == norm else { return server }
+            var out = server
+            out.accountCookie = nil
+            return out
+        }
+        store.savedCustomServers = savedCustomServers
+        if let added = pendingSelfHostAddedURL, LocalCacheStore.normalizeServerURL(added) == norm { pendingSelfHostAddedURL = nil }
+        endCall(at: url)
+        guard norm == LocalCacheStore.normalizeServerURL(activeServerURL) else { return placeSocket.evict(serverURL: url) }
+        turnedAway(at: url, lacksPassword: false, visit: visit, saying: l10n.t("Connecte-toi à ton compte local sur ce serveur.", "Sign in to your local account on this server."))
+    }
+
+    /// The server on screen wants something before it lets one in: it says so, and its page opens unless another server's is.
+    private func turnedAway(at url: String, lacksPassword: Bool, visit: RoomVisit?, saying words: String) {
+        signInNeeded = (LocalCacheStore.normalizeServerURL(url), words)
+        serverStatusText = ""
+        guard pendingSelfHost == nil || pendingSelfHost?.base == customServer(forURL: url)?.url else { return }
+        askOwnSignIn(at: url, lacksPassword: lacksPassword, visit: visit, saying: words)
+    }
+
+    // MARK: - Without a Rooftop account
+
+    var hasRooftopAccount: Bool { account.signedIn || store.hasSessionCookie }
+
+    /// In on one's own servers alone. Nothing of Rooftop's shows then, and nothing is asked of it.
+    var onOwnServersOnly: Bool { !hasRooftopAccount && !savedCustomServers.isEmpty }
+
+    /// One's handle: the one of the Rooftop account, else the one on the server on screen.
+    var myHandle: String? { account.name ?? (onOwnServersOnly ? customServer(forSlug: selectedSpaceSlug)?.accountName : nil) }
+
+    /// The pages there are: those of a Rooftop account need one.
+    var tabs: [AppTab] { onOwnServersOnly ? [.servers, .profile] : [.home, .servers, .messages, .profile] }
+
+    /// Back on the server left last, at launch or from the page that signs in to Rooftop.
+    func openOwnServers() {
+        guard onOwnServersOnly else { return }
+        signInAsked = false
+        selectedTab = .servers
+        let slug = [selectedSpaceSlug, store.lastOwnServer ?? ""].first { customServer(forSlug: $0) != nil } ?? savedCustomServers.first?.slug
+        if let slug { selectSpace(slug: slug) }
+    }
+
+    func askRooftopSignIn() { signInAsked = true }
 
     private func upsertCustomServer(_ entry: SavedCustomServer) -> SavedCustomServer? {
         guard let canonical = AddServer.canonicalCustomServerURL(entry.url) else { return nil }
@@ -2767,6 +2924,8 @@ public final class AppModel: ObservableObject {
             icon: entry.icon ?? prev?.icon,
             invite: entry.invite ?? prev?.invite,
             password: entry.password ?? prev?.password,
+            accountCookie: entry.accountCookie ?? prev?.accountCookie,
+            accountName: entry.accountName ?? prev?.accountName,
             addedAtMs: entry.addedAtMs
         )
         next.removeAll { LocalCacheStore.normalizeServerURL($0.url) == LocalCacheStore.normalizeServerURL(canonical) }
@@ -2776,27 +2935,38 @@ public final class AppModel: ObservableObject {
         return savedCustomServers.first { LocalCacheStore.normalizeServerURL($0.url) == LocalCacheStore.normalizeServerURL(canonical) }
     }
 
-    private func finishAddCustomServer(base: String, name: String, icon: String?, invite: String?, admin: String?, password: String?, visit: RoomVisit?) {
+    /// Saves a server one may enter, and opens it. What `entry` or `password` do not say stays as it was.
+    private func enter(_ pending: PendingSelfHost, password: String?, entry: SelfHostEntry?) {
+        // Signed in to again, it keeps its place in the list.
+        let known = customServer(forURL: pending.base)
         guard let saved = upsertCustomServer(SavedCustomServer(
-            url: base,
-            name: name,
-            icon: icon,
-            invite: invite,
-            password: password
+            url: pending.base,
+            name: pending.name,
+            icon: pending.icon,
+            invite: pending.invite,
+            password: password,
+            accountCookie: entry?.cookie,
+            accountName: entry?.name,
+            addedAtMs: known?.addedAtMs ?? Int64(Date().timeIntervalSince1970 * 1000)
         )) else { return }
-        pendingSelfHostPassword = nil
-        pendingSelfHostAddedURL = saved.url
+        let (invite, admin, visit) = (pending.invite, pending.admin, pending.visit)
+        pendingSelfHost = nil
+        pendingSelfHostAddedURL = known == nil ? saved.url : nil
         if let admin, !admin.isEmpty {
             pendingSelfHostAdmin = (url: saved.url, key: admin)
         } else if let prev = pendingSelfHostAdmin, LocalCacheStore.normalizeServerURL(prev.url) != LocalCacheStore.normalizeServerURL(saved.url) {
             pendingSelfHostAdmin = nil
+        }
+        if onOwnServersOnly {
+            signInAsked = false
+            selectedTab = .servers
         }
         countChoice("selfhost")
         selectedSpaceSlug = saved.slug
         persistHomeSnapshot()
         firstVoiceAt = nil
         let here = serverConnected && placeWelcomedURL == saved.url && activeServerURL == saved.url && !channels.isEmpty
-        connectToSpace(slug: saved.slug, invite: invite ?? saved.invite, password: password ?? saved.password, admin: admin)
+        connectToSpace(slug: saved.slug, invite: invite ?? saved.invite, password: password ?? saved.password, admin: admin, renewed: entry != nil)
         if visit != nil { selectedTab = .servers }
         roomVisit = visit
         // Else once it welcomes us: one kept connected says its rooms again.
@@ -2859,8 +3029,9 @@ public final class AppModel: ObservableObject {
             }
             savedCustomServers.removeAll { $0.slug.lowercased() == cs.slug.lowercased() }
             store.savedCustomServers = savedCustomServers
-            if let pending = pendingSelfHostPassword, LocalCacheStore.normalizeServerURL(pending.base) == LocalCacheStore.normalizeServerURL(base) {
-                pendingSelfHostPassword = nil
+            signOutThere(cs)
+            if let pending = pendingSelfHost, LocalCacheStore.normalizeServerURL(pending.base) == LocalCacheStore.normalizeServerURL(base) {
+                pendingSelfHost = nil
             }
             if let prev = pendingSelfHostAdmin, LocalCacheStore.normalizeServerURL(prev.url) == LocalCacheStore.normalizeServerURL(base) {
                 pendingSelfHostAdmin = nil
@@ -3175,10 +3346,21 @@ public final class AppModel: ObservableObject {
         let account = myAccountID.isEmpty ? store.accountID : myAccountID
         switch destination {
         case .channel(let serverURL, let chID, _):
-            return HeldSend(nonce: nonce, serverURL: serverURL, target: chID, text: text, account: account)
+            // Written on a self-hosted server, it is from who one is there: nobody needs a Rooftop account to write on it.
+            let writer = customServer(forURL: serverURL) == nil || myMemberID.isEmpty ? account : myMemberID
+            return HeldSend(nonce: nonce, serverURL: serverURL, target: chID, text: text, account: writer)
         case .direct(let targetID, _, _):
             return HeldSend(nonce: nonce, serverURL: nil, target: targetID, text: text, account: account)
         }
+    }
+
+    /// Whether it may leave as who its server says we are on this connection: nil until it is known.
+    private func mayLeave(_ item: HeldSend) -> Bool? {
+        guard let there = item.serverURL, customServer(forURL: there) != nil else { return item.mayLeave(as: myAccountID) }
+        guard isWelcomed(serverURL: there), !myMemberID.isEmpty else { return nil }
+        if item.mayLeave(as: myMemberID) == true { return true }
+        // Written by an app that kept the Rooftop account with it.
+        return hasRooftopAccount ? item.mayLeave(as: myAccountID) : false
     }
 
     /// Whether the server's `welcome` came on the connection of now, so that what we know of encryption is true.
@@ -3241,7 +3423,7 @@ public final class AppModel: ObservableObject {
         let destination: ChatDestination = item.serverURL.map { .channel(serverURL: $0, channelID: item.target, title: "") }
             ?? .direct(targetID: item.target, title: "", isGroup: item.target.hasPrefix("g:"))
         // One that waited may be from an account signed out since.
-        guard item.mayLeave(as: myAccountID) == true else { throw OutboxCourier.Failure.link }
+        guard mayLeave(item) == true else { throw OutboxCourier.Failure.link }
         let sealed = isSealed(item)
         do {
             let ref = try await uploadAttachment(
@@ -3262,7 +3444,7 @@ public final class AppModel: ObservableObject {
     }
 
     private func uploadFileURL(_ file: HeldFile, of item: HeldSend, fileURL: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> OutboxCourier.Arrived {
-        guard item.mayLeave(as: myAccountID) == true else { throw OutboxCourier.Failure.link }
+        guard mayLeave(item) == true else { throw OutboxCourier.Failure.link }
         let sealed = isSealed(item)
         if sealed {
             let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
@@ -3319,7 +3501,7 @@ public final class AppModel: ObservableObject {
         item.notSent = nil
         item.errorCode = nil
         // One that waited may be from an account signed out since: the server says first who we are.
-        guard let ours = item.mayLeave(as: myAccountID) else { return .noConnection }
+        guard let ours = mayLeave(item) else { return .noConnection }
         guard ours else {
             settleSend(item.nonce, taken: false)
             settleHeld(item.nonce, taken: false)
@@ -3429,18 +3611,16 @@ public final class AppModel: ObservableObject {
             _ = outbox.resetSendingToQueued(serverURL: serverURL, isHome: home)
         }
 
-        if !myAccountID.isEmpty {
-            let targetNorm = HeldSend.normalizeServerURL(serverURL)
-            let foreign = outbox.items.filter { item in
-                (item.serverURL == nil) == home
-                && (home || HeldSend.normalizeServerURL(item.serverURL) == targetNorm)
-                && item.effectiveState == .queued
-                && item.mayLeave(as: myAccountID) == false
-            }
-            for item in foreign {
-                settleSend(item.nonce, taken: false)
-                settleHeld(item.nonce, taken: false)
-            }
+        let targetNorm = HeldSend.normalizeServerURL(serverURL)
+        let foreign = outbox.items.filter { item in
+            (item.serverURL == nil) == home
+            && (home || HeldSend.normalizeServerURL(item.serverURL) == targetNorm)
+            && item.effectiveState == .queued
+            && mayLeave(item) == false
+        }
+        for item in foreign {
+            settleSend(item.nonce, taken: false)
+            settleHeld(item.nonce, taken: false)
         }
 
         for item in outbox.items where item.editID != nil && (item.serverURL == nil) == home && isWelcomed(serverURL: item.serverURL) {
@@ -3874,7 +4054,7 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// Effective per-file upload cap for public files on the active server (default 500 MiB; operator-configurable on self-hosted).
+    /// Effective per-file upload cap for public files on the active server (default 1100 MiB; operator-configurable on self-hosted).
     var activeUploadLimitBytes: Int64 {
         if let configured = serverInfo.uploadMaxBytes, configured > 0 {
             return configured
@@ -3882,7 +4062,7 @@ public final class AppModel: ObservableObject {
         return Int64(RooftopConfig.uploadMaxBytes)
     }
 
-    /// Disk-backed file preparation (unified server limit for all public files; default 500 MiB): never buffers large files in RAM.
+    /// Disk-backed file preparation (unified server limit for all public files; default 1100 MiB): never buffers large files in RAM.
     func sendableFile(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (kept: OutgoingFiles.Kept, name: String, mimeType: String) {
         let isVideo = mimeType.hasPrefix("video/")
         let isImage = mimeType.hasPrefix("image/")
@@ -4913,7 +5093,7 @@ public final class AppModel: ObservableObject {
         return UserProfile(
             id: RooftopChatStyleEngine.defaultProfileID,
             isDefault: true,
-            name: myDisplayName.isEmpty ? (account.name ?? "Rooftop") : myDisplayName,
+            name: myDisplayName.isEmpty ? (myHandle ?? "Rooftop") : myDisplayName,
             avatar: myAvatar,
             mood: myMood.isEmpty ? nil : myMood,
             color: RooftopChatStyleEngine.bannerColor(myProfileColor ?? myColor),
@@ -4923,7 +5103,7 @@ public final class AppModel: ObservableObject {
 
     public func buildOutgoingPersona() -> MessagePersona? {
         let prof = activeUserProfile()
-        let realHandle = (account.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let realHandle = (myHandle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let name = (prof.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveName = name.isEmpty ? realHandle : name
         guard !effectiveName.isEmpty else { return nil }
@@ -5282,7 +5462,7 @@ public final class AppModel: ObservableObject {
 
     public func memberName(for id: String) -> String {
         if id == myMemberID || id == myAccountID {
-            return account.name ?? "Me"
+            return myHandle ?? "Me"
         }
         if let m = members.first(where: { $0.id == id }) { return m.name }
         if let f = friends.first(where: { $0.id == id }) { return f.name }
@@ -6481,7 +6661,7 @@ public final class AppModel: ObservableObject {
 
     internal func handlePlaceEvent(_ event: PlaceSocketEvent) {
         // What was on its way when the account was left brings nothing back.
-        if !accountInUse.isEmpty { watching.hear(event) }
+        if !accountInUse.isEmpty || onOwnServersOnly { watching.hear(event) }
         switch event {
         case .watch(let url, _, _), .watches(let url, _):
             // `watching` keeps it: the home says which rooms are live.
@@ -6539,14 +6719,10 @@ public final class AppModel: ObservableObject {
                 let nextName = cleanName.isEmpty ? cs.name : cleanName
                 let nextIcon = w.info.icon ?? cs.icon
                 if nextName != cs.name || nextIcon != cs.icon {
-                    _ = upsertCustomServer(SavedCustomServer(
-                        url: cs.url,
-                        name: nextName,
-                        icon: nextIcon,
-                        invite: cs.invite,
-                        password: cs.password,
-                        addedAtMs: cs.addedAtMs
-                    ))
+                    var told = cs
+                    told.name = nextName
+                    told.icon = nextIcon
+                    _ = upsertCustomServer(told)
                 }
                 if let prev = pendingSelfHostAdmin, LocalCacheStore.normalizeServerURL(prev.url) == LocalCacheStore.normalizeServerURL(w.serverURL) {
                     pendingSelfHostAdmin = nil
@@ -7045,6 +7221,7 @@ public final class AppModel: ObservableObject {
             if pendingVoiceJoin?.wait.serverURL == url { pendingVoiceJoin = nil }
             let lower = reason.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if lower == "left" { return serverLeft(at: url) }
+            if lower == PlaceRefusal.identity, customServer(forURL: url) != nil { return ownSessionEnded(at: url, visit: visit) }
             if lower.contains("password"), let cs = customServer(forURL: url) {
                 if let added = pendingSelfHostAddedURL, LocalCacheStore.normalizeServerURL(added) == LocalCacheStore.normalizeServerURL(url) {
                     pendingSelfHostAddedURL = nil
@@ -7059,27 +7236,15 @@ public final class AppModel: ObservableObject {
                     placeSocket.evict(serverURL: url)
                     return
                 }
-                let preservedAdmin = pendingSelfHostAdmin.flatMap {
-                    LocalCacheStore.normalizeServerURL($0.url) == LocalCacheStore.normalizeServerURL(url) ? $0.key : nil
-                }
                 let msg = l10n.t("Mot de passe incorrect pour ce serveur.", "Incorrect password for this server.")
-                pendingSelfHostPassword = PendingSelfHost(
-                    base: cs.url,
-                    name: cs.name,
-                    icon: cs.icon,
-                    invite: cs.invite,
-                    admin: preservedAdmin,
-                    error: msg
-                )
-                pendingSelfHostPassword?.visit = visit
-                showToast(msg)
+                turnedAway(at: url, lacksPassword: true, visit: visit, saying: msg)
                 return
             }
             if !PlaceRefusal.isOrdinary(lower) {
                 let hosted = RooftopConfig.isTrustedRooftopHost(url, frontURL: api.frontURL)
                 api.reportErrorAsync(whereTag: "place_ws", message: "refused:\(reason) hosted=\(hosted)")
             }
-            let detail = PlaceRefusal.text(lower, l10n: l10n) ?? reason
+            let detail = PlaceRefusal.text(lower, l10n: l10n) ?? l10n.t("Connexion refusée par le serveur.", "Connection refused by server.")
             if isActive {
                 showToast(detail)
             } else {

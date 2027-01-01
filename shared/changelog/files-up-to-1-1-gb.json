@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Envoie des fichiers jusqu'à 1,1 Go, gratuitement (100 Mo dans les conversations chiffrées).",
+      "en": "Send files up to 1.1 GB for free (100 MB in encrypted chats).",
+      "es": "Envía archivos de hasta 1,1 GB gratis (100 MB en chats cifrados).",
+      "es-419": "Envía archivos de hasta 1.1 GB gratis (100 MB en chats cifrados).",
+      "pt": "Envie arquivos de até 1,1 GB grátis (100 MB em conversas criptografadas).",
+      "pt-PT": "Envia ficheiros até 1,1 GB grátis (100 MB em conversas encriptadas).",
+      "de": "Verschicke Dateien bis 1,1 GB kostenlos (100 MB in verschlüsselten Chats).",
+      "ja": "最大1.1 GBのファイルを無料で送信できます（暗号化チャットでは100 MB）。",
+      "zh-CN": "免费发送最大 1.1 GB 的文件（加密聊天为 100 MB）。",
+      "zh-TW": "免費傳送最大 1.1 GB 的檔案（加密聊天為 100 MB）。",
+      "ar": "أرسل ملفات حتى 1.1 غيغابايت مجانًا (100 ميغابايت في المحادثات المشفّرة)."
+    }
+  ]
+}

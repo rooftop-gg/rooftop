@@ -4,6 +4,8 @@ import Foundation
 enum PlaceRefusal {
     /// The session of this phone is over: said here, no server sends it.
     static let session = "session"
+    /// The server does not know who we are.
+    static let identity = "identity"
 
     /// The rules of a server at work, or a choice of the person: said to them, and nobody's fault to report.
     static func isOrdinary(_ reason: String) -> Bool {
@@ -32,7 +34,7 @@ enum PlaceRefusal {
     /// Whether this frame says that the server does not know who we are.
     static func isIdentity(_ frame: Data) -> Bool {
         guard let said = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] else { return false }
-        return said["t"] as? String == "refused" && said["reason"] as? String == "identity"
+        return said["t"] as? String == "refused" && said["reason"] as? String == identity
     }
 
     /// A pass turned away may only be too old: a new one is asked for after about 1, 4, then 15 seconds, and no more.

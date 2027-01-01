@@ -119,6 +119,8 @@ export interface AdminHooks {
   individualUsage?: (platform: import('../counts/usage-metrics').MetricPlatform, from: number, to: number) => ReturnType<ReturnType<typeof import('../counts/usage-metrics').openUsageMetrics>['individualReport']> | null
   filteredUsage?: (platform: import('../counts/usage-metrics').MetricPlatform, period: import('../counts/usage-metrics').MetricPeriod) => import('../counts/usage-metrics').FilteredUsage | null
   serversSnapshot?: (platform: string, period: string) => AdminServersSnapshot | null
+  /** When, from which link and from which country people signed up: internal accounts left out, no account named. */
+  signupOrigins?: () => { at: number; source: string; country: string }[] | null
   /** Live audio health, 7d frictions, and auto-audio incidents for GET /api/admin/audio. */
   audioMetrics?: () => AdminAudioPayload | null
   /** Our own internal accounts, excluded from public metrics. */

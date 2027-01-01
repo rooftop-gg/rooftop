@@ -137,6 +137,7 @@ public struct SignInView: View {
     @State private var name = ""
     @State private var busy = false
     @State private var refusal: SignInRefusal?
+    @State private var addingOwnServer = false
 
     @FocusState private var focused: Field?
 
@@ -185,6 +186,8 @@ public struct SignInView: View {
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.border, lineWidth: 1))
                 .padding(.top, 18)
 
+                if step == .email { ownServers }
+
                 Text("Rooftop \(RooftopConfig.appVersionString)")
                     .font(.ui(.caption2))
                     .foregroundColor(palette.textMuted)
@@ -198,6 +201,24 @@ public struct SignInView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(palette.bg.ignoresSafeArea())
+        // Left without signing in: nothing waits any more. Once signed in, nothing did.
+        .sheet(isPresented: Binding(get: { addingOwnServer }, set: { shown in
+            addingOwnServer = shown
+            if !shown, app.pendingSelfHost != nil { app.cancelSelfHost() }
+        })) {
+            NavigationStack {
+                AddServerView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(app.l10n.t("Fermer", "Close")) { addingOwnServer = false }
+                        }
+                    }
+            }
+            .environmentObject(app)
+            .environment(\.rooftopPalette, palette)
+            // A sheet does not take it from the page under it.
+            .environment(\.layoutDirection, app.lang.isRTL ? .rightToLeft : .leftToRight)
+        }
         .onChange(of: email) { address in
             if address != app.store.rememberedEmail { rememberEmail = false }
         }
@@ -225,6 +246,18 @@ public struct SignInView: View {
         case .code: return app.l10n.t("Entre le code à 6 chiffres reçu par e-mail.", "Enter the 6-digit code from your email.")
         case .name: return app.l10n.t("3 à 16 lettres, chiffres, _ . -", "3 to 16 letters, digits, _ . -")
         }
+    }
+
+    /// The way in of who has no account here, on a server someone runs themselves.
+    private var ownServers: some View {
+        VStack(spacing: 12) {
+            if !app.savedCustomServers.isEmpty {
+                SettingsAct(label: app.l10n.t("Retourner à mes serveurs", "Back to my servers")) { app.openOwnServers() }
+            }
+            SettingsAct(label: app.l10n.t("Serveur auto-hébergé uniquement ?", "Self-hosted server only?")) { addingOwnServer = true }
+        }
+        .disabled(busy)
+        .padding(.top, 18)
     }
 
     // MARK: - The address

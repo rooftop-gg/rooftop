@@ -135,7 +135,7 @@ impl RooftopApp {
 
     pub(in crate::ui) fn fetch_viewed_picture(&self, file: &ViewFile) {
         match &file.sealed {
-            Some((is_dm, id)) => self.fetch_attachment_image_flagged(*is_dm, true, id, file.url.clone()),
+            Some((is_dm, id)) => self.fetch_attachment_image_flagged(*is_dm, true, id, file.url.clone(), crate::assets::PictureSize::Whole),
             None => self.fetch_remote_image(file.url.clone()),
         }
     }
@@ -285,6 +285,10 @@ impl RooftopApp {
     /// Empties the viewer. What closes a window does it, as does what changes account.
     pub(in crate::ui) fn clear_viewer(&mut self) {
         self.leave_viewed_file();
+        // The chat keeps its own: the whole ones, 20 MB each, are for the viewer alone.
+        for file in self.viewing.files.iter().filter(|f| f.kind == ViewKind::Image) {
+            self.images.forget_whole(&file.picture_key());
+        }
         self.viewing.files = Arc::default();
         self.viewing.at = 0;
         self.viewing.load_gen = self.viewing.load_gen.wrapping_add(1);
@@ -295,8 +299,8 @@ impl RooftopApp {
     /// The size of the picture on screen, once it is here.
     pub(in crate::ui) fn viewed_picture_size(&self) -> Option<(f32, f32)> {
         let file = self.viewing.file().filter(|f| f.kind == ViewKind::Image)?;
-        let nat = self.images.get_remote(&file.picture_key())?.size(0);
-        Some(((u32::from(nat.width) as f32).max(1.0), (u32::from(nat.height) as f32).max(1.0)))
+        let (w, h) = self.images.natural_size(&file.picture_key())?;
+        Some(((w as f32).max(1.0), (h as f32).max(1.0)))
     }
 
     pub(in crate::ui) fn viewed_pages(&self, zoom: f32) -> Option<Pages> {

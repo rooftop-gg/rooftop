@@ -11,6 +11,14 @@ impl RooftopApp {
         }
         let prev = self.conn_status;
         self.conn_status = state;
+        match state {
+            ConnStatus::Offline | ConnStatus::Connecting => {
+                if prev == ConnStatus::Online {
+                    self.conn_lost_at = Some(Instant::now());
+                }
+            }
+            _ => self.conn_lost_at = None,
+        }
         if state == ConnStatus::Connecting {
             if prev != ConnStatus::Connecting || self.conn_connecting_since.is_none() {
                 self.conn_connecting_since = Some(Instant::now());
@@ -283,6 +291,11 @@ impl RooftopApp {
                 }
             }
         }
+    }
+
+    /// The server left a few seconds ago, most likely for an update: nothing to show yet.
+    pub(in crate::ui) fn short_cut(&self) -> bool {
+        self.conn_lost_at.is_some_and(|at| at.elapsed() < Duration::from_secs(crate::ui::SHORT_CUT_SECS))
     }
 
     /// The space greets us on (re)connecting: its whole state taken in, then the room to land on opened.

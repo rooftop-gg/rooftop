@@ -89,7 +89,7 @@ pub struct ServerInfo {
     /// True only on single self-hosted VPS instances (`!hosted && !adminExtension`); omitted on hosted multi-tenant servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standalone: Option<bool>,
-    /// Effective max bytes allowed per uploaded public file on this server (default 500 MiB).
+    /// Effective max bytes allowed per uploaded public file on this server (default 1100 MiB).
     #[serde(default, rename = "uploadMaxBytes", skip_serializing_if = "Option::is_none")]
     pub upload_max_bytes: Option<u64>,
 }
@@ -212,7 +212,7 @@ pub struct FrontInfo {
     /// Whether the front has GIFs to offer (true when an older one does not say).
     #[serde(default = "default_true_flag")]
     pub gifs: bool,
-    /// Effective max bytes allowed per uploaded public file on this host (default 500 MiB).
+    /// Effective max bytes allowed per uploaded public file on this host (default 1100 MiB).
     #[serde(default, rename = "uploadMaxBytes", skip_serializing_if = "Option::is_none")]
     pub upload_max_bytes: Option<u64>,
 }

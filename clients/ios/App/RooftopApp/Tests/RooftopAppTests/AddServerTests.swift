@@ -183,6 +183,10 @@ final class AddServerTests: XCTestCase {
         XCTAssertEqual(plain, SelfHostProbe(name: "My server", icon: nil, password: false, access: nil))
         let locked = AddServer.parseSelfHostInfo(Data(#"{"app":"rooftop","name":"Guild","icon":"ic1","password":true,"access":"private"}"#.utf8))
         XCTAssertEqual(locked, SelfHostProbe(name: "Guild", icon: "ic1", password: true, access: "private"))
+        // What it leaves out is as on the desktop.
+        XCTAssertEqual(plain?.auth, SelfHostAuthMethods(emailCode: true, emailPassword: true, passkey: true, emailCodeReady: false))
+        let strict = AddServer.parseSelfHostInfo(Data(#"{"app":"rooftop","name":"G","auth":{"emailPassword":false,"emailCodeReady":true}}"#.utf8))
+        XCTAssertEqual(strict?.auth, SelfHostAuthMethods(emailCode: true, emailPassword: false, passkey: true, emailCodeReady: true))
         XCTAssertTrue(AddServer.isSelfHostInfo(Data(#"{"app":"rooftop","places":null}"#.utf8)))
         XCTAssertFalse(AddServer.isSelfHostInfo(Data(#"{"app":"rooftop","places":"rooftop.gg"}"#.utf8)))
         XCTAssertFalse(AddServer.isSelfHostInfo(Data(#"{"app":"other"}"#.utf8)))
@@ -222,6 +226,20 @@ final class AddServerTests: XCTestCase {
         XCTAssertEqual(stripped.order, ["hub", "guild"])
         XCTAssertEqual(stripped.folders.count, 1)
         XCTAssertEqual(stripped.folders.first?.slugs, ["guild"])
+    }
+
+    func testAServerSavedBeforeItsAccountWasKeptStillOpensAndItsSessionStays() throws {
+        let old = #"[{"url":"https://paul.fr","name":"Paul","password":"pw","addedAtMs":5}]"#
+        let read = try JSONDecoder().decode([SavedCustomServer].self, from: Data(old.utf8))
+        XCTAssertEqual(read, [SavedCustomServer(url: "https://paul.fr", name: "Paul", password: "pw", addedAtMs: 5)])
+        XCTAssertNil(read.first?.accountCookie)
+
+        let suite = "test.customservers.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let signedIn = SavedCustomServer(url: "https://paul.fr", name: "Paul", accountCookie: "rooftop.session_token=p", accountName: "mia", addedAtMs: 5)
+        SessionStore(defaults: defaults, useKeychain: false).savedCustomServers = [signedIn]
+        XCTAssertEqual(SessionStore(defaults: defaults, useKeychain: false).savedCustomServers, [signedIn])
     }
 
     func testCustomServersWipeOnSignOut() {

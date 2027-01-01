@@ -158,3 +158,24 @@ test('who has no account goes in at once', async () => {
   expect([asked, Line.all.length]).toEqual([1, 1])
   net.disconnect()
 })
+
+test('a short cut is not shown, and what was done meanwhile goes once the server is back', async () => {
+  Line.answers = () => welcome
+  const net = createNet(me)
+  net.connect('https://place.test', { name: 'Zoe' })
+  await until(() => net.status === 'online')
+  const clock = Date.now
+  Line.all.at(-1)!.close()
+  expect([net.status, net.lost]).toEqual(['offline', false])
+  Date.now = () => clock() + 9000
+  expect(net.lost).toBe(true)
+  Date.now = clock
+  net.react(7, 'x')
+  await until(() => net.status === 'online')
+  const back = Line.all.at(-1)!.said.map((one) => one.t)
+  expect(Line.all.length).toBeGreaterThan(1)
+  expect(back.indexOf('react')).toBeGreaterThan(back.indexOf('hello'))
+  expect(back.filter((t) => t === 'react')).toHaveLength(1)
+  expect(net.lost).toBe(false)
+  net.disconnect()
+})

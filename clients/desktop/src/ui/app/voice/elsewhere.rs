@@ -619,6 +619,7 @@ impl RooftopApp {
 
         self.clear_active_space_view();
         target.swap_with(self);
+        self.conn_lost_at = None;
         if self.conn_status == ConnStatus::Connecting {
             self.conn_connecting_since = Some(Instant::now());
             self.conn_connecting_grace_elapsed = false;

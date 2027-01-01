@@ -132,7 +132,7 @@ final class HandleEdit: ObservableObject {
 
 extension AppModel {
     /// The name on the card, or the @handle for who has not chosen one.
-    var myShownName: String { myDisplayName.isEmpty ? (account.name ?? "Rooftop") : myDisplayName }
+    var myShownName: String { myDisplayName.isEmpty ? (myHandle ?? "Rooftop") : myDisplayName }
 
     var myFriendLink: String {
         let name = account.name ?? ""

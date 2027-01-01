@@ -32,6 +32,8 @@ public final class RooftopAPI: @unchecked Sendable {
     public let siteURL: String
     public let frontURL: String
     public let store: SessionStore
+    /// The accounts of the servers people run themselves, apart from this one.
+    let selfHost: SelfHostAccounts
 
     private let session: URLSession
     private let transferSession: URLSession
@@ -39,14 +41,19 @@ public final class RooftopAPI: @unchecked Sendable {
     private var lastReported: [String: Date] = [:]
     private var lastAudioIncident: [String: Date] = [:]
 
-    public init(
+    public convenience init(
         siteURL: String = RooftopConfig.siteURL,
         frontURL: String = RooftopConfig.frontURL,
         store: SessionStore
     ) {
+        self.init(siteURL: siteURL, frontURL: frontURL, store: store, selfHost: SelfHostAccounts())
+    }
+
+    init(siteURL: String = RooftopConfig.siteURL, frontURL: String = RooftopConfig.frontURL, store: SessionStore, selfHost: SelfHostAccounts) {
         self.siteURL = siteURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         self.frontURL = frontURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         self.store = store
+        self.selfHost = selfHost
 
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 12
@@ -63,7 +70,7 @@ public final class RooftopAPI: @unchecked Sendable {
         self.transferSession = URLSession(configuration: tCfg)
     }
 
-    private func deviceHeaderJSON() -> String {
+    static func deviceHeaderJSON() -> String {
         let ver = RooftopConfig.appVersionString
         return "{\"kind\":\"ios\",\"os\":\"iOS\",\"version\":\"\(ver)\"}"
     }
@@ -74,7 +81,7 @@ public final class RooftopAPI: @unchecked Sendable {
         req.httpMethod = method
         req.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
         req.setValue(siteURL, forHTTPHeaderField: "Origin")
-        req.setValue(deviceHeaderJSON(), forHTTPHeaderField: "x-rooftop-device")
+        req.setValue(Self.deviceHeaderJSON(), forHTTPHeaderField: "x-rooftop-device")
         req.setValue(lang, forHTTPHeaderField: "x-lang")
         let cookieVal = cookieOverride ?? (useStoreCookie ? snap.header : nil)
         if let cookieVal, !cookieVal.isEmpty {
@@ -83,7 +90,7 @@ public final class RooftopAPI: @unchecked Sendable {
         return (req, snap)
     }
 
-    private static func extractSetCookies(from response: HTTPURLResponse) -> [String] {
+    static func extractSetCookies(from response: HTTPURLResponse) -> [String] {
         // HTTPURLResponse.allHeaderFields may coalesce multiple Set-Cookie headers; HTTPCookie.cookies handles commas cleanly.
         guard let url = response.url else { return [] }
         var headers: [String: String] = [:]
@@ -384,6 +391,8 @@ public final class RooftopAPI: @unchecked Sendable {
         if let cached = store.cachedPass(for: aud) {
             return cached
         }
+        // Nobody is signed in to Rooftop: there is nothing to ask it.
+        guard store.hasSessionCookie else { throw RooftopAPIError.unauthorized }
         let activeLang = lang ?? store.effectiveLang.rawValue
         for attempt in 0..<2 {
             var (req, snap) = makeAccountRequest(path: "/account/token", method: "POST", lang: activeLang)
@@ -816,7 +825,7 @@ public final class RooftopAPI: @unchecked Sendable {
         }
     }
 
-    /// Streams a public file straight from a local disk URL to R2 via presigned PUT / resumable 8 MiB multipart (up to 500 MiB).
+    /// Streams a public file straight from a local disk URL to R2 via presigned PUT / resumable 8 MiB multipart (up to 1100 MiB).
     public func uploadFile(
         baseURL: String,
         isHome: Bool,
@@ -1606,8 +1615,8 @@ final class UploadProgress: NSObject, URLSessionTaskDelegate, Sendable {
     }
 }
 
-/// Refuses HTTP redirects when probing an untrusted third-party server address.
-private final class SelfHostNoRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+/// Refuses HTTP redirects from a third-party server address.
+final class SelfHostNoRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(
         _: URLSession,
         task _: URLSessionTask,

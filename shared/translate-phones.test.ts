@@ -43,4 +43,13 @@ describe('the languages of the phones', () => {
     expect(keys.length).toBeGreaterThan(150)
     expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([])
   })
+
+  test('a new sentence of the iPhone is in its catalog, or nine languages read it in English', () => {
+    const keys = new Set(all(read(`${SWIFT}RooftopApp/Theme/L10n.swift`), /^ {8}"((?:[^"\\]|\\.)*)": \.init\(/gm))
+    const swift = (readdirSync(join(import.meta.dir, '..', SWIFT), { recursive: true }) as string[]).filter((file) => file.endsWith('.swift'))
+    const missing = (files: string[]): string[] => [...new Set(files.flatMap((file) => all(read(`${SWIFT}${file}`), /\bt\(\s*"(?:[^"\\]|\\.)*",\s*"((?:[^"\\]|\\.)*)"\s*\)/g)))].filter((en) => !en.includes('\\(') && !keys.has(en)).sort()
+    expect(missing(swift.filter((file) => file.includes('SelfHost')))).toEqual([])
+    // Those that were already in English: this number only goes down.
+    expect(missing(swift).length).toBeLessThanOrEqual(183)
+  })
 })

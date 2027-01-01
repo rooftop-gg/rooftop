@@ -99,7 +99,7 @@ final class ProfileCardTests: XCTestCase {
     func testAHandleTheServerWouldRefuseIsNotSent() async {
         let edit = HandleEdit()
         var sent: [String] = []
-        for bad in ["", "ab", "zoé", "mia b"] {
+        for bad in ["", "ab", "_zoé", "mia b"] {
             edit.start("mia")
             edit.text = bad
             await edit.save(now: "mia") { sent.append($0) }

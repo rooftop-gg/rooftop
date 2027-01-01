@@ -107,6 +107,9 @@ class RooftopHttp(
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    /** The accounts one has on self-hosted servers, apart from Rooftop's. */
+    val selfHostAccount = SelfHostAccount(client, appVersion) { prefs.language }
+
     private val transferClient: OkHttpClient = OkHttpClient.Builder()
         .dns(TEST_NAMES)
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -965,8 +968,8 @@ class RooftopHttp(
     }
 
     /**
-     * Streams a large public file straight from disk to R2 via presigned PUT / resumable 8 MiB multipart (up to 500 MiB),
-     * never loading 500 MiB into RAM. Falls back cleanly to disk-streamed POST on self-hosted servers (<= 100 MiB).
+     * Streams a large public file straight from disk to R2 via presigned PUT / resumable 8 MiB multipart (up to 1100 MiB),
+     * never loading 1100 MiB into RAM. Falls back cleanly to disk-streamed POST on self-hosted servers (<= 100 MiB).
      */
     suspend fun uploadFileFromFile(
         baseUrl: String,
@@ -1464,11 +1467,14 @@ class RooftopHttp(
             val icon = obj["icon"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             val password = obj["password"]?.jsonPrimitive?.booleanOrNull == true
             val access = obj["access"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            val auth = obj["auth"] as? JsonObject
+            fun allows(method: String) = (auth?.get(method) as? JsonPrimitive)?.booleanOrNull ?: true
             return gg.rooftop.Rooftop.core.model.SelfHostProbe(
                 name = name,
                 icon = icon,
                 password = password,
                 access = access,
+                auth = gg.rooftop.Rooftop.core.model.SelfHostAuthMethods(emailCode = allows("emailCode"), emailPassword = allows("emailPassword")),
             )
         }
 

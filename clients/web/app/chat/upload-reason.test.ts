@@ -26,7 +26,7 @@ test('each refusal has its own words: the file, or us', () => {
     [refusal(422, 'archive_threat'), t.fileLocked],
     [refusal(422, 'later_code'), t.fileBlocked],
     [refusal(415, 'file_type_unsupported'), t.badFile],
-    [refusal(413, 'file_too_large'), t.fileTooBig(500)],
+    [refusal(413, 'file_too_large'), t.fileTooBig(1100)],
     [refusal(413, 'file_too_large', 'raw', 25 * 1024 * 1024), t.fileTooBig(25)],
     [refusal(413, 'file_too_large', 'raw', 100 * 1024 * 1024), t.fileTooBig(100)],
     [new Error('network error'), t.fileUploadFailed],

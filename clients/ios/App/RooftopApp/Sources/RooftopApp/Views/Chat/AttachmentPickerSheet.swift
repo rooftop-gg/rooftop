@@ -55,7 +55,7 @@ struct AttachmentPickerSheet: View {
                                 Text(app.l10n.t("Photos et vidéos récentes", "Recent photos & videos"))
                                     .font(.ui(.headline, .semibold))
                                     .foregroundColor(palette.textPrimary)
-                                Text(app.l10n.t("Jusqu'à 10 médias · Vidéos jusqu'à 500 Mo", "Up to 10 items · Videos up to 500 MB"))
+                                Text(app.l10n.t("Jusqu'à 10 médias · Vidéos jusqu'à 1,1 Go", "Up to 10 items · Videos up to 1.1 GB"))
                                     .font(.ui(.caption))
                                     .foregroundColor(palette.textMuted)
                             }
