@@ -68,10 +68,10 @@ fn default_e2ee_dir() -> Result<PathBuf> {
     // On Windows use LocalAppData (never Roaming AppData) so local keys and decrypted search DB
     // never sync onto domain/roaming-profile servers.
     #[cfg(windows)]
-    let base = dirs::data_local_dir()
+    let base = crate::store::data_root()
         .ok_or_else(|| anyhow!("OS local app data directory unavailable for private E2EE store"))?;
     #[cfg(not(windows))]
-    let base = dirs::config_dir()
+    let base = crate::store::config_root()
         .ok_or_else(|| anyhow!("OS user config directory unavailable for private E2EE store"))?;
     Ok(base.join("rooftop").join("e2ee"))
 }

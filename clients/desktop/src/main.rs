@@ -367,6 +367,7 @@ fn enable_windows_dpi_awareness() {
 fn enable_windows_dpi_awareness() {}
 
 fn main() {
+    rooftop_core::store::this_is_the_app();
     enable_windows_dpi_awareness();
     os_shell::raise_open_file_limit();
     rooftop_core::protocol::init_app_version(crate::version::pkg_version());
@@ -932,6 +933,19 @@ async fn run_headless_bench(
 
 #[cfg(test)]
 mod manifest_tests {
+    /// Signing out, which the tests here do, erases every key in these folders.
+    #[test]
+    fn only_the_app_opens_the_folders_of_the_person_at_this_computer() {
+        let of_its_own = std::env::temp_dir();
+        for root in [crate::store::config_root(), crate::store::data_root(), crate::store::cache_root()] {
+            let root = root.expect("a folder");
+            let chosen = std::env::var_os("ROOFTOP_CONFIG_DIR").filter(|d| !d.is_empty());
+            assert!(chosen.is_some_and(|c| root == std::path::Path::new(&c)) || root.starts_with(&of_its_own), "{}", root.display());
+        }
+        let main = include_str!("main.rs").split_once("\nfn main() {\n").expect("main").1;
+        assert!(main.trim_start().starts_with("rooftop_core::store::this_is_the_app();"), "the app says so before it opens anything");
+    }
+
     #[test]
     fn windows_installer_declares_dpi_awareness() {
         let nsi = include_str!("../tools/installer.nsi");

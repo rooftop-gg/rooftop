@@ -198,7 +198,7 @@ pub(super) fn avatar_disk_filename(cache_key: &str) -> String {
 }
 
 pub(super) fn default_avatar_disk_cache_dir() -> Option<PathBuf> {
-    let mut dir = dirs::cache_dir()?;
+    let mut dir = rooftop_core::store::cache_root()?;
     dir.push("rooftop-native");
     dir.push("avatar-cache");
     Some(dir)

@@ -66,11 +66,8 @@ pub fn space_url_hash16(server_url: &str) -> Option<String> {
 }
 
 pub fn cache_root_dir() -> PathBuf {
-    let mut p = std::env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(dirs::cache_dir)
-        .or_else(dirs::config_dir)
+    let mut p = rooftop_core::store::cache_root()
+        .or_else(rooftop_core::store::config_root)
         .unwrap_or_else(|| PathBuf::from("."));
     p.push("rooftop-native");
     p
