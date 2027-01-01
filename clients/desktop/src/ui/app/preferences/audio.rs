@@ -117,6 +117,7 @@ impl RooftopApp {
         self.audio_shared
             .output_device_gen
             .fetch_add(1, Ordering::Release);
+        self.audio_shared.wake_output();
         self.store.save();
         // Play a crisp confirmation cue after the speaker thread reopens on the chosen output
         // so the user knows immediately whether sound reaches their headset.

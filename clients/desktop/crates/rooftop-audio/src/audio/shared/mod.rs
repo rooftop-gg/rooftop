@@ -7,7 +7,7 @@ mod own_voice;
 mod soundbox;
 mod suggestion;
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering}},
@@ -155,11 +155,14 @@ pub struct AudioShared {
     mixer: Mutex<HashMap<String, PeerVoice>>,
     screen_mixer: Mutex<HashMap<String, PeerAudioBuf<2>>>,
     mic_flap_tracker: Mutex<MicFlapTracker>,
+    output_waker: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    output_wake_seq: Mutex<u64>,
+    output_wake_cv: Condvar,
 }
 
 impl AudioShared {
     pub fn new(test_tone: bool, sounds: Arc<SoundPlayer>, recorder: Arc<CallRecorder>) -> Arc<Self> {
-        Arc::new(Self {
+        let shared = Arc::new(Self {
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
             server_deafened: AtomicBool::new(false),
@@ -254,7 +257,57 @@ impl AudioShared {
             mixer: Mutex::new(HashMap::new()),
             screen_mixer: Mutex::new(HashMap::new()),
             mic_flap_tracker: Mutex::new(MicFlapTracker::default()),
-        })
+            output_waker: Mutex::new(None),
+            output_wake_seq: Mutex::new(0),
+            output_wake_cv: Condvar::new(),
+        });
+        let weak = Arc::downgrade(&shared);
+        shared.sounds.set_activity_hook(Some(Arc::new(move || {
+            if let Some(s) = weak.upgrade() {
+                s.wake_output();
+            }
+        })));
+        shared
+    }
+
+    /// Registers a thread-safe callback used to wake a parked idle speaker stream on demand.
+    pub fn set_output_waker(&self, waker: Option<Arc<dyn Fn() + Send + Sync>>) {
+        *self.output_waker.lock() = waker;
+    }
+
+    /// Wakes a parked idle speaker output stream so calls, cues, Soundbox, clips, or radio start immediately.
+    pub fn wake_output(&self) {
+        {
+            let mut seq = self.output_wake_seq.lock();
+            *seq = seq.wrapping_add(1);
+            self.output_wake_cv.notify_all();
+        }
+        if let Some(waker) = self.output_waker.lock().clone() {
+            waker();
+        }
+    }
+
+    /// Blocks with 0% CPU and 0 wakeups/s until audio output is needed again,
+    /// the selected output device changes, or `stop` is raised.
+    pub fn wait_while_output_idle(&self, stop: &AtomicBool, cur_gen: u32) {
+        let mut seq = self.output_wake_seq.lock();
+        while !stop.load(Ordering::Acquire)
+            && self.output_device_gen.load(Ordering::Acquire) == cur_gen
+            && !self.wants_output_active()
+        {
+            self.output_wake_cv.wait(&mut seq);
+        }
+    }
+
+    /// True while any voice call, mic loopback, recording, UI cue, Soundbox, chat clip, radio,
+    /// or queued remote audio requires the OS speaker stream to remain actively running.
+    pub fn wants_output_active(&self) -> bool {
+        self.live_call_count.load(Ordering::Acquire) > 0
+            || self.hear_self.load(Ordering::Relaxed)
+            || self.recorder.is_capturing()
+            || self.sounds.has_active_output()
+            || self.mixer.lock().values().any(|p| p.buf.frames() > 0)
+            || self.screen_mixer.lock().values().any(|b| b.frames() > 0)
     }
 
     pub fn set_feedback_mic_tap(&self, tx: Option<mpsc::UnboundedSender<Vec<f32>>>) {
@@ -494,5 +547,77 @@ mod tests {
         // Dropping LiveCallGuard returns to idle cleanly
         drop(guard);
         assert!(!shared.is_live_call_active());
+    }
+
+    #[test]
+    fn wants_output_active_and_waker_cover_all_idle_and_active_transitions() {
+        let shared = AudioShared::new(false, SoundPlayer::new(), CallRecorder::new(false, 30));
+        let wakes = Arc::new(AtomicU32::new(0));
+        let wakes_cb = wakes.clone();
+        shared.set_output_waker(Some(Arc::new(move || {
+            wakes_cb.fetch_add(1, Ordering::Relaxed);
+        })));
+
+        assert!(!shared.wants_output_active());
+
+        // UI cue wakes speaker output immediately and marks output active until drained.
+        shared.sounds.play_cue("tick", 0.7);
+        assert!(shared.wants_output_active());
+        assert!(wakes.load(Ordering::Relaxed) >= 1);
+        let mut drain = vec![0.0f32; 48_000 * 2];
+        shared.sounds.pull_block(&mut drain);
+        assert!(!shared.wants_output_active());
+
+        // Soundbox clip wakes speaker output and returns to idle once stopped.
+        let before = wakes.load(Ordering::Relaxed);
+        shared.sounds.play_soundbox_pcm(&[500i16; 960], 0.8);
+        assert!(shared.wants_output_active());
+        assert!(wakes.load(Ordering::Relaxed) > before);
+        shared.sounds.stop_soundbox();
+        assert!(!shared.wants_output_active());
+
+        // Remote voice PCM wakes speaker output and returns to idle when peer clears.
+        let before = wakes.load(Ordering::Relaxed);
+        shared.push_remote_pcm("peer-1", &[1000i16; 480], 48_000, 1, false);
+        assert!(shared.wants_output_active());
+        assert!(wakes.load(Ordering::Relaxed) > before);
+        shared.clear_playback_buffers();
+        assert!(!shared.wants_output_active());
+
+        // Live call or hear-self keeps output active even with silence.
+        shared.hear_self.store(true, Ordering::Relaxed);
+        assert!(shared.wants_output_active());
+        shared.hear_self.store(false, Ordering::Relaxed);
+        assert!(!shared.wants_output_active());
+
+        shared.live_call_count.fetch_add(1, Ordering::AcqRel);
+        let guard = LiveCallGuard(shared.clone());
+        assert!(shared.wants_output_active());
+        drop(guard);
+        assert!(!shared.wants_output_active());
+
+        // Parked idle thread wakes promptly on play_cue and on stop.
+        let stop = Arc::new(AtomicBool::new(false));
+        let cur_gen = shared.output_device_gen.load(Ordering::Acquire);
+        let s_bg = shared.clone();
+        let stop_bg = stop.clone();
+        let waiter = std::thread::spawn(move || {
+            s_bg.wait_while_output_idle(&stop_bg, cur_gen);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        shared.sounds.play_cue("join", 0.7);
+        waiter.join().expect("idle speaker waiter woke on cue");
+
+        let mut drain = vec![0.0f32; 48_000 * 2];
+        shared.sounds.pull_block(&mut drain);
+        let s_bg2 = shared.clone();
+        let stop_bg2 = stop.clone();
+        let waiter2 = std::thread::spawn(move || {
+            s_bg2.wait_while_output_idle(&stop_bg2, cur_gen);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        stop.store(true, Ordering::SeqCst);
+        shared.wake_output();
+        waiter2.join().expect("idle speaker waiter woke on stop");
     }
 }

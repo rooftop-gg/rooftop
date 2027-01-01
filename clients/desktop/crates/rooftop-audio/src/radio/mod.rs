@@ -110,6 +110,7 @@ pub struct RadioPlayer {
     generation: AtomicU64,
     ring: Mutex<VecDeque<(f32, f32)>>,
     state: Mutex<RadioPlaybackState>,
+    on_activity: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl RadioPlayer {
@@ -118,7 +119,18 @@ impl RadioPlayer {
             generation: AtomicU64::new(0),
             ring: Mutex::new(VecDeque::with_capacity(PRIME_FRAMES * 2)),
             state: Mutex::new(RadioPlaybackState::new(initial_volume)),
+            on_activity: Mutex::new(None),
         })
+    }
+
+    pub fn set_activity_hook(&self, hook: Option<Arc<dyn Fn() + Send + Sync>>) {
+        *self.on_activity.lock() = hook;
+    }
+
+    fn notify_activity(&self) {
+        if let Some(hook) = self.on_activity.lock().clone() {
+            hook();
+        }
     }
 
     pub fn snapshot(&self) -> RadioSnapshot {
@@ -386,6 +398,7 @@ impl RadioPlayer {
             (st.generation, url, rx)
         };
         self.ring.lock().clear();
+        self.notify_activity();
 
         let player = self.clone();
         rt.spawn(async move {

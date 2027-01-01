@@ -89,6 +89,7 @@ pub struct SoundPlayer {
     clip_raw_cache: Mutex<ClipRawCache>,
     clip_meta_cache: Mutex<ClipMetaCache>,
     pub radio: Arc<crate::radio::RadioPlayer>,
+    on_activity: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl SoundPlayer {
@@ -104,7 +105,27 @@ impl SoundPlayer {
             clip_raw_cache: Mutex::new(ClipRawCache::default()),
             clip_meta_cache: Mutex::new(ClipMetaCache::default()),
             radio: crate::radio::RadioPlayer::new(crate::radio::RADIO_DEFAULT_VOLUME),
+            on_activity: Mutex::new(None),
         })
+    }
+
+    pub fn set_activity_hook(&self, hook: Option<Arc<dyn Fn() + Send + Sync>>) {
+        self.radio.set_activity_hook(hook.clone());
+        *self.on_activity.lock() = hook;
+    }
+
+    fn notify_activity(&self) {
+        if let Some(hook) = self.on_activity.lock().clone() {
+            hook();
+        }
+    }
+
+    /// True while any UI cue, Soundbox clip, chat audio clip, or background radio stream needs output.
+    pub fn has_active_output(&self) -> bool {
+        !self.cue_queue.lock().is_empty()
+            || !self.soundbox_clips.lock().is_empty()
+            || self.clip_state.lock().playing
+            || self.radio.is_active()
     }
 
     pub fn set_pack(&self, pack: SoundPack) {
@@ -175,12 +196,14 @@ impl SoundPlayer {
         // Perceptual volume curve v^1.8 * per-cue trim matching src/runtime/sounds.ts
         let gain = volume.clamp(0.0, 1.0).powf(1.8) * cue_trim(key);
         self.mix_pcm(&pcm, gain);
+        self.notify_activity();
     }
 
     fn mix_cue_after(&self, key: &str, pcm: &[i16], volume: f32, delay_ms: u64) {
         let gain = volume.clamp(0.0, 1.0).powf(1.8) * cue_trim(key);
         let offset = ((SAMPLE_RATE as u64 * delay_ms) / 1000) as usize;
         Self::mix_into_queue_at(&self.cue_queue, pcm, gain, offset);
+        self.notify_activity();
     }
 
     /// A cue `delay_ms` from now, laid sample-accurately in the cue queue.
@@ -210,6 +233,8 @@ impl SoundPlayer {
             pos: 0,
             gain,
         });
+        drop(clips);
+        self.notify_activity();
     }
 
     /// Play a bundled Soundbox starter locally tagged with an optional `sender` identity
@@ -291,6 +316,9 @@ impl SoundPlayer {
                     }
                     st.fade_in_pos = 0;
                     st.playing = true;
+                    drop(st);
+                    self.notify_activity();
+                    return None;
                 }
                 return None;
             }
@@ -363,6 +391,12 @@ impl SoundPlayer {
                 st.fade_in_pos = 0;
                 st.error = None;
                 st.playing = autoplay && total > 0;
+                let started = st.playing;
+                drop(st);
+                if started {
+                    self.notify_activity();
+                }
+                return true;
             }
             Err(err) => {
                 st.pending_seek_frac = None;

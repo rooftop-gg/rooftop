@@ -1,6 +1,24 @@
 //! The speaker stream.
 use super::*;
 
+/// Seconds of total output silence outside a call before pausing the PipeWire speaker stream
+/// so PipeWire and the hardware audio codec enter zero-wakeup power saving.
+const IDLE_OUTPUT_SUSPEND: Duration = Duration::from_secs(4);
+/// Watchdog cadence while the speaker stream is actively running (disarmed completely while idle).
+const ACTIVE_WATCH_INTERVAL: Duration = Duration::from_millis(100);
+/// Silence pre-roll played when waking from idle park so sleeping HDA/USB/BT codecs un-mute
+/// cleanly before sample 0 of a short UI chime (zero pre-roll during live calls or normal opens).
+const IDLE_WAKE_PREROLL_FRAMES: usize = (SAMPLE_RATE as usize * 60) / 1000;
+
+/// Consumes up to `n_frames` of idle-wake silence pre-roll, returning how many frames of real
+/// mixed audio should be pulled right after the leading silence.
+#[inline]
+pub(crate) fn consume_preroll(preroll_left: &mut usize, n_frames: usize) -> (usize, usize) {
+    let silence = (*preroll_left).min(n_frames);
+    *preroll_left -= silence;
+    (silence, n_frames - silence)
+}
+
 /// Run Rooftop's main Linux voice/Soundbox/UI output loop over native PipeWire.
 ///
 /// Returns `false` if PipeWire is unavailable on this machine (caller falls back to `cpal`),
@@ -21,6 +39,7 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
     let mut saved_retry_after: Option<Instant> = None;
     let mut last_gen: Option<u32> = None;
     let mut bt_target_retries: u8 = 0;
+    let mut woke_from_idle = false;
 
     while !stop.load(Ordering::Relaxed) {
         let cur_gen = shared.output_device_gen.load(Ordering::Acquire);
@@ -67,6 +86,7 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
         let fallback_now = !wanted.is_empty() && !opened_saved;
         let saved_returned = Arc::new(AtomicBool::new(false));
         let stream_was_active = Arc::new(AtomicBool::new(false));
+        let parked_idle = Arc::new(AtomicBool::new(false));
         let stream_error_text: Arc<parking_lot::Mutex<Option<String>>> =
             Arc::new(parking_lot::Mutex::new(None));
 
@@ -103,6 +123,7 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                 rate_hz: u32,
                 ever_streaming: bool,
                 logged_first_cb: bool,
+                preroll_frames_left: usize,
             }
 
             let state = PlaybackState {
@@ -113,7 +134,13 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                 rate_hz: SAMPLE_RATE,
                 ever_streaming: false,
                 logged_first_cb: false,
+                preroll_frames_left: if woke_from_idle && !shared.is_live_call_active() {
+                    IDLE_WAKE_PREROLL_FRAMES
+                } else {
+                    0
+                },
             };
+            woke_from_idle = false;
 
             let stream_started = Instant::now();
             let last_cb_ms = Arc::new(AtomicU64::new(0));
@@ -209,7 +236,15 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                             ud.blk_r.clear();
                             ud.blk_l.resize(n_frames, 0.0);
                             ud.blk_r.resize(n_frames, 0.0);
-                            shared_cb.pull_mixed_block(&mut ud.blk_l, &mut ud.blk_r, &mut ud.scratch);
+                            let (silence, pull) =
+                                consume_preroll(&mut ud.preroll_frames_left, n_frames);
+                            if pull > 0 {
+                                shared_cb.pull_mixed_block(
+                                    &mut ud.blk_l[silence..],
+                                    &mut ud.blk_r[silence..],
+                                    &mut ud.scratch,
+                                );
+                            }
                             if ch == 1 {
                                 for i in 0..n_frames {
                                     let mono = (ud.blk_l[i] + ud.blk_r[i]) * 0.5;
@@ -276,10 +311,14 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
             let shared_watch = shared.clone();
             let cb_ms_watch = last_cb_ms.clone();
             let err_watch = stream_errored.clone();
+            let active_flag_watch = stream_was_active.clone();
+            let parked_watch = parked_idle.clone();
             let wanted_watch = wanted.clone();
             let saved_returned_watch = saved_returned.clone();
             let last_dev_check = Rc::new(Cell::new(Instant::now()));
             let retry_after_watch = Rc::new(Cell::new(saved_retry_after));
+            let last_active_at = Rc::new(Cell::new(Instant::now()));
+
             let watch_timer = main_loop.loop_().add_timer(move |_| {
                 if stop_watch.load(Ordering::Relaxed)
                     || shared_watch.output_device_gen.load(Ordering::Acquire) != cur_gen
@@ -295,6 +334,16 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                         "speaker stream (pipewire) stalled ({} ms without callback), restarting",
                         elapsed_ms.saturating_sub(seen_ms)
                     ));
+                    loop_watch.quit();
+                    return;
+                }
+                if shared_watch.wants_output_active() {
+                    last_active_at.set(Instant::now());
+                } else if active_flag_watch.load(Ordering::Acquire)
+                    && last_active_at.get().elapsed() >= IDLE_OUTPUT_SUSPEND
+                {
+                    rooftop_core::diag::log("speaker (pipewire) paused while idle");
+                    parked_watch.store(true, Ordering::Release);
                     loop_watch.quit();
                     return;
                 }
@@ -328,8 +377,8 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
                 }
             });
             let _ = watch_timer.update_timer(
-                Some(Duration::from_millis(25)),
-                Some(Duration::from_millis(25)),
+                Some(ACTIVE_WATCH_INTERVAL),
+                Some(ACTIVE_WATCH_INTERVAL),
             );
 
             main_loop.run();
@@ -337,9 +386,11 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
             drop(watch_timer);
             drop(_listener);
             drop(stream);
-            *shared.active_output_name.lock() = None;
-            shared.active_output_rate_hz.store(0, Ordering::Release);
-            shared.active_output_channels.store(0, Ordering::Release);
+            if !parked_idle.load(Ordering::Acquire) {
+                *shared.active_output_name.lock() = None;
+                shared.active_output_rate_hz.store(0, Ordering::Release);
+                shared.active_output_channels.store(0, Ordering::Release);
+            }
             if stream_errored.load(Ordering::Acquire) {
                 let msg = stream_error_text
                     .lock()
@@ -361,6 +412,12 @@ pub fn run_pipewire_output_loop(shared: Arc<AudioShared>, stop: Arc<AtomicBool>)
             saved_retry_after = None;
             saved_retry_backoff_secs = 10;
             bt_target_retries = 0;
+            continue;
+        }
+        if parked_idle.load(Ordering::Acquire) {
+            bt_target_retries = 0;
+            shared.wait_while_output_idle(&stop, cur_gen);
+            woke_from_idle = true;
             continue;
         }
         if let Err(err) = res {

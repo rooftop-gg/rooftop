@@ -43,6 +43,7 @@ impl RooftopApp {
             if *selected != store.output_device {
                 *selected = store.output_device.clone();
                 audio_shared.output_device_gen.fetch_add(1, Ordering::Relaxed);
+                audio_shared.wake_output();
             }
         }
         for (pid, lp) in &store.peer_listen {

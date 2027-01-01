@@ -268,6 +268,9 @@ fn mic_test(app: &RooftopApp, w: Words, t: ThemeTokens, cx: &mut Context<Rooftop
                                         this.start_mic_test();
                                     }
                                     this.audio_shared.hear_self.store(next, Ordering::Relaxed);
+                                    if next {
+                                        this.audio_shared.wake_output();
+                                    }
                                     cx.notify();
                                 }))
                                 .child(if hear_self {

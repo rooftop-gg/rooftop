@@ -42,6 +42,7 @@ pub fn start_mic_pipeline(
     let in_call = source.is_some();
     let live_call_guard = in_call.then(|| {
         shared.live_call_count.fetch_add(1, Ordering::AcqRel);
+        shared.wake_output();
         LiveCallGuard(shared.clone())
     });
 

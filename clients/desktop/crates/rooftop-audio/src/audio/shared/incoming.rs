@@ -90,6 +90,7 @@ impl AudioShared {
         let peak = samples.iter().map(|s| s.saturating_abs() as u32).max().unwrap_or(0);
         self.remote_peak_pcm.fetch_max(peak, Ordering::Relaxed);
         self.frames_recv.fetch_add(1, Ordering::Relaxed);
+        self.wake_output();
     }
 
     /// The friends whose voice arrives now, or did a moment ago.

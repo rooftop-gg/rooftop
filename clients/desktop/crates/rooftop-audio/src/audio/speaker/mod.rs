@@ -31,6 +31,7 @@ use health::{OutputHealthTracker, PlayoutLog};
 /// stream teardown (`IAudioClient::Stop` + drop) before process exit.
 pub struct GlobalOutputHandle {
     stop: Arc<AtomicBool>,
+    shared: Option<Arc<AudioShared>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -38,6 +39,9 @@ impl GlobalOutputHandle {
     /// Signals the speaker thread to stop and waits up to `timeout` for clean OS stream release.
     pub fn stop_and_join(&mut self, timeout: Duration) {
         self.stop.store(true, Ordering::SeqCst);
+        if let Some(shared) = &self.shared {
+            shared.wake_output();
+        }
         let Some(handle) = self.thread.take() else {
             return;
         };
@@ -66,21 +70,32 @@ impl Drop for GlobalOutputHandle {
 pub fn start_global_output(shared: Arc<AudioShared>) -> GlobalOutputHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_out = stop.clone();
+    let shared_out = shared.clone();
     let thread = std::thread::Builder::new()
         .name("rooftop-speaker".to_string())
         .spawn(move || {
             #[cfg(target_os = "linux")]
-            if crate::pipewire_audio::run_pipewire_output_loop(shared.clone(), stop_out.clone()) {
+            if crate::pipewire_audio::run_pipewire_output_loop(shared_out.clone(), stop_out.clone()) {
                 return;
             }
-            Speaker::new(shared, stop_out).run();
+            Speaker::new(shared_out, stop_out).run();
         })
         .ok();
-    GlobalOutputHandle { stop, thread }
+    GlobalOutputHandle { stop, shared: Some(shared), thread }
 }
 
 const SPEAKER_RETRY_MIN_MS: u64 = 250;
 const SPEAKER_RETRY_MAX_MS: u64 = 4_000;
+const IDLE_OUTPUT_SUSPEND: Duration = Duration::from_secs(4);
+const ACTIVE_WATCH_INTERVAL: Duration = Duration::from_millis(100);
+const IDLE_WAKE_PREROLL_MS: u32 = 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WatchExit {
+    Reopen,
+    Stalled,
+    ParkedIdle,
+}
 
 /// Exponential retry backoff so a glitching driver or restarting Windows Audio Service
 /// (`Audiosrv`) is never hammered with `IAudioClient::Initialize` loops.
@@ -212,6 +227,7 @@ struct Speaker {
     last_open_err: String,
     stalls: u32,
     retry_ms: u64,
+    woke_from_idle: bool,
 }
 
 impl Speaker {
@@ -228,6 +244,7 @@ impl Speaker {
             last_open_err: String::new(),
             stalls: 0,
             retry_ms: SPEAKER_RETRY_MIN_MS,
+            woke_from_idle: false,
         }
     }
 
@@ -404,7 +421,9 @@ impl Speaker {
         for (cfg, block) in candidates {
             let (rate, channels, format) =
                 (cfg.sample_rate(), cfg.channels(), cfg.sample_format());
-            match self.open(&out.device, &cfg, block) {
+            let open_res = self.open(&out.device, &cfg, block);
+        self.woke_from_idle = false;
+        match open_res {
                 Err(err) => {
                     last_err = Some((
                         err.to_string(),
@@ -460,11 +479,21 @@ impl Speaker {
                     "speaker opened device='{}' rate={rate} ch={channels} fmt={format:?} buf={block:?}",
                     out.name
                 ));
-                stalled = self.watch(&out, &beat, &mut heard);
+                let exit = self.watch(&out, &beat, &mut heard);
                 drop(stream);
+                if exit == WatchExit::ParkedIdle {
+                    self.retry_ms = SPEAKER_RETRY_MIN_MS;
+                    self.shared.wait_while_output_idle(
+                        &self.stop,
+                        self.device_gen.unwrap_or(0),
+                    );
+                    self.woke_from_idle = true;
+                    return;
+                }
                 *self.shared.active_output_name.lock() = None;
                 self.shared.active_output_rate_hz.store(0, Ordering::Release);
                 self.shared.active_output_channels.store(0, Ordering::Release);
+                stalled = exit == WatchExit::Stalled;
                 lost = !heard || stalled || beat.has_failed();
             }
         }
@@ -493,6 +522,11 @@ impl Speaker {
     ) -> Result<(cpal::Stream, Arc<Heartbeat>), cpal::Error> {
         let beat = Heartbeat::new();
         let mut blocks = SpeakerBlocks::new(self.shared.clone(), cfg.sample_rate(), beat.clone());
+        let mut preroll_left = if self.woke_from_idle && !self.shared.is_live_call_active() {
+            (cfg.sample_rate() as usize * IDLE_WAKE_PREROLL_MS as usize) / 1000
+        } else {
+            0
+        };
         let (shared, health, failed) = (self.shared.clone(), self.health.clone(), beat.clone());
         let xruns = AtomicU32::new(0);
         let on_error = move |err: cpal::Error| {
@@ -517,16 +551,37 @@ impl Speaker {
                 }
             }
         };
-        let stream = stream::play(device, cfg, block, move |l, r| blocks.fill(l, r), on_error)?;
+        let beat_cb = beat.clone();
+        let stream = stream::play(
+            device,
+            cfg,
+            block,
+            move |l, r| {
+                let n = l.len().min(r.len());
+                let silence = preroll_left.min(n);
+                preroll_left -= silence;
+                if silence > 0 {
+                    l[..silence].fill(0.0);
+                    r[..silence].fill(0.0);
+                }
+                if silence < n {
+                    blocks.fill(&mut l[silence..n], &mut r[silence..n]);
+                } else {
+                    beat_cb.beat();
+                }
+            },
+            on_error,
+        )?;
         Ok((stream, beat))
     }
 
-    /// Stays until the speaker fails or another one must be used. True when it stalled.
-    fn watch(&mut self, out: &Output, beat: &Heartbeat, heard: &mut bool) -> bool {
+    /// Stays until the speaker fails, parks idle, or another one must be used.
+    fn watch(&mut self, out: &Output, beat: &Heartbeat, heard: &mut bool) -> WatchExit {
         let mut last_check = Instant::now();
         let mut playout = PlayoutLog::new(&self.shared);
         let mut last_healthy_wall = SystemTime::now();
         let mut last_healthy_mono = Instant::now();
+        let mut last_active_at = Instant::now();
         let mut recent_tick_jump_ms: Option<u64> = None;
         while self.is_current() && !beat.has_failed() {
             let healthy_now = beat.has_beaten() && beat.silent_ms() < 1_000;
@@ -553,7 +608,7 @@ impl Speaker {
                     // plugging/unplugging headphones): switch cleanly instead of logging a stall.
                     self.stalls = 0;
                     self.health.lock().on_healthy();
-                    return false;
+                    return WatchExit::Reopen;
                 }
                 let wake_ms = detect_wake_during_stall(
                     last_healthy_wall,
@@ -567,7 +622,13 @@ impl Speaker {
                 } else {
                     self.on_stall(ms);
                 }
-                return true;
+                return WatchExit::Stalled;
+            }
+            if self.shared.wants_output_active() {
+                last_active_at = Instant::now();
+            } else if *heard && last_active_at.elapsed() >= IDLE_OUTPUT_SUSPEND {
+                rooftop_core::diag::log("speaker paused while idle");
+                return WatchExit::ParkedIdle;
             }
             if last_check.elapsed() >= Duration::from_secs(1) {
                 last_check = Instant::now();
@@ -577,13 +638,13 @@ impl Speaker {
             }
             playout.write_every_30s(&self.shared);
             let before_sleep = SystemTime::now();
-            std::thread::sleep(Duration::from_millis(25));
+            std::thread::sleep(ACTIVE_WATCH_INTERVAL);
             if let Some(jump_ms) = detect_sleep_tick_jump(before_sleep, SystemTime::now()) {
                 // Record the suspend jump without cutting a healthy stream; only consumed if callbacks actually stalled.
                 recent_tick_jump_ms = Some(recent_tick_jump_ms.map_or(jump_ms, |prev| prev.max(jump_ms)));
             }
         }
-        false
+        WatchExit::Reopen
     }
 
     /// Reopen the CoreAudio/WASAPI stream cleanly after OS sleep/wake without escalating
@@ -826,9 +887,20 @@ mod tests {
             }
             exited_bg.store(true, Ordering::Release);
         });
-        let mut handle = GlobalOutputHandle { stop, thread: Some(thread) };
+        let mut handle = GlobalOutputHandle { stop, shared: None, thread: Some(thread) };
         handle.stop_and_join(Duration::from_millis(300));
         assert!(exited.load(Ordering::Acquire));
         assert!(handle.thread.is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn idle_wake_preroll_drains_silence_before_pulling_short_cue() {
+        let mut left = 2_880usize;
+        assert_eq!(crate::pipewire_audio::consume_preroll(&mut left, 480), (480, 0));
+        assert_eq!(left, 2_400);
+        assert_eq!(crate::pipewire_audio::consume_preroll(&mut left, 2_560), (2_400, 160));
+        assert_eq!(left, 0);
+        assert_eq!(crate::pipewire_audio::consume_preroll(&mut left, 480), (0, 480));
     }
 }

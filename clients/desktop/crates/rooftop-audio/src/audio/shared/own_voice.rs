@@ -27,6 +27,8 @@ impl AudioShared {
         while q.len() > cap {
             q.pop_front();
         }
+        drop(q);
+        self.wake_output();
     }
 
     /// The sound of the screen we share, interleaved stereo 48 kHz.
