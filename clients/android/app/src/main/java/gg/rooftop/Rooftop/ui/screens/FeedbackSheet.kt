@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -91,6 +92,8 @@ import gg.rooftop.Rooftop.ui.i18n.smallWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 import gg.rooftop.Rooftop.voice.DictationStatus
 import gg.rooftop.Rooftop.voice.FeedbackDictationController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Opening or dismissing the menu alone must never capture the screen. */
@@ -145,6 +148,14 @@ internal fun canSubmitFeedback(
     hasMarkedShot: Boolean,
     hasVideo: Boolean,
 ): Boolean = !transcribing && (hasFeedbackText(draft) || hasManualShot || hasMarkedShot || hasVideo)
+
+/** Cancel the sheet's job to abandon the send, including during the last second. */
+internal suspend fun feedbackCountdown(tick: (Int) -> Unit) {
+    for (seconds in 5 downTo 1) {
+        tick(seconds)
+        delay(1_000)
+    }
+}
 
 /** « Send feedback »: the words, the pictures, and what one circles or hides on them, all in one window. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -267,6 +278,8 @@ fun FeedbackSheet(
         }
     }
 
+    var secondsLeft by remember { mutableStateOf(0) }
+    var pending by remember { mutableStateOf<Job?>(null) }
     val busy = sending || drawing
     val transcribing = dictState.status == DictationStatus.TRANSCRIBING
     val hasManualShot = shots.any { !it.auto }
@@ -280,16 +293,18 @@ fun FeedbackSheet(
     )
 
     fun send() {
-        if (!canSubmit || drawing) return
+        if (!canSubmit || sending || drawing) return
         drawing = true
         why = null
-        scope.launch {
+        pending = scope.launch {
             // Pressed while speaking: the end of the sentence is waited for.
             val text = dictation.finish()
             if (!canSubmitFeedback(text, transcribing = false, hasManualShot = hasManualShot, hasMarkedShot = hasMarkedShot, hasVideo = videoUri != null)) {
                 drawing = false
                 return@launch
             }
+            feedbackCountdown { secondsLeft = it }
+            secondsLeft = 0
             val ready = shots.map { shot -> marks[shot.uri].orEmpty().let { drawn -> if (drawn.isEmpty()) shot.uri else markedShot(ctx, shot.uri, drawn) } }
             drawing = false
             // A picture whose hidden part would show does not leave.
@@ -297,7 +312,14 @@ fun FeedbackSheet(
             else onSubmit(text, ready.filterNotNull(), videoUri, dictation.state.value.spokenUsed, includeDiagnostics)
         }
     }
+    fun undoSend() {
+        if (secondsLeft == 0) return
+        pending?.cancel()
+        secondsLeft = 0
+        drawing = false
+    }
     fun close() {
+        pending?.cancel()
         dictation.stop()
         onDismiss()
     }
@@ -388,6 +410,15 @@ fun FeedbackSheet(
             SheetButton(strings.cancel, modifier = Modifier.weight(1f), onClick = ::close)
             SheetButton(strings.sendFeedback, kind = Kind.MAIN, modifier = Modifier.weight(1f), enabled = canSubmit, busy = busy, onClick = ::send)
         }
+    }
+    if (secondsLeft > 0) {
+        AlertDialog(
+            onDismissRequest = ::undoSend,
+            title = { Text("${strings.sendFeedback} ($secondsLeft s)") },
+            confirmButton = { SheetButton(strings.cancel, kind = Kind.MAIN, onClick = ::undoSend) },
+            containerColor = p.s2,
+            titleContentColor = p.t1,
+        )
     }
 }
 

@@ -50,6 +50,14 @@ private struct FeedbackShot: Identifiable, Equatable {
 
 /// Auto-captured screenshots alone never enable Send: the user must type, draw, or attach media.
 enum FeedbackSubmission {
+    @MainActor static func countdown(tick: (Int) -> Void) async throws {
+        for seconds in (1...5).reversed() {
+            try Task.checkCancellation()
+            tick(seconds)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
     static func hasText(_ draft: String) -> Bool {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.count >= 3 { return true }
@@ -100,6 +108,8 @@ public struct FeedbackSheet: View {
     @State private var includeDiagnostics = true
     @State private var showDiagnosticsPreview = false
     @State private var sending = false
+    @State private var secondsLeft = 0
+    @State private var pending: Task<Void, Never>?
     @State private var error: String?
     @State private var opened = false
     @StateObject private var dictation = FeedbackDictationController()
@@ -296,8 +306,12 @@ public struct FeedbackSheet: View {
                     Text(error).font(.ui(.footnote)).foregroundColor(palette.dangerText).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 10) {
-                    CardButton(app.l10n.cancel, nil) { dismiss() }.disabled(sending)
-                    CardButton(app.l10n.send, nil, .main, busy: sending, action: send)
+                    CardButton(app.l10n.cancel, nil) {
+                        if secondsLeft > 0 { undoSend() }
+                        else if !sending { dismiss() }
+                    }.disabled(sending && secondsLeft == 0)
+                    CardButton(secondsLeft > 0 ? "\(app.l10n.send) (\(secondsLeft) s)" : app.l10n.send,
+                               nil, .main, busy: sending && secondsLeft == 0, action: send)
                         .disabled(!canSend)
                         .opacity(canSend || sending ? 1 : 0.5)
                         .accessibilityIdentifier("feedback-send")
@@ -305,7 +319,7 @@ public struct FeedbackSheet: View {
             }
             .padding(.top, 8)
         }
-        .onDisappear { dictation.stop() }
+        .onDisappear { undoSend(); dictation.stop() }
         .onAppear {
             guard !opened else { return }
             opened = true
@@ -584,13 +598,26 @@ public struct FeedbackSheet: View {
         }
     }
 
+    private func undoSend() {
+        guard pending != nil else { return }
+        pending?.cancel()
+        pending = nil
+        secondsLeft = 0
+        sending = false
+    }
+
     private func send() {
         guard canSend else { return }
         isComposerFocused = false
         sending = true
         error = nil
-        Task {
-            defer { sending = false }
+        pending = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    sending = false
+                    pending = nil
+                }
+            }
             // Pressed while speaking: the end of the sentence is waited for.
             let whole = await dictation.finish()
             guard FeedbackSubmission.canSend(
@@ -601,6 +628,12 @@ public struct FeedbackSheet: View {
                 hasMarkedShot: hasMarkedShot,
                 hasVideo: videoDataURL != nil
             ) else { return }
+            do {
+                try await FeedbackSubmission.countdown { secondsLeft = $0 }
+            } catch { return }
+            guard !Task.isCancelled else { return }
+            secondsLeft = 0
+            pending = nil
             let ready = shots.compactMap(\.sent)
             // What was hidden never leaves bare.
             guard ready.count == shots.count else {
