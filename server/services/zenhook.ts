@@ -64,6 +64,66 @@ export const placeCreated = (called: string, address: string, count: number, mos
   void send({ title: 'Rooftop · Place created', emoji: '💠', level: 'success', message: called, fields: { Product: 'Rooftop', Address: address, Places: `${count} of ${most}` }, linkUrl: address, linkText: 'Open' })
 }
 
+const CAPACITY_THRESHOLDS = [80, 90, 95, 100] as const
+const CAPACITY_COOLDOWN_MS = 12 * 3_600_000
+const capacityAlertAt = new Map<string, number>()
+
+/**
+ * Pure threshold classifier for hosted place capacity: returns the highest crossed band
+ * (`80`, `90`, `95`, or `100`) or `null` when below 80% or when `most <= 0`.
+ */
+export const placesCapacityBand = (count: number, most: number): 80 | 90 | 95 | 100 | null => {
+  if (!Number.isFinite(most) || most <= 0 || !Number.isFinite(count) || count < 0) return null
+  const pct = (count * 100) / most
+  let band: 80 | 90 | 95 | 100 | null = null
+  for (const t of CAPACITY_THRESHOLDS) if (pct >= t) band = t
+  return band
+}
+
+/**
+ * Deduplicated capacity alert whenever a hosted node crosses 80% / 90% / 95% / 100% of `ROOFTOP_PLACES_MOST`.
+ * Returns the crossed threshold band when an alert was dispatched, or `null` when below threshold or in cooldown.
+ */
+export const placesCapacityWarning = (
+  hostDomain: string,
+  count: number,
+  most: number,
+  opts?: { url?: string; now?: number },
+): 80 | 90 | 95 | 100 | null => {
+  const band = placesCapacityBand(count, most)
+  if (!band) return null
+  const hostKey = (hostDomain || 'host').trim().toLowerCase()
+  const key = `${hostKey}:${band}`
+  const now = opts?.now ?? Date.now()
+  if (now - (capacityAlertAt.get(key) ?? 0) < CAPACITY_COOLDOWN_MS) return null
+  if (capacityAlertAt.size > 200) capacityAlertAt.clear()
+  capacityAlertAt.set(key, now)
+  const pct = Math.min(100, Math.round((count * 100) / most))
+  const critical = band >= 95
+  void send(
+    {
+      title: critical ? 'Rooftop · Server capacity critical' : 'Rooftop · Server capacity warning',
+      emoji: critical ? '🚨' : '⚠️',
+      level: critical ? 'error' : 'warning',
+      collapseKey: `places-cap:${hostKey}`,
+      message: `${hostKey} is at ${count}/${most} places (${pct}%). Raise ROOFTOP_PLACES_MOST or add a regional host before creations block.`,
+      fields: {
+        Product: 'Rooftop',
+        Host: hostKey,
+        Places: `${count} of ${most} (${pct}%)`,
+        Threshold: `${band}%`,
+      },
+      linkUrl: adminLinkUrl(),
+      linkText: 'Admin',
+    },
+    opts?.url ?? (process.env.ZENHOOK_ERRORS_URL || process.env.ZENHOOK_URL),
+  )
+  return band
+}
+
+/** Test hook to reset in-memory capacity alert deduplication state. */
+export const _resetPlacesCapacityAlerts = (): void => { capacityAlertAt.clear() }
+
 /** A second person came into a place: it is a group's now, which is what it was created for. */
 export const friendJoined = (called: string, address: string, withOne: number, created: number): void => {
   void send({ title: 'Rooftop · Friend joined', emoji: '🤝', level: 'success', message: called, fields: { Product: 'Rooftop', Address: address, 'Places with a friend': `${withOne} of ${created}` }, linkUrl: address, linkText: 'Open' })

@@ -976,7 +976,7 @@ public final class AppModel: ObservableObject {
                     selectedTab = .servers
                     if !allowDirectVoiceJoin {
                         // External browsable `rooftop://voice/...` links must never silently open the mic.
-                        selectSpace(slug: slug)
+                        enterServer(slug)
                         return
                     }
                     // Our own widget joins muted: only a tap in the app opens the microphone.
@@ -1306,7 +1306,7 @@ public final class AppModel: ObservableObject {
         endBackgroundParkBgTask()
         let leaving = accountInUse
         // Refused or cut off, it throws here: nothing was touched, and the account goes on as before.
-        try await api.deleteAccount(answer)
+        try await api.deleteAccount(answer, diag: answer.given ? feedbackDiagnosticsSummary : "")
         await voice.leave(notifyServer: true)
         homeE2ee?.wipeOnLogout()
         placeE2ee?.wipeOnLogout()
@@ -2725,7 +2725,13 @@ public final class AppModel: ObservableObject {
 
     /// A public server of the list: joined, or opened when one is already in.
     func openPublicServer(_ slug: String) {
-        if !AddServer.mine(spaces, leftOfficial: hubLeft).contains(slug.lowercased()) { countChoice("directory_join") }
+        let clean = slug.lowercased()
+        if !AddServer.mine(spaces, leftOfficial: hubLeft).contains(clean) {
+            countChoice("directory_join")
+            if !PlaceDeparture.isHub(clean) {
+                homeSocket.joinSpace(slug: clean)
+            }
+        }
         enterServer(slug)
     }
 
@@ -5519,7 +5525,7 @@ public final class AppModel: ObservableObject {
         case .friendVoice(let rawBase, let roomID):
             let resolved = resolvePushSpaceSlug(rawBase: rawBase)
             selectedTab = .servers
-            selectSpace(slug: resolved.slug)
+            enterServer(resolved.slug)
             let chTitle = channels.first(where: { $0.id == roomID })?.name ?? roomID
             let dest = ChatDestination.channel(serverURL: resolved.serverURL, channelID: roomID, title: "#\(chTitle)")
             pendingChatNavigation = dest

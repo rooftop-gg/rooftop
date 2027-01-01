@@ -821,6 +821,7 @@ impl RooftopApp {
             update_recheck_hops: 0,
             update_check_seq: 0,
             update_check_in_flight: false,
+            update_check_fail_streak: 0,
             last_manifest_ok_at: None,
             update_newer_live_major: None,
             just_updated_from_restart: false,

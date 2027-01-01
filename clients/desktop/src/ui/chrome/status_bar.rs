@@ -228,13 +228,27 @@ pub fn render_status_bar(
                     .id("sb-appupdate")
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(6.))
                     .child(
                         update_pill(sb_dot(t.red_hi, 0x3D, false, "sb-upd-fail-dot"), fail_label, t).when(!reason.is_empty(), |el| {
                             el.tooltip(super::super::tooltip_pill(reason.clone(), t))
                         }),
                     )
                     .child(update_now_button("sb-update-retry", w.t("Réessayer", "Retry"), t, cx))
+                    .child(
+                        crate::ui::pieces::button::text_button(
+                            "sb-update-dl-manual",
+                            crate::ui::pieces::button::Kind::Soft,
+                            w.t("Télécharger", "Download"),
+                            t,
+                        )
+                        .h(px(22.))
+                        .px(px(8.))
+                        .text_size(crate::theme::fsz(11.5))
+                        .on_click(|_, _, _| {
+                            crate::os_shell::open_external("https://rooftop.gg/download");
+                        }),
+                    )
                     .into_any_element()
             }
             _ => div().into_any_element(),

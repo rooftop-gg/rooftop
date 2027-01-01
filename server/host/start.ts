@@ -172,7 +172,20 @@ export function start(options: Options = {}) {
           runStep('audioIncidents', () => host.audioIncidents.forget(id))
           if (errs.length > 0) throw new Error(errs.join('; '))
         },
-        onGoodbye: (answer) => keepGoodbye(host, answer, rootAddress || (host.hosted ? `https://${host.hosted.front}` : '')),
+        goodbyeContext: (id) => {
+          const spaces = host.home?.spacesOf(id) ?? []
+          const friends = host.home?.friendsOf(id) ?? []
+          const client = host.home?.clientOf(id) ?? ''
+          const audioIncidents = host.audioIncidents?.kindsForAccount(id) ?? []
+          return {
+            spaces: spaces.length,
+            friends: friends.length,
+            hadVoice: spaces.some((s) => s.talked > 0),
+            ...(client ? { client } : {}),
+            ...(audioIncidents.length ? { audioIncidents } : {}),
+          }
+        },
+        onGoodbye: (report) => keepGoodbye(host, report, rootAddress || (host.hosted ? `https://${host.hosted.front}` : '')),
       })
   host.authoritativeAccounts = Boolean(accountService && !externalAccounts)
   if (accountService) {

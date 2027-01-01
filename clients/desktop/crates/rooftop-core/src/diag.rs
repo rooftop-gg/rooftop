@@ -264,6 +264,48 @@ pub fn snapshot(header: &str) -> String {
     out
 }
 
+/// Compact redacted tail of recent error/warning lines from the in-memory ring buffer,
+/// bounded for anonymous Goodbye diagnostics (zero file paths or secrets).
+pub fn recent_error_lines(max_lines: usize, max_bytes: usize) -> String {
+    let guard = state().lock();
+    let mut picked: Vec<&str> = Vec::new();
+    let mut used = 0usize;
+    for (_, line) in guard.lines.iter().rev() {
+        if picked.len() >= max_lines {
+            break;
+        }
+        let low = line.to_ascii_lowercase();
+        let is_err = low.contains("[err:")
+            || low.contains("[warn:")
+            || low.contains("failed")
+            || low.contains("error")
+            || low.contains("refused")
+            || low.contains("stalled")
+            || low.contains("timeout")
+            || low.contains("panic");
+        if !is_err {
+            continue;
+        }
+        let clipped = if line.len() > 160 {
+            let mut end = 160;
+            while end > 0 && !line.is_char_boundary(end) {
+                end -= 1;
+            }
+            &line[..end]
+        } else {
+            line.as_str()
+        };
+        let need = clipped.len() + 1;
+        if used + need > max_bytes {
+            break;
+        }
+        used += need;
+        picked.push(clipped);
+    }
+    picked.reverse();
+    redact_paths(&picked.join("\n"))
+}
+
 /// One packet of sound that could not be read, alone: a call goes on without it.
 fn is_lone_packet(line: &str) -> bool {
     line.contains("Failed to unprotect RTP packet") && line.contains("previous failure count: 0")

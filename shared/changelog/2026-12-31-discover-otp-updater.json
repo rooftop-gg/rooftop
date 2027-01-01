@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Revenir après avoir lu tes e-mails garde l'écran du code à 6 chiffres ouvert, même si l'onglet recharge.",
+      "en": "Returning after checking your email keeps the 6-digit code screen open, even if the tab reloads.",
+      "es": "Volver tras revisar tu correo mantiene abierta la pantalla del código de 6 dígitos aunque la pestaña recargue.",
+      "es-419": "Volver tras revisar tu correo mantiene abierta la pantalla del código de 6 dígitos aunque la pestaña recargue.",
+      "pt": "Voltar após checar seu e-mail mantém a tela do código de 6 dígitos aberta, mesmo se a aba recarregar.",
+      "pt-PT": "Voltar após veres o e-mail mantém o ecrã do código de 6 dígitos aberto, mesmo que o separador recarregue.",
+      "de": "Nach dem Blick in deine E-Mails bleibt die Eingabe für den 6-stelligen Code offen, selbst nach Neuladen.",
+      "ja": "メール確認後に戻っても、タブの再読み込みにかかわらず6桁コード画面がそのまま残ります。",
+      "zh-CN": "去查收邮件再回来时，即使标签页重新加载，6 位验证码页面也会保持打开。",
+      "zh-TW": "去查收電子郵件再回來時，即使分頁重新載入，6 位驗證碼畫面也會保持開啟。",
+      "ar": "العودة بعد تفقد بريدك تُبقي شاشة الرمز المكوّن من 6 أرقام مفتوحة حتى لو أعيد تحميل الصفحة."
+    },
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Si une mise à jour échoue, un bouton Télécharger permet de récupérer la dernière version en un clic.",
+      "en": "If an update fails, a Download button lets you grab the latest version in one click.",
+      "es": "Si falla una actualización, un botón Descargar te permite obtener la última versión en un clic.",
+      "es-419": "Si falla una actualización, un botón Descargar te permite obtener la última versión en un clic.",
+      "pt": "Se uma atualização falhar, um botão Baixar permite pegar a versão mais recente em um clique.",
+      "pt-PT": "Se uma atualização falhar, um botão Transferir permite obter a versão mais recente num clique.",
+      "de": "Schlägt ein Update fehl, holst du die neueste Version mit einem Klick über Herunterladen.",
+      "ja": "アップデートに失敗した場合、ダウンロードボタンからワンクリックで最新版を入手できます。",
+      "zh-CN": "如果更新失败，现在可以一键点击“下载”获取最新版本。",
+      "zh-TW": "如果更新失敗，現在可以一鍵點擊「下載」取得最新版本。",
+      "ar": "إذا تعذر التحديث، يتيح لك زر التنزيل الحصول على أحدث إصدار بنقرة واحدة."
+    }
+  ]
+}

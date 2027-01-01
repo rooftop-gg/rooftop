@@ -1005,6 +1005,13 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
       hubLeft = false
       changed()
     },
+    /** Explicitly join a public server from Discover so it is persisted to the synced space list immediately (including regional hosts). */
+    joinSpace(slug: string): void {
+      const clean = slug.trim().toLowerCase().slice(0, 96)
+      if (!clean || clean === 'hub') return
+      const msg: HomeClient = { t: 'space_join', slug: clean }
+      if (!send(msg)) waiting.push(msg)
+    },
     /** Take a server one is no longer in off the user's synced space list (shared/home.ts `space_drop`). */
     dropSpace(slug: string): void {
       const clean = slug.trim().slice(0, 64)

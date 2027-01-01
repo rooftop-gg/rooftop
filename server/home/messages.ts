@@ -362,8 +362,23 @@ export const messagesOf = (home: Home) => {
           else home.push.reweighHeld(me)
           return
         }
+        case 'space_join': {
+          const slug = String(message.slug ?? '').trim().toLowerCase().slice(0, 96)
+          if (!slug || !SPACE_SLUG_RE.test(slug) || (mainSlugClean && slug === mainSlugClean)) return
+          const local = places.card?.(slug)
+          if (local) {
+            if (local.access === 'public') home.spaces.spaceAdded(me, slug)
+            return
+          }
+          if (places.fetchCard) {
+            void places.fetchCard(slug).then((remote) => {
+              if (remote?.access === 'public') home.spaces.spaceAdded(me, slug)
+            }).catch(() => {})
+          }
+          return
+        }
         case 'space_drop': {
-          const slug = String(message.slug ?? '').trim().toLowerCase().slice(0, 64)
+          const slug = String(message.slug ?? '').trim().toLowerCase().slice(0, 96)
           // Leaving the shared hub must go through POST <hub>/api/leave so admin checks, member.left, and socket eviction stay authoritative.
           if (!slug || (mainSlugClean && slug === mainSlugClean)) return
           return home.spaces.spaceDropped(me, slug)

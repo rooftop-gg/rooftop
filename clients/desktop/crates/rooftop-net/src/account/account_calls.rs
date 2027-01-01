@@ -409,12 +409,28 @@ impl RooftopHttp {
 
     /// `reasons` and `why`: what the person said of it, both empty when they did not answer.
     pub async fn delete_account(&self, reasons: &[&str], why: &str, lang: &str) -> Result<()> {
+        self.delete_account_with_diag(reasons, why, None, lang).await
+    }
+
+    /// Like `delete_account`, optionally attaching anonymous redacted client diagnostics when answered.
+    pub async fn delete_account_with_diag(
+        &self,
+        reasons: &[&str],
+        why: &str,
+        diag: Option<&str>,
+        lang: &str,
+    ) -> Result<()> {
         let mut body = serde_json::json!({});
         if !reasons.is_empty() {
             body["reasons"] = reasons.into();
         }
         if !why.is_empty() {
             body["why"] = why.into();
+        }
+        if (!reasons.is_empty() || !why.is_empty())
+            && let Some(d) = diag.map(str::trim).filter(|s| !s.is_empty())
+        {
+            body["diag"] = d.into();
         }
         let url = format!("{}/account/delete", self.site_url);
         let (headers, epoch, _) = self.account_headers_with_epoch(lang);

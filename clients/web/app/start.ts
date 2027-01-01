@@ -2,6 +2,7 @@
 import { allSounds, loadSounds } from '../runtime/sounds'
 import { loadStarters } from '../runtime/soundbox'
 import { parseRoute } from '../../../shared/routes'
+import { loadPendingOtp } from '../../../shared/pending-otp'
 import { createLinkDeduper } from './door-link'
 import { icon } from '../icons'
 import { t, locale, LOCALES, setLang } from '../words'
@@ -11,7 +12,7 @@ import {
   startFileOutbox,
   accountState, activeHomeE2ee, activePlaceE2ee, applyAmbiance, applyUrlRoute, arrive, askJoin, channelScopeFor,
   closeMenu, closeRoomModal, currentRouteBase, dmScopeFor, findShared, forApp, goOn, heroOf, home,
-  hydrateCustomAmbiance, iconButton, initE2eeListeners, type Invited, joiningState, loadNotes, menu, myStatus, navigationState, notesOpen,
+  hydrateCustomAmbiance, iconButton, initE2eeListeners, type Invited, isStreamerMode, joiningState, loadNotes, menu, myStatus, navigationState, notesOpen,
   openPushPrePrompt, openSpace, paint, paintStyle,
   prepareSpace, recorder, recUi, reportTelemetry, rolesModal, searchLocalE2ee, SEEN_VERSION, serverSettings, setHero, setLogin,
   setMyMood, setMyStatus, setNotes, setSize, settle, syncFeatureControls, syncSendButton, talk, thumb, tr,
@@ -157,8 +158,19 @@ export async function comeIn(): Promise<void> {
   else {
     if (navigationState.asked?.admin) accountState.passwordMode = 'signup'
     setLogin(true)
-    navigationState.door = 'account'
-    navigationState.note = accountState.account.down ? t.accountDown : ''
+    const resumed = !accountState.account.down && !navigationState.asked?.admin
+      ? loadPendingOtp(typeof sessionStorage !== 'undefined' ? sessionStorage : null, Date.now(), isStreamerMode())
+      : null
+    if (resumed) {
+      accountState.mailing = resumed.email
+      accountState.otpSentAt = resumed.sentAt
+      accountState.otpCooldownUntil = resumed.cooldownUntil
+      navigationState.door = 'code'
+      navigationState.note = ''
+    } else {
+      navigationState.door = 'account'
+      navigationState.note = accountState.account.down ? t.accountDown : ''
+    }
     paint()
   }
 }

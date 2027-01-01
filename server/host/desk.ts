@@ -9,7 +9,7 @@ import { seedLang } from '../place/store'
 import type { AgentServerSummary, Live } from '../place/types'
 import { pushFromSettings } from '../services/push'
 import { hasForbiddenIdentityText } from '../services/safety'
-import { placeCreated, pushFailed } from '../services/zenhook'
+import { placeCreated, placesCapacityWarning, pushFailed } from '../services/zenhook'
 import { prefixMedia } from './spaces'
 import type { Host, Hosted } from './types'
 
@@ -158,6 +158,11 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         const card = hosted?.cardOf(slug)
         if (card) return { name: card.called, access: card.access === 'public' || card.shared ? 'public' : 'private', owner: card.owner, ...(card.icon ? { icon: card.icon } : {}), ...(card.banner ? { banner: card.banner } : {}) }
         return host.placeHosts?.cachedCard(slug) ?? null
+      },
+      async fetchCard(slug) {
+        const card = hosted?.cardOf(slug)
+        if (card) return { name: card.called, access: card.access === 'public' || card.shared ? 'public' : 'private', owner: card.owner, ...(card.icon ? { icon: card.icon } : {}), ...(card.banner ? { banner: card.banner } : {}) }
+        return (await host.placeHosts?.fetchRemoteCard(slug)) ?? null
       },
       // The place everyone shares: every account belongs, whoever has not come in yet too, until banned.
       belongs(base, account) {
@@ -311,6 +316,7 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
           { access, tags: placeTags, owner: account, ownerName: accountName, lang: seedLang(input.lang) },
         )
         if ('error' in made) {
+          if (made.error === 'full') placesCapacityWarning(hosted.domain, hosted.count(), hosted.most)
           return {
             ok: false,
             status: made.error === 'name' ? 400 : made.error === 'limit' ? 403 : made.error === 'slow' ? 429 : 503,
@@ -345,6 +351,7 @@ export const openDesk = (host: Host, hosted: Hosted | null) => {
         if (!ours) steps?.first(madeSlug, 'created')
         host.home?.spaceAdded(account, madeSlug)
         if (!ours) placeCreated(called, made.address, hosted.count(), hosted.most)
+        placesCapacityWarning(hosted.domain, hosted.count(), hosted.most)
         return boot
       },
       async agentUpdateServer(slug, account, accountName, patch) {

@@ -1013,3 +1013,18 @@ test('warm pooled socket with viewing=false still triggers space_activity while 
   ann.socket.close()
   await server.stop()
 })
+
+test('home space_join adds public servers immediately and ignores private servers', async () => {
+  const { server, create } = hub()
+  await create('Open Mic', 'a-ben', 'public')
+  await create('Secret Club', 'a-ben', 'private')
+  const leaHome = await homeOf(server.port, 'a-lea')
+  await leaHome.spaces(() => true)
+  leaHome.send({ t: 'space_join', slug: 'secret-club' })
+  leaHome.send({ t: 'space_join', slug: 'open-mic' })
+  const list = await leaHome.spaces((spaces) => spaces.some((s) => s.slug === 'open-mic'))
+  expect(list.some((s) => s.slug === 'open-mic' && s.kind === 'mine')).toBe(true)
+  expect(list.some((s) => s.slug === 'secret-club')).toBe(false)
+  leaHome.close()
+  await server.stop()
+})

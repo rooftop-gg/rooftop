@@ -206,6 +206,8 @@ pub enum HomeCommand {
     Rate(rooftop_core::protocol::ClientMessage),
     /// Mark every readable text channel of a space as read without switching to it (`space_read`).
     SpaceRead(String),
+    /// Explicitly join a public server from the directory so it syncs to the space list immediately (`space_join`).
+    SpaceJoin(String),
     /// Off one's list of servers after leaving one: a regional server does not hold the list (`space_drop`).
     SpaceDrop(String),
     /// Save custom drag-and-drop server rail order so every device shows spaces in the exact same order (`space_order`).
@@ -366,6 +368,7 @@ pub(super) fn home_command_to_json(cmd: HomeCommand) -> Option<serde_json::Value
         HomeCommand::StartDm(name) => serde_json::json!({ "t": "dm_start", "name": name }),
         HomeCommand::Mutuals(person) => serde_json::json!({ "t": "mutuals", "person": person }),
         HomeCommand::SpaceRead(slug) => serde_json::json!({ "t": "space_read", "slug": slug }),
+        HomeCommand::SpaceJoin(slug) => serde_json::json!({ "t": "space_join", "slug": slug }),
         HomeCommand::SpaceLayout { order, folders } => serde_json::json!({ "t": "space_layout", "order": order, "folders": folders }),
         HomeCommand::SpaceDrop(slug) => serde_json::json!({ "t": "space_drop", "slug": slug }),
         HomeCommand::SpaceOrder(order) => serde_json::json!({ "t": "space_order", "order": order }),

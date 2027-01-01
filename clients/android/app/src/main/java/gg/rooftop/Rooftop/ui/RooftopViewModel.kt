@@ -1942,7 +1942,17 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     fun deleteAccount(answer: GoodbyeAnswer, onDone: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             // First of all: refused, the call goes on and the notifications keep coming.
-            val res = http.deleteAccount(answer, prefs.language)
+            val diag = if (answer.given) {
+                buildString {
+                    append("android_sdk=").append(android.os.Build.VERSION.SDK_INT)
+                    append(" ws_home=").append(homeSocket.connected.value)
+                    append(" ws_place=").append(_ui.value.activeSpace.connected)
+                    append(" voice_in_call=").append(voiceState.value.active)
+                }
+            } else {
+                ""
+            }
+            val res = http.deleteAccount(answer, prefs.language, diag)
             res.onSuccess {
                 leavingAccount = true
                 leaveVoice()
@@ -2776,7 +2786,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     /** A public server of the list: joined, or opened when one is already in. */
     fun openPublicServer(slug: String) {
         val st = _ui.value
-        if (slug.lowercase() !in serversOneIsIn(st.spaces, st.hubLeft)) countChoice("directory_join")
+        val clean = slug.lowercase()
+        if (clean !in serversOneIsIn(st.spaces, st.hubLeft)) {
+            countChoice("directory_join")
+            if (clean != OFFICIAL_SLUG) homeSocket.joinSpace(clean)
+        }
         enterServer(slug)
     }
 

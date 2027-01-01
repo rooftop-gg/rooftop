@@ -18,7 +18,20 @@ import { accountState, canLeaveSpace, clearSoundGlow, isFrontInfoResolved, isSta
 
 // ---- an error on this screen goes to the errors channel: its words, the version and the system, nothing of the person's
 const reportedErrors = new Map<string, number>()
+const recentClientErrors: string[] = []
+const RECENT_CLIENT_ERRORS_MAX = 8
 const REPORT_ERROR_TTL_MS = 10 * 60_000
+/** Bounded, already-scrubbed recent client errors from this session (attached anonymously on Goodbye). */
+export function recentErrorSummary(): string {
+  return recentClientErrors.join('\n')
+}
+function recordRecentClientError(where: string, message: string): void {
+  const line = `${where}: ${message}`.replace(/[\r\n]+/g, ' ').trim().slice(0, 140)
+  if (!line) return
+  if (recentClientErrors[recentClientErrors.length - 1] === line) return
+  recentClientErrors.push(line)
+  if (recentClientErrors.length > RECENT_CLIENT_ERRORS_MAX) recentClientErrors.shift()
+}
 function telemetryDeviceId(): string {
   try {
     const key = 'rt_telemetry_id'
@@ -37,6 +50,7 @@ export function reportError(where: string, error: unknown, meta?: { filename?: s
   const ownOrigin = typeof window !== 'undefined' ? (window.location?.origin ?? '') : ''
   const message = prepareClientErrorReport(where, error, meta, ownOrigin)
   if (!message) return
+  recordRecentClientError(where, message)
   const now = Date.now()
   const key = reportKey(where, message)
   const last = reportedErrors.get(key)
@@ -204,6 +218,9 @@ export const discoverPanel = createDiscoverPanel($('#discoverpanel'), {
   hubUrl: () => shared || spaceBase(addresses.front, 'hub'),
   tile: spaceTile,
   onOpenPlace: (place) => {
+    if (place.slug !== 'hub' && !home.spaces.some((s) => s.slug === place.slug)) {
+      home.joinSpace(place.slug)
+    }
     discoverPanel.close()
     openSpace(place.address)
   },

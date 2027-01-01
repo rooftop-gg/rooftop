@@ -240,3 +240,11 @@ fn dm_open_after_delta_command_and_notes_frame_serde() {
         other => panic!("expected HomeEvent::Notes, got {other:?}"),
     }
 }
+
+#[test]
+fn space_join_command_serializes() {
+    assert_eq!(
+        home_command_to_json(HomeCommand::SpaceJoin("guild.ap".into())),
+        Some(serde_json::json!({ "t": "space_join", "slug": "guild.ap" }))
+    );
+}

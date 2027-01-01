@@ -133,14 +133,25 @@ impl RooftopApp {
         let manifest = match res {
             Ok(m) => m,
             Err(err) => {
+                self.update_check_fail_streak = self.update_check_fail_streak.saturating_add(1);
                 crate::diag::log(format!("update check failed (kind={kind:?}): {err}"));
                 if !self.store.ephemeral && !crate::ws::is_transient_network_error(&err) {
                     self.http.report_error_async("updater", format!("check(kind={kind:?}): {err}"));
                 }
+                let surface_failed = |this: &mut Self| {
+                    let msg = Words::new(this.store.lang)
+                        .t("Vérification indisponible", "Update check unavailable")
+                        .to_string();
+                    if !matches!(this.update_status, UpdateStatus::Ready { .. } | UpdateStatus::Installing { .. }) {
+                        this.update_status = UpdateStatus::Failed(msg);
+                    }
+                };
                 match kind {
                     UpdateCheckKind::Startup => {
                         self.clear_startup_gate();
-                        if matches!(self.update_status, UpdateStatus::Checking) {
+                        if self.update_check_fail_streak >= 3 {
+                            surface_failed(self);
+                        } else if matches!(self.update_status, UpdateStatus::Checking) {
                             self.update_status = UpdateStatus::Idle;
                         }
                     }
@@ -157,12 +168,17 @@ impl RooftopApp {
                             self.update_status = UpdateStatus::Failed(msg);
                         }
                     }
-                    _ => {}
+                    _ => {
+                        if self.update_check_fail_streak >= 3 {
+                            surface_failed(self);
+                        }
+                    }
                 }
                 return;
             }
         };
 
+        self.update_check_fail_streak = 0;
         self.last_manifest_ok_at = Some(Instant::now());
         if should_skip_auto_failed_update(self.store.update_failed_version.as_deref(), &manifest.version, manual) {
             if kind == UpdateCheckKind::Startup {

@@ -9,6 +9,7 @@ import type { Channel } from '../../../shared/protocol'
 import { stopAllSounds } from '../runtime/soundbox'
 import { type AppRoute, formatRoute, parseRoute } from '../../../shared/routes'
 import { forgetRecentEmail } from '../../../shared/recent-emails'
+import { clearPendingOtp } from '../../../shared/pending-otp'
 import { FRIEND_NICKNAMES_KEY } from './friends/nicknames'
 import { FRIEND_NOTES_KEY } from './friends/friend-notes'
 import { IGNORED_KEY } from './friends/ignored'
@@ -24,7 +25,7 @@ import {
   accountState, activeSettingsTab, applySettingsSection, askFreshCode, cancelDeferredHubBoot, checkVoiceMicError, clearAllE2eeOnLogout, clearAvatarCache, clearBookmarksOnLogout, clearPendingSpaceAction, clearPeople, closeDm,
   closeSpaces, conversationsState, desk, discoverPanel, drafts, DRAFTS, enter, feedbackUi, friendNamed, heldHere, home, inboxState, isStandaloneServer, lootPanel,
   joiningState, joinRoom, knownRoomTopics, leaveLinkAddress, leaveRevoked, navigationState, notesOpen, online, roomToOpen,
-  openDm, openNotificationKey, otpSendError, paint, paintSettings, PHOTO, PHOTO_DIRTY, PHOTO_HOME, PHOTO_ID, recordRecentRoom, reportError, resolvePendingFriendLink,
+  openDm, openNotificationKey, otpSendError, paint, paintSettings, PHOTO, PHOTO_DIRTY, PHOTO_HOME, PHOTO_ID, recentErrorSummary, recordRecentRoom, reportError, resolvePendingFriendLink,
   forgetVoiceNote, resetThreadDomCache, resetTranslationSession, roomActionsState, roomIsNew, roomPeopleState, rooms, runMeters, searchState, setLogin, setNotes, setPrefs,
   setTab, settingsControlsState, setWatching, shared, showNoticeToast, sidebarState, stillThem, SPACE_FOLDERS_KEY, SPACE_FOLDERS_OPEN_KEY, SPACE_ORDER_KEY, SPACE_SYNC_KEY, startPairReview, tagCount,
   takePendingOpenLobby, talksHere, textOf, thumb, toHome, tr, voiceAway, voiceRoom, WEB_ONBOARD_CHOICE_DONE_KEY,
@@ -626,7 +627,17 @@ export async function deleteAccount(player: string | undefined, answer: GoodbyeA
   if (!stale) {
     if (online()) disconnect()
     erasure.on = true
-    const done = await rooftop.account.remove(locale, answer)
+    const hasAnswer = Boolean(answer.reasons?.length || answer.why?.trim())
+    const diag = hasAnswer ? recentErrorSummary() : ''
+    const payload: GoodbyeAnswer = hasAnswer
+      ? {
+          ...answer,
+          ...(addresses.version ? { version: addresses.version } : {}),
+          platform: `web · ${rooftop.platform}`,
+          ...(diag ? { diag } : {}),
+        }
+      : answer
+    const done = await rooftop.account.remove(locale, payload)
     if (!done.error) return erased(done)
     stale = done.error === 'stale'
     if (!stale) {
@@ -646,6 +657,7 @@ async function erased(done: AccountAnswer): Promise<Erased> {
   }
   const deletedEmail = accountState.account.email || accountState.mailing
   if (deletedEmail) forgetRecentEmail(typeof localStorage !== 'undefined' ? localStorage : null, deletedEmail)
+  clearPendingOtp(typeof sessionStorage !== 'undefined' ? sessionStorage : null)
   accountState.mailing = ''
   // The page starts again at its door, not at the address of the settings.
   setPrefs(false)

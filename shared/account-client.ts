@@ -33,7 +33,7 @@ export interface AccountPrefs {
 }
 /** Why someone deletes their account, as they may tick it; `why` is in their own words. */
 export type GoodbyeReason = 'friends' | 'bugs' | 'complicated' | 'missing' | 'trying'
-export interface GoodbyeAnswer { reasons?: GoodbyeReason[]; why?: string }
+export interface GoodbyeAnswer { reasons?: GoodbyeReason[]; why?: string; version?: string; platform?: string; diag?: string }
 export interface AccountAnswer {
   signedIn?: boolean
   name?: string

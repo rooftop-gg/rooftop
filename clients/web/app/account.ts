@@ -2,6 +2,7 @@
 import type { SettingsSection } from '../../../shared/routes'
 import type { AccountAnswer } from '../../../shared/account-client'
 import { saveRecentEmail } from '../../../shared/recent-emails'
+import { clearPendingOtp } from '../../../shared/pending-otp'
 import { t, locale, LOCALES, setLang, type Locale } from '../words'
 import { win } from '../scene'
 import { kept, rooftop, THEME, FONT_SIZE, FONT_SIZES, type FontSizePx, themeChosen, fontSizeChosen, applyTheme, applyFontSize } from './core'
@@ -124,6 +125,7 @@ export function signedInNow(now: AccountAnswer, wrong: string): void {
   accountState.mailingFromMaskedChip = false
   accountState.otpCooldownUntil = 0
   accountState.otpSentAt = 0
+  clearPendingOtp(typeof sessionStorage !== 'undefined' ? sessionStorage : null)
   // A language picked at this very door beats the one the account remembers.
   if (kept.get('rooftop.lang') && now.lang !== locale) { void rooftop.account.save({ lang: locale }); now.lang = locale }
   arrive(now)

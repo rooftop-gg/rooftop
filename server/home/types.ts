@@ -79,6 +79,8 @@ export interface PlacesView {
   belongs(base: string, account: string): boolean
   /** What a space of this hub is now, by the name in its address, from the index: null when there is none. */
   card?(slug: string): { name: string; access: 'public' | 'private'; owner: string | null; icon?: string; banner?: string } | null
+  /** Async fallback card lookup for remote regional place hosts when the slug is not yet cached locally. */
+  fetchCard?(slug: string): Promise<{ name: string; access: 'public' | 'private'; owner: string | null; icon?: string; banner?: string } | null>
   /** Default notification mode for a room when no explicit preference exists (shared public Hub rooms default to 'mentions'). */
   defaultRoomNotify?(room: string): RoomNotifyMode
   /** True when two accounts currently share at least one server. */

@@ -896,6 +896,11 @@ class HomeSocket(
 
     fun refreshInventory() = send(buildJsonObject { put("t", "inventory_refresh") })
 
+    fun joinSpace(slug: String) = send(buildJsonObject {
+        put("t", "space_join")
+        put("slug", slug)
+    })
+
     fun markSpaceRead(slug: String) = send(buildJsonObject {
         put("t", "space_read")
         put("slug", slug)

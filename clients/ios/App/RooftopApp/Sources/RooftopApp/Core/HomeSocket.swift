@@ -496,6 +496,7 @@ public final class HomeSocket: @unchecked Sendable {
     public func refreshInventory() { send(["t": "inventory_refresh"]) }
     public func startDm(name: String) { send(["t": "dm_start", "name": name]) }
     public func respondDmRequest(from: String, action: String) { send(["t": "dm_request_action", "from": from, "action": action]) }
+    public func joinSpace(slug: String) { send(["t": "space_join", "slug": slug]) }
     public func dropSpace(slug: String) { send(["t": "space_drop", "slug": slug]) }
     public func markSpaceRead(slug: String) { send(["t": "space_read", "slug": slug]) }
 

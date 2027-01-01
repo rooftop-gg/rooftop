@@ -343,10 +343,20 @@ class RooftopHttp(
     }
 
     /** Permanently delete the signed-in Rooftop account (`POST /account/delete`). */
-    suspend fun deleteAccount(answer: GoodbyeAnswer, lang: String = prefs.language): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deleteAccount(answer: GoodbyeAnswer, lang: String = prefs.language, diag: String = ""): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val cleanDiag = diag.trim().take(1200)
+            val payload = if (answer.given && cleanDiag.isNotEmpty()) {
+                val base = json.parseToJsonElement(answer.body()).jsonObject
+                buildJsonObject {
+                    for ((k, v) in base) put(k, v)
+                    put("diag", cleanDiag)
+                }.toString()
+            } else {
+                answer.body()
+            }
             val req = accountRequestBuilder("/account/delete", lang)
-                .post(answer.body().toRequestBody(JSON_MEDIA))
+                .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) {

@@ -28,7 +28,7 @@ import {
   type SigningKeyMaterial,
 } from './crypto'
 import { canonicalEmail, hasValidEmailMx, isDisposableDomain, isValidEmail, normalizeEmailInput } from './email-guard'
-import { goodbyeAnswer, goodbyeFrom, renderGoodbyeEmail } from './goodbye-mail'
+import { buildGoodbyeReport, goodbyeAnswer, goodbyeFrom, renderGoodbyeEmail, type GoodbyeAccountContext, type GoodbyeReport } from './goodbye-mail'
 import { parseMailLocale, renderOtpEmail, type MailLocale } from './otp-mail'
 import { sendWithResend, type SentMail } from './resend'
 import { openAccountDb, PENDING_UNVERIFIED_TTL, PENDING_VERIFIED_TTL, TEAM_AGENT_TTL } from './schema'
@@ -126,8 +126,10 @@ export interface AccountServiceOptions {
   adminOpen?: (request: Request, accountId: string, recent?: boolean) => boolean
   /** Invoked when a user deletes their own account via POST /account/delete. */
   onAccountDeleted?: (accountId: string) => void
+  /** Anonymous coarse account context read right before deletion (counts + OS/version only, zero PII). */
+  goodbyeContext?: (accountId: string) => GoodbyeAccountContext | null
   /** Why someone deleted their account, in their words and with nothing of who they were; called once the account is gone. */
-  onGoodbye?: (answer: string) => void
+  onGoodbye?: (report: GoodbyeReport) => void
   /** Invoked when one or more sessions are revoked/signed out so live sockets and in-flight passes terminate immediately. */
   onSessionRevoked?: (accountId: string, opts: { sid?: string; keepSid?: string; all?: boolean }) => void
   /** Invoked when a fresh session is created so Home/Place revocation windows allow the new session immediately. */
@@ -2717,6 +2719,17 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
       const answer = domain ? goodbyeAnswer(body) : ''
       const writer = answer ? '' : goodbyeWriter(who)
       const now = Date.now()
+      const ageDays = Math.max(0, Math.floor((now - who.created_at) / RATE_24H))
+      const goodbyeReport = answer
+        ? buildGoodbyeReport({
+            text: answer,
+            ageDays,
+            device: detectDevice(request, ''),
+            body,
+            context: (() => { try { return options.goodbyeContext?.(who.id) ?? null } catch { return null } })(),
+            redact: [who.email, who.name, who.id],
+          })
+        : null
       db.transaction(() => {
         db.query('DELETE FROM account_sessions WHERE user_id = ?').run(who.id)
         db.query('DELETE FROM account_passkeys WHERE user_id = ?').run(who.id)
@@ -2731,8 +2744,8 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
       })()
       markRevoked(who.id, { all: true })
       flushPendingDeletes()
-      if (answer) {
-        try { options.onGoodbye?.(answer) } catch (err) { console.error('[rooftop] an answer of a deleted account was not kept:', err instanceof Error ? err.message : err) }
+      if (goodbyeReport) {
+        try { options.onGoodbye?.(goodbyeReport) } catch (err) { console.error('[rooftop] an answer of a deleted account was not kept:', err instanceof Error ? err.message : err) }
       } else if (writer) {
         const mailLang = cleanAccountLang(who.lang) ?? cleanAccountLang(request.headers.get('x-lang')) ?? 'en'
         void sendWithResend({ from: writer, replyTo: writer, to: who.email, ...renderGoodbyeEmail(mailLang as MailLocale) })

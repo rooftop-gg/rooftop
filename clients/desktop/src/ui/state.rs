@@ -1069,6 +1069,8 @@ pub struct RooftopApp {
     /// Monotonic sequence counter to discard superseded in-flight manifest checks.
     pub(super) update_check_seq: u64,
     pub(super) update_check_in_flight: bool,
+    /// Consecutive failed manifest checks; once >= 3, surfaces the manual Download fallback in the status bar.
+    pub(super) update_check_fail_streak: u32,
     /// Timestamp of the last successful fresh manifest read.
     pub(super) last_manifest_ok_at: Option<Instant>,
     /// Newer version detected while in voice with an older `Ready` build already staged.

@@ -3,7 +3,7 @@ import { cleanName, cleanTags } from '../../../shared/protocol'
 import { trustedClientCountry } from '../../place/request'
 import type { Listener } from '../../place/types'
 import { hasForbiddenIdentityText } from '../../services/safety'
-import { placeCreated } from '../../services/zenhook'
+import { placeCreated, placesCapacityWarning } from '../../services/zenhook'
 import { seedLang } from '../../place/store'
 import { verifyHostSecret } from '../place-hosts'
 import { cleanPlaceAccess } from '../places'
@@ -182,6 +182,7 @@ export const placesAnswers = (host: Host, hosted: Hosted) => {
     }
     const made = hosted.create(called, creator.account, (name) => host.spaces.placeAddress(request, url, name), { access, tags: placeTags, owner: creator.account, lang: seedLang(asked?.lang) })
     if ('error' in made) {
+      if (made.error === 'full') placesCapacityWarning(hosted.domain, hosted.count(), hosted.most)
       const status = made.error === 'name' ? 400 : made.error === 'limit' ? 403 : made.error === 'slow' ? 429 : 503
       return Response.json(made, { status, headers: ours })
     }
@@ -190,6 +191,7 @@ export const placesAnswers = (host: Host, hosted: Hosted) => {
     if (counted) steps?.first(madeSlug, 'created')
     home?.spaceAdded(creator.account, madeSlug)
     if (counted) placeCreated(cleanName(asked?.name), made.address, hosted.count(), hosted.most)
+    placesCapacityWarning(hosted.domain, hosted.count(), hosted.most)
     const multiRegion = Boolean(placeHosts && placeHosts.regions.length > 1)
     return Response.json(
       multiRegion && targetHost ? { ...made, region: targetHost.id } : made,
@@ -244,9 +246,11 @@ export const placesAnswers = (host: Host, hosted: Hosted) => {
       { access, tags: placeTags, owner, ...(ownerName ? { ownerName } : {}), lang: seedLang(asked.lang) },
     )
     if ('error' in made) {
+      if (made.error === 'full') placesCapacityWarning(hosted.domain, hosted.count(), hosted.most)
       const status = made.error === 'name' ? 400 : made.error === 'limit' ? 403 : made.error === 'slow' ? 429 : 503
       return Response.json(made, { status, headers: hdrs })
     }
+    placesCapacityWarning(hosted.domain, hosted.count(), hosted.most)
     const slug = new URL(made.address).hostname.slice(0, -(hosted.domain.length + 1))
     return Response.json({ ...made, slug, domain: hosted.domain }, { headers: hdrs })
   }

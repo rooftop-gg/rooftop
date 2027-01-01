@@ -10,6 +10,7 @@ import { glyphButton, iconTextButton, plainGlyphButton, textButton } from '../..
 import type { AccountAnswer } from '../../../../shared/account-client'
 import { inviteIconUrl, inviteDoorStats } from '../../../../shared/invite-door'
 import { loadRecentEmails } from '../../../../shared/recent-emails'
+import { clearPendingOtp, savePendingOtp } from '../../../../shared/pending-otp'
 import { CODE_LENGTH, nextCode, PSEUDO_MAX } from '../../../../shared/sign-in'
 import { webmailHintFor } from '../../../../shared/email-typo'
 import { t, lang, locale } from '../../words'
@@ -635,6 +636,7 @@ export function paintDoor(): void {
       box.append(make('p', 'tagline', t.codeLine))
       const { provingDeletion } = hallState
       box.append(givenAddress(accountState.mailing, provingDeletion ? undefined : () => {
+        clearPendingOtp(typeof sessionStorage !== 'undefined' ? sessionStorage : null)
         navigationState.note = ''
         if (isStreamerMode()) accountState.mailing = ''
         navigationState.door = 'account'
@@ -661,7 +663,7 @@ export function paintDoor(): void {
       input.type = 'text'
       input.inputMode = 'numeric'
       input.autocomplete = 'one-time-code'
-      input.maxLength = 12
+      input.maxLength = 64
       input.spellcheck = false
       input.value = typed.typed
       input.setAttribute('aria-label', t.codePlaceholder)
@@ -701,6 +703,18 @@ export function paintDoor(): void {
       })
       input.addEventListener('focus', paintSlots)
       input.addEventListener('blur', paintSlots)
+      input.addEventListener('paste', (event) => {
+        const pasted = event.clipboardData?.getData('text') ?? ''
+        const digits = pasted.replace(/\D/g, '')
+        if (!digits) return
+        event.preventDefault()
+        const before = typed.typed
+        typed.typed = nextCode(before, digits, true)
+        input.value = typed.typed
+        if (typed.typed !== before && navigationState.note) { navigationState.note = ''; doorShown = doorNow(); box.querySelector('#door-note')?.remove() }
+        paintSlots()
+        if (typed.typed.length === CODE_LENGTH) void submitCode()
+      })
       input.addEventListener('input', () => {
         const before = typed.typed
         typed.typed = nextCode(before, input.value, refused())
@@ -757,6 +771,13 @@ export function paintDoor(): void {
             const cd = sent.cooldownSec ?? 30
             accountState.otpSentAt = Date.now()
             accountState.otpCooldownUntil = accountState.otpSentAt + cd * 1000
+            if (!provingDeletion) {
+              savePendingOtp(
+                typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+                { email: accountState.mailing, sentAt: accountState.otpSentAt, cooldownUntil: accountState.otpCooldownUntil },
+                isStreamerMode(),
+              )
+            }
             navigationState.note = ''
             showNoticeToast(t.doorResentToast, 'info')
             // The new code takes the place of the one before.

@@ -6,6 +6,7 @@ import { baseKey } from '../spaces'
 import { extractFriendHandleFromHref, isRooftopOwnedInviteHref, normalizeInviteHref } from './door-link'
 import type { AccountAnswer } from '../../../shared/account-client'
 import { forgetRecentEmail, loadRecentEmails, normalizeRecentEmail } from '../../../shared/recent-emails'
+import { savePendingOtp } from '../../../shared/pending-otp'
 import { emailFits, normalizeEmail } from '../../../shared/sign-in'
 import { suggestEmailTypo } from '../../../shared/email-typo'
 import { icon } from '../icons'
@@ -168,6 +169,11 @@ export function credentials(again: () => void): HTMLFormElement {
         const cd = sent.cooldownSec ?? 30
         accountState.otpSentAt = Date.now()
         accountState.otpCooldownUntil = accountState.otpSentAt + cd * 1000
+        savePendingOtp(
+          typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+          { email: to, sentAt: accountState.otpSentAt, cooldownUntil: accountState.otpCooldownUntil },
+          isStreamerMode(),
+        )
         navigationState.note = ''
         navigationState.door = 'code'
         paint()

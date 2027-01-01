@@ -278,6 +278,12 @@ impl RooftopApp {
         if self.space_creating {
             return;
         }
+        if let Some(slug) = crate::store::space_slug(&self.http.front_url, &address)
+            && slug != "hub"
+            && !self.spaces.iter().any(|s| s.slug == slug)
+        {
+            let _ = self.home_cmd_tx.send(HomeCommand::SpaceJoin(slug));
+        }
         self.leave_add_server("directory_join", cx);
         self.open_space(address);
     }

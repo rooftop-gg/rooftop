@@ -7,6 +7,7 @@ use crate::{
     theme::ThemeTokens,
     ui::{
         RooftopApp,
+        pieces::button::{Kind, text_button},
         pieces::settings::{card, card_title_icon, label, row, row_below, setting_label, soft_button},
     },
     updater::UpdateStatus,
@@ -149,6 +150,37 @@ pub(super) fn application(
                                     .text_xs()
                                     .text_color(t.c(t.green))
                                     .child(format!("{percent} %"))
+                                    .into_any_element(),
+                                UpdateStatus::Failed(_) => div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .child(
+                                        soft_button("acc-upd-retry", t)
+                                            .text_xs()
+                                            .text_color(t.c(t.t1))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.check_for_updates(true);
+                                                cx.notify();
+                                            }))
+                                            .child(w.t("Réessayer", "Retry")),
+                                    )
+                                    .child(
+                                        text_button(
+                                            "acc-upd-download-manual",
+                                            Kind::Accent,
+                                            w.t("Télécharger", "Download"),
+                                            t,
+                                        )
+                                        .aria_label(w.t("Télécharger", "Download"))
+                                        .h(px(30.))
+                                        .px_3()
+                                        .text_xs()
+                                        .on_click(|_, _, _| {
+                                            crate::os_shell::open_external("https://rooftop.gg/download");
+                                        }),
+                                    )
                                     .into_any_element(),
                                 _ => soft_button("acc-upd-check", t)
                                     .text_xs()

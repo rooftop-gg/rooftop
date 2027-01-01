@@ -376,6 +376,40 @@ export function openPlaceHostRouter(opts: PlaceHostRouterOptions) {
   /** Lookup a cached card for a remote regional slug (`<localSlug>.<subDomain>`). */
   const cachedCard = (slug: string): RemotePlaceCard | null => cardCache.get(slug.toLowerCase()) ?? null
 
+  /** Fetch and cache a remote place card via S2S `GET /api/internal/places/<localSlug>` when not yet in cache. */
+  const fetchRemoteCard = async (slug: string): Promise<RemotePlaceCard | null> => {
+    const clean = slug.trim().toLowerCase()
+    const hit = cardCache.get(clean)
+    if (hit) return hit
+    const dot = clean.indexOf('.')
+    if (dot <= 0) return null
+    const localSlug = clean.slice(0, dot)
+    const suffix = `${clean.slice(dot + 1)}.${primaryDomain}`
+    const remote = remoteEntries.find((e) => e.domain === suffix)
+    if (!remote?.apiUrl || !remote.secret) return null
+    try {
+      const res = await fetch(`${remote.apiUrl}/api/internal/places/${encodeURIComponent(localSlug)}`, {
+        headers: { authorization: `Bearer ${remote.secret}`, host: `new.${remote.domain}` },
+        signal: AbortSignal.timeout(3000),
+      })
+      if (!res.ok) return null
+      const data = await res.json().catch(() => null) as Record<string, unknown> | null
+      if (!data || typeof data.name !== 'string') return null
+      const card: RemotePlaceCard = {
+        name: data.name,
+        access: data.access === 'public' ? 'public' : 'private',
+        owner: typeof data.owner === 'string' ? data.owner : null,
+        ...(typeof data.icon === 'string' && data.icon ? { icon: data.icon } : {}),
+        ...(typeof data.banner === 'string' && data.banner ? { banner: data.banner } : {}),
+      }
+      cardCache.set(clean, card)
+      if (cardCache.size > 10_000) cardCache.clear()
+      return card
+    } catch {
+      return null
+    }
+  }
+
   return {
     primary: primaryEntry,
     remotes: remoteEntries,
@@ -385,6 +419,7 @@ export function openPlaceHostRouter(opts: PlaceHostRouterOptions) {
     remoteDirectory,
     remoteNodeStats,
     cachedCard,
+    fetchRemoteCard,
     compositeSlug,
   }
 }

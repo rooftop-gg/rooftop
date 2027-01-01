@@ -97,10 +97,51 @@ test('an answer is kept among the feedbacks with nothing of who wrote it, and no
   expect(goodbyes()).toEqual([])
   const [item, ...more] = kept()
   expect(more).toEqual([])
-  expect(item).toEqual({ at: item!.at, name: 'Goodbye', text: "My friends aren't here, Bugs\n\nToo quiet.", view: 'goodbye', version: '', size: '', platform: '', shot: '' })
+  expect(item).toMatchObject({
+    at: item!.at,
+    name: 'Goodbye',
+    text: "My friends aren't here, Bugs\n\nToo quiet.",
+    view: 'goodbye',
+    version: '',
+    size: '',
+    platform: 'web',
+    shot: '',
+  })
+  expect(item!.diagnostics).toContain('account_age_days=0')
+  expect(item!.diagnostics).toContain('spaces=0')
+  expect(item!.diagnostics).toContain('friends=0')
+  expect(item!.diagnostics).toContain('had_voice=false')
   const [alert] = alerts.filter((one) => one.url.endsWith('/feedback'))
   expect(alert!.body).toContain('Too quiet.')
   for (const said of [alert!.body, JSON.stringify(item)]) for (const who of ['LeaRose', 'lea@example.com', id]) expect(said).not.toContain(who)
+})
+
+test('goodbye attaches anonymous platform, version, and scrubbed client diagnostics while stripping all PII', async () => {
+  open()
+  const lea = await person('secret.lea@example.com', 'LeaSecret')
+  const id = (await ask('/account', undefined, lea)).body.player as string
+  const gone = await ask(
+    '/account/delete',
+    {
+      reasons: ['bugs'],
+      why: 'Audio cut out',
+      version: '3974',
+      platform: 'desktop · Windows',
+      diag: `voice: mic_open_failed for LeaSecret (secret.lea@example.com) id=${id} ip=192.168.1.42 path=C:\\Users\\LeaSecret\\AppData token=supersecret123`,
+    },
+    { ...lea, 'x-rooftop-device': JSON.stringify({ kind: 'desktop', os: 'Windows', version: '3974' }) },
+  )
+  expect([gone.status, gone.body.deleted]).toEqual([200, true])
+  const [item] = kept()
+  expect(item).toBeDefined()
+  expect(item!.version).toBe('3974')
+  expect(item!.platform).toBe('desktop · Windows')
+  expect(item!.diagnostics).toContain('mic_open_failed')
+  expect(item!.diagnostics).toContain('account_age_days=0')
+  const serialized = JSON.stringify(item)
+  for (const leaked of ['LeaSecret', 'secret.lea@example.com', id, '192.168.1.42', 'supersecret123']) {
+    expect(serialized).not.toContain(leaked)
+  }
 })
 
 test('the alert of a deletion does not say whose account it was', async () => {

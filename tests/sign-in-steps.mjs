@@ -43,6 +43,10 @@ try {
     await page.waitForSelector('#door-otp')
     check(`${at}: the logo holds still at the code`, (await logo()) === first, await logo())
     check(`${at}: the address given is on one line`, (await page.textContent('.door-given span')) === email)
+    // Reloading the tab (mobile app-switch to mail app and back) keeps the user on the 6-digit code screen.
+    await page.reload()
+    await page.waitForSelector('#door-otp')
+    check(`${at}: reload restores the pending code screen`, (await page.textContent('.door-given span')) === email)
     await page.keyboard.type('482')
     await shot('2-code')
     check(`${at}: three digits are not sent`, await page.isDisabled('#door form [type=submit]'))

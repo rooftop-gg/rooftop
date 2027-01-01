@@ -188,6 +188,17 @@ export function openAudioIncidents(options: AudioIncidentsOptions = {}) {
         }))
     },
 
+    /** Anonymous distinct audio incident kind codes recorded for an account (zero PII, detail, or handle). */
+    kindsForAccount(account: string, now = Date.now()): string[] {
+      if (!account) return []
+      pruneEntries(now)
+      const kinds = new Set<string>()
+      for (const entry of entries) {
+        if (entry.account === account && entry.kind) kinds.add(entry.kind)
+      }
+      return [...kinds]
+    },
+
     forget(account: string): void {
       if (!account) return
       for (let i = entries.length - 1; i >= 0; i -= 1) {

@@ -170,8 +170,23 @@ export function announceFeedback(host: Pick<Host, 'admin'>, saved: SavedFeedback
 }
 
 /** Why someone deleted their account, among the feedbacks: nothing says who, so forgetting the account leaves it. */
-export function keepGoodbye(host: Pick<Host, 'admin' | 'dataDir'>, text: string, publicBase: string): void {
-  const item: StoredFeedback = { at: new Date().toISOString(), name: 'Goodbye', text, view: 'goodbye', version: '', size: '', platform: '', shot: '' }
+export function keepGoodbye(
+  host: Pick<Host, 'admin' | 'dataDir'>,
+  goodbye: string | { text: string; version?: string; platform?: string; diagnostics?: string },
+  publicBase: string,
+): void {
+  const payload = typeof goodbye === 'string' ? { text: goodbye } : goodbye
+  const item: StoredFeedback = {
+    at: new Date().toISOString(),
+    name: 'Goodbye',
+    text: payload.text,
+    view: 'goodbye',
+    version: payload.version ?? '',
+    size: '',
+    platform: payload.platform ?? '',
+    shot: '',
+    ...(payload.diagnostics ? { diagnostics: payload.diagnostics.slice(0, MOST_DIAGNOSTICS) } : {}),
+  }
   keepFeedback(randomBytes(16).toString('hex'), item, { dataDir: host.dataDir, publicBase, onSaved: (saved) => announceFeedback(host, saved) })
 }
 

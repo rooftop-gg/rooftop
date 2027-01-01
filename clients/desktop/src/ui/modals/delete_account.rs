@@ -125,11 +125,15 @@ impl RooftopApp {
         self.goodbye.running = true;
         let (reasons, why) = self.goodbye.answer(self.goodbye_input.read(cx).as_str());
         let answered = !reasons.is_empty() || !why.is_empty();
+        let diag = answered.then(|| crate::diag::recent_error_lines(12, 1200));
         let http = self.http.clone();
         let lang = self.store.lang.code().to_string();
         let tx = self.async_tx.clone();
         tokio::spawn(async move {
-            let res = http.delete_account(&reasons, &why, &lang).await.map_err(|e| e.to_string());
+            let res = http
+                .delete_account_with_diag(&reasons, &why, diag.as_deref(), &lang)
+                .await
+                .map_err(|e| e.to_string());
             let _ = tx.send(AsyncResult::AccountDeleted { answered, res });
         });
         cx.notify();
