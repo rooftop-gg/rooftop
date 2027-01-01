@@ -693,6 +693,9 @@ impl Speaker {
     /// The chosen speaker is back, or the system now plays on another one.
     fn is_another_due(&mut self, out: &Output) -> bool {
         let host = cpal::default_host();
+        self.silent.forget_unplugged(Instant::now(), |name| {
+            host.output_devices().is_ok_and(|mut all| all.any(|device| device_name(&device).as_deref() == Some(name)))
+        });
         if !out.wanted.is_empty() && self.saved.is_given_up() {
             let found = find_device(host.output_devices().ok(), &out.wanted, is_generic_output_name);
             let rests = found.as_ref().and_then(|(device, _)| device_name(device));

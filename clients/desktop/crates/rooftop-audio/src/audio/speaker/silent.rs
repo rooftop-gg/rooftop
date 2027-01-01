@@ -33,6 +33,13 @@ impl SilentSpeaker {
         self.name == name && self.until.is_some_and(|until| now < until)
     }
 
+    /// Unplugged while it rests: it is as good as new once it is back.
+    pub(super) fn forget_unplugged(&mut self, now: Instant, is_plugged: impl FnOnce(&str) -> bool) {
+        if self.until.is_some_and(|until| now < until) && !is_plugged(&self.name) {
+            *self = Self::default();
+        }
+    }
+
     /// It plays again, for good.
     pub(super) fn plays(&mut self, name: &str) {
         if self.name == name {
@@ -58,6 +65,12 @@ mod tests {
         assert!(!silent.rests("USB", later));
         assert!(silent.stalled("USB", 1, later));
         assert!(silent.rests("USB", later + REST) && !silent.rests("USB", later + REST * 2));
+
+        silent.forget_unplugged(later, |_| true);
+        assert!(silent.rests("USB", later));
+        silent.forget_unplugged(later, |name| name != "USB");
+        assert!(!silent.rests("USB", later) && !silent.stalled("USB", 1, later));
+        assert!(silent.stalled("USB", 3, later));
 
         // It plays: what happened before no longer counts.
         silent.plays("Laptop");

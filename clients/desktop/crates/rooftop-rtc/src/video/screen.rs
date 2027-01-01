@@ -263,7 +263,7 @@ pub fn start_screen_capture(
             let mut away = WindowAway::default();
             let _awake = KeepAwake::acquire();
             let mut screen_off = ScreenOff::default();
-            let mut was_continuous = false;
+            let mut by_screenshots = false;
             // The last picture sent, to keep in view while the window is down or the Mac's screen is off.
             let mut last_picture: Option<I420Buffer> = None;
             let mut right_screen_checked = Instant::now();
@@ -329,7 +329,7 @@ pub fn start_screen_capture(
                         Away::Left => {
                             let why = if off { "the screen is off" } else { "the window is minimized" };
                             rooftop_core::diag::log(format!("screen capture waiting: {why}"));
-                            was_continuous = continuous.is_some();
+                            by_screenshots = off && continuous.is_none();
                             stats.source_away.store(true, Ordering::Relaxed);
                             continuous = None;
                             continuous_waiting_since = None;
@@ -338,8 +338,8 @@ pub fn start_screen_capture(
                         }
                         Away::Back => {
                             rooftop_core::diag::log("screen capture resuming: what is shared is back");
-                            // A screen read by screenshots, before it went off, has no capture to wait for.
-                            if watched_window_id.is_none() && !was_continuous {
+                            // Read by screenshots before the screen went off: there is no capture to wait for.
+                            if by_screenshots {
                                 away.settled();
                             }
                             stats.source_away.store(false, Ordering::Relaxed);
