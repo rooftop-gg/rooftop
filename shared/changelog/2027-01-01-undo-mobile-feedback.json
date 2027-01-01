@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "phones",
+      "kind": "better",
+      "fr": "Tu as cinq secondes pour annuler l’envoi d’un avis et reprendre ton brouillon.",
+      "en": "You have five seconds to cancel sending feedback and return to your draft.",
+      "es": "Tienes cinco segundos para cancelar el envío de comentarios y volver al borrador.",
+      "es-419": "Tienes cinco segundos para cancelar el envío de comentarios y volver al borrador.",
+      "pt": "Você tem cinco segundos para cancelar o envio do feedback e voltar ao rascunho.",
+      "pt-PT": "Tens cinco segundos para cancelar o envio da opinião e voltar ao rascunho.",
+      "de": "Du hast fünf Sekunden Zeit, das Senden von Feedback abzubrechen und zum Entwurf zurückzukehren.",
+      "ja": "フィードバックの送信を5秒以内にキャンセルして下書きに戻れます。",
+      "zh-CN": "你可以在五秒内取消发送反馈并返回草稿。",
+      "zh-TW": "你可以在五秒內取消傳送意見並返回草稿。",
+      "ar": "لديك خمس ثوانٍ لإلغاء إرسال الملاحظات والعودة إلى المسودة."
+    }
+  ]
+}

@@ -2,6 +2,20 @@ import XCTest
 @testable import RooftopApp
 
 final class FeedbackSubmissionTests: XCTestCase {
+    @MainActor
+    func testClosingFeedbackBeforeCountdownCannotSend() async {
+        let pending = Task { @MainActor in
+            try await FeedbackSubmission.countdown { _ in XCTFail("Already closed") }
+        }
+        pending.cancel()
+        do {
+            try await pending.value
+            XCTFail("A cancelled countdown must not reach submission")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
     func testAutoScreenshotAloneNeverEnablesSend() {
         // Untouched sheet with only an auto-captured screenshot blocks empty or 1-char sends.
         XCTAssertFalse(FeedbackSubmission.canSend(text: "", sending: false, transcribing: false, hasManualShot: false, hasMarkedShot: false, hasVideo: false))
