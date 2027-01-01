@@ -7,7 +7,7 @@ html.sober #dmdock[hidden] { display: none }
 /* Only what is drawn takes the pointer: the empty height above the windows leaves the scene clickable. */
 html.sober #dmdock > :not(.dmd-wins), html.sober #dmdock .dmd-win { pointer-events: auto }
 /* The other cards (a friend online, a room's line) step aside from the pile. */
-html.sober:has(#dmdock:not([hidden]):not(.phone)) .toaststack { inset-inline-end: 88px }
+html.sober .toaststack:has(~ #dmdock:not([hidden]):not(.phone)) { inset-inline-end: 88px }
 /* In a room, beside its text rather than over it. */
 html.sober #win.extended.inroom:not(.chanread):not(.chat-closed) #dmdock { inset-inline-end: calc(var(--room-chat-w) + 34px) }
 

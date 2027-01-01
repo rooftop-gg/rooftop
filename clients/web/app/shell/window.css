@@ -175,9 +175,11 @@
   html.sober .rvb-copy { flex: none; gap: 6px; padding: 0 10px; height: 28px; min-height: 28px; font-size: calc(12px * var(--font-scale, 1)) }
   html.sober .rvb-copy .ico { width: 13px; height: 13px }
   html.sober, html.sober #win { --shell-top: 52px }
-  html.sober:has(#win.extended:not(.login)), html.sober #win.extended:not(.login) { --shell-top: var(--rail-top-bar); --bar-h: var(--rail-top-bar); --rail-edge: calc(var(--rail-width) + 1px) }
+  /* `~ *`: what opens beside the window (a dialog, a card on the page) has them too. Never `html:has(#win…)`: every line
+     written would then have the whole page worked out again (page-wide-has.test.ts). */
+  html.sober #win.extended:not(.login), html.sober #win.extended:not(.login) ~ * { --shell-top: var(--rail-top-bar); --bar-h: var(--rail-top-bar); --rail-edge: calc(var(--rail-width) + 1px) }
   /* Beside the rail, what is under the top bar is inside a line of 1 px (column.css), as on the desktop app. */
-  html.sober:has(#win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings])), html.sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]) { --shell-top: calc(var(--rail-top-bar) + 1px) }
+  html.sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]), html.sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]) ~ * { --shell-top: calc(var(--rail-top-bar) + 1px) }
   html.sober #win.extended.has-rail:not(.login):not(.prefs):not([data-view=settings]) .bar { box-shadow: none }
   html.sober.fluid #win.compact:not(.login) .col { top: calc(var(--shell-top) + var(--safe-top, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)))); bottom: calc(36px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) }
   html.sober #win.extended.reading .talk, html.sober #win.extended.watching .screenview { left: 320px; top: 0; bottom: var(--sb-bottom, 28px); width: calc(100vw - 320px); border-radius: var(--r) 0 0 0; background: var(--s1) }

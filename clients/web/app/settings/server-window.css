@@ -136,7 +136,7 @@
     .ssm-host-acct { flex-direction: column; align-items: stretch }
     /* A phone's browser: the whole screen, the tabs in a line at the top, above the app's own bar at the bottom. */
     .ssm-back { padding: 0 }
-    body:has(#win.has-mobtabs) .ssm-back { bottom: calc(60px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) }
+    body > #win.has-mobtabs ~ .ssm-back { bottom: calc(60px + var(--safe-bottom, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) }
     .ssm-card, .ssm-card[data-tab="roles"] { flex-direction: column; width: 100%; height: 100%; border: 0; border-radius: 0 }
     .ssm-side { width: auto; padding: max(10px, env(safe-area-inset-top, 0px)) 10px 8px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--hairline) }
     .ssm-side-head { padding: 0 44px 0 0; border: 0 }

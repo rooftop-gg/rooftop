@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Sur le web, la page reste fluide quand les messages arrivent vite : chacun lui demande quatre fois moins de travail.",
+      "en": "On the web, the page stays smooth when messages come fast: each one takes it four times less work.",
+      "es": "En la web, la página sigue fluida cuando llegan muchos mensajes: cada uno le exige cuatro veces menos trabajo.",
+      "es-419": "En la web, la página sigue fluida cuando llegan muchos mensajes: cada uno le exige cuatro veces menos trabajo.",
+      "pt": "Na web, a página continua fluida quando chegam muitas mensagens: cada uma exige quatro vezes menos trabalho.",
+      "pt-PT": "Na web, a página mantém-se fluida quando chegam muitas mensagens: cada uma exige quatro vezes menos trabalho.",
+      "de": "Im Web bleibt die Seite flüssig, wenn viele Nachrichten kommen: Jede macht ihr viermal weniger Arbeit.",
+      "ja": "Web版で、メッセージが次々に届いてもページが滑らかなままになりました。1件あたりの処理は4分の1です。",
+      "zh-CN": "在网页版中，消息接连到来时页面依然流畅：每条消息所需的处理量减少到四分之一。",
+      "zh-TW": "在網頁版中，訊息接連到來時頁面依然流暢：每則訊息所需的處理量減少到四分之一。",
+      "ar": "على الويب، تبقى الصفحة سلسة عندما تصل الرسائل بسرعة: كل رسالة تتطلب منها عملًا أقل بأربع مرات."
+    }
+  ]
+}
