@@ -11,7 +11,7 @@
   "features": "android-jni",
   "locked": true,
   "sha256": {
-    "arm64-v8a/librooftop_crypto.so": "ffc53c39e3a51501f84719e214c92117c2c14814c0b1aa9adcc8ad617843b9c5",
-    "x86_64/librooftop_crypto.so": "2f3fd6d11b00030897474dc39b565a9d27006b83375030ad272bbda8f628647c"
+    "arm64-v8a/librooftop_crypto.so": "35643298952a8512aeb66a293f853b7760d171ce58b2d5d7bda5c4d13f3a8de7",
+    "x86_64/librooftop_crypto.so": "6036960fe90aac2d9ddcab5c85df550c548e64ad8692484273ae0d35d78a99e4"
   }
 }

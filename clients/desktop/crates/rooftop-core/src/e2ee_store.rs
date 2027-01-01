@@ -782,14 +782,13 @@ impl NativeE2eeManager {
         map
     }
 
-    /// The conversations that still hold a device `owner_id` has left behind, with its credential when it was installed
-    /// again. An error when one of them holds a device the log never had.
+    /// The conversations that still hold a device `owner_id` has left behind, with its credential. An error when one of them holds a device the log never had.
     fn audit_active_groups_against_kt(
         &self,
         owner_id: &str,
         verified_devices: &BTreeMap<String, String>,
         leaves: &[KtLogLeaf],
-    ) -> Result<Vec<(String, Option<String>)>, String> {
+    ) -> Result<Vec<(String, String)>, String> {
         let own_cred = self.client.own_credential();
         let mut outdated = Vec::new();
         for scope in self.client.group_scopes() {
@@ -802,8 +801,7 @@ impl NativeE2eeManager {
                 }
                 match kt_member(leaves, verified_devices, &dev.device_id, &dev.signature_key_b64) {
                     KtMember::Current => {}
-                    KtMember::Replaced => outdated.push((scope.clone(), Some(dev.credential.clone()))),
-                    KtMember::Revoked => outdated.push((scope.clone(), None)),
+                    KtMember::Replaced | KtMember::Revoked => outdated.push((scope.clone(), dev.credential.clone())),
                     KtMember::Unknown => {
                         return Err(format!(
                             "MLS group leaf {owner_id}/{} was never in the Key Transparency log",
@@ -817,8 +815,8 @@ impl NativeE2eeManager {
     }
 
     /// Asks for the devices of the conversations that hold one left behind: the answer takes it out.
-    fn take_out_outdated(&mut self, outdated: Vec<(String, Option<String>)>, out: &mut E2eeStepOutcome) {
-        for (scope, replaced) in outdated {
+    fn take_out_outdated(&mut self, outdated: Vec<(String, String)>, out: &mut E2eeStepOutcome) {
+        for (scope, cred) in outdated {
             if self.inflight_commit.contains_key(&scope) || self.pending_devices_by_scope.contains_key(&scope) {
                 continue;
             }
@@ -827,9 +825,8 @@ impl NativeE2eeManager {
             else {
                 continue;
             };
-            if let Some(cred) = replaced {
-                self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
-            }
+            // No message leaves for this conversation until then.
+            self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
             if !Self::is_inflight(&mut self.inflight_fetch, &scope) {
                 self.inflight_fetch.insert(scope.clone(), Instant::now());
                 out.outbound_ops.push(E2eeClientOp::FetchDevices { scope, target });
@@ -3014,6 +3011,24 @@ impl NativeE2eeManager {
         }
 
         let snap = self.client.snapshot(&scope).ok();
+        // Installed again: its old key goes out now, even when the new one has no KeyPackage to come back with yet.
+        // Otherwise the next message would still be readable with the old key.
+        let replaced: HashSet<String> = snap
+            .iter()
+            .flat_map(|s| &s.devices)
+            .filter(|d| {
+                d.credential != self.client.own_credential()
+                    && self
+                        .kt_verified_keys
+                        .get(&d.account_id)
+                        .and_then(|m| m.get(&d.device_id))
+                        .is_some_and(|key| *key != d.signature_key_b64)
+            })
+            .map(|d| d.credential.clone())
+            .collect();
+        if !replaced.is_empty() {
+            self.rejoin_creds.entry(scope.clone()).or_default().extend(replaced.iter().cloned());
+        }
         let current_creds: HashSet<String> = snap
             .map(|s| s.devices.into_iter().map(|d| d.credential).collect())
             .unwrap_or_default();
@@ -3064,7 +3079,7 @@ impl NativeE2eeManager {
                     .filter(|c| {
                         c.as_str() != self.client.own_credential()
                             && current_creds.contains(*c)
-                            && creds_with_fresh_kp.contains(*c)
+                            && (creds_with_fresh_kp.contains(*c) || replaced.contains(*c))
                     })
                     .cloned()
                     .collect()
@@ -4673,6 +4688,32 @@ mod tests {
             assert_eq!(mgr.kt_status("acc-b").unwrap().verified, known);
             let asks = told.outbound_ops.iter().any(|op| matches!(op, E2eeClientOp::FetchDevices { .. }));
             assert_eq!(asks, known, "the old one is on its way out");
+            if known {
+                // It goes out even when the new one has no KeyPackage yet.
+                let listed = mgr.handle_server_op(E2eeServerOp::Devices {
+                    scope: scope.clone(),
+                    target: "acc-b".into(),
+                    group_epoch: Some(1),
+                    events: vec![],
+                    has_more: false,
+                    devices: vec![crate::e2ee::E2eeDeviceBundle {
+                        owner_id: "acc-b".into(),
+                        device_id: "phone".into(),
+                        identity_pub: "NEW".into(),
+                        key_package: None,
+                        remaining_kps: 0,
+                    }],
+                });
+                let removed: Vec<_> = listed
+                    .outbound_ops
+                    .iter()
+                    .filter_map(|op| match op {
+                        E2eeClientOp::Commit { removed_credentials, .. } => Some(removed_credentials.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(removed, [vec![encode_device_credential("acc-b", "phone")]]);
+            }
             mgr.wipe_on_logout();
             let _ = fs::remove_dir_all(&tmp);
         }

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { canonicalDmConvKey, dmMlsScope, encodeDeviceCredential, type E2eeClientOp } from '../../../../shared/e2ee'
 import type { HomeClient } from '../../../../shared/home'
 import { device, friends, FRONT, hosting } from '../../../../server/home/tests/kit'
-import { DmE2eeController } from './dm-e2ee'
+import { DmE2eeController, ktMember } from './dm-e2ee'
 import { LocalDecryptedSearchIndex } from './local-search'
 import { ensureVoiceCryptoWasm } from './voice-mls'
 import { encryptAttachment, WasmMessagingMlsClient } from './wasm/rooftop_crypto'
@@ -744,5 +744,63 @@ test('a friend who installed the app again is no tampering, a key the log never 
   expect(inside.auditActiveGroupsAgainstKt('acc-b', { phone: 'NEW' }, [published('OLD'), published('NEW')])).toBeNull()
   // The old one is on its way out of the conversation.
   expect([...inside.rejoinCredsByScope.get('dm')!]).toEqual([cred])
-  expect(inside.auditActiveGroupsAgainstKt('acc-b', { phone: 'NEW' }, [published('NEW')])).toContain('does not match')
+  expect(inside.auditActiveGroupsAgainstKt('acc-b', { phone: 'NEW' }, [published('NEW')])).toContain('was never in')
+  // Gone from the log is fine, never there is not, even with no key of today to compare with.
+  expect(inside.auditActiveGroupsAgainstKt('acc-b', {}, [published('OLD')])).toBeNull()
+  expect(inside.auditActiveGroupsAgainstKt('acc-b', {}, [])).toContain('was never in')
+  // This device, before the log has it.
+  inside.client = { ownCredential: cred }
+  expect(inside.auditActiveGroupsAgainstKt('acc-b', {}, [])).toBeNull()
+})
+
+test('ktMember tells a key of today, an older one, a gone one and one the log never had', () => {
+  const leaves = [
+    { event: 'publish', deviceId: 'phone', identityPub: 'OLD' },
+    { event: 'publish', deviceId: 'phone', identityPub: 'NEW' },
+    { event: 'publish', deviceId: 'laptop', identityPub: 'GONE' },
+    { event: 'revoke', deviceId: 'laptop', identityPub: 'GONE' },
+  ]
+  const active = { phone: 'NEW' }
+  expect(ktMember(leaves, active, 'phone', 'NEW')).toBe('current')
+  expect(ktMember(leaves, active, 'phone', 'OLD')).toBe('replaced')
+  expect(ktMember(leaves, active, 'laptop', 'GONE')).toBe('revoked')
+  expect(ktMember(leaves, active, 'phone', 'GONE')).toBe('unknown')
+  expect(ktMember(leaves, active, 'laptop', 'NEW')).toBe('unknown')
+})
+
+test('an app installed again loses its old key before the next message, even with no KeyPackage yet', async () => {
+  const ctrl = new DmE2eeController({ origin: `http://${FRONT}`, ownerId: 'acc-a', withVault: false, sendE2ee: () => true })
+  const cred = encodeDeviceCredential('acc-b', 'phone')
+  const own = encodeDeviceCredential('acc-a', 'web')
+  let members = [own, cred]
+  const removed: string[][] = []
+  Object.assign(ctrl as unknown as Record<string, unknown>, {
+    start: async () => undefined,
+    deviceId: 'web',
+    client: {
+      ownCredential: own,
+      hasGroup: () => true,
+      hasPendingCommit: () => false,
+      stageSyncDevicesJson: (_scope: string, _add: string, remove: string) => JSON.stringify({
+        commit: {
+          expected_epoch: 1, commit_b64: '', welcome_b64: null, added_credentials: [], removed_credentials: JSON.parse(remove),
+        },
+      }),
+    },
+    snapshot: () => ({ epoch: 1, devices: members, deviceKeys: { [own]: 'OWN', [cred]: 'OLD' } }),
+    requestOp: async () => ({
+      op: 'devices', scope: 'dm', groupEpoch: 1, events: [], hasMore: false,
+      devices: [{ ownerId: 'acc-b', deviceId: 'phone', identityPub: 'NEW', remainingKps: 0 }],
+    }),
+    verifyOwnerKt: async () => ({ status: 'verified', verifiedDevices: { phone: 'NEW' } }),
+    applyStoredEvents: async () => undefined,
+    recordKnownDevices: () => undefined,
+    submitCommit: async (_scope: string, _target: string, commit: { removedCredentials: string[] }) => {
+      removed.push(commit.removedCredentials)
+      members = members.filter((c) => !commit.removedCredentials.includes(c))
+      return 'ok'
+    },
+  })
+  expect(await ctrl.ensureSession('dm', 'acc-b', { requireE2ee: true })).toBe('ready')
+  expect(removed).toEqual([[cred]])
 })

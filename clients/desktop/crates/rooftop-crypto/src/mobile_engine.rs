@@ -1222,14 +1222,13 @@ impl MobileE2eeEngine {
             .cloned()
     }
 
-    /// The conversations that still hold a device `owner_id` has left behind, with its credential when it was installed
-    /// again. An error when one of them holds a device the log never had.
+    /// The conversations that still hold a device `owner_id` has left behind, with its credential. An error when one of them holds a device the log never had.
     fn audit_active_groups_against_kt(
         &self,
         owner_id: &str,
         verified_devices: &BTreeMap<String, String>,
         leaves: &[KtLogLeaf],
-    ) -> Result<Vec<(String, Option<String>)>, String> {
+    ) -> Result<Vec<(String, String)>, String> {
         let own_cred = self.client.own_credential();
         let mut outdated = Vec::new();
         for scope in self.client.group_scopes() {
@@ -1242,8 +1241,7 @@ impl MobileE2eeEngine {
                 }
                 match kt_member(leaves, verified_devices, &dev.device_id, &dev.signature_key_b64) {
                     KtMember::Current => {}
-                    KtMember::Replaced => outdated.push((scope.clone(), Some(dev.credential.clone()))),
-                    KtMember::Revoked => outdated.push((scope.clone(), None)),
+                    KtMember::Replaced | KtMember::Revoked => outdated.push((scope.clone(), dev.credential.clone())),
                     KtMember::Unknown => {
                         return Err(format!(
                             "MLS group leaf {owner_id}/{} was never in the Key Transparency log",
@@ -1257,17 +1255,16 @@ impl MobileE2eeEngine {
     }
 
     /// Asks for the devices of the conversations that hold one left behind: the answer takes it out.
-    fn take_out_outdated(&mut self, outdated: Vec<(String, Option<String>)>, out: &mut MobileStepOutcome) {
-        for (scope, replaced) in outdated {
+    fn take_out_outdated(&mut self, outdated: Vec<(String, String)>, out: &mut MobileStepOutcome) {
+        for (scope, cred) in outdated {
             if self.inflight_commit.contains_key(&scope) || self.pending_devices_by_scope.contains_key(&scope) {
                 continue;
             }
             let Some(target) = target_from_scope(&scope, &self.owner_id) else {
                 continue;
             };
-            if let Some(cred) = replaced {
-                self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
-            }
+            // No message leaves for this conversation until then.
+            self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
             if !Self::is_inflight(&mut self.inflight_fetch, &scope) {
                 self.inflight_fetch.insert(scope.clone(), Instant::now());
                 out.outbound_ops.push(json!({ "op": "fetch_devices", "scope": scope, "target": target }));
@@ -1524,6 +1521,22 @@ impl MobileE2eeEngine {
             .iter()
             .map(|d| encode_device_credential(&d.account_id, &d.device_id))
             .collect();
+        // Installed again: its old key goes out now, even when the new one has no KeyPackage to come back with yet.
+        // Otherwise the next message would still be readable with the old key.
+        let replaced: HashSet<String> = snap
+            .devices
+            .iter()
+            .filter(|d| {
+                d.credential != self.client.own_credential()
+                    && self
+                        .verified_pub_for(&d.account_id, &d.device_id)
+                        .is_some_and(|key| key != d.signature_key_b64)
+            })
+            .map(|d| d.credential.clone())
+            .collect();
+        if !replaced.is_empty() {
+            self.rejoin_creds.entry(scope.to_string()).or_default().extend(replaced.iter().cloned());
+        }
         let desired_creds: HashSet<String> = devices
             .iter()
             .map(|d| encode_device_credential(&d.owner_id, &d.device_id))
@@ -1544,7 +1557,7 @@ impl MobileE2eeEngine {
             for cred in rejoins {
                 if current_creds.contains(cred)
                     && cred != self.client.own_credential()
-                    && creds_with_fresh_kp.contains(cred)
+                    && (creds_with_fresh_kp.contains(cred) || replaced.contains(cred))
                     && !to_remove.contains(cred)
                 {
                     to_remove.push(cred.clone());
@@ -3927,6 +3940,24 @@ mod tests {
             assert!(engine.kt_verified["acc-b"].verified);
             // The old phone is on its way out: the devices of the conversation are asked for.
             assert_eq!(names(&told.outbound_ops), ["fetch_devices"]);
+            // It goes out before the next message, even with no KeyPackage yet for the new one.
+            assert!(bob.write(&mut engine, "n-2").ready_sends.is_empty());
+            let listed = json!({
+                "op": "devices", "scope": bob.scope, "target": "acc-b", "groupEpoch": 1, "events": [],
+                "devices": [{
+                    "ownerId": "acc-b", "deviceId": device_id, "identityPub": again.identity_pub_b64(),
+                    "keyPackage": null, "remainingKps": 0,
+                }],
+            });
+            let evicts = engine.handle_server_op(&listed.to_string()).unwrap();
+            assert!(evicts.ready_sends.is_empty());
+            assert_eq!(names(&evicts.outbound_ops), ["commit"]);
+            let old = encode_device_credential("acc-b", "native-bob");
+            assert_eq!(evicts.outbound_ops[0]["removedCredentials"], json!([old]));
+            let ack = json!({ "op": "commit_ack", "scope": bob.scope, "target": "acc-b", "epoch": 2 });
+            let acked = engine.handle_server_op(&ack.to_string()).unwrap();
+            assert_eq!(acked.ready_sends.len(), 1);
+            assert!(engine.client.snapshot(&bob.scope).unwrap().devices.iter().all(|d| d.credential != old));
         }
 
         // A device the log never held is still told.

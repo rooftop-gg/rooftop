@@ -459,6 +459,25 @@ interface PendingWaiter<T extends E2eeServerOp['op']> {
   timer: ReturnType<typeof setTimeout>
 }
 
+type KtDeviceLeaf = { event: string; deviceId: string; identityPub: string }
+
+/**
+ * What a conversation holds of a device, next to what the log says of it (`kt_member` in `kt.rs`): its key of today, one
+ * it had before the app was installed again, one of a device that is gone, or a key the log never had for it.
+ * `leaves` and `active` come from the same verified proof.
+ */
+export function ktMember(
+  leaves: readonly KtDeviceLeaf[],
+  active: Record<string, string>,
+  deviceId: string,
+  key: string,
+): 'current' | 'replaced' | 'revoked' | 'unknown' {
+  const now = active[deviceId]
+  if (now === key) return 'current'
+  if (!leaves.some((l) => l.event === 'publish' && l.deviceId === deviceId && l.identityPub === key)) return 'unknown'
+  return now ? 'replaced' : 'revoked'
+}
+
 export class DmE2eeController {
   private readonly transport: DmE2eeTransport
   private readonly stateDbName: string
@@ -618,7 +637,7 @@ export class DmE2eeController {
   private auditActiveGroupsAgainstKt(
     ownerId: string,
     verifiedDevices: Record<string, string>,
-    leaves: ReadonlyArray<{ event: string; deviceId: string; identityPub: string }>,
+    leaves: readonly KtDeviceLeaf[],
   ): string | null {
     if (!this.client) return null
     const prefix = `${new TextEncoder().encode(ownerId).length}:${ownerId}:`
@@ -626,23 +645,19 @@ export class DmE2eeController {
       const snap = this.snapshot(scope)
       if (!snap) continue
       for (const [cred, sigKey] of Object.entries(snap.deviceKeys)) {
-        if (!cred.startsWith(prefix)) continue
+        if (!cred.startsWith(prefix) || cred === this.client.ownCredential) continue
         const rest = cred.slice(prefix.length)
         const colonIdx = rest.indexOf(':')
         const devId = colonIdx > 0 ? rest.slice(colonIdx + 1) : ''
         if (!devId) continue
-        const ktPub = verifiedDevices[devId]
-        // Only flag key substitution when KT still has an active key for `devId` that disagrees
-        // with the MLS leaf; a revoked device (`!ktPub`) is about to be evicted by `staleCreds`.
-        if (ktPub && ktPub !== sigKey) {
-          // Installed again: the log had the old key too, and the next sync takes it out. Only a key it never had was
-          // slipped in.
-          if (leaves.some((l) => l.event === 'publish' && l.deviceId === devId && l.identityPub === sigKey)) {
-            const rejoining = this.rejoinCredsByScope.get(scope) ?? new Set<string>()
-            this.rejoinCredsByScope.set(scope, rejoining.add(cred))
-            continue
-          }
-          return `MLS group leaf key for ${ownerId}/${devId} does not match Key Transparency log`
+        const member = ktMember(leaves, verifiedDevices, devId, sigKey)
+        if (member === 'unknown') {
+          return `MLS group leaf ${ownerId}/${devId} was never in the Key Transparency log`
+        }
+        // The next sync takes it out. A revoked one leaves the same way, through `staleCreds`.
+        if (member === 'replaced') {
+          const rejoining = this.rejoinCredsByScope.get(scope) ?? new Set<string>()
+          this.rejoinCredsByScope.set(scope, rejoining.add(cred))
         }
       }
     }
@@ -1526,16 +1541,20 @@ export class DmE2eeController {
             .filter((d) => Boolean(d.keyPackage))
             .map((d) => encodeDeviceCredential(d.ownerId, d.deviceId)),
         )
-        // Only evict an existing leaf for rejoin when the server still confirms a pending rejoin
+        // Installed again: its old key goes out now, even when the new one has no KeyPackage to come back with yet.
+        // Otherwise the next message would still be readable with the old key.
+        const replaced = devResp.devices
+          .filter((d) => {
+            const key = snap?.deviceKeys[encodeDeviceCredential(d.ownerId, d.deviceId)]
+            const verifiedPub = verifiedPubByOwnerDev.get(`${d.ownerId}:${d.deviceId}`)
+            return Boolean(key && verifiedPub && key !== verifiedPub)
+          })
+          .map((d) => encodeDeviceCredential(d.ownerId, d.deviceId))
+        // Only evict any other leaf for rejoin when the server still confirms a pending rejoin
         // (by serving a fresh KeyPackage); if an earlier commit already added this device, skip eviction.
-        const rejoinToRemove = rejoinSet
-          ? [...rejoinSet].filter(
-              (cred) =>
-                cred !== this.client!.ownCredential
-                && currentCreds.has(cred)
-                && credsWithFreshKp.has(cred),
-            )
-          : []
+        const rejoinToRemove = [
+          ...new Set([...replaced, ...[...(rejoinSet ?? [])].filter((cred) => credsWithFreshKp.has(cred))]),
+        ].filter((cred) => cred !== this.client!.ownCredential && currentCreds.has(cred))
 
         const missingDevices = devResp.devices
           .filter((d): d is E2eeDeviceBundle & { keyPackage: string } => {
