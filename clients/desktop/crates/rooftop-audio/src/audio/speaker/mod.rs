@@ -3,6 +3,7 @@
 mod blocks;
 mod fallback;
 mod health;
+mod silent;
 
 use cpal::{
     BufferSize, SampleFormat, SupportedStreamConfig, SupportedStreamConfigRange,
@@ -19,13 +20,14 @@ use crate::audio::{
     device::{
         device_name, find_device, name::is_generic_output_name, resolve_default_output_device,
         saved::SavedDevice,
-        stream::{self, Heartbeat, best_config, format_rank, is_xrun, linux_block},
+        stream::{self, Heartbeat, best_config, format_rank, is_rerouted, is_xrun, linux_block},
     },
     shared::AudioShared,
 };
 use blocks::SpeakerBlocks;
 use fallback::find_working_fallback_output_device;
 use health::{OutputHealthTracker, PlayoutLog};
+use silent::SilentSpeaker;
 
 /// Handle for the always-on output playback thread; guarantees clean WASAPI/CoreAudio
 /// stream teardown (`IAudioClient::Stop` + drop) before process exit.
@@ -226,6 +228,7 @@ struct Speaker {
     open_fails: u32,
     last_open_err: String,
     stalls: u32,
+    silent: SilentSpeaker,
     retry_ms: u64,
     woke_from_idle: bool,
 }
@@ -243,6 +246,7 @@ impl Speaker {
             open_fails: 0,
             last_open_err: String::new(),
             stalls: 0,
+            silent: SilentSpeaker::default(),
             retry_ms: SPEAKER_RETRY_MIN_MS,
             woke_from_idle: false,
         }
@@ -329,6 +333,13 @@ impl Speaker {
         };
 
         let name = device_name(&device).unwrap_or_else(|| "default".to_string());
+        if self.silent.rests(&name, Instant::now())
+            && let Some((device, other, default_config)) =
+                find_working_fallback_output_device(&host, &name)
+        {
+            rooftop_core::diag::log(format!("speaker '{name}' stays silent, playing on '{other}'"));
+            return Some(Output { device, name: other, default_config, wanted, is_saved: false });
+        }
         let fallback_threshold = if is_exclusive_or_invalidated_output_error(&self.last_open_err) {
             2
         } else {
@@ -542,6 +553,9 @@ impl Speaker {
                 return;
             }
             rooftop_core::diag::log(format!("speaker stream error: {err}"));
+            if is_rerouted(&err) {
+                return;
+            }
             if failed.fail() {
                 let alerts = health
                     .lock()
@@ -599,6 +613,7 @@ impl Speaker {
                 recent_tick_jump_ms = None;
                 if *heard && beat.age_ms() > 10_000 {
                     self.stalls = 0;
+                    self.silent.plays(&out.name);
                     self.retry_ms = SPEAKER_RETRY_MIN_MS;
                 }
             }
@@ -620,7 +635,7 @@ impl Speaker {
                 if let Some(jump_ms) = wake_ms {
                     self.on_system_wake(jump_ms);
                 } else {
-                    self.on_stall(ms);
+                    self.on_stall(&out.name, ms);
                 }
                 return WatchExit::Stalled;
             }
@@ -659,7 +674,7 @@ impl Speaker {
 
     /// Attempt one clean silent reopen on a single transient stall (sleep/wake, HDMI/USB
     /// renegotiation) before escalating telemetry/incidents.
-    fn on_stall(&mut self, ms: u64) {
+    fn on_stall(&mut self, name: &str, ms: u64) {
         self.stalls = self.stalls.saturating_add(1);
         rooftop_core::diag::log(format!(
             "speaker stream stalled ({ms}ms, streak={}), reopening",
@@ -670,6 +685,9 @@ impl Speaker {
             let reopened = self.health.lock().record_error_reopen(Instant::now(), &reason);
             self.alert([("output_stream_error", reason)].into_iter().chain(reopened));
         }
+        if self.silent.stalled(name, self.stalls, Instant::now()) {
+            self.stalls = 0;
+        }
     }
 
     /// The chosen speaker is back, or the system now plays on another one.
@@ -677,7 +695,9 @@ impl Speaker {
         let host = cpal::default_host();
         if !out.wanted.is_empty() && self.saved.is_given_up() {
             let found = find_device(host.output_devices().ok(), &out.wanted, is_generic_output_name);
-            if self.saved.should_return(Instant::now(), found.is_some()) {
+            let rests = found.as_ref().and_then(|(device, _)| device_name(device));
+            let rests = rests.is_some_and(|name| self.silent.rests(&name, Instant::now()));
+            if !rests && self.saved.should_return(Instant::now(), found.is_some()) {
                 rooftop_core::diag::log(format!("saved speaker '{}' available again, switching back", out.wanted));
                 self.force_default_buf = false;
                 return true;
@@ -688,6 +708,7 @@ impl Speaker {
             && follows_system
             && let Some(default) = resolve_default_output_device(&host)
             && let Some(name) = device_name(&default).filter(|n| !n.is_empty() && *n != out.name)
+            && !self.silent.rests(&name, Instant::now())
             && default.default_output_config().is_ok()
         {
             rooftop_core::diag::log(format!(

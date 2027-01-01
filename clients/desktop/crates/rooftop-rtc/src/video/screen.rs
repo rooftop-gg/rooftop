@@ -18,6 +18,7 @@ use super::pace::WinTimerResolutionGuard;
 #[cfg(target_os = "linux")]
 use super::wayland::{WaylandPortalSession, run_linux_wayland_portal_capture};
 use super::{
+    awake::{KeepAwake, ScreenOff},
     away::{Away, WindowAway, paused_picture, waiting_picture},
     desktop_capture,
     pace::{CaptureBeat, FrameTimer},
@@ -260,7 +261,10 @@ pub fn start_screen_capture(
             let mut monitor_recovery = MonitorCaptureRecovery::new();
             let mut last_alive_check = Instant::now();
             let mut away = WindowAway::default();
-            // The last picture sent of a window, to keep in view while the window is down.
+            let _awake = KeepAwake::acquire();
+            let mut screen_off = ScreenOff::default();
+            let mut was_continuous = false;
+            // The last picture sent, to keep in view while the window is down or the Mac's screen is off.
             let mut last_picture: Option<I420Buffer> = None;
             let mut right_screen_checked = Instant::now();
             let mut right_screen_height: u32 = 0;
@@ -317,13 +321,15 @@ pub fn start_screen_capture(
                         }
                     }
                 }
-                if let Some(wid) = watched_window_id {
-                    match away.step(is_target_window_minimized(wid), Instant::now()) {
+                if !synthetic {
+                    let now = Instant::now();
+                    let off = screen_off.is_off(now);
+                    match away.step(off || watched_window_id.is_some_and(is_target_window_minimized), now) {
                         Away::Here | Away::Down => {}
                         Away::Left => {
-                            rooftop_core::diag::log(format!(
-                                "screen capture waiting: target window {wid} is minimized"
-                            ));
+                            let why = if off { "the screen is off" } else { "the window is minimized" };
+                            rooftop_core::diag::log(format!("screen capture waiting: {why}"));
+                            was_continuous = continuous.is_some();
                             stats.source_away.store(true, Ordering::Relaxed);
                             continuous = None;
                             continuous_waiting_since = None;
@@ -331,9 +337,11 @@ pub fn start_screen_capture(
                             last_picture = Some(last_picture.as_ref().map_or_else(waiting_picture, paused_picture));
                         }
                         Away::Back => {
-                            rooftop_core::diag::log(format!(
-                                "screen capture resuming: target window {wid} is back"
-                            ));
+                            rooftop_core::diag::log("screen capture resuming: what is shared is back");
+                            // A screen read by screenshots, before it went off, has no capture to wait for.
+                            if watched_window_id.is_none() && !was_continuous {
+                                away.settled();
+                            }
                             stats.source_away.store(false, Ordering::Relaxed);
                             continuous_frames = 0;
                             beat.restart(Instant::now());
@@ -458,8 +466,10 @@ pub fn start_screen_capture(
                             }
                         }
                         desktop_capture::Grab::Permanent => {
-                            // The window went down between two looks: the next turn waits for it.
-                            if watched_window_id.is_some_and(is_target_window_minimized) {
+                            // It went away between two looks: the next turn waits for it.
+                            if watched_window_id.is_some_and(is_target_window_minimized)
+                                || screen_off.is_off_now()
+                            {
                                 continue;
                             }
                             if away.coming_back(tick_start) {
@@ -712,7 +722,7 @@ pub fn start_screen_capture(
                     }
                 }
 
-                if watched_window_id.is_some() {
+                if watched_window_id.is_some() || cfg!(target_os = "macos") {
                     last_picture = Some(vf.buffer);
                 }
 
