@@ -31,8 +31,9 @@ fn loot_rail_icon_hides_when_idle_after_campaign_cutoff() {
     let after = EARLY_26_CUTOFF_MS + 1_000;
     assert!(has_active_loot_campaign(before));
     assert!(!has_active_loot_campaign(after));
-    assert!(should_show_loot_rail_icon(0, false, before));
-    assert!(!should_show_loot_rail_icon(0, false, after));
-    assert!(should_show_loot_rail_icon(1, false, after));
-    assert!(should_show_loot_rail_icon(0, true, after));
+    assert!(should_show_loot_rail_icon(0, 0, false, before));
+    assert!(!should_show_loot_rail_icon(0, 0, false, after));
+    assert!(should_show_loot_rail_icon(1, 0, false, after));
+    assert!(should_show_loot_rail_icon(0, 1, false, after), "a badge owner keeps the way to their badges");
+    assert!(should_show_loot_rail_icon(0, 0, true, after));
 }

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web",
+      "kind": "fixed",
+      "fr": "Le bouton de tes badges est de retour dans la barre de gauche si tu en possèdes au moins un.",
+      "en": "The button to your badges is back in the left bar if you own at least one.",
+      "es": "El botón de tus insignias vuelve a la barra izquierda si tienes al menos una.",
+      "es-419": "El botón de tus insignias vuelve a la barra izquierda si tienes al menos una.",
+      "pt": "O botão dos seus badges voltou à barra da esquerda se você tiver pelo menos um.",
+      "pt-PT": "O botão dos teus badges voltou à barra da esquerda se tiveres pelo menos um.",
+      "de": "Der Button zu deinen Abzeichen ist zurück in der linken Leiste, wenn du mindestens eines besitzt.",
+      "ja": "バッジを1つ以上持っている場合、左のバーにバッジのボタンが再び表示されます。",
+      "zh-CN": "只要拥有至少一枚徽章，左侧栏就会重新显示徽章按钮。",
+      "zh-TW": "只要擁有至少一枚徽章，左側欄就會重新顯示徽章按鈕。",
+      "ar": "عاد زر شاراتك إلى الشريط الأيسر إذا كنت تملك شارة واحدة على الأقل."
+    }
+  ]
+}

@@ -136,11 +136,11 @@ export function hasActiveLootCampaign(nowMs = Date.now()): boolean {
 
 /**
  * Whether the Loot & Inventory shortcut appears in the left space rail.
- * Once no campaign is active, the icon stays hidden unless the user has an unopened crate
- * or already opened the Loot view (always reachable from Profile -> Loot & Inventory).
+ * Once no campaign is active, the icon stays hidden for someone with nothing in there. Whoever
+ * owns a badge keeps it: on desktop it is the only way to see, equip or hide that badge.
  */
-export function shouldShowLootRailIcon(unopenedCount: number, isOpen: boolean, nowMs = Date.now()): boolean {
-  return isOpen || unopenedCount > 0 || hasActiveLootCampaign(nowMs)
+export function shouldShowLootRailIcon(unopenedCount: number, ownedBadges: number, isOpen: boolean, nowMs = Date.now()): boolean {
+  return isOpen || unopenedCount > 0 || ownedBadges > 0 || hasActiveLootCampaign(nowMs)
 }
 
 export interface TogetherMoment {
