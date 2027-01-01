@@ -28,7 +28,7 @@ export interface UploadQuotaOptions {
   maxBytes24h?: number
   maxBytes30d?: number
   maxIpBytes24h?: number
-  /** Optional resolver for the server's configured max file size so self-hosted caps > 500 MiB scale rolling budgets cleanly. */
+  /** Optional resolver for the server's configured max file size so self-hosted caps > 1100 MiB scale rolling budgets cleanly. */
   getMaxFileBytes?: () => number
   /** Optional persistent reader returning bytes uploaded by `member` in the last 30 days (survives restarts). */
   readUsed30d?: (member: string, sinceMs: number) => number

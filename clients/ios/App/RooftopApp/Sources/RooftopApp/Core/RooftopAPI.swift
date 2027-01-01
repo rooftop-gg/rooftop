@@ -816,7 +816,7 @@ public final class RooftopAPI: @unchecked Sendable {
         }
     }
 
-    /// Streams a public file straight from a local disk URL to R2 via presigned PUT / resumable 8 MiB multipart (up to 500 MiB).
+    /// Streams a public file straight from a local disk URL to R2 via presigned PUT / resumable 8 MiB multipart (up to 1100 MiB).
     public func uploadFile(
         baseURL: String,
         isHome: Bool,

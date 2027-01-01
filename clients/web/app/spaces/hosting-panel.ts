@@ -638,7 +638,7 @@ export function buildHostingHealthTab(again: () => void): HTMLElement[] {
   )
   healthCard.append(stats)
 
-  // Upload limit card (self-hosted configurable per-file limit, default 500 MB)
+  // Upload limit card (self-hosted configurable per-file limit, default 1.1 GB)
   syncDrafts(snap, false)
   const currentLimitMb = snap.uploadLimit?.maxMb ?? UPLOAD_LIMIT_DEFAULT_MB
   const uploadCard = el('section', 'ssm-host-card')
@@ -655,8 +655,8 @@ export function buildHostingHealthTab(again: () => void): HTMLElement[] {
     )),
   )
   const presets = el('div', 'ssm-host-acts')
-  for (const presetMb of [100, 500, 1024, 2048]) {
-    const pBtn = el('button', `ssm-host-btn sm${Number(state.uploadLimitMbDraft) === presetMb ? ' primary' : ''}`, presetMb >= 1024 ? `${presetMb / 1024} GB` : `${presetMb} MB`)
+  for (const presetMb of [100, 500, UPLOAD_LIMIT_DEFAULT_MB, 2048]) {
+    const pBtn = el('button', `ssm-host-btn sm${Number(state.uploadLimitMbDraft) === presetMb ? ' primary' : ''}`, presetMb >= 1024 ? `${Math.round(presetMb / 102.4) / 10} GB` : `${presetMb} MB`)
     pBtn.type = 'button'
     pBtn.addEventListener('click', () => {
       state.uploadLimitMbDraft = String(presetMb)

@@ -381,7 +381,7 @@ test('direct public upload rejects spoofed EXE/HTML and active-JS PDFs fail-clos
   }
 })
 
-test('unified 500 MiB public limits, custom server limits, resumable multipart upload, local-disk multipart, and abort', async () => {
+test('unified 1100 MiB public limits, custom server limits, resumable multipart upload, local-disk multipart, and abort', async () => {
   const { createServer } = await import('node:net')
   const { scanLargeZipFromRanges, scanStreamWithClamd, verifyLargeVideoContainer } = await import('./scan')
   const { UPLOAD_E2EE_MAX, UPLOAD_MAX, UPLOAD_PART_SIZE } = await import('../../shared/protocol')
@@ -477,7 +477,7 @@ test('unified 500 MiB public limits, custom server limits, resumable multipart u
     answer: (status: number, body: unknown) => Response.json(body, { status }),
   }
 
-  // 1. Uniform 500 MiB limit for ALL public file types (including ZIP/PDF/audio/3D) from day one.
+  // 1. Uniform 1100 MiB limit for ALL public file types (including ZIP/PDF/audio/3D) from day one.
   const bigZipOk = await handleDirectUpload(new Request(preUrl.toString(), {
     method: 'POST',
     body: JSON.stringify({ size: 250 * 1024 * 1024, name: 'pack.zip', contentType: 'application/zip', multipart: true }),

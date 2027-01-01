@@ -16,7 +16,7 @@ afterAll(() => {
   for (const d of tempDirs) rmSync(d, { recursive: true, force: true })
 })
 
-test('uploadLimitService parses bounds, honors admin > env > 500 MiB default, and persists in SQLite', () => {
+test('uploadLimitService parses bounds, honors admin > env > 1100 MiB default, and persists in SQLite', () => {
   expect(parseUploadLimitMb('500')).toBe(500)
   expect(parseUploadLimitMb(1)).toBe(1)
   expect(parseUploadLimitMb(10_240)).toBe(10_240)
@@ -30,7 +30,7 @@ test('uploadLimitService parses bounds, honors admin > env > 500 MiB default, an
   tempDirs.push(dir)
   const store = openStore(dir)
 
-  // Default 500 MiB
+  // Default 1100 MiB
   const svcDef = openUploadLimitService(store, '')
   expect(svcDef.status()).toEqual({ maxMb: UPLOAD_LIMIT_DEFAULT_MB, maxBytes: UPLOAD_MAX, source: 'default' })
 
@@ -40,12 +40,12 @@ test('uploadLimitService parses bounds, honors admin > env > 500 MiB default, an
 
   // Admin save overrides env and survives reopen
   expect(svcEnv.save({ maxMb: 0 })).toEqual({ ok: false, error: 'invalid_upload_limit' })
-  expect(svcEnv.save({ maxMb: 1024 })).toEqual({
+  expect(svcEnv.save({ maxMb: 2048 })).toEqual({
     ok: true,
-    status: { maxMb: 1024, maxBytes: 1024 * 1024 * 1024, source: 'admin' },
+    status: { maxMb: 2048, maxBytes: 2048 * 1024 * 1024, source: 'admin' },
   })
   const svcReopened = openUploadLimitService(store, '2048')
-  expect(svcReopened.status()).toEqual({ maxMb: 1024, maxBytes: 1024 * 1024 * 1024, source: 'admin' })
+  expect(svcReopened.status()).toEqual({ maxMb: 2048, maxBytes: 2048 * 1024 * 1024, source: 'admin' })
 
   // Clear falls back to env
   expect(svcReopened.clear()).toEqual({ maxMb: 2048, maxBytes: 2048 * 1024 * 1024, source: 'env' })
@@ -77,13 +77,13 @@ test('standalone self-hosted VPS updates upload limit live via /api/server/hosti
         body: JSON.stringify({ maxMb: 200 }),
       })).status).toBe(403)
 
-      // 1. Default /api/info & /api/server/hosting both report 500 MiB.
+      // 1. Default /api/info & /api/server/hosting both report 1100 MiB.
       const info1 = await (await fetch(`${base}/api/info`)).json() as ServerInfo
-      expect(info1.uploadMaxBytes).toBe(500 * 1024 * 1024)
+      expect(info1.uploadMaxBytes).toBe(UPLOAD_MAX)
       const snap1 = await (await fetch(`${base}/api/server/hosting`, { headers: ownerHeaders })).json() as HostingSnapshot
-      expect(snap1.uploadLimit).toEqual({ maxMb: 500, maxBytes: 500 * 1024 * 1024, source: 'default' })
+      expect(snap1.uploadLimit).toEqual({ maxMb: UPLOAD_LIMIT_DEFAULT_MB, maxBytes: UPLOAD_MAX, source: 'default' })
 
-      // 2. Owner raises the self-hosted limit to 1024 MiB live; /api/info updates immediately.
+      // 2. Owner raises the self-hosted limit to 2048 MiB live; /api/info updates immediately.
       const badRes = await fetch(`${base}/api/server/hosting/upload-limit`, {
         method: 'POST',
         headers: ownerHeaders,
@@ -94,15 +94,15 @@ test('standalone self-hosted VPS updates upload limit live via /api/server/hosti
       const saveRes = await fetch(`${base}/api/server/hosting/upload-limit`, {
         method: 'POST',
         headers: ownerHeaders,
-        body: JSON.stringify({ maxMb: 1024 }),
+        body: JSON.stringify({ maxMb: 2048 }),
       })
       expect(saveRes.status).toBe(200)
       expect(await saveRes.json()).toEqual({
         ok: true,
-        uploadLimit: { maxMb: 1024, maxBytes: 1024 * 1024 * 1024, source: 'admin' },
+        uploadLimit: { maxMb: 2048, maxBytes: 2048 * 1024 * 1024, source: 'admin' },
       })
       const info2 = await (await fetch(`${base}/api/info`)).json() as ServerInfo
-      expect(info2.uploadMaxBytes).toBe(1024 * 1024 * 1024)
+      expect(info2.uploadMaxBytes).toBe(2048 * 1024 * 1024)
 
       const uploadToken = memberWelcome.upload!
 

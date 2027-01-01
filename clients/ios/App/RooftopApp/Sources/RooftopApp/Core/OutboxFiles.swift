@@ -58,7 +58,7 @@ final class OutboxFiles {
         }
     }
 
-    /// Keeps a large public file (>= 16 MiB, up to 500 MiB) on disk without loading it into RAM.
+    /// Keeps a large public file (>= 16 MiB, up to 1100 MiB) on disk without loading it into RAM.
     /// Uses atomic `moveItem` first (zero double disk copy), falling back to `copyItem`.
     func keepFile(from sourceURL: URL, as id: String) -> Bool {
         guard let folder else { return false }

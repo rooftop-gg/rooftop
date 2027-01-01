@@ -1,12 +1,12 @@
 /** Files sent in a message: what may be sent, how big, how it is named and shown. */
 
-/** Default max file size per attachment on hosted & self-hosted servers (500 MiB). */
-export const UPLOAD_MAX = 500 * 1024 * 1024
+/** Default max file size per attachment on hosted & self-hosted servers (1100 MiB, 1.1 GB). */
+export const UPLOAD_MAX = 1100 * 1024 * 1024
 
 /** Bounds (in MiB) for operator-configured per-file upload limits on self-hosted servers (`ROOFTOP_UPLOAD_MAX_MB`). */
 export const UPLOAD_LIMIT_MIN_MB = 1
 export const UPLOAD_LIMIT_MAX_MB = 10_240
-export const UPLOAD_LIMIT_DEFAULT_MB = 500
+export const UPLOAD_LIMIT_DEFAULT_MB = 1100
 
 /** Max size for one-shot client-side AES-256-GCM encrypted attachments (prevents browser/mobile OOM). */
 export const UPLOAD_E2EE_MAX = 100 * 1024 * 1024
@@ -20,12 +20,14 @@ export const UPLOAD_POST_MAX = 100 * 1024 * 1024
 /** Files above this size negotiate resumable 8 MiB multipart uploads (both direct-to-R2 and local-disk self-hosted). */
 export const UPLOAD_MULTIPART_THRESHOLD = 16 * 1024 * 1024
 
-/** Resumable multipart part size (8 MiB >= S3/R2 5 MiB minimum; 500 MiB = 63 parts). */
+/** Resumable multipart part size (8 MiB >= S3/R2 5 MiB minimum; 1100 MiB = 138 parts). */
 export const UPLOAD_PART_SIZE = 8 * 1024 * 1024
 
-export const UPLOAD_MEMBER_BYTES_10M = 600 * 1024 * 1024
+/** One file at the limit, with room for a few small ones around it. */
+export const UPLOAD_MEMBER_BYTES_10M = 1200 * 1024 * 1024
 
-export const UPLOAD_MEMBER_BYTES_24H = 2 * 1024 * 1024 * 1024
+/** Two files at the limit in a day; the 30-day budget below is what bounds storage. */
+export const UPLOAD_MEMBER_BYTES_24H = 3 * 1024 * 1024 * 1024
 
 export const UPLOAD_MEMBER_BYTES_30D = 10 * 1024 * 1024 * 1024
 
@@ -38,7 +40,7 @@ export const FILE_NAME_MAX = 120
 export const FILE_ALT_MAX = 1000
 
 /** Effective per-file byte limit enforced by server and clients:
- * - Public files (all types, from day one): `serverMaxBytes` (default 500 MiB; operator-configurable on self-hosted).
+ * - Public files (all types, from day one): `serverMaxBytes` (default 1100 MiB; operator-configurable on self-hosted).
  * - Encrypted E2EE files: capped at `min(serverMaxBytes, 100 MiB)` for one-shot AES-256-GCM memory safety.
  * - Single-request non-multipart POST fallback: capped at `min(serverMaxBytes, 100 MiB)` (larger files use 8 MiB multipart).
  */

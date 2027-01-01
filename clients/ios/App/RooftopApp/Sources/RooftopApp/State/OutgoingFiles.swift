@@ -25,7 +25,7 @@ final class OutgoingFiles: ObservableObject {
             self.byteCount = Int64(data.count)
         }
 
-        /// Copies a file on disk without loading up to 500 MiB into RAM.
+        /// Copies a file on disk without loading up to 1100 MiB into RAM.
         init(copyingFileAt sourceURL: URL, ext: String = "") throws {
             let suffix = ext.isEmpty ? "" : ".\(ext)"
             let dest = FileManager.default.temporaryDirectory.appendingPathComponent("rooftop-out-\(UUID().uuidString)\(suffix)")

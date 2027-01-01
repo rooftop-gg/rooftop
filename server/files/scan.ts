@@ -1358,7 +1358,7 @@ const LARGE_ZIP_MAX_CD_BYTES = 16 * 1024 * 1024
 
 /**
  * Inspect a large (> 100 MiB) ZIP/Office archive strictly from bounded byte ranges (tail EOCD +
- * Central Directory slice, <= 16 MiB RAM) so 500 MiB+ archives never spike server memory while
+ * Central Directory slice, <= 16 MiB RAM) so 1100 MiB+ archives never spike server memory while
  * still blocking encrypted entries, path traversal, Office macros, executables/scripts, and ZIP bombs.
  */
 export async function scanLargeZipFromRanges(

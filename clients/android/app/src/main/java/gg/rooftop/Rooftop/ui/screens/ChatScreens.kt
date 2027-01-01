@@ -2575,7 +2575,7 @@ private fun ChatScaffoldBody(
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(strings.photosAndVideos, color = p.t1, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             Text(
-                                text = if (isFr) "Jusqu'à 10 médias · Vidéos jusqu'à 500 Mo" else "Up to 10 items · Videos up to 500 MB",
+                                text = if (isFr) "Jusqu'à 10 médias · Vidéos jusqu'à 1,1 Go" else "Up to 10 items · Videos up to 1.1 GB",
                                 color = p.t3,
                                 fontSize = 12.sp,
                             )

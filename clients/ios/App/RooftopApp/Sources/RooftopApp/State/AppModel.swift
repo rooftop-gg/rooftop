@@ -3868,7 +3868,7 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// Effective per-file upload cap for public files on the active server (default 500 MiB; operator-configurable on self-hosted).
+    /// Effective per-file upload cap for public files on the active server (default 1100 MiB; operator-configurable on self-hosted).
     var activeUploadLimitBytes: Int64 {
         if let configured = serverInfo.uploadMaxBytes, configured > 0 {
             return configured
@@ -3876,7 +3876,7 @@ public final class AppModel: ObservableObject {
         return Int64(RooftopConfig.uploadMaxBytes)
     }
 
-    /// Disk-backed file preparation (unified server limit for all public files; default 500 MiB): never buffers large files in RAM.
+    /// Disk-backed file preparation (unified server limit for all public files; default 1100 MiB): never buffers large files in RAM.
     func sendableFile(_ url: URL, name: String, mimeType: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (kept: OutgoingFiles.Kept, name: String, mimeType: String) {
         let isVideo = mimeType.hasPrefix("video/")
         let isImage = mimeType.hasPrefix("image/")

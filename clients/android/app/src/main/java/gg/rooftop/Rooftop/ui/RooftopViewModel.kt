@@ -3986,7 +3986,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         return runCatching { work.await() }.getOrElse { if (it is CancellationException) currentCoroutineContext().ensureActive(); false }
     }
 
-    /** Disk-backed preparation for large public files (>= 16 MiB, up to 500 MiB): zero 500 MiB RAM allocation. */
+    /** Disk-backed preparation for large public files (>= 16 MiB, up to 1100 MiB): zero 1100 MiB RAM allocation. */
     private suspend fun preparedDiskFile(item: OutgoingFile): Pair<OutgoingFile, File>? {
         val account = _ui.value.meAccountId
         val resolver = getApplication<Application>().contentResolver

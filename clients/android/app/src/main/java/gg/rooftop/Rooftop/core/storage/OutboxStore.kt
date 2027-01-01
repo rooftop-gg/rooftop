@@ -45,7 +45,7 @@ class OutboxStore(private val root: File, private val keyOf: (account: String) -
         inMemory[localId] ?: runCatching { read(account, localId) }.getOrNull()
     }
 
-    /** Keeps a large public file (>= 16 MiB, up to 500 MiB) on disk without loading it into RAM. */
+    /** Keeps a large public file (>= 16 MiB, up to 1100 MiB) on disk without loading it into RAM. */
     suspend fun keepRawFile(account: String, localId: String, populate: (File) -> Unit): File? = io {
         runCatching {
             val dir = folder(account).apply { mkdirs() }

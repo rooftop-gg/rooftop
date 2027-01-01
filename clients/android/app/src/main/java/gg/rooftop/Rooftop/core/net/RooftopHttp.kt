@@ -968,8 +968,8 @@ class RooftopHttp(
     }
 
     /**
-     * Streams a large public file straight from disk to R2 via presigned PUT / resumable 8 MiB multipart (up to 500 MiB),
-     * never loading 500 MiB into RAM. Falls back cleanly to disk-streamed POST on self-hosted servers (<= 100 MiB).
+     * Streams a large public file straight from disk to R2 via presigned PUT / resumable 8 MiB multipart (up to 1100 MiB),
+     * never loading 1100 MiB into RAM. Falls back cleanly to disk-streamed POST on self-hosted servers (<= 100 MiB).
      */
     suspend fun uploadFileFromFile(
         baseUrl: String,

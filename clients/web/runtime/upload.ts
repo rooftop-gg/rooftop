@@ -85,7 +85,7 @@ interface PresignGrant {
 /**
  * Posts the file, again when the server could not check it. For large non-image public files
  * (>= 256 KB: videos, audio, archives, docs), negotiates a direct-to-object-storage presigned PUT
- * (or resumable multipart upload >= 16 MiB, up to 500 MiB) so heavy media uploads hit the nearest
+ * (or resumable multipart upload >= 16 MiB, up to 1100 MiB) so heavy media uploads hit the nearest
  * edge PoP instead of crossing to the origin VPS, falling back cleanly to POST on self-hosted servers.
  */
 export const sendFile = (

@@ -48,7 +48,7 @@ data class OutgoingFile(
     val height: Int = 0,
     /** Its bytes, ready to leave, are kept: what it was picked from is not needed any more. */
     val kept: Boolean = false,
-    /** Large public file (>= 16 MiB) kept as a raw disk file in OutboxStore to avoid 500 MiB RAM allocation. */
+    /** Large public file (>= 16 MiB) kept as a raw disk file in OutboxStore to avoid 1100 MiB RAM allocation. */
     val keptRaw: Boolean = false,
     val uploaded: FileRef? = null,
     /** What opens it, when it went up encrypted. */

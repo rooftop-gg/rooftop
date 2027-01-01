@@ -4,13 +4,13 @@ use super::*;
 /// Files per message, as the server keeps them (`shared/protocol/files.ts` `FILES_MAX`).
 pub const MAX_STAGED_FILES: usize = 10;
 
-/// Default server upload limit matching `shared/protocol/files.ts` (`UPLOAD_MAX = 500 MiB`).
-pub const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024;
+/// Default server upload limit matching `shared/protocol/files.ts` (`UPLOAD_MAX = 1100 MiB`).
+pub const MAX_UPLOAD_BYTES: u64 = 1100 * 1024 * 1024;
 
 /// Single-request POST / one-shot E2EE cap matching `shared/protocol/files.ts` (`UPLOAD_E2EE_MAX = 100 MiB`).
 pub const MAX_STANDARD_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
 
-/// Above this size, keep files on disk and stream 8 MiB slices straight to R2 instead of holding 500 MiB in RAM.
+/// Above this size, keep files on disk and stream 8 MiB slices straight to R2 instead of holding 1100 MiB in RAM.
 pub const DISK_STREAM_THRESHOLD_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -242,7 +242,7 @@ pub fn prepare_staged_attachments_from_paths_with_limit(
             continue;
         }
         let spoiler = crate::protocol::is_spoiler_filename(&raw_name);
-        // Large non-image files (>= 16 MiB, up to 500 MiB) stay disk-backed and stream directly to R2.
+        // Large non-image files (>= 16 MiB, up to 1100 MiB) stay disk-backed and stream directly to R2.
         if !is_image && len >= DISK_STREAM_THRESHOLD_BYTES {
             let (thumb, width, height, duration_sec) = if is_video {
                 probe_local_video_thumb(path)
