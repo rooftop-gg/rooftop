@@ -1012,43 +1012,41 @@ public final class PlaceSocketManager: @unchecked Sendable {
         var oneShotInvite = invite
         var newPasses = PlaceRefusal.NewPasses()
         while !Task.isCancelled {
-            // Never request or send a rooftop.gg account pass to a third-party self-hosted server,
-            // and never open an unauthenticated guest WebSocket to a first-party hosted server.
-            let safeUseAccountPass = useAccountPass && RooftopConfig.isTrustedRooftopHost(handle.serverURL, frontURL: api.frontURL)
+            // A hosted server takes a pass of the rooftop.gg account. One that someone runs themselves takes a pass of its own
+            // accounts, made from the session kept for it: neither ever sees the other's.
+            let trusted = useAccountPass && RooftopConfig.isTrustedRooftopHost(handle.serverURL, frontURL: api.frontURL)
+            let ownSession = trusted ? nil : api.selfHost.cookie(for: handle.serverURL)
             let pass: String?
-            if safeUseAccountPass {
-                guard api.store.hasSessionCookie else {
-                    handle.markRefused()
-                    stateLock.lock()
-                    warmConns.removeAll { $0 === handle }
-                    stateLock.unlock()
-                    continuation.yield(.refused(serverURL: handle.serverURL, reason: PlaceRefusal.session))
-                    return
-                }
-                do {
+            do {
+                if trusted {
+                    guard api.store.hasSessionCookie else { return turnAway(handle, PlaceRefusal.session) }
                     pass = try await api.getPass(for: handle.serverURL)
-                } catch RooftopAPIError.unauthorized {
-                    handle.markRefused()
-                    stateLock.lock()
-                    warmConns.removeAll { $0 === handle }
-                    stateLock.unlock()
-                    continuation.yield(.refused(serverURL: handle.serverURL, reason: PlaceRefusal.session))
-                    return
-                } catch {
-                    if absence.failed(at: ProcessInfo.processInfo.systemUptime) {
-                        api.reportError(whereTag: "place_pass", error: error, context: "place_ws_pass")
-                    }
-                    continuation.yield(.status(serverURL: handle.serverURL, connected: false, detail: "Reconnecting…"))
-                    let woken = await handle.reconnectWaiter.pause(tries: tries)
-                    tries = woken ? 0 : tries + 1
-                    continue
+                } else if let ownSession {
+                    pass = try await api.selfHost.pass(for: handle.serverURL, cookie: ownSession, lang: api.store.effectiveLang.rawValue)
+                } else {
+                    pass = nil
                 }
-            } else {
-                pass = nil
+            } catch RooftopAPIError.unauthorized {
+                return turnAway(handle, PlaceRefusal.session)
+            } catch let no as SelfHostRefusal where no.endsSession {
+                if Task.isCancelled { return }
+                // Signed in again meanwhile: that session is tried before the person is asked for anything.
+                if api.selfHost.cookie(for: handle.serverURL) != ownSession { continue }
+                return turnAway(handle, PlaceRefusal.identity)
+            } catch {
+                if Task.isCancelled { return }
+                // Never a hello without the pass one should have: a network cut would read as a session that ended.
+                if absence.failed(at: ProcessInfo.processInfo.systemUptime), trusted {
+                    api.reportError(whereTag: "place_pass", error: error, context: "place_ws_pass")
+                }
+                continuation.yield(.status(serverURL: handle.serverURL, connected: false, detail: "Reconnecting…"))
+                let woken = await handle.reconnectWaiter.pause(tries: tries)
+                tries = woken ? 0 : tries + 1
+                continue
             }
             let url = RooftopConfig.placeWebSocketURL(serverBase: handle.serverURL)
             var req = URLRequest(url: url)
-            req.setValue(safeUseAccountPass ? api.siteURL : handle.serverURL, forHTTPHeaderField: "Origin")
+            req.setValue(trusted ? api.siteURL : handle.serverURL, forHTTPHeaderField: "Origin")
             req.setValue("RooftopIOS/\(RooftopConfig.appVersionString)", forHTTPHeaderField: "User-Agent")
 
             continuation.yield(.status(serverURL: handle.serverURL, connected: false, detail: "Connecting…"))
@@ -1085,7 +1083,7 @@ public final class PlaceSocketManager: @unchecked Sendable {
                     @unknown default: data = nil
                     }
                     guard let data else { continue }
-                    if safeUseAccountPass, !welcomed, PlaceRefusal.isIdentity(data), let pace = newPasses.next() {
+                    if pass != nil, !welcomed, PlaceRefusal.isIdentity(data), let pace = newPasses.next() {
                         api.store.invalidatePass(for: RooftopConfig.audience(of: handle.serverURL))
                         newPassIn = pace
                         break
@@ -1093,12 +1091,12 @@ public final class PlaceSocketManager: @unchecked Sendable {
                     let outcome = handleFrame(
                         data,
                         handle: handle,
-                        displayName: displayName,
+                        displayName: api.selfHost.name(for: handle.serverURL) ?? displayName,
                         invite: oneShotInvite,
                         password: password,
                         admin: oneShotAdmin,
                         accountPass: pass,
-                        trustedRooftop: safeUseAccountPass,
+                        trustedRooftop: trusted,
                         rejoin: wantRejoin
                     )
                     if outcome.welcomed {
@@ -1150,6 +1148,15 @@ public final class PlaceSocketManager: @unchecked Sendable {
             let woken = await handle.reconnectWaiter.pause(tries: newPassIn ?? tries)
             tries = woken ? 0 : tries + 1
         }
+    }
+
+    /// This connection is over: what it lacks is not something a new try would bring.
+    private func turnAway(_ handle: ConnectionHandle, _ reason: String) {
+        handle.markRefused()
+        stateLock.lock()
+        warmConns.removeAll { $0 === handle }
+        stateLock.unlock()
+        continuation.yield(.refused(serverURL: handle.serverURL, reason: reason))
     }
 
     private func handleFrame(

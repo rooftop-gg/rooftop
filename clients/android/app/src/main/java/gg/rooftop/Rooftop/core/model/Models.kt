@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonObject
 const val ROOFTOP_PROTOCOL = 2
 const val SUPPORT_BOT_ID = "sys-rooftop-support"
 const val MESSAGE_MAX_LEN = 4000
-const val UPLOAD_MAX_BYTES = 500L * 1024L * 1024L
+const val UPLOAD_MAX_BYTES = 1100L * 1024L * 1024L
 const val UPLOAD_STANDARD_MAX_BYTES = 100L * 1024L * 1024L
 const val UPLOAD_MULTIPART_THRESHOLD = 16L * 1024L * 1024L
 
@@ -778,7 +778,7 @@ data class ServerInfo(
     val regions: List<VoiceRegion> = emptyList(),
     /** True only on single self-hosted VPS instances (`!hosted && !adminExtension`). */
     val standalone: Boolean = false,
-    /** Effective max bytes allowed per uploaded public file on this server (default 500 MiB). */
+    /** Effective max bytes allowed per uploaded public file on this server (default 1100 MiB). */
     val uploadMaxBytes: Long? = null,
 )
 

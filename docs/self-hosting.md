@@ -162,7 +162,7 @@ Every login method is configurable live in **Server settings → Self-hosted VPS
 | --- | --- |
 | **Web (Browser)** | Direct: open `https://chat.example.com` (served directly by your container, zero calls to `rooftop.gg`) |
 | **Desktop (Windows, macOS, Linux)** | Native: paste `https://chat.example.com` (or your invite / `#owner=` link) in **Add a server** (`+`) to pin it directly in the left rail with isolated local credentials |
-| **Mobile (iOS, Android)** | Native: paste `https://chat.example.com` (or your invite / `#owner=` link) in **Add a server** (`+`) to pin it in the server rail with isolated credentials, or open it in your mobile browser |
+| **Mobile (iOS, Android)** | Native: paste `https://chat.example.com` (or your invite / `#owner=` link) in **Add a server** (`+`) to pin it in the server rail with isolated credentials. With no rooftop.gg account, tap **Self-hosted server only?** on the sign-in page. Or open it in your mobile browser |
 
 **Current self-hosted caveats to know upfront:**
 - **Mobile background push notifications (APNs / FCM):** official App Store / Play Store builds register push tokens with Rooftop's managed push gateway, so standalone self-hosted servers do not yet send native iOS/Android background push notifications while the mobile app is suspended (in-app notifications and desktop notifications work normally).
@@ -223,7 +223,7 @@ Everything stays self-contained unless you opt in via `.env` (every variable bel
 
 - `ROOFTOP_KLIPY_KEY`: enables GIF search via KLIPY on `/api/gifs` (button is hidden when unset).
 - `ROOFTOP_TRANSLATE_URL` + `ROOFTOP_TRANSLATE_KEY`: enables message translation (works with any OpenAI-compatible endpoint, including local Ollama/vLLM).
-- `ROOFTOP_UPLOAD_MAX_MB`: optional per-file upload size limit in MB (`1` to `10240`, default `500`; also editable live inside **Server settings**). Large files (`>= 16 MiB`) upload in resumable 8 MiB chunks straight to disk with minimal RAM usage.
+- `ROOFTOP_UPLOAD_MAX_MB`: optional per-file upload size limit in MB (`1` to `10240`, default `1100`; also editable live inside **Server settings**). Large files (`>= 16 MiB`) upload in resumable 8 MiB chunks straight to disk with minimal RAM usage.
 - `ROOFTOP_CLAMD`: optional ClamAV daemon (`host:port` or Unix socket path) to scan uploaded non-E2EE files before storing them.
 - `ROOFTOP_MEDIA_IP`: explicit public IPv4 for LiveKit (recommended behind cloud NAT and disables LiveKit STUN auto-discovery).
 - `ROOFTOP_METRICS_MODE=off`: disables local `usage.db` aggregate counters completely.

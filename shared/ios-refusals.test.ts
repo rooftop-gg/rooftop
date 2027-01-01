@@ -21,7 +21,8 @@ test('the iPhone says a refusal with the words of the web, never the raw code', 
     if (code !== 'password') expect([line![1], line![2]]).toEqual([fr.get(code), en.get(code)])
     expect(table).toContain(`"${line![2]}": .init(`)
   }
-  expect(read(`${APP}State/AppModel.swift`)).toContain('PlaceRefusal.text(lower, l10n: l10n) ?? reason')
+  expect(read(`${APP}State/AppModel.swift`)).toContain('PlaceRefusal.text(lower, l10n: l10n) ?? l10n.t("Connexion refusée par le serveur.", "Connection refused by server.")')
+  expect(table).toContain('"Connection refused by server.": .init(')
 })
 
 test('a pass turned away is thrown out and asked again a few times, then the refusal is told', () => {

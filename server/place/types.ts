@@ -365,7 +365,7 @@ export interface Given {
   onArrived?: (account: string, name: string) => void
   /** True when this account has platform staff inspection permission (`users.view`). */
   isStaff?: (account: string) => boolean
-  /** Hot-reloadable max bytes allowed per uploaded public file on this server (default 500 MiB). */
+  /** Hot-reloadable max bytes allowed per uploaded public file on this server (default 1100 MiB). */
   getUploadMaxBytes?: () => number
   /** True when this account is a Platform Owner (`owner` in admin_roles): full owner rights in every shared hub room. */
   isPlatformOwner?: (account: string) => boolean

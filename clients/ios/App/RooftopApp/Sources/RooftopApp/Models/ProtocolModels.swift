@@ -25,7 +25,7 @@ public enum RooftopConfig {
     public static let voiceMlsSuite = "mls-xwing-sframe-v1"
     public static let sframeRatchetSalt = "LKFrameEncryptionKey"
     public static let sframeKeyRingSize: UInt32 = 16
-    public static let uploadMaxBytes = 500 * 1024 * 1024
+    public static let uploadMaxBytes = 1100 * 1024 * 1024
     public static let uploadStandardMaxBytes = 100 * 1024 * 1024
     public static let uploadMultipartThreshold = 16 * 1024 * 1024
     public static let uploadPartSize = 8 * 1024 * 1024
@@ -417,7 +417,7 @@ public struct ServerInfo: Codable, Equatable, Sendable {
     public var regions: [VoiceRegion]?
     /// True only on single self-hosted VPS instances (`!hosted && !adminExtension`).
     public var standalone: Bool?
-    /// Effective max bytes allowed per uploaded public file on this server (default 500 MiB).
+    /// Effective max bytes allowed per uploaded public file on this server (default 1100 MiB).
     public var uploadMaxBytes: Int64?
 
     public init(name: String = "Rooftop", about: String? = nil, icon: String? = nil, standalone: Bool? = nil) {

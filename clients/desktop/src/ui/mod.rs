@@ -1,5 +1,7 @@
 /// Silent grace period before showing "Connecting…" in the status bar while a cached server switch syncs.
 pub(in crate::ui) const CONNECTING_UI_GRACE_MS: u64 = 1200;
+/// A server update is over in seconds: shorter than this, a cut is not shown.
+pub(in crate::ui) const SHORT_CUT_SECS: u64 = 8;
 
 pub mod a11y;
 pub mod ambiance;

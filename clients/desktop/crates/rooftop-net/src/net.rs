@@ -853,6 +853,7 @@ fn spawn_connection(
         let mut want_rejoin = rejoin;
         let mut attempt: u32 = 0;
         let mut absence = crate::ws::Absence::default();
+        let mut held = HeldActions::default();
         loop {
             if !use_account_pass {
                 if let Some(ref cookie) = local_cookie {
@@ -957,6 +958,7 @@ fn spawn_connection(
                 &mut out_rx,
                 &tx,
                 &mut welcomed,
+                &mut held,
             )
             .await
             {
@@ -1013,6 +1015,7 @@ fn spawn_connection(
                     _ = &mut sleep => break,
                     msg = out_rx.recv() => {
                         let Some(m) = msg else { return };
+                        let Some(m) = held.keep(m, std::time::Instant::now()) else { continue };
                         if !matches!(m, ClientMessage::Ping | ClientMessage::Typing { .. }) {
                             let _ = tx.send(NetEvent::Status {
                                 server_url: Some(server_url.clone()),
@@ -1033,6 +1036,44 @@ enum NetConnOutcome {
     Disconnected(String),
 }
 
+/// What someone did while the server was away for a few seconds (an update): it goes once the server is back, as messages do
+/// (`outbox.rs`). Only what means the same a moment later, and not what was done longer ago (the same rule on the web,
+/// `held-actions.ts`, and on Android, `HeldActions.kt`).
+#[derive(Default)]
+struct HeldActions(Vec<(std::time::Instant, ClientMessage)>);
+
+impl HeldActions {
+    const FOR: Duration = Duration::from_secs(15);
+    const MOST: usize = 48;
+
+    /// Keeps the action, or gives it back when it is not one that waits.
+    fn keep(&mut self, action: ClientMessage, now: std::time::Instant) -> Option<ClientMessage> {
+        if !matches!(
+            action,
+            ClientMessage::React { .. }
+                | ClientMessage::Unsay { .. }
+                | ClientMessage::Edit { .. }
+                | ClientMessage::Read { .. }
+                | ClientMessage::Readall
+        ) {
+            return Some(action);
+        }
+        if self.0.len() >= Self::MOST {
+            self.0.remove(0);
+        }
+        self.0.push((now, action));
+        None
+    }
+
+    fn take(&mut self, now: std::time::Instant) -> Vec<ClientMessage> {
+        std::mem::take(&mut self.0)
+            .into_iter()
+            .filter(|(at, _)| now.saturating_duration_since(*at) < Self::FOR)
+            .map(|(_, action)| action)
+            .collect()
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_connection(
     server_base: &str,
@@ -1047,6 +1088,7 @@ async fn run_connection(
     out_rx: &mut mpsc::UnboundedReceiver<ClientMessage>,
     evt_tx: &Emitter,
     welcomed: &mut bool,
+    held: &mut HeldActions,
 ) -> Result<NetConnOutcome> {
     let url = ws_url(server_base);
     let _ = evt_tx.send(NetEvent::Status {
@@ -1084,6 +1126,9 @@ async fn run_connection(
                 let Some(outbound) = outbound else {
                     return Ok(NetConnOutcome::Refused);
                 };
+                // Before its welcome the server listens to nothing but the hello.
+                let outbound = if *welcomed { Some(outbound) } else { held.keep(outbound, std::time::Instant::now()) };
+                let Some(outbound) = outbound else { continue };
                 let raw = serde_json::to_string(&outbound)?;
                 sink.send(WsMessage::Text(raw.into())).await?;
             }
@@ -1155,6 +1200,9 @@ async fn run_connection(
                                 let _ = sink.send(WsMessage::Text(r#"{"t":"ping"}"#.into())).await;
                                 if !viewing.load(std::sync::atomic::Ordering::Relaxed) {
                                     let _ = sink.send(WsMessage::Text(r#"{"t":"viewing","on":false}"#.into())).await;
+                                }
+                                for action in held.take(std::time::Instant::now()) {
+                                    sink.send(WsMessage::Text(serde_json::to_string(&action)?.into())).await?;
                                 }
                             }
                             ServerMessage::Media { channel, url, token, e2ee_suite } => {
@@ -1525,6 +1573,72 @@ mod tests {
         drop(out_tx);
         assert!(matches!(out_rx.recv().await, Some(ClientMessage::Voice { state: None, .. })));
         assert!(out_rx.recv().await.is_none());
+    }
+
+    #[test]
+    fn what_was_done_too_long_ago_is_forgotten_and_the_list_is_bounded() {
+        let t0 = std::time::Instant::now();
+        let mut held = HeldActions::default();
+        assert!(held.keep(ClientMessage::Ping, t0).is_some());
+        assert!(held.keep(ClientMessage::Voice { state: None, resume: false }, t0).is_some());
+        assert!(held.keep(ClientMessage::Unsay { message: 1 }, t0).is_none());
+        assert!(held.keep(ClientMessage::Unsay { message: 2 }, t0 + Duration::from_secs(14)).is_none());
+        let due = held.take(t0 + Duration::from_secs(16));
+        assert!(matches!(due.as_slice(), [ClientMessage::Unsay { message: 2 }]));
+        for message in 0..100 {
+            held.keep(ClientMessage::Unsay { message }, t0);
+        }
+        assert_eq!(held.take(t0).len(), HeldActions::MOST);
+    }
+
+    /// A reaction given while the server was away, and another before its welcome: both after the hello, once, in order.
+    #[tokio::test]
+    async fn net_loopback_what_was_done_during_a_cut_goes_after_the_welcome() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (out_tx, mut out_rx) = mpsc::unbounded_channel();
+        let (tx, _events) = mpsc::unbounded_channel();
+        let react = |message| ClientMessage::React { message, emoji: "x".into() };
+        let mut held = HeldActions::default();
+        assert!(held.keep(react(1), std::time::Instant::now()).is_none());
+        out_tx.send(react(2)).unwrap();
+        let server = async {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let info = serde_json::json!({ "app": "rooftop", "protocol": 2, "name": "Rooftop", "password": false });
+            // Long enough for what waits to go too early, if it did.
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            ws.send(WsMessage::Text(serde_json::json!({ "t": "challenge", "nonce": "n", "info": info }).to_string().into())).await.unwrap();
+            let mut said = Vec::new();
+            while said.iter().filter(|one: &&serde_json::Value| one["t"] == "react").count() < 2 {
+                let WsMessage::Text(text) = ws.next().await.unwrap().unwrap() else { continue };
+                let one: serde_json::Value = serde_json::from_str(&text).unwrap();
+                if one["t"] == "hello" {
+                    let welcome = serde_json::json!({
+                        "t": "welcome", "me": "me", "info": info, "channels": [], "categories": [], "roles": [],
+                        "members": [], "emojis": [], "events": [],
+                    });
+                    ws.send(WsMessage::Text(welcome.to_string().into())).await.unwrap();
+                }
+                said.push(one);
+            }
+            said
+        };
+        let identity = Identity::generate_ephemeral();
+        let viewing = std::sync::atomic::AtomicBool::new(true);
+        let emitter = Emitter { tx, conn_id: 1 };
+        let mut welcomed = false;
+        let client = run_connection(
+            &base, "Zoe", None, None, None, None, false, &identity, &viewing, &mut out_rx, &emitter, &mut welcomed, &mut held,
+        );
+        let said = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::select! { said = server => said, _ = client => panic!("the connection ended first") }
+        })
+        .await
+        .unwrap();
+        assert_eq!(said[0]["t"], "hello");
+        let reacted: Vec<_> = said.iter().filter(|one| one["t"] == "react").map(|one| one["message"].as_u64().unwrap()).collect();
+        assert_eq!(reacted, [1, 2]);
     }
 
     #[test]

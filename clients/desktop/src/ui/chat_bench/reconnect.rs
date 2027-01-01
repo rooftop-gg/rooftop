@@ -606,6 +606,27 @@ fn clicking_the_server_that_refused_us_tries_again() {
     });
 }
 
+/// An update of the server is over in seconds: the status bar says nothing of it, unless it lasts.
+#[test]
+fn a_short_cut_is_not_shown_and_a_long_one_is() {
+    on_big_stack(|| {
+        let mut b = open_room(3);
+        let _rt_guard = b._rt.enter();
+        b.window.update(|this, _, _| {
+            this.on_status(None, ConnStatus::Offline, String::new());
+            assert!(!this.short_cut(), "never connected: said at once");
+            this.on_status(None, ConnStatus::Online, String::new());
+            this.on_status(None, ConnStatus::Offline, String::new());
+            this.on_status(None, ConnStatus::Connecting, String::new());
+            assert!(this.short_cut());
+            this.conn_lost_at = Instant::now().checked_sub(Duration::from_secs(crate::ui::SHORT_CUT_SECS));
+            assert!(!this.short_cut(), "it lasts: said");
+            this.on_status(None, ConnStatus::Online, String::new());
+            assert!(this.conn_lost_at.is_none());
+        });
+    });
+}
+
 /// Deleting asks nothing: the line stays, faded, while « Annuler » can bring it back; then the order goes out.
 #[test]
 fn a_deleted_message_can_be_brought_back_until_its_time_is_up() {

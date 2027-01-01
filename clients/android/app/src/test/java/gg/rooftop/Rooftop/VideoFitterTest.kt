@@ -23,7 +23,7 @@ class VideoFitterTest {
             assertTrue((plan.videoBitrate + plan.audioBitrate).toDouble() * seconds / 8 < legacy25MbLimit * 0.92)
             assertEquals(0, plan.width % 2 + plan.height % 2)
         }
-        // Under the new 500 MiB trusted video cap, long clips stay sharp while still respecting byte budget.
+        // Under the new 1100 MiB trusted video cap, long clips stay sharp while still respecting byte budget.
         val long500 = plan(600.0, UPLOAD_MAX_BYTES)!!
         assertTrue((long500.videoBitrate + long500.audioBitrate).toDouble() * 600.0 / 8 < UPLOAD_MAX_BYTES * 0.92)
     }

@@ -42,6 +42,7 @@ export function switchNet(first: Net): SwitchNet {
       for (const handler of [...changeHandlers]) handler()
     },
     get status() { return current.status },
+    get lost() { return current.lost },
     get refusal() { return current.refusal },
     get base() { return current.base },
     get info() { return current.info },

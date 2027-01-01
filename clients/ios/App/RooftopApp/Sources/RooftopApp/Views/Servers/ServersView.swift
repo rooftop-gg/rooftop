@@ -110,12 +110,15 @@ public struct ServersView: View {
             .onChange(of: app.spaceLayout) { layout in
                 folderSettings = folderSettings?.after(folders: layout.folders, changed: layout.changed)
             }
-            .onChange(of: app.pendingSelfHostPassword) { pending in
-                if pending != nil && !showAddServer {
-                    showAddServer = true
-                }
+            .onChange(of: app.pendingSelfHost?.base) { _ in showPendingSignIn() }
+            .onChange(of: showAddServer) { shown in
+                // Left without signing in. Once signed in, nothing waits any more.
+                if !shown, app.pendingSelfHost != nil { app.cancelSelfHost() }
             }
-            .onAppear { consumePendingChannelNavigation() }
+            .onAppear {
+                consumePendingChannelNavigation()
+                showPendingSignIn()
+            }
             #if DEBUG
             .task {
                 guard !debugRouteTaken else { return }
@@ -144,6 +147,15 @@ public struct ServersView: View {
         .asksBeforeLeaving($leaving)
     }
 
+    /// The page that signs in to a self-hosted server takes the place of what was open of it.
+    private func showPendingSignIn() {
+        guard app.pendingSelfHost != nil, !showAddServer, !showDiscover else { return }
+        activeChat = nil
+        showSettings = false
+        settingsOf = nil
+        showAddServer = true
+    }
+
     private func consumePendingChannelNavigation() {
         if case .channel = app.pendingChatNavigation, let dest = app.pendingChatNavigation {
             activeChat = dest
@@ -156,23 +168,25 @@ public struct ServersView: View {
     private var leftServerRail: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 10) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    showDiscover = true
-                } label: {
-                    Image(systemName: "globe")
-                        .font(.icon(size: 19, weight: .semibold))
-                        .foregroundColor(palette.accent)
-                        .frame(width: 44, height: 44)
-                        .background(palette.surfaceElevated, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(app.l10n.t("Découvrir les serveurs", "Discover servers"))
+                if !app.onOwnServersOnly {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showDiscover = true
+                    } label: {
+                        Image(systemName: "globe")
+                            .font(.icon(size: 19, weight: .semibold))
+                            .foregroundColor(palette.accent)
+                            .frame(width: 44, height: 44)
+                            .background(palette.surfaceElevated, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(app.l10n.t("Découvrir les serveurs", "Discover servers"))
 
-                Rectangle()
-                    .fill(palette.border)
-                    .frame(width: 32, height: 1)
-                    .padding(.vertical, 2)
+                    Rectangle()
+                        .fill(palette.border)
+                        .frame(width: 32, height: 1)
+                        .padding(.vertical, 2)
+                }
 
                 ServerRailItems(settingsOf: $folderSettings, leaving: $leaving)
 
@@ -240,7 +254,7 @@ public struct ServersView: View {
                         .foregroundColor(palette.textPrimary)
                         .lineLimit(1)
                     // Its numbers are on its card.
-                    if !app.serverConnected && (app.serverLate || visibleChannels.isEmpty) {
+                    if !app.serverConnected && app.serverNeedsSignIn == nil && (app.serverLate || visibleChannels.isEmpty) {
                         Text(app.serverStatusText.isEmpty ? app.l10n.t("Connexion…", "Connecting…") : app.serverStatusText)
                             .font(.ui(.caption))
                             .foregroundColor(palette.warning)
@@ -285,7 +299,7 @@ public struct ServersView: View {
                     } label: {
                         Label(app.l10n.markAllRead, systemImage: "checkmark.circle")
                     }
-                    FeedbackMenuItem()
+                    if !app.onOwnServersOnly { FeedbackMenuItem() }
                     LeaveServerItem(slug: app.selectedSpaceSlug, asking: $leaving)
                 } label: {
                     Image(systemName: "ellipsis")
@@ -302,7 +316,17 @@ public struct ServersView: View {
                 .fill(palette.border)
                 .frame(height: 1)
 
-            if !app.serverConnected && visibleChannels.isEmpty {
+            if let words = app.serverNeedsSignIn {
+                VStack(spacing: 14) {
+                    Text(words)
+                        .font(.ui(.subheadline))
+                        .foregroundColor(palette.textSecondary)
+                        .multilineTextAlignment(.center)
+                    SettingsAct(label: app.l10n.t("Se connecter", "Sign in")) { app.askOwnSignIn(at: app.activeServerURL) }
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if !app.serverConnected && visibleChannels.isEmpty {
                 VStack(spacing: 10) {
                     Spacer()
                     ProgressView()

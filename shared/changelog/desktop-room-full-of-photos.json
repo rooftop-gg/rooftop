@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Un salon plein de photos prend bien moins de mémoire, et on y défile sans les attendre à nouveau.",
+      "en": "A room full of photos takes much less memory, and scrolling no longer makes you wait for them again.",
+      "es": "Una sala llena de fotos ocupa mucha menos memoria, y al desplazarte ya no tienes que esperarlas otra vez.",
+      "es-419": "Una sala llena de fotos ocupa mucha menos memoria, y al desplazarte ya no tienes que esperarlas de nuevo.",
+      "pt": "Uma sala cheia de fotos usa bem menos memória, e ao rolar você não espera mais por elas de novo.",
+      "pt-PT": "Uma sala cheia de fotos usa muito menos memória, e ao deslizar já não esperas por elas outra vez.",
+      "de": "Ein Raum voller Fotos braucht viel weniger Speicher, und beim Scrollen laden sie nicht noch einmal.",
+      "ja": "写真の多いルームのメモリ使用量が大幅に減り、スクロールしても写真を待ち直すことがなくなりました。",
+      "zh-CN": "满是照片的房间占用的内存大幅减少，滚动时也不用再次等待照片加载。",
+      "zh-TW": "滿是照片的房間佔用的記憶體大幅減少，捲動時也不用再次等待照片載入。",
+      "ar": "الغرفة المليئة بالصور تستهلك ذاكرة أقل بكثير، ولم يعد التمرير يجعلك تنتظرها من جديد."
+    }
+  ]
+}

@@ -261,6 +261,7 @@ import gg.rooftop.Rooftop.ui.components.SheetField
 import gg.rooftop.Rooftop.ui.components.chatFontFamily
 import gg.rooftop.Rooftop.ui.components.colorToHex
 import gg.rooftop.Rooftop.ui.components.composerStyleVisualTransformation
+import gg.rooftop.Rooftop.ui.components.connectionIsLost
 import gg.rooftop.Rooftop.ui.components.formatFileSize
 import gg.rooftop.Rooftop.ui.components.formatTimeShort
 import gg.rooftop.Rooftop.ui.components.openWebLink
@@ -1957,7 +1958,7 @@ private fun ChatScaffoldBody(
                     }
                 }
                 // Who is writing is said here: nothing in the conversation moves for it.
-                val connectionLine = if (!isConnected) {
+                val connectionLine = if (connectionIsLost(conversationKey, isConnected, ui.isNetworkAvailable)) {
                     if (ui.isNetworkAvailable) strings.connecting else strings.offline
                 } else null
                 val line = typingText?.takeIf { it.isNotBlank() } ?: connectionLine ?: subtitle
@@ -2574,7 +2575,7 @@ private fun ChatScaffoldBody(
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(strings.photosAndVideos, color = p.t1, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             Text(
-                                text = if (isFr) "Jusqu'à 10 médias · Vidéos jusqu'à 500 Mo" else "Up to 10 items · Videos up to 500 MB",
+                                text = if (isFr) "Jusqu'à 10 médias · Vidéos jusqu'à 1,1 Go" else "Up to 10 items · Videos up to 1.1 GB",
                                 color = p.t3,
                                 fontSize = 12.sp,
                             )

@@ -160,6 +160,16 @@ export interface NamedAccountSummary {
   createdAt: number
 }
 
+/** Where one named account came from, without saying whose it is once the account id is dropped. */
+export interface SignupOrigin {
+  account: string
+  at: number
+  /** Cleaned UTM source, or '' when the link carried none. */
+  source: string
+  /** ISO country of its earliest session still on record, or ''. */
+  country: string
+}
+
 export interface AccountService {
   readonly publicKey: PublicKeyJwk
   findByName(name: string): string | null
@@ -169,6 +179,7 @@ export interface AccountService {
   deleteUser(userId: string): boolean
   nameOf(id: string): string | null
   listNamedAccounts(): NamedAccountSummary[]
+  signupOrigins(): SignupOrigin[]
   pendingSignupCount(): number
   hasAccount(id: string): boolean
   isUploadTrusted(id: string, minAgeMs?: number, now?: number): boolean
@@ -2837,6 +2848,19 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
   const listNamedAccounts = (): NamedAccountSummary[] =>
     db.query("SELECT id AS account, name, created_at AS createdAt FROM account_users WHERE name IS NOT NULL AND trim(name) != '' ORDER BY created_at DESC").all() as NamedAccountSummary[]
 
+  const signupOrigins = (): SignupOrigin[] => {
+    const rows = db.query(`
+      WITH located AS (
+        SELECT user_id, location, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at) AS nth
+        FROM account_sessions WHERE COALESCE(location, '') != ''
+      )
+      SELECT u.id AS account, u.created_at AS at, COALESCE(u.utm_source, '') AS source, COALESCE(l.location, '') AS location
+      FROM account_users u LEFT JOIN located l ON l.user_id = u.id AND l.nth = 1
+      WHERE u.name IS NOT NULL AND trim(u.name) != ''
+    `).all() as { account: string; at: number; source: string; location: string }[]
+    return rows.map(({ location, source, ...r }) => ({ ...r, source: cleanUtm(source), country: countryOf(location) }))
+  }
+
   const pendingSignupCount = (): number => {
     purgeExpiredPending()
     return Number((db.query('SELECT COUNT(*) AS n FROM pending_signups').get() as { n: number } | null)?.n ?? 0)
@@ -2865,6 +2889,7 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
     deleteUser,
     nameOf,
     listNamedAccounts,
+    signupOrigins,
     pendingSignupCount,
     hasAccount,
     isUploadTrusted,

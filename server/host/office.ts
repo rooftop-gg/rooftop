@@ -84,6 +84,11 @@ export const openOffice = (host: Host) => {
         funnelFirstDay: steps?.firstInviteFunnelDay() ?? null,
       }
     },
+    signupOrigins: () => {
+      if (!host.accountService) return null
+      const internal = host.internal?.ids() ?? new Set<string>()
+      return host.accountService.signupOrigins().flatMap(({ account, ...origin }) => internal.has(account) ? [] : [origin])
+    },
     activeAccounts: (now) => {
       if (!home) return null
       const { dau, wau, mau, yau } = home.numbers(now)

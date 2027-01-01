@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop web android",
+      "kind": "better",
+      "fr": "Une mise à jour du serveur ne se voit plus : tes réactions et suppressions partent dès son retour.",
+      "en": "Server updates no longer show: your reactions and deletions go through as soon as it is back.",
+      "es": "Las actualizaciones del servidor ya no se notan: tus reacciones y borrados se envían en cuanto vuelve.",
+      "es-419": "Las actualizaciones del servidor ya no se notan: tus reacciones y eliminaciones se envían apenas vuelve.",
+      "pt": "As atualizações do servidor não aparecem mais: suas reações e exclusões são enviadas assim que ele volta.",
+      "pt-PT": "As atualizações do servidor já não se notam: as tuas reações e eliminações seguem assim que ele volta.",
+      "de": "Server-Updates fallen nicht mehr auf: Reaktionen und Löschungen gehen raus, sobald er zurück ist.",
+      "ja": "サーバーの更新が目立たなくなりました。リアクションや削除は復帰後すぐに送信されます。",
+      "zh-CN": "服务器更新不再打扰你：你的回应和删除操作会在服务器恢复后立即发送。",
+      "zh-TW": "伺服器更新不再打擾你：你的回應和刪除操作會在伺服器恢復後立即送出。",
+      "ar": "لم تعد تحديثات الخادم ظاهرة: تُرسل تفاعلاتك وعمليات الحذف فور عودته."
+    }
+  ]
+}

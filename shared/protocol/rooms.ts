@@ -267,7 +267,7 @@ export interface ServerInfo {
   standalone?: true
   /** Server-configured authentication methods enabled on this host. */
   auth?: AuthMethodsInfo
-  /** Effective max bytes allowed per uploaded public file on this server (default 500 MiB; operator-configurable on self-hosted). */
+  /** Effective max bytes allowed per uploaded public file on this server (default 1100 MiB; operator-configurable on self-hosted). */
   uploadMaxBytes?: number
 }
 
@@ -353,7 +353,7 @@ export interface FrontInfo {
   feedback?: boolean
   /** Server-configured authentication methods enabled on this host. */
   auth?: AuthMethodsInfo
-  /** Effective max bytes allowed per uploaded public file on this host (default 500 MiB). */
+  /** Effective max bytes allowed per uploaded public file on this host (default 1100 MiB). */
   uploadMaxBytes?: number
   /** Selectable regional place hosts advertised when this front desk spans multiple autonomous regional servers. */
   hostRegions?: VoiceRegion[]

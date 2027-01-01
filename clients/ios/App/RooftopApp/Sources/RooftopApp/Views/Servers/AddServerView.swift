@@ -21,26 +21,33 @@ struct AddServerView: View {
     @State private var joining = false
     @State private var joinError: String?
     @State private var joinTask: Task<Void, Never>?
-    @State private var selfHostPassword = ""
-    @State private var selfHostPasswordError: String?
 
+    /// Without a Rooftop account there is one way in: the address of a server someone runs themselves.
+    private var ownOnly: Bool { !app.hasRooftopAccount }
     private var mayCreate: Bool { !creating && name.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 }
     private var linkFilled: Bool { !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         List {
-            voice
-            create
-            join
-            if onOpenDiscover != nil {
-                discoverShortcut
+            if let pending = app.pendingSelfHost {
+                SelfHostSignInParts(pending: pending, form: app.selfHostForm(pending)) { dismiss() }
+                    .id(pending.base)
+            } else if ownOnly {
+                join
+            } else {
+                voice
+                create
+                join
+                if onOpenDiscover != nil {
+                    discoverShortcut
+                }
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .screenGround()
-        .navigationTitle(app.l10n.t("Ajouter un serveur", "Add a server"))
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             if app.voice.session != nil { Color.clear.frame(height: 64) }
@@ -49,6 +56,11 @@ struct AddServerView: View {
             joinTask?.cancel()
             joinTask = nil
         }
+    }
+
+    private var title: String {
+        if app.pendingSelfHost != nil { return app.l10n.t("Connecter un serveur", "Connect a server") }
+        return ownOnly ? app.l10n.t("Serveur auto-hébergé", "Self-hosted server") : app.l10n.t("Ajouter un serveur", "Add a server")
     }
 
     // MARK: - Parts
@@ -121,13 +133,18 @@ struct AddServerView: View {
     }
 
     private var join: some View {
-        Section(app.l10n.join) {
+        Section {
             HStack(spacing: 12) {
                 Image(systemName: "link")
                     .font(.icon(size: 16, weight: .semibold))
                     .foregroundColor(palette.accent)
                     .frame(width: 26)
-                TextField(app.l10n.t("Lien d'invitation ou adresse d'un serveur", "Invite link or server address"), text: $link)
+                TextField(
+                    ownOnly
+                        ? app.l10n.t("https://chat.exemple.com", "https://chat.example.com")
+                        : app.l10n.t("Lien d'invitation ou adresse d'un serveur", "Invite link or server address"),
+                    text: $link
+                )
                     .foregroundColor(palette.textPrimary)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -139,7 +156,7 @@ struct AddServerView: View {
                 if joining {
                     ProgressView().tint(palette.accent)
                 } else if linkFilled {
-                    SettingsAct(label: app.l10n.join, action: joinByInvite)
+                    SettingsAct(label: ownOnly ? app.l10n.t("Continuer", "Continue") : app.l10n.join, action: joinByInvite)
                 } else {
                     // The system's own button: it hands over the clipboard without asking first.
                     PasteButton(payloadType: String.self) { strings in
@@ -152,37 +169,18 @@ struct AddServerView: View {
                     .tint(palette.accent)
                 }
             }
-            if let pending = app.pendingSelfHostPassword {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("\(pending.name) · \(AddServer.customServerHost(pending.base))")
-                        .font(.ui(.footnote, .medium))
-                        .foregroundColor(palette.textSecondary)
-                        .lineLimit(1)
-                    HStack(spacing: 10) {
-                        SecureField(app.l10n.t("Mot de passe du serveur", "Server password"), text: $selfHostPassword)
-                            .foregroundColor(palette.textPrimary)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.go)
-                            .onSubmit { submitSelfHostPassword() }
-                            .onChange(of: selfHostPassword) { _ in selfHostPasswordError = nil }
-                        SettingsAct(label: app.l10n.t("Se connecter", "Connect"), action: submitSelfHostPassword)
-                        Button(app.l10n.cancel) {
-                            selfHostPassword = ""
-                            selfHostPasswordError = nil
-                            app.cancelSelfHostPassword()
-                        }
-                        .font(.ui(.subheadline))
-                        .foregroundColor(palette.textMuted)
-                        .buttonStyle(.plain)
-                    }
-                    if let err = selfHostPasswordError ?? pending.error {
-                        refused(err)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
             if let joinError { refused(joinError) }
+        } header: {
+            Text(ownOnly ? app.l10n.t("Adresse du serveur", "Server address") : app.l10n.join)
+        } footer: {
+            if ownOnly {
+                Text(app.l10n.t(
+                    "Connecte-toi directement avec un compte local sur ton serveur, sans compte rooftop.gg.",
+                    "Sign in directly with a local account on your server, no rooftop.gg account required."
+                ))
+                .font(.ui(.footnote))
+                .foregroundColor(palette.textMuted)
+            }
         }
         .listRowBackground(palette.surface)
     }
@@ -238,29 +236,18 @@ struct AddServerView: View {
             joining = false
             joinTask = nil
             switch outcome {
-            case .joined:
-                selfHostPassword = ""
-                selfHostPasswordError = nil
-                dismiss()
-            case .needsPassword:
-                selfHostPassword = ""
-                selfHostPasswordError = nil
-            case .invalid:
+            case .joined: dismiss()
+            case .needsSignIn: break
+            case .needsRooftop:
+                joinError = app.l10n.t(
+                    "Connecte-toi sur rooftop.gg pour rejoindre ce serveur, ou saisis l'adresse d'un serveur auto-hébergé.",
+                    "Sign in to rooftop.gg to join this hosted server, or enter a self-hosted server URL."
+                )
+            case .invalid where !ownOnly:
                 joinError = app.l10n.t("Lien d'invitation invalide (ex. rooftop.gg/i/mon-serveur).", "Invalid invite link (e.g. rooftop.gg/i/my-server).")
-            case .notFound:
+            case .invalid, .notFound:
                 joinError = app.l10n.t("Aucun serveur Rooftop détecté à cette adresse.", "No Rooftop server found at that address.")
             }
-        }
-    }
-
-    private func submitSelfHostPassword() {
-        let err = app.submitSelfHostPassword(selfHostPassword)
-        if let err {
-            selfHostPasswordError = err
-        } else {
-            selfHostPassword = ""
-            selfHostPasswordError = nil
-            dismiss()
         }
     }
 }

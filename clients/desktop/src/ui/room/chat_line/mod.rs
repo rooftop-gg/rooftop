@@ -594,8 +594,8 @@ fn render_reply_thumb(
     t: ThemeTokens,
 ) -> AnyElement {
     let url = app.attachment_file_url(is_dm, file_id);
-    app.fetch_remote_image(url.clone());
-    let loaded = app.images.get_remote(&url);
+    app.fetch_chat_picture(url.clone());
+    let loaded = app.images.get_remote_chat(&url);
     div()
         .flex_shrink_0()
         .w(px(size_px))

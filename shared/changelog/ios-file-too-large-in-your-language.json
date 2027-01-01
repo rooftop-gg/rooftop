@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "ios",
+      "kind": "fixed",
+      "fr": "Le message d'un fichier trop lourd s'affiche dans ta langue.",
+      "en": "The message for a file that is too large now shows in your language.",
+      "es": "El mensaje de un archivo demasiado grande aparece en tu idioma.",
+      "es-419": "El mensaje de un archivo demasiado grande aparece en tu idioma.",
+      "pt": "A mensagem de arquivo grande demais aparece no seu idioma.",
+      "pt-PT": "A mensagem de ficheiro demasiado grande aparece no teu idioma.",
+      "de": "Der Hinweis auf eine zu große Datei erscheint jetzt in deiner Sprache.",
+      "ja": "ファイルが大きすぎるときのメッセージが、お使いの言語で表示されます。",
+      "zh-CN": "文件过大的提示现在以你的语言显示。",
+      "zh-TW": "檔案過大的提示現在以你的語言顯示。",
+      "ar": "رسالة الملف الكبير جدًا تظهر الآن بلغتك."
+    }
+  ]
+}

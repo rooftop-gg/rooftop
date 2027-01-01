@@ -1,6 +1,6 @@
 /**
  * Server-authoritative per-file upload size limit, hot-reloadable on standalone self-hosted VPS
- * servers with `ROOFTOP_UPLOAD_MAX_MB` env fallback and a uniform 500 MiB default.
+ * servers with `ROOFTOP_UPLOAD_MAX_MB` env fallback and a uniform 1100 MiB default.
  *
  *   ROOFTOP_UPLOAD_MAX_MB   integer MiB override (1 to 10240; default 500)
  */

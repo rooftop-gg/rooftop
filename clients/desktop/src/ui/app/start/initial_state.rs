@@ -547,6 +547,7 @@ impl RooftopApp {
             conn_status: ConnStatus::Idle,
             conn_connecting_since: None,
             conn_connecting_grace_elapsed: false,
+            conn_lost_at: None,
             server_info: None,
             front_translate_available: false,
             front_gifs_available: None,

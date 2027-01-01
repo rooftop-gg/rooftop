@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -76,6 +77,7 @@ import gg.rooftop.Rooftop.ui.i18n.APP_LANGUAGES
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.accountStringsFor
 import gg.rooftop.Rooftop.ui.i18n.lookWordsFor
+import gg.rooftop.Rooftop.ui.i18n.selfHostWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 import gg.rooftop.Rooftop.voice.CameraQuality
 
@@ -99,6 +101,7 @@ fun ProfileScreen(
     onOpenFeedback: () -> Unit,
     onOpenWhatsNew: () -> Unit,
     onOpenAccount: () -> Unit,
+    onSignInRooftop: () -> Unit,
 ) {
     val p = LocalRooftopPalette.current
     val account = accountStringsFor(strings)
@@ -109,10 +112,19 @@ fun ProfileScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "card") { ProfileCard(ui, frontUrl, strings, onSetPresence, onChangeProfile, onUploadAvatar, onSay) }
+        item(key = "card") {
+            if (ui.ownServersOnly) {
+                val own = selfHostWordsFor(strings)
+                SettingsCardGroup {
+                    SettingsRow(icon = Icons.AutoMirrored.Rounded.Login, title = own.signInRooftop, subtitle = own.onlyMine, onClick = onSignInRooftop)
+                }
+            } else {
+                ProfileCard(ui, frontUrl, strings, onSetPresence, onChangeProfile, onUploadAvatar, onSay)
+            }
+        }
 
         // Inventory
-        item {
+        if (!ui.ownServersOnly) item {
             SettingsCardGroup {
                 SettingsAssetRow(
                     assetUri = RooftopAssets.lootboxUri("closed"),
@@ -158,13 +170,15 @@ fun ProfileScreen(
                     }
                     Switch(checked = ui.allowVoiceInClips, onCheckedChange = onSetAllowVoiceInClips)
                 }
-                HorizontalDivider(color = p.hairline, modifier = Modifier.padding(start = 52.dp))
-                SettingsRow(
-                    icon = Icons.Rounded.Lock,
-                    title = account.title,
-                    subtitle = account.subtitle,
-                    onClick = onOpenAccount,
-                )
+                if (!ui.ownServersOnly) {
+                    HorizontalDivider(color = p.hairline, modifier = Modifier.padding(start = 52.dp))
+                    SettingsRow(
+                        icon = Icons.Rounded.Lock,
+                        title = account.title,
+                        subtitle = account.subtitle,
+                        onClick = onOpenAccount,
+                    )
+                }
             }
         }
 

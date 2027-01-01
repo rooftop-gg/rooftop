@@ -27,6 +27,8 @@ public struct RooftopRootView: View {
         Group {
             if app.isBootstrapping {
                 launchSplash
+            } else if app.onOwnServersOnly && !app.signInAsked {
+                mainShell
             } else if !app.account.signedIn || (!app.accountUnheard && (app.account.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                 SignInView()
             } else {
@@ -158,7 +160,7 @@ public struct RooftopRootView: View {
     }
 
     private var profileTabAvatarKey: String {
-        let name = app.account.name ?? "Rooftop"
+        let name = app.myHandle ?? "Rooftop"
         let avatar = app.myAvatar ?? ""
         let color = app.myColor
         let selected = highlightProfileAvatar ? "1" : "0"
@@ -167,7 +169,7 @@ public struct RooftopRootView: View {
 
     private func syncProfileTabAvatar() {
         tabAvatarLoader.update(
-            name: app.account.name ?? "Rooftop",
+            name: app.myHandle ?? "Rooftop",
             avatarID: app.myAvatar,
             colorHex: app.myColor,
             status: app.myStatus,
@@ -186,6 +188,7 @@ public struct RooftopRootView: View {
                             .onEnded { drag in
                                 guard app.activeChat == nil,
                                       let tab = app.selectedTab.swiped(
+                                        among: app.tabs,
                                         startY: drag.startLocation.y, height: area.size.height,
                                         dx: drag.translation.width, dy: drag.translation.height
                                       ) else { return }
@@ -216,11 +219,13 @@ public struct RooftopRootView: View {
 
     private var tabs: some View {
         TabView(selection: $app.selectedTab) {
-            HomeView()
-                .tabItem {
-                    Label(app.l10n.tabHome, systemImage: "house.fill")
-                }
-                .tag(AppTab.home)
+            if app.tabs.contains(.home) {
+                HomeView()
+                    .tabItem {
+                        Label(app.l10n.tabHome, systemImage: "house.fill")
+                    }
+                    .tag(AppTab.home)
+            }
 
             ServersView()
                 .tabItem {
@@ -229,12 +234,14 @@ public struct RooftopRootView: View {
                 .badge(app.totalServerMentions)
                 .tag(AppTab.servers)
 
-            MessagesView()
-                .tabItem {
-                    Label(app.l10n.tabMessages, systemImage: "bubble.left.and.bubble.right.fill")
-                }
-                .badge(app.totalUnreadDMs)
-                .tag(AppTab.messages)
+            if app.tabs.contains(.messages) {
+                MessagesView()
+                    .tabItem {
+                        Label(app.l10n.tabMessages, systemImage: "bubble.left.and.bubble.right.fill")
+                    }
+                    .badge(app.totalUnreadDMs)
+                    .tag(AppTab.messages)
+            }
 
             ProfileView()
                 .tabItem {
@@ -373,7 +380,7 @@ private struct RootTopOverlays: View {
         VStack(spacing: 8) {
             if let ring = app.incomingRing {
                 incomingCallBanner(ring)
-            } else if app.account.signedIn && !app.isBootstrapping && app.appUpdateStatus.showSoftBanner {
+            } else if (app.account.signedIn || app.onOwnServersOnly) && !app.isBootstrapping && app.appUpdateStatus.showSoftBanner {
                 softUpdateBanner(app.appUpdateStatus)
             }
             if let alert = app.securityAlertMessage {
@@ -555,10 +562,11 @@ private struct RootTopOverlays: View {
 
 extension AppTab {
     // Limit horizontal tab navigation to the bottom bar so lists, carousels and replies keep their gestures.
-    func swiped(startY: CGFloat, height: CGFloat, dx: CGFloat, dy: CGFloat) -> AppTab? {
+    func swiped(
+        among tabs: [AppTab] = [.home, .servers, .messages, .profile], startY: CGFloat, height: CGFloat, dx: CGFloat, dy: CGFloat
+    ) -> AppTab? {
         guard height > 0, startY >= height - 49, startY <= height,
               abs(dx) >= 48, abs(dx) > 2 * abs(dy) else { return nil }
-        let tabs: [AppTab] = [.home, .servers, .messages, .profile]
         guard let index = tabs.firstIndex(of: self) else { return nil }
         let next = index + (dx < 0 ? 1 : -1)
         return tabs.indices.contains(next) ? tabs[next] : nil

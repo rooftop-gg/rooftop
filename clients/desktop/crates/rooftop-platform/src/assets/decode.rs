@@ -86,9 +86,96 @@ pub(super) fn collect_animated_frames(frames_iter: image::Frames<'_>) -> Option<
     Some(Arc::new(RenderImage::new(out)))
 }
 
+/// A decoded picture, and what it was before it was made smaller.
+pub(super) struct Decoded {
+    pub image: Arc<RenderImage>,
+    /// Its own size, which the viewer lays it out with.
+    pub natural: (u32, u32),
+    pub is_reduced: bool,
+}
+
+/// `pixels`, of `N` channels, made to fit in `max` with its proportions: each pixel is the mean of those
+/// it stands for, as in `DynamicImage::thumbnail`. A room opens on dozens of photos at once: the rows are
+/// added up whole, which the compiler does many bytes at a time. Adding pixel by pixel took three times longer.
+/// With four channels, a colour counts as much as it is seen: the black an empty pixel often holds would
+/// darken the edges of a cut-out picture.
+fn reduced<const N: usize>(pixels: &[u8], (w, h): (u32, u32), max: (u32, u32)) -> image::RgbaImage {
+    let ratio = (f64::from(max.0) / f64::from(w)).min(f64::from(max.1) / f64::from(h));
+    let side = |len: u32| ((f64::from(len) * ratio).round() as u32).clamp(1, len);
+    let (to_w, to_h) = (side(w), side(h));
+    let edge = |at: u32, from: u32, to: u32| (u64::from(at) * u64::from(from) / u64::from(to)) as usize;
+    let ends: Vec<usize> = (1..=to_w).map(|x| edge(x, w, to_w) * N).collect();
+    let stride = w as usize * N;
+    let mut out = Vec::with_capacity(to_w as usize * to_h as usize * 4);
+    let mut columns = vec![0u32; stride];
+    for y in 0..to_h {
+        columns.fill(0);
+        let rows = edge(y, h, to_h)..edge(y + 1, h, to_h);
+        for row in pixels[rows.start * stride..rows.end * stride].chunks_exact(stride) {
+            if N == 4 {
+                for (column, px) in columns.chunks_exact_mut(N).zip(row.chunks_exact(N)) {
+                    let alpha = u32::from(px[3]);
+                    for c in 0..3 {
+                        column[c] += u32::from(px[c]) * alpha;
+                    }
+                    column[3] += alpha;
+                }
+            } else {
+                for (column, v) in columns.iter_mut().zip(row) {
+                    *column += u32::from(*v);
+                }
+            }
+        }
+        let mut from = 0;
+        for &end in &ends {
+            let count = ((end - from) / N * rows.len()) as u64;
+            let mut sum = [0u64; N];
+            for px in columns[from..end].chunks_exact(N) {
+                for c in 0..N {
+                    sum[c] += u64::from(px[c]);
+                }
+            }
+            // What the colours were counted with.
+            let mut weight = count;
+            let mut px = [255u8; 4];
+            if N == 4 {
+                px[3] = ((sum[3] + count / 2) / count) as u8;
+                weight = sum[3];
+                if weight == 0 {
+                    // Nothing to see, but the graphics card blends it with its neighbours: its own colour stays.
+                    weight = count;
+                    for row in rows.clone() {
+                        for px in pixels[row * stride + from..row * stride + end].chunks_exact(N) {
+                            for c in 0..3 {
+                                sum[c] += u64::from(px[c]);
+                            }
+                        }
+                    }
+                }
+            }
+            for c in 0..3 {
+                px[c] = ((sum[c] + weight / 2) / weight) as u8;
+            }
+            out.extend_from_slice(&px);
+            from = end;
+        }
+    }
+    image::RgbaImage::from_raw(to_w, to_h, out).unwrap_or_default()
+}
+
 /// Decode encoded PNG/JPEG/WebP/GIF bytes into a GPUI `RenderImage` (converting RGBA -> BGRA).
 /// Preserves multi-frame animation for GIF and animated WebP (KLIPY board + uploaded GIFs).
 pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    decode_within(bytes, None).map(|d| d.image)
+}
+
+/// The same, a still picture made to fit in `max` when it is larger. An animation is left as it is:
+/// it has its own bounds.
+pub(super) fn decode_within(bytes: &[u8], max: Option<(u32, u32)>) -> Option<Decoded> {
+    let whole = |image: Arc<RenderImage>| {
+        let size = image.size(0);
+        Decoded { natural: (u32::from(size.width), u32::from(size.height)), image, is_reduced: false }
+    };
     use image::{AnimationDecoder, ImageDecoder, Limits};
     let mut anim_limits = Limits::default();
     anim_limits.max_image_width = Some(4096);
@@ -99,7 +186,7 @@ pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
         if let Ok(mut dec) = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes)) {
             if dec.set_limits(anim_limits.clone()).is_ok() {
                 if let Some(anim) = collect_animated_frames(dec.into_frames()) {
-                    return Some(anim);
+                    return Some(whole(anim));
                 }
             }
         }
@@ -107,7 +194,7 @@ pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
         if let Ok(mut dec) = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes)) {
             if dec.has_animation() && dec.set_limits(anim_limits).is_ok() {
                 if let Some(anim) = collect_animated_frames(dec.into_frames()) {
-                    return Some(anim);
+                    return Some(whole(anim));
                 }
             }
         }
@@ -119,11 +206,18 @@ pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
     } else {
         dyn_img
     };
-    let mut rgba = dyn_img.to_rgba8();
+    let natural = (dyn_img.width(), dyn_img.height());
+    let smaller = max.filter(|&(w, h)| natural.0 > w || natural.1 > h);
+    let mut rgba = match (smaller, dyn_img) {
+        (None, whole) => whole.to_rgba8(),
+        // A photo, as a camera gives it: not made four channels wide first, 20 MB for nothing.
+        (Some(max), image::DynamicImage::ImageRgb8(photo)) => reduced::<3>(photo.as_raw(), natural, max),
+        (Some(max), other) => reduced::<4>(other.to_rgba8().as_raw(), natural, max),
+    };
     // GPUI RenderImage expects premultiplied/straight BGRA byte order.
     rgba_to_bgra_in_place(&mut rgba);
     let frame = Frame::new(rgba);
-    Some(Arc::new(RenderImage::new(smallvec![frame])))
+    Some(Decoded { image: Arc::new(RenderImage::new(smallvec![frame])), natural, is_reduced: smaller.is_some() })
 }
 
 /// Decode an image into a crisp <= 256px BGRA thumbnail while returning the original `(width, height)`.

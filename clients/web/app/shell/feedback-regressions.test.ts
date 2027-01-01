@@ -200,7 +200,7 @@ test('Feedback Wave 1: opt-in Settings mic test, compact Team badge, JP kanji fa
   expect(iosChat).toContain('PickedVideoFile')
   expect(iosChat).toContain('stripImageMetadata')
   const androidModels = read('clients/android/app/src/main/java/gg/rooftop/Rooftop/core/model/Models.kt')
-  expect(androidModels).toContain('500L * 1024L * 1024L')
+  expect(androidModels).toContain('1100L * 1024L * 1024L')
   expect(androidModels).toContain('100L * 1024L * 1024L')
   const androidVm = read('clients/android/app/src/main/java/gg/rooftop/Rooftop/ui/RooftopViewModel.kt')
   expect(androidVm).toContain('stripImageMetadata')

@@ -1,6 +1,9 @@
+import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { start } from '../host/start'
 import { folder } from '../tests/testkit'
+import { openAccountService } from './service'
 import { countryOf, shortLangTag, signupLang } from './signup-alert'
 
 test('shortLangTag keeps the primary language, and the region or script only for pt and zh', () => {
@@ -31,6 +34,29 @@ test('countryOf reads the country code ending a trusted edge location', () => {
   expect(countryOf('Gdansk Lodz, PL')).toBe('PL')
   expect(countryOf('')).toBe('')
   expect(countryOf('Somewhere, XYZ')).toBe('')
+})
+
+test('signupOrigins gives the source and the country of the earliest session, and leaves unnamed accounts out', () => {
+  const dataDir = folder()
+  const service = openAccountService({ dataDir, autoGenerateKey: true, domain: 'guild.test' })!
+  const db = new Database(join(dataDir, 'accounts.db'))
+  try {
+    const user = db.query('INSERT INTO account_users (id, email, name, created_at, utm_source) VALUES (?, ?, ?, ?, ?)')
+    user.run('a', 'a@example.com', 'Hanako', 1000, 'x')
+    user.run('b', 'b@example.com', 'Direct', 2000, null)
+    user.run('c', 'c@example.com', null, 3000, 'x')
+    const session = db.query('INSERT INTO account_sessions (token, user_id, location, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+    session.run('t2', 'a', 'Paris, FR', 1500, 9e15)
+    session.run('t1', 'a', 'Osaka, JP', 1100, 9e15)
+    session.run('t3', 'b', '', 2100, 9e15)
+    expect(service.signupOrigins().sort((x, y) => x.at - y.at)).toEqual([
+      { account: 'a', at: 1000, source: 'x', country: 'JP' },
+      { account: 'b', at: 2000, source: '', country: '' },
+    ])
+  } finally {
+    db.close()
+    service.close()
+  }
 })
 
 test('New account alert names the proxied visitor country, Source and browser Lang, and ignores spoofed geo on direct requests', async () => {

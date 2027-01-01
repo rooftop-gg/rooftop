@@ -87,12 +87,13 @@ pub(in crate::ui) fn render_chat_drop_overlay(drag_count: usize, w: Words, t: Th
 /// ratio with `ObjectFit::Contain`, respects `chat_media_max_w`, never upscales small images past
 /// their natural pixels, and keeps ultra-wide/ultra-tall strips clickable (`>= 44 px` tall, `>= 64 px` wide).
 pub(crate) fn image_preview_box(width: u32, height: u32, chat_media_max_w: f32) -> (f32, f32) {
+    // Pictures are kept in memory for this much at most.
+    let (widest, max_h) = crate::assets::CHAT_PICTURE_MAX;
     let max_w = if chat_media_max_w.is_finite() && chat_media_max_w > 0.0 {
-        chat_media_max_w.clamp(120.0, 520.0)
+        chat_media_max_w.clamp(120.0, widest)
     } else {
         360.0
     };
-    let max_h = 260.0f32;
     if width == 0 || height == 0 {
         return (max_w.min(280.0), 168.0);
     }
@@ -207,16 +208,13 @@ pub(in crate::ui) fn render_file_attachments(
         let file_url = app.attachment_file_url(is_dm, &f.id);
         let is_enc_file = f.encrypted == Some(true) || app.is_encrypted_attachment(is_dm, &f.id);
         if f.mime.starts_with("image/") {
-            app.fetch_attachment_image_flagged(is_dm, is_enc_file, &f.id, file_url.clone());
+            app.fetch_attachment_image_flagged(is_dm, is_enc_file, &f.id, file_url.clone(), crate::assets::PictureSize::Chat);
             let cache_key = app.attachment_cache_key(is_enc_file, &file_url);
-            let loaded_im = app.images.get_remote(&cache_key);
+            let loaded_im = app.images.get_remote_chat(&cache_key);
             let (raw_w, raw_h) = if f.width > 0 && f.height > 0 {
                 (f.width, f.height)
-            } else if let Some(im) = loaded_im.as_ref() {
-                let nat = im.size(0);
-                (nat.width.0.max(0) as u32, nat.height.0.max(0) as u32)
             } else {
-                (0, 0)
+                app.images.natural_size(&cache_key).unwrap_or_default()
             };
             let (w_px, h_px) = image_preview_box(raw_w, raw_h, chat_media_max_w);
             let view_img = view(&f.id);
@@ -359,6 +357,7 @@ pub(in crate::ui) fn render_file_attachments(
                                 is_enc_file,
                                 &retry_fid,
                                 retry_url.clone(),
+                                crate::assets::PictureSize::Chat,
                             );
                             cx.notify();
                         }))

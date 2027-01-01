@@ -13,8 +13,12 @@ use super::{compute_viewer_layout, gestures, waiting};
 pub(super) fn render(app: &RooftopApp, w: Words, cx: &mut Context<RooftopApp>) -> AnyElement {
     let Some(file) = app.viewing.file() else { return waiting(w) };
     let key = file.picture_key();
-    let (Some(picture), Some((nw, nh))) = (app.images.get_remote(&key), app.viewed_picture_size()) else {
+    let whole = app.images.get_remote(&key);
+    if whole.is_none() {
         app.fetch_viewed_picture(file);
+    }
+    // The chat's own picture holds the place, at the same size, until the whole one is here.
+    let (Some(picture), Some((nw, nh))) = (whole.or_else(|| app.images.get_remote_chat(&key)), app.viewed_picture_size()) else {
         return waiting(w);
     };
     let (vp_w, vp_h) = app.viewing.window;

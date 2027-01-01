@@ -209,7 +209,7 @@ async function main() {
     await waitMs(800)
     const generalId = net.channels.find((c) => c.kind === 'text' && c.name === 'general')?.id || textCh?.id
     const raidId = net.channels.find((c) => c.kind === 'voice' && c.name === 'Raid night')?.id || voiceCh?.id
-    if (generalId) net.send({ t: 'say', channel: generalId, text: 'Self-hosted server is live on Docker Compose with local accounts and post-quantum E2EE voice.' })
+    if (generalId) net.send({ t: 'say', channel: generalId, text: 'ok server is up, everyone should be able to join now' })
     await waitMs(350)
     return { generalId, raidId }
   })
@@ -232,15 +232,15 @@ async function main() {
 
   // Seed active English conversation + reactions
   await pSam.page.evaluate(({ generalId }) => {
-    window.__rooftop.net.send({ t: 'say', channel: generalId, text: 'Native desktop client connects right away and local DeepFilterNet3 kills keyboard clicks.' })
+    window.__rooftop.net.send({ t: 'say', channel: generalId, text: 'I\'m in. can you still hear my keyboard?' })
   }, roomIds)
   await wait(300)
   await pMaya.page.evaluate(({ generalId }) => {
-    window.__rooftop.net.send({ t: 'say', channel: generalId, text: 'Hopping in Raid night, spinning up the 1440p 60 fps stream in a sec.' })
+    window.__rooftop.net.send({ t: 'say', channel: generalId, text: 'nope, all quiet. hop in Raid night, streaming in 4K in a sec' })
   }, roomIds)
   await wait(300)
   await admin1.page.evaluate(({ generalId }) => {
-    window.__rooftop.net.send({ t: 'say', channel: generalId, text: 'Joining now, zero cloud dependencies and 1 ms ping.' })
+    window.__rooftop.net.send({ t: 'say', channel: generalId, text: 'jumping in' })
   }, roomIds)
   await wait(500)
 
@@ -257,6 +257,7 @@ async function main() {
 
   // Start Maya's live 16:9 screen share
   await pMaya.page.evaluate(async () => {
+    window.__rooftop.voice.setSettings({ screenSize: 1080, screenFps: 30 })
     await window.__rooftop.voice.share()
   })
   await wait(2500)
