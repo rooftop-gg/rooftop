@@ -192,6 +192,7 @@ class PlaceSocket(
         val admin: String?,
         val audienceOverride: String?,
         val useAccountPass: Boolean,
+        val accountCookie: String?,
     )
 
     private var socket: WebSocket? = null
@@ -233,6 +234,8 @@ class PlaceSocket(
         audienceOverride: String? = null,
         /** False for third-party self-hosted servers: never fetches or sends a rooftop.gg account pass. */
         useAccountPass: Boolean = true,
+        /** The session one has on this self-hosted server: its own pass is made with it, never Rooftop's. */
+        accountCookie: String? = null,
         /** Coming back to the official server after leaving it: it refuses whoever does not say so. */
         rejoin: Boolean = false,
     ) {
@@ -245,6 +248,7 @@ class PlaceSocket(
             admin = admin,
             audienceOverride = audienceOverride,
             useAccountPass = useAccountPass,
+            accountCookie = accountCookie,
         )
         val passAud = audienceOverride?.takeIf { it.isNotBlank() } ?: cleanBase
         val gen = generation.incrementAndGet()
@@ -260,6 +264,17 @@ class PlaceSocket(
             val absence = Absence()
             var back = rejoin
             var oneShotAdmin = admin?.takeIf { it.isNotBlank() }
+            suspend fun waitForNextTry() {
+                if (immediateReconnect.getAndSet(false)) {
+                    tries = 0
+                    return
+                }
+                val wake = CompletableSignal()
+                backoffWake = wake
+                val woken = awaitComeBackOrWake(comeBackIn(tries), wake)
+                backoffWake = null
+                if (woken || immediateReconnect.getAndSet(false)) tries = 0 else tries += 1
+            }
             while (isActive && generation.get() == gen) {
                 val safeUseAccountPass = useAccountPass && isTrustedRooftopHost(cleanBase, http.frontUrl)
                 val accountPass: String?
@@ -274,18 +289,23 @@ class PlaceSocket(
                             _events.tryEmit(PlaceEvent.Refused(cleanBase, "identity"))
                             break
                         }
-                        if (immediateReconnect.getAndSet(false)) {
-                            tries = 0
-                        } else {
-                            val wake = CompletableSignal()
-                            backoffWake = wake
-                            val woken = awaitComeBackOrWake(comeBackIn(tries), wake)
-                            backoffWake = null
-                            if (woken || immediateReconnect.getAndSet(false)) tries = 0 else tries += 1
-                        }
+                        waitForNextTry()
                         continue
                     }
                     accountPass = minted
+                } else if (!accountCookie.isNullOrBlank()) {
+                    when (val pass = http.selfHostAccount.pass(cleanBase, accountCookie)) {
+                        is SelfHostPass.Ready -> accountPass = pass.token
+                        SelfHostPass.SignedOut -> {
+                            _events.tryEmit(PlaceEvent.Refused(cleanBase, "identity"))
+                            break
+                        }
+                        // Going in without it would be refused, and the session thrown away for a server that was only slow.
+                        SelfHostPass.Later -> {
+                            waitForNextTry()
+                            continue
+                        }
+                    }
                 } else {
                     accountPass = null
                 }
@@ -381,15 +401,7 @@ class PlaceSocket(
                 resumeProbeJob?.cancel()
                 if (refused || generation.get() != gen) break
                 if (welcomed) tries = 0
-                if (immediateReconnect.getAndSet(false)) {
-                    tries = 0
-                } else {
-                    val wake = CompletableSignal()
-                    backoffWake = wake
-                    val woken = awaitComeBackOrWake(comeBackIn(tries), wake)
-                    backoffWake = null
-                    if (woken || immediateReconnect.getAndSet(false)) tries = 0 else tries += 1
-                }
+                waitForNextTry()
             }
         }
     }
@@ -409,6 +421,7 @@ class PlaceSocket(
                 admin = target.admin,
                 audienceOverride = target.audienceOverride,
                 useAccountPass = target.useAccountPass,
+                accountCookie = target.accountCookie,
                 rejoin = false,
             )
             return

@@ -107,6 +107,9 @@ class RooftopHttp(
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
+    /** The accounts one has on self-hosted servers, apart from Rooftop's. */
+    val selfHostAccount = SelfHostAccount(client, appVersion) { prefs.language }
+
     private val transferClient: OkHttpClient = OkHttpClient.Builder()
         .dns(TEST_NAMES)
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -1464,11 +1467,14 @@ class RooftopHttp(
             val icon = obj["icon"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             val password = obj["password"]?.jsonPrimitive?.booleanOrNull == true
             val access = obj["access"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            val auth = obj["auth"] as? JsonObject
+            fun allows(method: String) = (auth?.get(method) as? JsonPrimitive)?.booleanOrNull ?: true
             return gg.rooftop.Rooftop.core.model.SelfHostProbe(
                 name = name,
                 icon = icon,
                 password = password,
                 access = access,
+                auth = gg.rooftop.Rooftop.core.model.SelfHostAuthMethods(emailCode = allows("emailCode"), emailPassword = allows("emailPassword")),
             )
         }
 

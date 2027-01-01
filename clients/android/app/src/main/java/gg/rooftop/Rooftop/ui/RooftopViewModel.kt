@@ -171,6 +171,11 @@ import gg.rooftop.Rooftop.core.model.doorRefusal
 import gg.rooftop.Rooftop.core.model.homeVoiceRefusal
 import gg.rooftop.Rooftop.core.model.normalizeAmbianceId
 import gg.rooftop.Rooftop.core.model.PendingSelfHost
+import gg.rooftop.Rooftop.core.model.SelfHostAuthMethods
+import gg.rooftop.Rooftop.core.model.SelfHostAuthMode
+import gg.rooftop.Rooftop.core.model.SelfHostTyped
+import gg.rooftop.Rooftop.core.net.SelfHostSession
+import gg.rooftop.Rooftop.ui.i18n.selfHostWordsFor
 import gg.rooftop.Rooftop.core.model.WaitingLink
 import gg.rooftop.Rooftop.core.model.SavedCustomServer
 import gg.rooftop.Rooftop.core.model.canonicalCustomServerUrl
@@ -267,6 +272,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import gg.rooftop.Rooftop.ui.viewer.ViewerFiles
@@ -525,7 +531,8 @@ enum class MainTab { HOME, SERVERS, MESSAGES, PROFILE }
 /** What joining from the Add Server screen led to. */
 sealed interface JoinServerResult {
     data object Joined : JoinServerResult
-    data object NeedsPassword : JoinServerResult
+    /** It asks for an account of its own, its password, or both ([RooftopUiState.pendingSelfHost]). */
+    data object AsksMore : JoinServerResult
     data class Refused(val message: String) : JoinServerResult
 }
 
@@ -557,6 +564,8 @@ data class ActiveSpaceState(
     val uploadToken: String? = null,
     val inviteCode: String? = null,
     val caps: PlaceCapabilities? = null,
+    /** Why it did not let us in, in its own word ([doorWords] says it): nothing is being waited for any more. */
+    val refused: String? = null,
 ) {
     fun shown() = ServerShown(info, categories, members, inviteCode, channels, roles)
 }
@@ -646,8 +655,8 @@ data class RooftopUiState(
     val spaces: List<SpaceEntry> = emptyList(),
     /** Locally bookmarked third-party self-hosted servers (never synced to `rooftop.gg`). */
     val savedCustomServers: List<SavedCustomServer> = emptyList(),
-    /** Verified password-protected self-hosted server awaiting inline password input. */
-    val pendingSelfHostPassword: PendingSelfHost? = null,
+    /** The self-hosted server one is signing in to, or giving the password of. */
+    val pendingSelfHost: PendingSelfHost? = null,
     /** The official server was left on purpose. */
     val hubLeft: Boolean = false,
     /** Pending 0-5 post-call rating card requested by the server (`rate_ask`). */
@@ -759,6 +768,12 @@ data class RooftopUiState(
 ) {
     /** Read anew each time: a cut for a while is over by itself. */
     val roomNotifyPrefs: Map<String, String> get() = activeRoomNotifyPrefs(roomPrefs.values, activeSpace.channels)
+
+    /** In with no Rooftop account: the self-hosted servers saved here are all there is. */
+    val ownServersOnly: Boolean get() = authStep == AuthStep.READY && !account.signedIn
+
+    /** The home and the private messages are the account's. */
+    val tabs: List<MainTab> get() = if (ownServersOnly) listOf(MainTab.SERVERS, MainTab.PROFILE) else MainTab.entries
 
     /** Of a room one asked nothing of: on the shared server, strangers never ring. */
     val usualNotify: RoomNotify get() = if (activeSpace.info.open) RoomNotify.MENTIONS else RoomNotify.ALL
@@ -1435,6 +1450,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             takeOverLegacyShell()
             val cookie = http.currentCookie()
             if (cookie == null) {
+                // Started while this is being built: what follows needs all of it.
+                yield()
+                if (openOwnServers()) return@launch
                 _ui.update { it.copy(authStep = AuthStep.LOADING, authRefusal = null) }
                 val front = http.frontInfo()
                 _ui.update { it.copy(frontInfo = front, authStep = AuthStep.EMAIL) }
@@ -1678,6 +1696,26 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // --- Auth Flow ---
+
+    /** In with no Rooftop account, on the self-hosted servers saved here; false when there is none. */
+    fun openOwnServers(): Boolean {
+        val servers = _ui.value.savedCustomServers
+        val first = servers.firstOrNull { it.slug.equals(prefs.lastSpaceSlug, ignoreCase = true) } ?: servers.firstOrNull() ?: return false
+        _ui.update { it.copy(authStep = AuthStep.READY, authRefusal = null, selectedTab = MainTab.SERVERS) }
+        selectSpace(first.slug)
+        refreshHomeData()
+        return true
+    }
+
+    /** From one's own servers to the Rooftop sign-in. They stay saved, one tap away. */
+    fun openRooftopSignIn() {
+        leaveVoice()
+        _ui.update { it.copy(authStep = AuthStep.EMAIL, authRefusal = null) }
+        viewModelScope.launch {
+            val front = http.frontInfo()
+            _ui.update { it.copy(frontInfo = front) }
+        }
+    }
 
     private fun refuse(refusal: SignInRefusal) = _ui.update { it.copy(authBusy = false, authRefusal = refusal) }
 
@@ -2096,7 +2134,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         soundbox.forget()
         blockNonce = null
         prefs.autoTranslateChannels = emptySet()
-        prefs.savedCustomServers = emptyList()
+        // « Change » while choosing a name is no sign-out: nobody was in yet, and the servers are of whoever holds the phone.
+        val kept = if (_ui.value.authStep == AuthStep.PSEUDO) _ui.value.savedCustomServers else emptyList()
+        prefs.savedCustomServers = kept
         pendingSelfHostAddedUrl = null
         pendingSelfHostAdmin = null
         forgetTranslations()
@@ -2119,6 +2159,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 allowVoiceInClips = prefs.allowVoiceInClips,
                 fontScale = prefs.fontScale,
                 recentEmails = prefs.recentEmails,
+                savedCustomServers = kept,
                 // Counted on, or the next message could pass for the last one shown.
                 toastSeq = it.toastSeq,
             )
@@ -2129,6 +2170,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTab(tab: MainTab) {
         val cur = _ui.value
+        if (tab !in cur.tabs) return
         val alreadyHere = cur.selectedTab == tab &&
             cur.lookedRoom == null &&
             cur.openChannelId == null &&
@@ -2187,6 +2229,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     private var feedToldAs = ""
 
     private suspend fun refreshCatchup() {
+        if (http.currentCookie() == null) return
         val epoch = cacheEpoch.get()
         val catchup = http.fetchCatchupOrNull(prefs.language)
         // Signed out meanwhile: it is the feed of the account before.
@@ -2325,6 +2368,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         roomKey: String? = null,
         messageId: Long? = null,
         look: Boolean = false,
+        /** Signed in anew there: the connection made before knows nothing of it. */
+        newSession: Boolean = false,
     ) {
         val cleanSlug = slug.trim().lowercase()
         if (cleanSlug.isEmpty()) return
@@ -2338,7 +2383,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         // Another server was chosen meanwhile.
         firstVoiceAt = null
 
-        val forceReconnect = !invite.isNullOrBlank() || !password.isNullOrBlank() || !admin.isNullOrBlank() || rejoin
+        val forceReconnect = !invite.isNullOrBlank() || !password.isNullOrBlank() || !admin.isNullOrBlank() || rejoin || newSession
         val asked = openChannelId?.let { RoomAsked(base, it, cleanRoomKey, messageId, look) }
         val alreadySame = !forceReconnect && _ui.value.activeSpace.baseUrl == base && _ui.value.activeSpace.connected
         if (alreadySame) {
@@ -2390,6 +2435,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             connected = targetWarmConnected,
             typingByChannel = emptyMap(),
             uploadToken = null,
+            refused = null,
         )
         _ui.update {
             it.copy(
@@ -2414,12 +2460,13 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }
         viewPlaceSocket.connect(
             serverBase = base,
-            displayName = _ui.value.account.name ?: "",
+            displayName = custom?.accountName ?: _ui.value.account.name ?: "",
             invite = effInvite,
             password = effPassword,
             admin = admin,
             audienceOverride = if (isCustom) null else http.placeAudience(cleanSlug, base),
             useAccountPass = !isCustom,
+            accountCookie = custom?.accountCookie,
             rejoin = rejoin,
             forceReconnect = forceReconnect,
         )
@@ -2882,13 +2929,21 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     private var pendingSelfHostAddedUrl: String? = null
     private var pendingSelfHostAdmin: Pair<String, String>? = null
 
-    /** A hosted invite opens in the app; a standalone self-hosted server is verified via `/api/info`, saved locally, and connected natively. */
+    /**
+     * A hosted invite opens in the app; a standalone self-hosted server is verified via `/api/info`, signed in to with an
+     * account of its own, saved here, and connected natively.
+     */
     fun joinByInviteOrServer(raw: String, onDone: (JoinServerResult) -> Unit) {
+        val strings = stringsFor(prefs.language)
+        if (!_ui.value.account.signedIn && parseInviteLinkOrCode(raw, http.siteUrl) != null) {
+            onDone(JoinServerResult.Refused(selfHostWordsFor(strings).needsRooftop))
+            return
+        }
         if (joinByInvite(raw)) {
             onDone(JoinServerResult.Joined)
             return
         }
-        val words = addServerWordsFor(stringsFor(prefs.language))
+        val words = addServerWordsFor(strings)
         val own = parseSelfHostUrl(raw, http.siteUrl, http.frontUrl)
         if (own == null) {
             onDone(JoinServerResult.Refused(words.badInvite))
@@ -2901,66 +2956,135 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 onDone(JoinServerResult.Refused(words.noRooftopServer))
                 return@launch
             }
-            val existingPassword = customServerByUrl(own.base)?.password
-            if (probe.password && existingPassword == null) {
-                _ui.update {
-                    it.copy(
-                        pendingSelfHostPassword = PendingSelfHost(
-                            base = own.base,
-                            name = probe.name,
-                            icon = probe.icon,
-                            invite = own.inviteCode,
-                            admin = own.adminKey,
-                            channelId = own.channelId,
-                            roomKey = own.roomKey,
-                            messageId = own.messageId,
-                            error = null,
-                        )
-                    )
-                }
-                onDone(JoinServerResult.NeedsPassword)
-                return@launch
-            }
-            finishAddCustomServer(
+            val saved = customServerByUrl(own.base)
+            val asked = PendingSelfHost(
                 base = own.base,
                 name = probe.name,
                 icon = probe.icon,
                 invite = own.inviteCode,
                 admin = own.adminKey,
-                password = existingPassword,
-                openChannelId = own.channelId,
+                channelId = own.channelId,
                 roomKey = own.roomKey,
                 messageId = own.messageId,
+                auth = probe.auth,
+                needsAccount = saved?.accountCookie == null,
+                needsPassword = probe.password && saved?.password == null,
             )
-            onDone(JoinServerResult.Joined)
+            if (asked.needsAccount || asked.needsPassword) {
+                _ui.update { it.copy(pendingSelfHost = asked) }
+                onDone(JoinServerResult.AsksMore)
+            } else {
+                finishAddCustomServer(asked)
+                onDone(JoinServerResult.Joined)
+            }
         }
     }
 
-    fun submitSelfHostPassword(rawPassword: String, onDone: (String?) -> Unit) {
-        val pending = _ui.value.pendingSelfHostPassword ?: return onDone(null)
-        val words = addServerWordsFor(stringsFor(prefs.language))
-        if (rawPassword.trim().isEmpty()) {
-            onDone(words.passwordRequired)
+    private var selfHostSignInJob: Job? = null
+
+    fun setSelfHostMode(mode: SelfHostAuthMode) = _ui.update { st ->
+        val pending = st.pendingSelfHost?.takeUnless { it.busy } ?: return@update st
+        st.copy(pendingSelfHost = pending.copy(mode = mode, codeSent = false, error = null))
+    }
+
+    /** What the card of a self-hosted server asked for. The card closes once in, and says why otherwise. */
+    fun submitSelfHost(typed: SelfHostTyped) {
+        val pending = _ui.value.pendingSelfHost?.takeUnless { it.busy } ?: return
+        val strings = stringsFor(prefs.language)
+        val words = selfHostWordsFor(strings)
+        fun say(next: PendingSelfHost) = _ui.update { st ->
+            // Closed meanwhile, or opened again on another server.
+            if (st.pendingSelfHost?.base == pending.base) st.copy(pendingSelfHost = next) else st
+        }
+        selfHostMissing(pending, typed, words, addServerWordsFor(strings).passwordRequired)?.let {
+            say(pending.copy(error = it))
             return
         }
-        finishAddCustomServer(
-            base = pending.base,
-            name = pending.name,
-            icon = pending.icon,
-            invite = pending.invite,
-            admin = pending.admin,
-            password = rawPassword,
-            openChannelId = pending.channelId,
-            roomKey = pending.roomKey,
-            messageId = pending.messageId,
-        )
-        onDone(null)
+        val serverPassword = typed.serverPassword.takeIf { pending.needsPassword }
+        if (!pending.needsAccount) return finishAddCustomServer(pending, serverPassword)
+        val accounts = http.selfHostAccount
+        val email = SignIn.normalizeEmail(typed.email)
+        say(pending.copy(busy = true, error = null))
+        selfHostSignInJob?.cancel()
+        selfHostSignInJob = viewModelScope.launch {
+            if (pending.cookie == null && pending.mode == SelfHostAuthMode.EMAIL_CODE && !pending.codeSent) {
+                val why = accounts.sendCode(pending.base, email)
+                say(pending.copy(codeSent = why == null, error = why?.let { selfHostRefusal(it, pending.mode, words) }))
+                return@launch
+            }
+            val session = when {
+                pending.cookie != null -> accounts.takeHandle(pending.base, pending.cookie, typed.handle)
+                pending.mode == SelfHostAuthMode.EMAIL_CODE -> accounts.withCode(pending.base, email, typed.digits, typed.handle)
+                else -> accounts.withPassword(pending.base, email, typed.password, pending.mode == SelfHostAuthMode.SIGN_UP, typed.handle)
+            }
+            when (session) {
+                is SelfHostSession.Open -> if (_ui.value.pendingSelfHost?.base == pending.base) finishAddCustomServer(pending, serverPassword, session)
+                is SelfHostSession.NoHandle -> say(pending.copy(cookie = session.cookie, error = selfHostRefusal(session.why, pending.mode, words)))
+                is SelfHostSession.Refused -> say(pending.copy(error = selfHostRefusal(session.code, pending.mode, words)))
+            }
+        }
     }
 
-    fun cancelSelfHostPassword() {
+    fun cancelSelfHost() {
+        selfHostProbeJob?.cancel()
+        if (_ui.value.pendingSelfHost == null) return
+        selfHostSignInJob?.cancel()
         pendingSelfHostAddedUrl = null
         pendingSelfHostAdmin = null
-        _ui.update { it.copy(pendingSelfHostPassword = null) }
+        _ui.update { it.copy(pendingSelfHost = null) }
+    }
+
+    /**
+     * The server on screen did not let us in: its page says why, and a self-hosted one asks again for what it wants,
+     * an account of its own or its password, when it is what one is looking at.
+     */
+    private fun turnedAway(evt: PlaceEvent.Refused) {
+        firstVoiceAt = null
+        val strings = stringsFor(prefs.language)
+        val reason = evt.reason.trim().lowercase()
+        val custom = customServerByUrl(evt.serverBase)
+        val said = doorWords(reason, custom != null, strings)
+        _ui.update { it.copy(activeSpace = it.activeSpace.copy(connected = false, refused = reason)) }
+        if (custom == null || reason !in SELF_HOST_ASKS) {
+            showToast(said)
+            return
+        }
+        val wantsPassword = reason == "password"
+        if (wantsPassword) {
+            if (pendingSelfHostAddedUrl.equals(custom.url, ignoreCase = true)) pendingSelfHostAddedUrl = null
+            forgetServerPassword(custom)
+        }
+        // Left there, it would try the same again each time the app comes back.
+        viewPlaceSocket.evict(evt.serverBase)
+        val looking = _ui.value.let { it.ownServersOnly || it.selectedTab == MainTab.SERVERS }
+        if (!looking) return
+        val admin = pendingSelfHostAdmin?.takeIf { it.first.equals(custom.url, ignoreCase = true) }?.second
+        selfHostProbeJob?.cancel()
+        selfHostProbeJob = viewModelScope.launch {
+            val probe = http.probeSelfHost(custom.url)
+            if (_ui.value.activeSpace.baseUrl != evt.serverBase || _ui.value.activeSpace.refused == null) return@launch
+            _ui.update {
+                it.copy(
+                    pendingSelfHost = PendingSelfHost(
+                        base = custom.url,
+                        name = custom.name,
+                        icon = custom.icon,
+                        invite = custom.invite,
+                        admin = admin,
+                        auth = probe?.auth ?: SelfHostAuthMethods(),
+                        needsAccount = !wantsPassword,
+                        needsPassword = wantsPassword || (probe?.password == true && custom.password == null),
+                        error = said,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun forgetServerPassword(server: SavedCustomServer) {
+        val cleared = _ui.value.savedCustomServers.map { if (it.url.equals(server.url, ignoreCase = true)) it.copy(password = null) else it }
+        prefs.savedCustomServers = cleared
+        _ui.update { it.copy(savedCustomServers = cleared) }
     }
 
     private fun upsertCustomServer(entry: SavedCustomServer): SavedCustomServer? {
@@ -2973,6 +3097,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             invite = entry.invite ?: prev?.invite,
             password = entry.password ?: prev?.password,
             addedAtMs = entry.addedAtMs,
+            accountCookie = entry.accountCookie ?: prev?.accountCookie,
+            accountName = entry.accountName ?: prev?.accountName,
         )
         val next = normalizeCustomServers(
             _ui.value.savedCustomServers.filterNot { it.url.equals(canonical, ignoreCase = true) } + merged
@@ -2982,42 +3108,44 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         return next.firstOrNull { it.url.equals(canonical, ignoreCase = true) }
     }
 
-    private fun finishAddCustomServer(
-        base: String,
-        name: String,
-        icon: String?,
-        invite: String?,
-        admin: String?,
-        password: String?,
-        openChannelId: String? = null,
-        roomKey: String? = null,
-        messageId: Long? = null,
-    ) {
+    /** Saved and entered, with the [session] just opened there when it asked for one. */
+    private fun finishAddCustomServer(asked: PendingSelfHost, password: String? = null, session: SelfHostSession.Open? = null) {
         val saved = upsertCustomServer(
             SavedCustomServer(
-                url = base,
-                name = name,
-                icon = icon,
-                invite = invite,
+                url = asked.base,
+                name = asked.name,
+                icon = asked.icon,
+                invite = asked.invite,
                 password = password,
+                accountCookie = session?.cookie,
+                accountName = session?.name,
             )
         ) ?: return
         pendingSelfHostAddedUrl = saved.url
-        if (!admin.isNullOrBlank()) {
-            pendingSelfHostAdmin = saved.url to admin
+        if (!asked.admin.isNullOrBlank()) {
+            pendingSelfHostAdmin = saved.url to asked.admin
         } else if (pendingSelfHostAdmin?.first?.equals(saved.url, ignoreCase = true) != true) {
             pendingSelfHostAdmin = null
         }
         countChoice("selfhost")
-        _ui.update { it.copy(pendingSelfHostPassword = null, selectedTab = MainTab.SERVERS) }
+        _ui.update {
+            it.copy(
+                pendingSelfHost = null,
+                selectedTab = MainTab.SERVERS,
+                authStep = AuthStep.READY,
+                authRefusal = null,
+                ledSomewhere = it.ledSomewhere + 1,
+            )
+        }
         selectSpace(
             slug = saved.slug,
-            openChannelId = openChannelId,
-            invite = invite ?: saved.invite,
+            openChannelId = asked.channelId,
+            invite = asked.invite ?: saved.invite,
             password = password ?: saved.password,
-            admin = admin,
-            roomKey = roomKey,
-            messageId = messageId,
+            admin = asked.admin,
+            roomKey = asked.roomKey,
+            messageId = asked.messageId,
+            newSession = session != null,
         )
     }
 
@@ -3031,15 +3159,21 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         prefs.savedCustomServers = next
         if (pendingSelfHostAddedUrl?.equals(base, ignoreCase = true) == true) pendingSelfHostAddedUrl = null
         if (pendingSelfHostAdmin?.first?.equals(base, ignoreCase = true) == true) pendingSelfHostAdmin = null
+        target.accountCookie?.let { session -> viewModelScope.launch { http.selfHostAccount.signOut(base, session) } }
         val wasActive = _ui.value.activeSpace.slug.equals(target.slug, ignoreCase = true)
+        val onlyMine = _ui.value.ownServersOnly
         _ui.update { st ->
             st.copy(
                 savedCustomServers = next,
-                pendingSelfHostPassword = st.pendingSelfHostPassword?.takeUnless { it.base.equals(base, ignoreCase = true) },
+                pendingSelfHost = st.pendingSelfHost?.takeUnless { it.base.equals(base, ignoreCase = true) },
             )
         }
-        if (wasActive && !_ui.value.hubLeft) selectSpace(OFFICIAL_SLUG)
+        if (wasActive) {
+            if (!onlyMine && !_ui.value.hubLeft) selectSpace(OFFICIAL_SLUG)
+            else if (onlyMine) next.firstOrNull()?.let { selectSpace(it.slug) }
+        }
         serverGone(target.slug, base)
+        if (onlyMine && next.isEmpty()) openRooftopSignIn()
         showToast(addServerWordsFor(stringsFor(prefs.language)).serverRemoved)
     }
 
@@ -5431,11 +5565,12 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             viewPlaceSocket.trimForExternalVoice()
             voicePlaceSocket.connect(
                 serverBase = baseUrl,
-                displayName = _ui.value.account.name ?: "",
+                displayName = voiceCustom?.accountName ?: _ui.value.account.name ?: "",
                 invite = voiceCustom?.invite,
                 password = voiceCustom?.password,
                 audienceOverride = if (trustedVoice) http.placeAudience(slug, baseUrl) else null,
                 useAccountPass = trustedVoice,
+                accountCookie = voiceCustom?.accountCookie,
             )
             viewModelScope.launch {
                 delay(VOICE_WAIT_MS)
@@ -5528,10 +5663,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** The server turned the call away, or took it back: nothing is left waiting, and it is said why. */
-    private fun voiceTurnedAway(why: VoiceRefusal) {
+    private fun voiceTurnedAway(why: VoiceRefusal, said: String? = null) {
         // Moved, it goes on elsewhere: telling the server we leave would end it there too.
         leaveVoice(tellServer = why != VoiceRefusal.MOVED)
-        showToast(stringsFor(prefs.language).voiceRefusal(why))
+        showToast(said ?: stringsFor(prefs.language).voiceRefusal(why))
     }
 
     /** The call asked for never came, or its sound never came back: nothing is left waiting, and it may be tried again. */
@@ -5792,7 +5927,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { it.copy(language = langCode) }
         // « Automatic » follows the app's language.
         if (_ui.value.translateLang == null) forgetTranslations()
-        viewModelScope.launch { http.saveAccount(lang = langCode) }
+        if (http.currentCookie() != null) viewModelScope.launch { http.saveAccount(lang = langCode) }
         refreshReleaseNotes()
     }
 
@@ -6016,6 +6151,8 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     fun handleDeepLink(uri: Uri, allowDirectVoiceJoin: Boolean = false) {
         if (_ui.value.authStep != AuthStep.READY || !_ui.value.homeConnected || _ui.value.meAccountId.isBlank()) {
             waitingLink.keep(uri.toString(), entersVoice = allowDirectVoiceJoin)
+            // It waits for the sign-in, which nothing on screen asks for here.
+            if (_ui.value.ownServersOnly) showToast(selfHostWordsFor(stringsFor(prefs.language)).needsRooftop)
             return
         }
         waitingLink.take()
@@ -7371,7 +7508,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 showToast(gg.rooftop.Rooftop.ui.i18n.localizeServerError(evt.code, prefs.language))
                             }
                         }
-                        is PlaceEvent.Refused -> voiceTurnedAway(doorRefusal(evt.reason))
+                        is PlaceEvent.Refused -> voiceTurnedAway(
+                            doorRefusal(evt.reason),
+                            said = doorWords(evt.reason, customServerByUrl(evt.serverBase) != null, stringsFor(prefs.language)).takeIf { evt.reason == "identity" },
+                        )
                         is PlaceEvent.Disconnected -> if (!activeVoiceInHome) {
                             voiceSeat.cut()
                             voiceEngine.signallingLost()
@@ -7408,17 +7548,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 PushService.cancelForRoom(getApplication(), evt.read.channel, evt.serverBase)
                             }
                         }
-                        is PlaceEvent.Refused -> {
-                            val lower = evt.reason.trim().lowercase()
-                            val custom = customServerByUrl(evt.serverBase)
-                            if (lower.contains("password") && custom != null) {
-                                val cleared = _ui.value.savedCustomServers.map {
-                                    if (it.url.equals(custom.url, ignoreCase = true)) it.copy(password = null) else it
-                                }
-                                prefs.savedCustomServers = cleared
-                                _ui.update { it.copy(savedCustomServers = cleared) }
-                            }
-                        }
+                        is PlaceEvent.Refused -> if (evt.reason == "password") customServerByUrl(evt.serverBase)?.let(::forgetServerPassword)
                         else -> Unit
                     }
                     return@collect
@@ -7450,6 +7580,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                             st.copy(
                                 activeSpace = st.activeSpace.copy(
                                     connected = true,
+                                    refused = null,
                                     meMemberId = evt.me,
                                     info = evt.info,
                                     channels = evt.channels.sortedBy { it.position },
@@ -7876,40 +8007,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     }
                     is PlaceEvent.Reported -> reportWait.reported(false, evt.nonce)?.let(::sayReport)
                     is PlaceEvent.RateAsk -> if (evt.ctx == "voice") onRateAsk(evt.ask, isHome = false, serverBase = evt.serverBase)
-                    is PlaceEvent.Refused -> {
-                        firstVoiceAt = null
-                        val lower = evt.reason.trim().lowercase()
-                        val custom = customServerByUrl(evt.serverBase)
-                        if (lower.contains("password") && custom != null) {
-                            if (pendingSelfHostAddedUrl?.equals(custom.url, ignoreCase = true) == true) {
-                                pendingSelfHostAddedUrl = null
-                            }
-                            val cleared = _ui.value.savedCustomServers.map {
-                                if (it.url.equals(custom.url, ignoreCase = true)) it.copy(password = null) else it
-                            }
-                            prefs.savedCustomServers = cleared
-                            val preservedAdmin = pendingSelfHostAdmin
-                                ?.takeIf { it.first.equals(custom.url, ignoreCase = true) }
-                                ?.second
-                            val words = addServerWordsFor(stringsFor(prefs.language))
-                            _ui.update {
-                                it.copy(
-                                    savedCustomServers = cleared,
-                                    pendingSelfHostPassword = PendingSelfHost(
-                                        base = custom.url,
-                                        name = custom.name,
-                                        icon = custom.icon,
-                                        invite = custom.invite,
-                                        admin = preservedAdmin,
-                                        error = words.passwordWrong,
-                                    ),
-                                )
-                            }
-                            showToast(words.passwordWrong)
-                        } else {
-                            showToast(gg.rooftop.Rooftop.ui.i18n.localizeServerError(evt.reason, prefs.language))
-                        }
-                    }
+                    is PlaceEvent.Refused -> turnedAway(evt)
                     is PlaceEvent.Disconnected -> {
                         channelAround.clear()
                         loadingNewerChannelLastId.clear()

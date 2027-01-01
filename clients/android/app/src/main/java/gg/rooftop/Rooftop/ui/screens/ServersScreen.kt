@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +99,8 @@ import gg.rooftop.Rooftop.core.model.serverRights
 import gg.rooftop.Rooftop.core.net.KeptSpaceLayout
 import gg.rooftop.Rooftop.ui.PersonTarget
 import gg.rooftop.Rooftop.ui.RooftopUiState
+import gg.rooftop.Rooftop.ui.SELF_HOST_ASKS
+import gg.rooftop.Rooftop.ui.doorWords
 import gg.rooftop.Rooftop.ui.components.AvatarView
 import gg.rooftop.Rooftop.ui.components.DialogButton
 import gg.rooftop.Rooftop.ui.components.RoomPicture
@@ -105,6 +108,7 @@ import gg.rooftop.Rooftop.ui.i18n.UiStrings
 import gg.rooftop.Rooftop.ui.i18n.addServerWordsFor
 import gg.rooftop.Rooftop.ui.i18n.discoverWordsFor
 import gg.rooftop.Rooftop.ui.i18n.roomWordsFor
+import gg.rooftop.Rooftop.ui.i18n.selfHostWordsFor
 import gg.rooftop.Rooftop.ui.i18n.smallWordsFor
 import gg.rooftop.Rooftop.ui.theme.LocalRooftopPalette
 import gg.rooftop.Rooftop.ui.theme.RooftopGlyph
@@ -155,8 +159,8 @@ fun ServersScreen(
     var showInviteSheet by remember { mutableStateOf(false) }
     var collapsedCategories by remember(sp.slug) { mutableStateOf(emptySet<String>()) }
 
-    val spaces = remember(ui.spaces, ui.hubLeft, ui.savedCustomServers) {
-        val hosted = if (ui.hubLeft || ui.spaces.any { it.slug == "hub" }) ui.spaces
+    val spaces = remember(ui.spaces, ui.hubLeft, ui.savedCustomServers, ui.ownServersOnly) {
+        val hosted = if (ui.ownServersOnly || ui.hubLeft || ui.spaces.any { it.slug == "hub" }) ui.spaces
         else listOf(SpaceEntry(slug = "hub", name = "Rooftop")) + ui.spaces
         val existing = hosted.mapTo(HashSet()) { it.slug.lowercase() }
         val customEntries = ui.savedCustomServers
@@ -229,6 +233,8 @@ fun ServersScreen(
             mayLeave = { it.mayBeLeft(meIn(it.slug)) },
             onLeave = { leaving = it },
             before = {
+                // The directory and its servers are Rooftop's.
+                if (ui.ownServersOnly) return@ServerRail
                 item {
                     Box(
                         modifier = Modifier
@@ -315,7 +321,7 @@ fun ServersScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     // Its numbers are on its card.
-                    if (!sp.connected) Text(
+                    if (!sp.connected && sp.refused == null) Text(
                         text = if (ui.isNetworkAvailable) strings.connecting else strings.offline,
                         color = p.amber,
                         fontSize = 12.sp,
@@ -353,7 +359,9 @@ fun ServersScreen(
             }
             HorizontalDivider(color = p.hairline)
 
-            if (!sp.connected && sp.channels.isEmpty()) {
+            if (!sp.connected && sp.refused != null) {
+                TurnedAway(sp.refused, isCustomSpaceSlug(sp.slug), strings) { onSelectSpace(sp.slug) }
+            } else if (!sp.connected && sp.channels.isEmpty()) {
                 if (ui.isNetworkAvailable) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = p.accent, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
@@ -531,6 +539,20 @@ fun ServersScreen(
 }
 
 /** The server that was on screen was left. */
+/** The server said no: why, and the way to try again or to sign in to it. */
+@Composable
+private fun TurnedAway(reason: String, own: Boolean, strings: UiStrings, onAgain: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(doorWords(reason, own, strings), color = LocalRooftopPalette.current.t2, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        DialogButton(if (own && reason in SELF_HOST_ASKS) selfHostWordsFor(strings).signIn else strings.retry, onClick = onAgain)
+    }
+}
+
 @Composable
 private fun NoServerShown(strings: UiStrings, onOpenDiscover: () -> Unit, modifier: Modifier) {
     Column(

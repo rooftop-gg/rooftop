@@ -246,6 +246,9 @@ data class SavedCustomServer(
     val invite: String? = null,
     val password: String? = null,
     val addedAtMs: Long = System.currentTimeMillis(),
+    /** The session of the account one has on this server, and its handle there. Never Rooftop's own. */
+    val accountCookie: String? = null,
+    val accountName: String? = null,
 ) {
     val slug: String get() = customSpaceSlug(url)
 }
@@ -256,19 +259,7 @@ data class SelfHostProbe(
     val icon: String? = null,
     val password: Boolean = false,
     val access: String? = null,
-)
-
-/** A verified password-protected self-hosted server awaiting a password before connecting natively. */
-data class PendingSelfHost(
-    val base: String,
-    val name: String,
-    val icon: String? = null,
-    val invite: String? = null,
-    val admin: String? = null,
-    val channelId: String? = null,
-    val roomKey: String? = null,
-    val error: String? = null,
-    val messageId: Long? = null,
+    val auth: SelfHostAuthMethods = SelfHostAuthMethods(),
 )
 
 data class ParsedSelfHostUrl(
@@ -341,6 +332,8 @@ fun normalizeCustomServers(list: List<SavedCustomServer>): List<SavedCustomServe
             invite = item.invite?.trim()?.takeIf { it.isNotEmpty() },
             password = item.password?.takeIf { it.isNotEmpty() },
             addedAtMs = item.addedAtMs,
+            accountCookie = item.accountCookie?.trim()?.takeIf { it.isNotEmpty() },
+            accountName = item.accountName?.trim()?.takeIf { it.isNotEmpty() },
         )
         val prev = byUrl[canonical]
         if (prev == null || clean.addedAtMs >= prev.addedAtMs) {

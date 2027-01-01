@@ -8,8 +8,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
-internal fun MainTab.adjacentTab(direction: Int): MainTab? =
-    MainTab.entries.getOrNull(ordinal + direction)
+internal fun MainTab.adjacentTab(direction: Int, tabs: List<MainTab> = MainTab.entries): MainTab? =
+    tabs.getOrNull(tabs.indexOf(this) + direction)
 
 internal fun navigationDirection(dx: Float, dy: Float, backOnly: Boolean): Int? {
     if (abs(dx) < 48f || abs(dx) <= 2 * abs(dy)) return null

@@ -218,6 +218,7 @@ class PlaceSocketPool(
         admin: String? = null,
         audienceOverride: String? = null,
         useAccountPass: Boolean = true,
+        accountCookie: String? = null,
         rejoin: Boolean = false,
         forceReconnect: Boolean = false,
     ) {
@@ -313,6 +314,7 @@ class PlaceSocketPool(
             admin = admin,
             audienceOverride = audienceOverride,
             useAccountPass = useAccountPass,
+            accountCookie = accountCookie,
             rejoin = rejoin,
         )
     }

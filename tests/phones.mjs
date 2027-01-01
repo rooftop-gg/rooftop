@@ -228,7 +228,7 @@ const half = async (png) => {
 const SAME = 0.0004
 /** What is never the same, hidden: the hour and the network on Android (the simulator holds them still on the iPhone), and
  * the version under the door, the count of a call's keys and the light on the glass above a share on the iPhone. In parts of the screen: from, to. */
-const hidden = (name) => [...(phone === 'android' ? [[0, 0.045]] : []), ...(name === 'sign-in' ? [phone === 'ios' ? [0.665, 0.695] : [0.575, 0.61]] : []), ...(name === 'call' && phone === 'ios' ? [[0.155, 0.205]] : []), ...(name === 'share' ? [[0.085, 0.205]] : [])]
+const hidden = (name) => [...(phone === 'android' ? [[0, 0.045]] : []), ...(name === 'sign-in' ? [phone === 'ios' ? [0.665, 0.695] : [0.635, 0.67]] : []), ...(name === 'call' && phone === 'ios' ? [[0.155, 0.205]] : []), ...(name === 'share' ? [[0.085, 0.205]] : [])]
 /** The lines of a conversation on the iPhone stand a pixel higher or not, as the list has scrolled to its end or was only
  * laid out: moved by that much, and all together, they are the same. From under the title to where one writes. */
 const LINES = [0.14, 0.89]

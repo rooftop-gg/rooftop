@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-01T18:20:49.645Z",
+  "updatedAt": "2027-01-01T18:24:28.676Z",
   "shots": {
     "windows": {
       "file": "docs/shots/desktop-windows.webp",
@@ -71,7 +71,7 @@
       "width": 780,
       "height": 1733,
       "sha256": "b8d4375bed8fcb8d32e8fae1420cb1e2a698f424f49ff6574387ecc0d633d510",
-      "uiHash": "2c7c70c630430fe02ea63cbe05944dedcdd4534a853a0ea28159abc922edcc46",
+      "uiHash": "9f0e29f1ffa7cc4e87a42adde2fbc5ed3dbc8b4ec8ff036061f85cbe735ff605",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     }
   }

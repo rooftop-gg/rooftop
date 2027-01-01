@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -112,6 +113,7 @@ import gg.rooftop.Rooftop.ui.components.RooftopName
 import gg.rooftop.Rooftop.ui.i18n.FrStrings
 import gg.rooftop.Rooftop.ui.i18n.SignInWords
 import gg.rooftop.Rooftop.ui.i18n.UiStrings
+import gg.rooftop.Rooftop.ui.i18n.selfHostWordsFor
 import gg.rooftop.Rooftop.ui.i18n.signInWordsFor
 import gg.rooftop.Rooftop.ui.i18n.why
 import gg.rooftop.Rooftop.ui.theme.ObsidianPalette
@@ -135,6 +137,8 @@ fun AuthScreen(
     onEdit: () -> Unit,
     onRetryBootstrap: () -> Unit = {},
     onSignOutOffline: () -> Unit = {},
+    onOwnServer: () -> Unit = {},
+    onBackToOwnServers: () -> Unit = {},
 ) {
     val p = ObsidianPalette
     val words = signInWordsFor(strings)
@@ -146,8 +150,9 @@ fun AuthScreen(
     }
     val codeState = key(ui.authCodesSent) { rememberTextFieldState() }
     var pseudoInput by rememberSaveable { mutableStateOf("") }
-    // Low screens keep the field and the keyboard together with a smaller logo, the same at every step.
-    val low = LocalConfiguration.current.screenHeightDp < 640
+    // Low screens keep the field and the keyboard together with a smaller logo, the same at every step. Large letters make
+    // a screen low too: what stands under the card would be out of sight, and nothing would tell.
+    val low = LocalConfiguration.current.screenHeightDp < 640 * LocalDensity.current.fontScale.coerceAtLeast(1f)
 
     val keyboardShown = WindowInsets.isImeVisible
     val keyboard = LocalSoftwareKeyboardController.current
@@ -155,6 +160,7 @@ fun AuthScreen(
         // The keyboard stays up from one step to the next, so its own way out is under this one: it goes first.
         if (keyboardShown) keyboard?.hide() else if (!ui.authBusy) onChangeAddress()
     }
+    BackHandler(enabled = ui.authStep == AuthStep.EMAIL && ui.savedCustomServers.isNotEmpty(), onBack = onBackToOwnServers)
 
     Box(
         modifier = Modifier
@@ -335,10 +341,20 @@ fun AuthScreen(
                     }
                 }
 
+                if (ui.authStep == AuthStep.EMAIL) OwnServers(ui.savedCustomServers.isNotEmpty(), strings, onOwnServer, onBackToOwnServers)
                 Spacer(Modifier.height(20.dp))
                 Text("Rooftop ${ui.appVersion}", color = p.t3, fontSize = 12.sp)
             }
         }
+    }
+}
+
+/** The way in with no Rooftop account: a self-hosted server, or the ones already saved here. */
+@Composable
+private fun OwnServers(saved: Boolean, strings: UiStrings, onAdd: () -> Unit, onBack: () -> Unit) {
+    val words = selfHostWordsFor(strings)
+    TextButton(onClick = if (saved) onBack else onAdd, modifier = Modifier.padding(top = 8.dp)) {
+        Text(if (saved) words.backToMine else words.only, color = ObsidianPalette.accentSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }
 

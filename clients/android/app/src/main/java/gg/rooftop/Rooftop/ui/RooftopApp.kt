@@ -265,8 +265,9 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         ensureVoicePermissionThen { viewModel.answerCallAsked(asked) }
     }
 
-    LaunchedEffect(ui.authStep) {
-        if (ui.authStep == AuthStep.READY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    LaunchedEffect(ui.authStep, ui.account.signedIn) {
+        // With no Rooftop account, nothing is ever sent to this phone.
+        if (ui.authStep == AuthStep.READY && ui.account.signedIn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -359,9 +360,25 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
         viewModel.consumeToast(seq)
     }
 
+    /** From the sign-in: the page of a self-hosted server, which asks for no Rooftop account. */
+    var ownServerPage by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(ui.authStep) { if (ui.authStep == AuthStep.READY) ownServerPage = false }
+
     if (ui.authStep != AuthStep.READY) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AuthScreen(
+            if (ownServerPage && ui.authStep == AuthStep.EMAIL) AddServerScreen(
+                ui = ui,
+                strings = strings,
+                onBack = { ownServerPage = false },
+                onLaunchVoice = { _, _ -> },
+                onCreate = { _, _, _ -> },
+                onJoinByInvite = { raw, done ->
+                    viewModel.joinByInviteOrServer(raw) { outcome -> done((outcome as? JoinServerResult.Refused)?.message) }
+                },
+                onSelfHostMode = viewModel::setSelfHostMode,
+                onSubmitSelfHost = viewModel::submitSelfHost,
+                onCancelSelfHost = viewModel::cancelSelfHost,
+            ) else AuthScreen(
                 ui = ui,
                 strings = strings,
                 onSendCode = viewModel::sendLoginCode,
@@ -373,6 +390,8 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                 onEdit = viewModel::forgetRefusal,
                 onRetryBootstrap = viewModel::bootstrap,
                 onSignOutOffline = viewModel::signOut,
+                onOwnServer = { ownServerPage = true },
+                onBackToOwnServers = { viewModel.openOwnServers() },
             )
             RooftopSnackbarHost(
                 hostState = snackbar,
@@ -462,10 +481,9 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                 translationY = wizzShakeY
             },
     ) {
-        LaunchedEffect(ui.pendingSelfHostPassword) {
-            if (ui.pendingSelfHostPassword != null && subScreen != ProfileSubScreen.ADD_SERVER) {
-                subScreen = ProfileSubScreen.ADD_SERVER
-            }
+        // A self-hosted server asks for an account on it, or for its password.
+        LaunchedEffect(ui.pendingSelfHost?.base) {
+            if (ui.pendingSelfHost != null) subScreen = ProfileSubScreen.ADD_SERVER
         }
 
         // Primary 4-Tab Native Scaffold stays permanently mounted underneath chat/subscreen overlays
@@ -496,7 +514,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                         HorizontalDivider(color = p.hairline)
                         NavigationBar(
                             modifier = Modifier.navigationSwipe(ui.selectedTab, backOnly = false) { direction ->
-                                ui.selectedTab.adjacentTab(direction)?.let(viewModel::selectTab)
+                                ui.selectedTab.adjacentTab(direction, ui.tabs)?.let(viewModel::selectTab)
                             },
                             containerColor = p.s1,
                             tonalElevation = 0.dp,
@@ -509,7 +527,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                 unselectedTextColor = p.t3,
                                 indicatorColor = p.accent.copy(alpha = 0.14f),
                             )
-                            NavigationBarItem(
+                            if (MainTab.HOME in ui.tabs) NavigationBarItem(
                                 selected = ui.selectedTab == MainTab.HOME,
                                 onClick = { viewModel.selectTab(MainTab.HOME) },
                                 icon = { Icon(Icons.Rounded.Home, contentDescription = strings.tabHome) },
@@ -534,7 +552,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                 label = { Text(strings.tabServers, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 colors = navColors,
                             )
-                            NavigationBarItem(
+                            if (MainTab.MESSAGES in ui.tabs) NavigationBarItem(
                                 selected = ui.selectedTab == MainTab.MESSAGES,
                                 onClick = { viewModel.selectTab(MainTab.MESSAGES) },
                                 icon = {
@@ -688,6 +706,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                             onOpenWhatsNew = { showWhatsNew = true },
                                             onOpenLook = { subScreen = ProfileSubScreen.LOOK },
                                             onOpenAccount = { subScreen = ProfileSubScreen.ACCOUNT },
+                                            onSignInRooftop = viewModel::openRooftopSignIn,
                                         )
                                     }
                                 }
@@ -850,18 +869,14 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                                     done(null)
                                     leave()
                                 }
-                                is JoinServerResult.NeedsPassword -> done(null)
+                                is JoinServerResult.AsksMore -> done(null)
                                 is JoinServerResult.Refused -> done(outcome.message)
                             }
                         }
                     },
-                    onSubmitSelfHostPassword = { pw, done ->
-                        viewModel.submitSelfHostPassword(pw) { why ->
-                            done(why)
-                            if (why == null) leave()
-                        }
-                    },
-                    onCancelSelfHostPassword = viewModel::cancelSelfHostPassword,
+                    onSelfHostMode = viewModel::setSelfHostMode,
+                    onSubmitSelfHost = viewModel::submitSelfHost,
+                    onCancelSelfHost = viewModel::cancelSelfHost,
                     onOpenDiscover = { subScreen = ProfileSubScreen.DISCOVER_SERVERS },
                 )
             }
