@@ -1585,9 +1585,9 @@ fn still_png(w: u32, h: u32) -> Vec<u8> {
 fn a_picture_of_the_chat_is_kept_no_larger_than_shown() {
     let lib = Arc::new(ImageLibrary::new());
     let keep = |key: &str, bytes: &[u8]| {
-        let slot = lib.claim_media_slot(key, PictureSize::Chat).expect("not asked yet");
+        let (slot, bounds) = lib.claim_media_slot(key, PictureSize::Chat).expect("not asked yet");
         assert!(lib.claim_media_slot(key, PictureSize::Chat).is_none(), "asked once");
-        let decoded = decode_within(bytes, lib.bounds_of(PictureSize::Chat)).expect("decoded");
+        let decoded = decode_within(bytes, bounds).expect("decoded");
         lib.settle_media_slot(key, slot, decoded);
     };
     let sizes = |key: &str| {
@@ -1606,7 +1606,8 @@ fn a_picture_of_the_chat_is_kept_no_larger_than_shown() {
     assert!(lib.claim_media_slot("small", PictureSize::Whole).is_none());
 
     // Enlarged: both are there, then the chat's alone.
-    let slot = lib.claim_media_slot("photo", PictureSize::Whole).expect("the whole one is asked");
+    let (slot, bounds) = lib.claim_media_slot("photo", PictureSize::Whole).expect("the whole one is asked");
+    assert_eq!(bounds, None);
     lib.settle_media_slot("photo", slot, decode_within(&still_png(2560, 1920), None).expect("decoded"));
     assert_eq!(sizes("photo"), (Some((683, 512)), Some((2560, 1920)), Some((2560, 1920))));
     lib.forget_whole("photo");
@@ -1614,7 +1615,7 @@ fn a_picture_of_the_chat_is_kept_no_larger_than_shown() {
     assert_eq!(lib.take_retired_images().len(), 1, "it leaves the graphics card");
 
     // Closed before it came: not kept.
-    let slot = lib.claim_media_slot("photo", PictureSize::Whole).expect("asked again");
+    let (slot, _) = lib.claim_media_slot("photo", PictureSize::Whole).expect("asked again");
     lib.forget_whole("photo");
     lib.settle_media_slot("photo", slot, decode_within(&still_png(2560, 1920), None).expect("decoded"));
     assert_eq!(sizes("photo").1, None);
@@ -1624,6 +1625,38 @@ fn a_picture_of_the_chat_is_kept_no_larger_than_shown() {
     lib.set_screen_scale(2.5);
     keep("photo", &still_png(2560, 1920));
     assert_eq!(sizes("photo").0, Some((1024, 768)));
+
+    // The window changes screen while a photo is on its way: it is not taken for one of the new screen.
+    let (slot, bounds) = lib.claim_media_slot("moved", PictureSize::Chat).expect("not asked yet");
+    lib.set_screen_scale(1.0);
+    lib.settle_media_slot("moved", slot, decode_within(&still_png(2560, 1920), bounds).expect("decoded"));
+    assert_eq!(sizes("moved").0, None);
+    lib.set_screen_scale(2.5);
+    assert_eq!(sizes("moved").0, Some((1024, 768)));
+}
+
+/// A cut-out picture, made smaller: what is not seen does not tint what is.
+#[test]
+fn a_picture_with_holes_keeps_its_colours_when_made_smaller() {
+    // Two pixels wide each: half seen, barely seen beside opaque, nothing seen.
+    let picture = image::RgbaImage::from_fn(600, 200, |x, _| {
+        image::Rgba(match (x / 200, x % 2) {
+            (0, 0) | (1, 0) => [250, 120, 40, 255],
+            (0, _) => [0, 0, 0, 0],
+            (1, _) => [0, 0, 255, 51],
+            _ => [240, 230, 220, 0],
+        })
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let ours = decode_within(png.get_ref(), Some((300, 300))).expect("decoded").image;
+    let row = &ours.as_bytes(0).expect("pixels")[..300 * 4];
+    // BGRA.
+    let at = |x: usize| [row[x * 4 + 2], row[x * 4 + 1], row[x * 4], row[x * 4 + 3]];
+    assert_eq!(at(50), [250, 120, 40, 128], "the edge is not darkened");
+    // (250 x 255 + 0 x 51) / 306, and so on.
+    assert_eq!(at(150), [208, 100, 76, 153], "each counts as much as it is seen");
+    assert_eq!(at(250), [240, 230, 220, 0], "an empty place keeps its own colour");
 }
 
 /// A photo and a picture with holes, made smaller: the right colours in the right places, to the last pixel.

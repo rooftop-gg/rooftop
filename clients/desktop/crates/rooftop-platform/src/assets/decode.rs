@@ -97,6 +97,8 @@ pub(super) struct Decoded {
 /// `pixels`, of `N` channels, made to fit in `max` with its proportions: each pixel is the mean of those
 /// it stands for, as in `DynamicImage::thumbnail`. A room opens on dozens of photos at once: the rows are
 /// added up whole, which the compiler does many bytes at a time. Adding pixel by pixel took three times longer.
+/// With four channels, a colour counts as much as it is seen: the black an empty pixel often holds would
+/// darken the edges of a cut-out picture.
 fn reduced<const N: usize>(pixels: &[u8], (w, h): (u32, u32), max: (u32, u32)) -> image::RgbaImage {
     let ratio = (f64::from(max.0) / f64::from(w)).min(f64::from(max.1) / f64::from(h));
     let side = |len: u32| ((f64::from(len) * ratio).round() as u32).clamp(1, len);
@@ -110,22 +112,49 @@ fn reduced<const N: usize>(pixels: &[u8], (w, h): (u32, u32), max: (u32, u32)) -
         columns.fill(0);
         let rows = edge(y, h, to_h)..edge(y + 1, h, to_h);
         for row in pixels[rows.start * stride..rows.end * stride].chunks_exact(stride) {
-            for (column, v) in columns.iter_mut().zip(row) {
-                *column += u32::from(*v);
+            if N == 4 {
+                for (column, px) in columns.chunks_exact_mut(N).zip(row.chunks_exact(N)) {
+                    let alpha = u32::from(px[3]);
+                    for c in 0..3 {
+                        column[c] += u32::from(px[c]) * alpha;
+                    }
+                    column[3] += alpha;
+                }
+            } else {
+                for (column, v) in columns.iter_mut().zip(row) {
+                    *column += u32::from(*v);
+                }
             }
         }
         let mut from = 0;
         for &end in &ends {
-            let count = ((end - from) / N * rows.len()) as u32;
-            let mut sum = [0u32; N];
+            let count = ((end - from) / N * rows.len()) as u64;
+            let mut sum = [0u64; N];
             for px in columns[from..end].chunks_exact(N) {
                 for c in 0..N {
-                    sum[c] += px[c];
+                    sum[c] += u64::from(px[c]);
                 }
             }
+            // What the colours were counted with.
+            let mut weight = count;
             let mut px = [255u8; 4];
-            for c in 0..N {
-                px[c] = ((sum[c] + count / 2) / count) as u8;
+            if N == 4 {
+                px[3] = ((sum[3] + count / 2) / count) as u8;
+                weight = sum[3];
+                if weight == 0 {
+                    // Nothing to see, but the graphics card blends it with its neighbours: its own colour stays.
+                    weight = count;
+                    for row in rows.clone() {
+                        for px in pixels[row * stride + from..row * stride + end].chunks_exact(N) {
+                            for c in 0..3 {
+                                sum[c] += u64::from(px[c]);
+                            }
+                        }
+                    }
+                }
+            }
+            for c in 0..3 {
+                px[c] = ((sum[c] + weight / 2) / weight) as u8;
             }
             out.extend_from_slice(&px);
             from = end;

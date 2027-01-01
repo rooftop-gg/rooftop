@@ -520,6 +520,10 @@ impl ImageLibrary {
         self.chat_density.store(density, std::sync::atomic::Ordering::Relaxed);
     }
 
+    fn chat_density(&self) -> u32 {
+        self.chat_density.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Whether either size of this picture is here or on its way.
     fn has_media_slot(&self, key: &str) -> bool {
         let chat_slot = self.slot_of(key, PictureSize::Chat);
@@ -529,21 +533,26 @@ impl ImageLibrary {
 
     /// Where a picture is kept. What failed and the raw bytes are under `key` alone, for both sizes.
     fn slot_of(&self, key: &str, size: PictureSize) -> String {
+        Self::slot_at(key, size, self.chat_density())
+    }
+
+    fn slot_at(key: &str, size: PictureSize, density: u32) -> String {
         match size {
             PictureSize::Whole => key.to_string(),
-            PictureSize::Chat => format!("{key}#chat{}", self.chat_density.load(std::sync::atomic::Ordering::Relaxed)),
+            PictureSize::Chat => format!("{key}#chat{density}"),
         }
     }
 
-    fn bounds_of(&self, size: PictureSize) -> Option<(u32, u32)> {
-        let density = self.chat_density.load(std::sync::atomic::Ordering::Relaxed);
+    fn bounds_at(size: PictureSize, density: u32) -> Option<(u32, u32)> {
         (size == PictureSize::Chat).then(|| (CHAT_PICTURE_KEPT.0 * density, CHAT_PICTURE_KEPT.1 * density))
     }
 
     /// Takes the place of a picture about to be fetched; `None` when it is here or on its way. The
-    /// whole picture serves the chat too.
-    fn claim_media_slot(&self, key: &str, size: PictureSize) -> Option<String> {
-        let slot = self.slot_of(key, size);
+    /// whole picture serves the chat too. Gives the place and what the picture must fit in, both for the
+    /// same density: the window may go to another screen at any moment.
+    fn claim_media_slot(&self, key: &str, size: PictureSize) -> Option<(String, Option<(u32, u32)>)> {
+        let density = self.chat_density();
+        let slot = Self::slot_at(key, size, density);
         let mut evicted = Vec::new();
         {
             let mut media = self.remote_media.lock();
@@ -553,7 +562,7 @@ impl ImageLibrary {
             media.insert(slot.clone(), None, &mut evicted);
         }
         self.retire(evicted);
-        Some(slot)
+        Some((slot, Self::bounds_at(size, density)))
     }
 
     /// Keeps a fetched picture. One that was small enough, or that moves, is the whole one already.
@@ -1016,10 +1025,9 @@ impl ImageLibrary {
         if self.failed.lock().should_skip(&url, std::time::Instant::now()) {
             return;
         }
-        let Some(slot) = self.claim_media_slot(&url, size) else {
+        let Some((slot, bounds)) = self.claim_media_slot(&url, size) else {
             return;
         };
-        let bounds = self.bounds_of(size);
         let lib = self.clone();
         tokio::spawn(async move {
             let Ok(_permit) = REMOTE_IMAGE_SEM.acquire().await else {
@@ -1101,15 +1109,14 @@ impl ImageLibrary {
         {
             return;
         }
-        let (epoch, slot) = {
+        let (epoch, slot, bounds) = {
             let _e2ee_guard = self.e2ee_cache_lock.lock();
             let ep = self.e2ee_epoch.load(std::sync::atomic::Ordering::SeqCst);
-            let Some(slot) = self.claim_media_slot(&cache_key, size) else {
+            let Some((slot, bounds)) = self.claim_media_slot(&cache_key, size) else {
                 return;
             };
-            (ep, slot)
+            (ep, slot, bounds)
         };
-        let bounds = self.bounds_of(size);
         let lib = self.clone();
         tokio::spawn(async move {
             let Ok(_permit) = REMOTE_IMAGE_SEM.acquire().await else {
