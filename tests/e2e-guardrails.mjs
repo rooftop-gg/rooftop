@@ -248,11 +248,9 @@ try {
   await stranger.page.click('#spacerail .sr-btn[data-space-slug="hub"]', { button: 'right' })
   const leaveHubItem = stranger.page.locator('#menu button').filter({ hasText: /Quitter le serveur|Leave server/i }).first()
   await until(() => leaveHubItem.isVisible().catch(() => false), 4000)
-  // Danger menu items arm on click 1 ("Sûr ?") and execute on click 2.
+  // Leaving now opens the same confirmation dialog as Discover.
   await leaveHubItem.click()
-  const armedLeave = stranger.page.locator('#menu button.sure').first()
-  await until(() => armedLeave.isVisible().catch(() => false), 2000)
-  await armedLeave.click()
+  await stranger.page.locator('.ask-first .ask-yes').click()
   const hubGone = await until(
     () => stranger.page.evaluate(() => !document.querySelector('#spacerail .sr-btn[data-space-slug="hub"]')),
     5000,
