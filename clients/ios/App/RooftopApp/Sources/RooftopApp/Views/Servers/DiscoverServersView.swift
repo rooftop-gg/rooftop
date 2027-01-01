@@ -1,6 +1,36 @@
 import SwiftUI
 import UIKit
 
+private let descriptionTag = try! NSRegularExpression(pattern: #"\[(accent|green|gold):([^\[\]]+)\]"#)
+
+struct DirectoryDescription: View {
+    @Environment(\.rooftopPalette) private var palette
+    let raw: String
+
+    var body: some View {
+        Text(formatted)
+    }
+
+    private var formatted: AttributedString {
+        let source = raw as NSString
+        var result = AttributedString()
+        var offset = 0
+        for match in descriptionTag.matches(in: raw, range: NSRange(location: 0, length: source.length)) {
+            result.append(AttributedString(source.substring(with: NSRange(location: offset, length: match.range.location - offset))))
+            var label = AttributedString(source.substring(with: match.range(at: 2)))
+            switch source.substring(with: match.range(at: 1)) {
+            case "green": label.foregroundColor = palette.success
+            case "gold": label.foregroundColor = palette.warning
+            default: label.foregroundColor = palette.accentText
+            }
+            result.append(label)
+            offset = NSMaxRange(match.range)
+        }
+        result.append(AttributedString(source.substring(from: offset)))
+        return result
+    }
+}
+
 /// Full-screen native public server directory (`/list`), opened from the rail globe button.
 struct DiscoverServersView: View {
     @EnvironmentObject private var app: AppModel
@@ -68,12 +98,6 @@ struct DiscoverServersView: View {
                     Text(app.l10n.t("Découvrir", "Discover"))
                         .font(.ui(.headline, .semibold))
                         .foregroundColor(palette.textPrimary)
-                    Text("/list")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundColor(palette.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
             }
             if let onOpenAddServer {
@@ -285,7 +309,7 @@ struct DiscoverServersView: View {
                         }
                     }
                     if !place.about.isEmpty {
-                        Text(place.about)
+                        DirectoryDescription(raw: place.about)
                             .font(.ui(.footnote))
                             .foregroundColor(palette.textSecondary)
                             .lineLimit(1)

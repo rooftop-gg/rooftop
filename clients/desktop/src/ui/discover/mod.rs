@@ -16,6 +16,52 @@ use crate::{
     },
 };
 
+// The three literal tags are the whole grammar. Offsets for GPUI are UTF-8 bytes.
+fn description_runs(raw: &str) -> (String, Vec<(std::ops::Range<usize>, &str)>) {
+    let mut text = String::new();
+    let mut runs = Vec::new();
+    for (i, piece) in raw.split('[').enumerate() {
+        if i == 0 {
+            text.push_str(piece);
+            continue;
+        }
+        if let Some((tag, rest)) = piece.split_once(':')
+            && matches!(tag, "accent" | "green" | "gold")
+            && let Some((label, tail)) = rest.split_once(']')
+            && !label.is_empty()
+        {
+            let start = text.len();
+            text.push_str(label);
+            runs.push((start..text.len(), tag));
+            text.push_str(tail);
+        } else {
+            text.push('[');
+            text.push_str(piece);
+        }
+    }
+    (text, runs)
+}
+
+pub(super) fn directory_description(raw: &str, t: ThemeTokens) -> gpui::StyledText {
+    let (text, runs) = description_runs(raw);
+    gpui::StyledText::new(SharedString::from(text)).with_highlights(runs.into_iter().map(|(range, tag)| {
+        let color = match tag {
+            "green" => t.green,
+            "gold" => t.amber,
+            _ => t.accent_soft,
+        };
+        (range, gpui::HighlightStyle { color: Some(gpui::rgb_to_hsla(t.c(color))), ..Default::default() })
+    }))
+}
+
+#[test]
+fn directory_highlights_only_known_labels() {
+    let (text, spans) = description_runs("🌐 [green:Été ★] [css:x] [gold:]");
+    assert_eq!(text, "🌐 Été ★ [css:x] [gold:]");
+    assert_eq!(spans.len(), 1);
+    assert_eq!(&text[spans[0].0.clone()], "Été ★");
+}
+
 fn place_picture(app: &RooftopApp, p: &PublicPlace) -> gpui::Div {
     let tile = div()
         .flex_none()
@@ -104,19 +150,6 @@ pub fn render_discover(
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(t.c(t.t1))
                                 .child(w.t("Découvrir", "Discover")),
-                        )
-                        .child(
-                            div()
-                                .px(px(8.))
-                                .py(px(2.))
-                                .rounded(px(6.))
-                                .bg(t.c(t.s2))
-                                .border_1()
-                                .border_color(t.hairline())
-                                .text_size(crate::theme::fsz(11.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(t.c(t.accent_soft))
-                                .child("/list"),
                         ),
                 )
                 .child(
@@ -471,7 +504,7 @@ pub fn render_discover(
                                     .line_height(crate::theme::fsz(16.))
                                     .text_color(t.c(t.t2))
                                     .truncate()
-                                    .child(desc.to_string()),
+                                    .child(directory_description(desc, t)),
                             )
                         }),
                 )

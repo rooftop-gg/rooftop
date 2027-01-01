@@ -149,7 +149,7 @@ export function paintSpaceRail(visible: boolean): void {
   dmWrap.append(dmBtn)
   const discoverWrap = make('div', `sr-item${inDiscover ? ' on' : ''}`)
   discoverWrap.dataset.railKey = 'discover'
-  const discoverLabel = `${tr('Découvrir les serveurs', 'Discover servers')} (/list)`
+  const discoverLabel = tr('Découvrir les serveurs', 'Discover servers')
   const discoverBtn = glyphButton(`go sr-btn sr-discover${inDiscover ? ' on' : ''}`, 'globe', discoverLabel, () => {
     clearPendingSpaceAction()
     lootPanel.close()

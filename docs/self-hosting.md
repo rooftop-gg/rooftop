@@ -115,6 +115,10 @@ Each place automatically converts its key-protected rooms in a transaction befor
 
 Check access with both an authorized member and a member who never had access. Review individual grants as well as roles when revoking access. Restarting does not restore keys. To roll back, stop the server and restore the pre-upgrade backup and matching binary.
 
+### Server descriptions
+
+Under **Server settings > Description**, add Unicode symbols or use `[accent:★ Events]`, `[green:Open]` and `[gold:Weekend]`. Discover and the server card use theme colors. Keep labels short and avoid nesting. Other tags and HTML are displayed as text. Older clients may show the brackets.
+
 ## Backup & Restore
 
 All server state (SQLite databases and uploaded files) lives in one directory (`ROOFTOP_DATA`, mounted on the `rooftop_data` Docker volume). Docker Compose prefixes volume names with your project directory name (`<project>_rooftop_data`).

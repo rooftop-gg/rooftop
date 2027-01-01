@@ -247,7 +247,7 @@ fun ServersScreen(
                     ) {
                         Icon(
                             Icons.Rounded.Public,
-                            contentDescription = "${discoverWordsFor(strings).discoverServers} (/list)",
+                            contentDescription = discoverWordsFor(strings).discoverServers,
                             tint = p.accentSoft,
                         )
                     }

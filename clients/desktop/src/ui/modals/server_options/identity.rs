@@ -242,6 +242,7 @@ pub(super) fn identity(
                     t.c(t.t3),
                 )),
         )
+        .child(div().text_size(crate::theme::fsz(12.)).text_color(t.c(t.t2)).child("[accent:★] [green:GG] [gold:⚡]"))
         .child(heading(w.t("Bannière", "Banner"), t))
         .child(
             div()

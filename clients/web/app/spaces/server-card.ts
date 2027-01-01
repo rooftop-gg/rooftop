@@ -2,6 +2,7 @@
 import { rulesAction, rulesReadKey, rulesStamp, siteParts } from '../../../../shared/server-card'
 import { spaceSlug, type SpaceEntry } from '../../../../shared/spaces'
 import { baseKey, spaceTile } from '../../spaces'
+import { directoryDescription } from '../../directory-description'
 import { icon } from '../../icons'
 import { addresses, kept, make, net, rooftop } from '../core'
 import { home, isPlaceAdminMe, online, paint, tr } from '../index'
@@ -77,7 +78,11 @@ export function serverCardBody(): HTMLElement {
   }
   const body = make('div', 'srv-card-body')
   body.dataset.feature = 'space.server_card'
-  if (info?.about) body.append(make('p', 'srv-card-about', info.about))
+  if (info?.about) {
+    const about = make('p', 'srv-card-about')
+    about.append(directoryDescription(info.about))
+    body.append(about)
+  }
   // The server counts them (online, members, in voice) and says them again when they move.
   const count = { online: info?.online ?? 0, members: info?.members ?? 0, voice: info?.voice ?? 0 }
   const nums = make('div', 'srv-card-nums')

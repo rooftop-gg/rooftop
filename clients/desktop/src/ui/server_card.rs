@@ -370,7 +370,7 @@ pub(in crate::ui) fn body(app: &RooftopApp, t: ThemeTokens, w: Words, cx: &mut C
         .flex_col()
         .gap(px(6.))
         .when_some(about, |el, about| {
-            el.child(div().text_size(crate::theme::fsz(12.5)).line_height(crate::theme::fsz(17.5)).text_color(t.c(t.t2)).child(about))
+            el.child(div().text_size(crate::theme::fsz(12.5)).line_height(crate::theme::fsz(17.5)).text_color(t.c(t.t2)).child(super::discover::directory_description(&about, t)))
         })
         .child(
             div()

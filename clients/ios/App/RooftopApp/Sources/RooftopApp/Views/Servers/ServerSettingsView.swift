@@ -117,7 +117,7 @@ struct ServerSettingsView: View {
             }
             value(app.l10n.t("Description", "Description"), info.about?.isEmpty == false ? info.about! : aboutHint) {
                 let was = info.about ?? ""
-                return Writing(title: app.l10n.t("Description", "Description"), text: was, hint: aboutHint, max: ServerText.aboutMax, lines: 3, mayBeEmpty: true) {
+                return Writing(title: app.l10n.t("Description", "Description"), text: was, hint: aboutHint + "  [accent:★] [green:GG] [gold:⚡]", max: ServerText.aboutMax, lines: 3, mayBeEmpty: true) {
                     let about = ServerText.oneLine($0, ServerText.aboutMax)
                     return about == was ? nil : .about(about)
                 }

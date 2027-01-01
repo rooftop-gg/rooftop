@@ -59,7 +59,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -158,18 +160,6 @@ fun DiscoverServersScreen(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "/list",
-                        color = p.accentSoft,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(p.s2)
-                            .border(1.dp, p.hairlineStrong, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 Text(
@@ -388,6 +378,27 @@ private fun DiscoverTagChip(label: String, selected: Boolean, onClick: () -> Uni
     )
 }
 
+private val descriptionTag = Regex("""\[(accent|green|gold):([^\[\]]+)]""")
+
+@Composable
+internal fun directoryDescription(raw: String): androidx.compose.ui.text.AnnotatedString {
+    val p = LocalRooftopPalette.current
+    return buildAnnotatedString {
+        var offset = 0
+        for (match in descriptionTag.findAll(raw)) {
+            append(raw.substring(offset, match.range.first))
+            val color = when (match.groupValues[1]) {
+                "green" -> p.green
+                "gold" -> p.amber
+                else -> p.accentSoft
+            }
+            withStyle(SpanStyle(color = color)) { append(match.groupValues[2]) }
+            offset = match.range.last + 1
+        }
+        append(raw.substring(offset))
+    }
+}
+
 @Composable
 private fun DiscoverServerRow(
     place: PublicPlace,
@@ -433,7 +444,7 @@ private fun DiscoverServerRow(
                 }
             }
             if (place.about.isNotBlank()) {
-                Text(place.about, color = p.t2, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(directoryDescription(place.about), color = p.t2, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (place.voice > 0) {

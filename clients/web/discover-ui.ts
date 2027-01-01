@@ -3,6 +3,7 @@
  * Mounted beside `#lootpanel`, opened from the left rail button right above Crates.
  */
 import { discoverFilterAndSort, type DiscoverSort } from '../../shared/spaces'
+import { directoryDescription } from './directory-description'
 import { el } from './element'
 import { icon } from './icons'
 import { glyphButton, textButton } from './buttons'
@@ -102,8 +103,7 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     const headLeft = el('div', 'dp-head-titles')
     const titleRow = el('div', 'dp-title-row')
     titleEl = el('h1', 'dp-title', '')
-    const slashPill = el('span', 'dp-slash', '/list')
-    titleRow.append(titleEl, slashPill)
+    titleRow.append(titleEl)
     subEl = el('p', 'dp-sub', '')
     headLeft.append(titleRow, subEl)
 
@@ -211,7 +211,12 @@ export function createDiscoverPanel(host: HTMLElement, deps: DiscoverUiDeps): Di
     }
     info.append(nameLine)
     const about = (p.about ?? '').trim()
-    if (about) info.append(el('p', 'dp-about', about))
+    if (about) {
+      const description = el('p', 'dp-about')
+      description.append(directoryDescription(about))
+      description.title = description.textContent ?? ''
+      info.append(description)
+    }
 
     const stats = el('div', 'dp-stats')
     const voiceCount = p.voice ?? 0

@@ -424,7 +424,7 @@ pub fn render_space_rail(
                                         .justify_center()
                                         .cursor_pointer()
                                         .tooltip(tooltip_pill(
-                                            format!("{} (/list)", w.t("Découvrir les serveurs", "Discover servers")),
+                                            w.t("Découvrir les serveurs", "Discover servers").to_string(),
                                             t,
                                         ))
                                         .on_click(cx.listener(|this, _, _, cx| {

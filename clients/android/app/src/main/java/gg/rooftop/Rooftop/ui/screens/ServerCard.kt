@@ -79,7 +79,7 @@ internal fun ServerCardBody(space: ActiveSpaceState, strings: UiStrings, onMembe
     val info = space.info
     val site = siteParts(info.site)
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-        if (!info.about.isNullOrBlank()) Text(info.about, color = p.t2, fontSize = 13.sp, lineHeight = 18.sp)
+        if (!info.about.isNullOrBlank()) Text(directoryDescription(info.about), color = p.t2, fontSize = 13.sp, lineHeight = 18.sp)
         val numbers = if (space.connected) cardNumbers(info, space.members) else null
         if (numbers != null) {
             FlowRow(
