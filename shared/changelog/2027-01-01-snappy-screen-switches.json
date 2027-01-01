@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Changer d'écran, de salon ou de serveur est désormais instantané et sans rechargement visuel.",
+      "en": "Switching screens, channels, or servers is now instant with zero visual reload.",
+      "es": "Cambiar de pantalla, canal o servidor ahora es instantáneo y sin recargas visuales.",
+      "es-419": "Cambiar de pantalla, canal o servidor ahora es instantáneo y sin recargas visuales.",
+      "pt": "Trocar de tela, canal ou servidor agora é instantâneo e sem recarregamento visual.",
+      "pt-PT": "Mudar de ecrã, canal ou servidor é agora instantâneo e sem recarregamentos visuais.",
+      "de": "Der Wechsel zwischen Ansichten, Kanälen und Servern ist jetzt sofortig und ohne sichtbares Neuladen.",
+      "ja": "画面やチャンネル、サーバーの切り替えが瞬時に行われ、再読み込みのちらつきがなくなりました。",
+      "zh-CN": "切换页面、频道或服务器现在瞬间完成，不再出现画面重新加载。",
+      "zh-TW": "切換畫面、頻道或伺服器現在瞬間完成，不再出現畫面重新載入。",
+      "ar": "أصبح التنقل بين الشاشات والقنوات والخوادم فورياً ومن دون أي إعادة تحميل مرئية."
+    }
+  ]
+}

@@ -53,6 +53,12 @@ pub enum AsyncResult {
         res: Result<AccountInfo, String>,
     },
     DevicesLoaded(Vec<DeviceEntry>),
+    /// A space disk cache loaded off the UI thread (for active switch fallback or background prewarm).
+    SpaceDiskCacheLoaded {
+        url: String,
+        conn_id: u64,
+        snap: Box<CachedSpace>,
+    },
     /// A file is up and `msg` puts it to use, on the server it went to and no other.
     ServerFileReady {
         server_base: String,

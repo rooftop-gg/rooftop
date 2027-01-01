@@ -111,6 +111,9 @@ public final class AppModel: ObservableObject {
     internal var cacheFactory: ((String) -> LocalCacheStore)?
     internal var cacheNow: @Sendable () -> Int64 = { HeldSend.nowMs() }
     internal var localCache: LocalCacheStore?
+    private var spaceLoadTasks: [String: Task<Void, Never>] = [:]
+    private var chatHydrateTasks: [String: Task<Void, Never>] = [:]
+    private var prewarmTask: Task<Void, Never>?
     /// Messages that could not leave yet.
     let outbox: MessageOutbox
     /// Takes them to the server.
@@ -1403,9 +1406,97 @@ public final class AppModel: ObservableObject {
             activeServerEmojis = cachedSpace.emojis
             channelReads = cachedSpace.reads
             channelPinnedIDs = cachedSpace.pins
-            if store.useKeychain && !cachedSpace.me.isEmpty {
+            if store.useKeychain && !cachedSpace.me.isEmpty && cachedSpace.channels.contains(where: { $0.encrypted == true }) {
                 initPlaceE2ee(serverURL: targetURL, memberID: cachedSpace.me, sendConnectedOps: false)
             }
+        }
+        prewarmRecentCachesAsync(accountID: accountID)
+    }
+
+    /// Background-preloads recent spaces, active space channels, and recent DM threads into RAM
+    /// off MainActor so tapping any recent server, channel, or DM hits RAM on Frame 0.
+    private func prewarmRecentCachesAsync(accountID: String) {
+        prewarmTask?.cancel()
+        guard let cache = ensureLocalCache(accountID: accountID) else { return }
+        let activeURL = activeServerURL
+        let activeNorm = LocalCacheStore.normalizeServerURL(activeURL)
+        let activeTextChannelIDs = channels.filter(\.isText).prefix(4).map(\.id)
+        let spaceURLs = orderedSpaces
+            .map { spaceBaseURL(for: $0.slug) }
+            .filter { !$0.isEmpty && LocalCacheStore.normalizeServerURL($0) != activeNorm && snapshots[$0] == nil }
+            .prefix(6)
+        let dmIDs = (friends.filter { $0.official != true }.prefix(6).map(\.id) + groups.prefix(4).map(\.id))
+            .filter { dmMessages[$0] == nil && !loadedDMs.contains($0) }
+            .prefix(6)
+        guard !activeTextChannelIDs.isEmpty || !spaceURLs.isEmpty || !dmIDs.isEmpty else { return }
+        let urlsToWarm = Array(spaceURLs)
+        let dmsToWarm = Array(dmIDs)
+        prewarmTask = Task { [weak self] in
+            if !activeURL.isEmpty {
+                for chID in activeTextChannelIDs {
+                    guard !Task.isCancelled, let self, self.accountInUse == accountID else { return }
+                    if (self.channelMessages[chID]?.isEmpty == false) || self.loadedChannels.contains(chID) { continue }
+                    if let slice = await cache.loadChannelMessagesAsync(serverURL: activeURL, channelID: chID) {
+                        guard !Task.isCancelled, self.accountInUse == accountID else { return }
+                        let activeNow = LocalCacheStore.normalizeServerURL(self.activeServerURL) == activeNorm
+                        let populated = activeNow
+                            ? ((self.channelMessages[chID]?.isEmpty == false) || self.loadedChannels.contains(chID))
+                            : ((self.channelMessagesByServer[activeNorm]?[chID]?.isEmpty == false) || (self.loadedChannelsByServer[activeNorm]?.contains(chID) == true))
+                        if populated { continue }
+                        let decrypted = slice.messages.map { item -> ChatItem in
+                            item.isEncrypted ? self.decryptChatItem(item, isDM: false, target: chID) : item
+                        }
+                        self.channelMessagesByServer[activeNorm, default: [:]][chID] = decrypted
+                        self.channelHasMoreByServer[activeNorm, default: [:]][chID] = slice.hasMore
+                        self.loadedChannelsByServer[activeNorm, default: []].insert(chID)
+                        self.channelLastSyncedAtByServer[activeNorm, default: [:]][chID] = slice.lastSyncedAt
+                        if let sid = slice.lastSyncedID, sid > 0 {
+                            self.channelSyncedIDByServer[activeNorm, default: [:]][chID] = sid
+                        }
+                        if activeNow {
+                            self.channelMessages[chID] = decrypted
+                            self.channelHasMore[chID] = slice.hasMore
+                            self.loadedChannels.insert(chID)
+                        }
+                    }
+                }
+            }
+            for url in urlsToWarm {
+                guard !Task.isCancelled, let self, self.accountInUse == accountID else { return }
+                if self.snapshots[url] != nil { continue }
+                if let snap = await cache.loadSpaceAsync(serverURL: url) {
+                    guard !Task.isCancelled, self.accountInUse == accountID else { return }
+                    if self.snapshots[url] == nil {
+                        self.snapshots.keep(snap, for: url)
+                    }
+                }
+            }
+            for targetID in dmsToWarm {
+                guard !Task.isCancelled, let self, self.accountInUse == accountID else { return }
+                if (self.dmMessages[targetID]?.isEmpty == false) || self.loadedDMs.contains(targetID) { continue }
+                if let slice = await cache.loadDMMessagesAsync(targetID: targetID) {
+                    guard !Task.isCancelled, self.accountInUse == accountID else { return }
+                    if (self.dmMessages[targetID]?.isEmpty == false) || self.loadedDMs.contains(targetID) { continue }
+                    let decrypted = slice.messages.map { item -> ChatItem in
+                        item.isEncrypted ? self.decryptChatItem(item, isDM: true, target: targetID) : item
+                    }
+                    self.dmMessages[targetID] = decrypted
+                    self.dmHasMore[targetID] = slice.hasMore
+                    self.loadedDMs.insert(targetID)
+                    self.dmLastSyncedAt[targetID] = slice.lastSyncedAt
+                    if let sid = slice.lastSyncedID, sid > 0 {
+                        self.dmSyncedID[targetID] = sid
+                    }
+                }
+            }
+        }
+    }
+
+    /// Awaits any in-flight off-MainActor space/chat disk hydration tasks (for deterministic tests).
+    internal func waitForPendingHydrationForTesting() async {
+        let tasks = Array(spaceLoadTasks.values) + Array(chatHydrateTasks.values)
+        for task in tasks {
+            await task.value
         }
     }
 
@@ -1517,24 +1608,37 @@ public final class AppModel: ObservableObject {
         guard !alreadyInRAM else { return }
         let acct = accountInUse
         guard !acct.isEmpty, let cache = ensureLocalCache(accountID: acct) else { return }
-        guard let slice = cache.loadChannelMessages(serverURL: serverURL, channelID: channelID) else { return }
-        if store.useKeychain && placeE2ee == nil && !myMemberID.isEmpty && isActive {
-            initPlaceE2ee(serverURL: serverURL, memberID: myMemberID, sendConnectedOps: false)
-        }
-        let decrypted = slice.messages.map { item -> ChatItem in
-            item.isEncrypted ? decryptChatItem(item, isDM: false, target: channelID) : item
-        }
-        channelMessagesByServer[norm, default: [:]][channelID] = decrypted
-        channelHasMoreByServer[norm, default: [:]][channelID] = slice.hasMore
-        loadedChannelsByServer[norm, default: []].insert(channelID)
-        channelLastSyncedAtByServer[norm, default: [:]][channelID] = slice.lastSyncedAt
-        if let sid = slice.lastSyncedID, sid > 0 {
-            channelSyncedIDByServer[norm, default: [:]][channelID] = sid
-        }
-        if isActive {
-            channelMessages[channelID] = decrypted
-            channelHasMore[channelID] = slice.hasMore
-            loadedChannels.insert(channelID)
+        let taskKey = "ch:\(norm):\(channelID)"
+        guard chatHydrateTasks[taskKey] == nil else { return }
+        // Non-blocking off-MainActor disk read so tapping a channel starts navigation on Frame 0.
+        chatHydrateTasks[taskKey] = Task { [weak self] in
+            defer { self?.chatHydrateTasks.removeValue(forKey: taskKey) }
+            guard let slice = await cache.loadChannelMessagesAsync(serverURL: serverURL, channelID: channelID) else { return }
+            guard !Task.isCancelled, let self, self.accountInUse == acct else { return }
+            let activeNow = norm == LocalCacheStore.normalizeServerURL(self.activeServerURL)
+            let populatedMeanwhile = activeNow
+                ? ((self.channelMessages[channelID]?.isEmpty == false) || self.loadedChannels.contains(channelID))
+                : ((self.channelMessagesByServer[norm]?[channelID]?.isEmpty == false) || (self.loadedChannelsByServer[norm]?.contains(channelID) == true))
+            guard !populatedMeanwhile else { return }
+            let hasEncrypted = slice.messages.contains(where: \.isEncrypted)
+            if hasEncrypted && self.store.useKeychain && self.placeE2ee == nil && !self.myMemberID.isEmpty && activeNow {
+                self.initPlaceE2ee(serverURL: serverURL, memberID: self.myMemberID, sendConnectedOps: false)
+            }
+            let decrypted = slice.messages.map { item -> ChatItem in
+                item.isEncrypted ? self.decryptChatItem(item, isDM: false, target: channelID) : item
+            }
+            self.channelMessagesByServer[norm, default: [:]][channelID] = decrypted
+            self.channelHasMoreByServer[norm, default: [:]][channelID] = slice.hasMore
+            self.loadedChannelsByServer[norm, default: []].insert(channelID)
+            self.channelLastSyncedAtByServer[norm, default: [:]][channelID] = slice.lastSyncedAt
+            if let sid = slice.lastSyncedID, sid > 0 {
+                self.channelSyncedIDByServer[norm, default: [:]][channelID] = sid
+            }
+            if activeNow {
+                self.channelMessages[channelID] = decrypted
+                self.channelHasMore[channelID] = slice.hasMore
+                self.loadedChannels.insert(channelID)
+            }
         }
     }
 
@@ -1542,19 +1646,28 @@ public final class AppModel: ObservableObject {
         guard (dmMessages[targetID]?.isEmpty != false) && !loadedDMs.contains(targetID) else { return }
         let acct = accountInUse
         guard !acct.isEmpty, let cache = ensureLocalCache(accountID: acct) else { return }
-        guard let slice = cache.loadDMMessages(targetID: targetID) else { return }
-        if store.useKeychain && homeE2ee == nil && !acct.isEmpty {
-            initHomeE2ee(ownerID: acct, sendConnectedOps: false)
-        }
-        let decrypted = slice.messages.map { item -> ChatItem in
-            item.isEncrypted ? decryptChatItem(item, isDM: true, target: targetID) : item
-        }
-        dmMessages[targetID] = decrypted
-        dmHasMore[targetID] = slice.hasMore
-        loadedDMs.insert(targetID)
-        dmLastSyncedAt[targetID] = slice.lastSyncedAt
-        if let sid = slice.lastSyncedID, sid > 0 {
-            dmSyncedID[targetID] = sid
+        let taskKey = "dm:\(targetID)"
+        guard chatHydrateTasks[taskKey] == nil else { return }
+        // Non-blocking off-MainActor disk read so tapping a DM starts navigation on Frame 0.
+        chatHydrateTasks[taskKey] = Task { [weak self] in
+            defer { self?.chatHydrateTasks.removeValue(forKey: taskKey) }
+            guard let slice = await cache.loadDMMessagesAsync(targetID: targetID) else { return }
+            guard !Task.isCancelled, let self, self.accountInUse == acct else { return }
+            guard (self.dmMessages[targetID]?.isEmpty != false) && !self.loadedDMs.contains(targetID) else { return }
+            let hasEncrypted = slice.messages.contains(where: \.isEncrypted)
+            if hasEncrypted && self.store.useKeychain && self.homeE2ee == nil && !acct.isEmpty {
+                self.initHomeE2ee(ownerID: acct, sendConnectedOps: false)
+            }
+            let decrypted = slice.messages.map { item -> ChatItem in
+                item.isEncrypted ? self.decryptChatItem(item, isDM: true, target: targetID) : item
+            }
+            self.dmMessages[targetID] = decrypted
+            self.dmHasMore[targetID] = slice.hasMore
+            self.loadedDMs.insert(targetID)
+            self.dmLastSyncedAt[targetID] = slice.lastSyncedAt
+            if let sid = slice.lastSyncedID, sid > 0 {
+                self.dmSyncedID[targetID] = sid
+            }
         }
     }
 
@@ -1833,6 +1946,12 @@ public final class AppModel: ObservableObject {
         pendingPreviewE2eeSyncOps = [:]
         channelReads = [:]
         snapshots.clear()
+        prewarmTask?.cancel()
+        prewarmTask = nil
+        spaceLoadTasks.values.forEach { $0.cancel() }
+        spaceLoadTasks.removeAll()
+        chatHydrateTasks.values.forEach { $0.cancel() }
+        chatHydrateTasks.removeAll()
         selectedSpaceSlug = AddServer.official
         localCache?.clear()
         if !leaving.isEmpty && localCache?.accountID != leaving && store.useKeychain {
@@ -2020,8 +2139,11 @@ public final class AppModel: ObservableObject {
 
     public func selectSpace(slug: String, invite: String? = nil, rejoin: Bool = false) {
         guard !slug.isEmpty else { return openDefaultServer() }
+        let changed = selectedSpaceSlug != slug
         selectedSpaceSlug = slug
-        persistHomeSnapshot()
+        if changed {
+            persistHomeSnapshot()
+        }
         noteOpening(slug)
         // Another server was chosen meanwhile.
         firstVoiceAt = nil
@@ -2206,15 +2328,7 @@ public final class AppModel: ObservableObject {
         serverCaps = nil
         rulesAt = nil
         serverWait.silent()
-        let known: SpaceSnapshot?
-        if let ramShot = snapshots[serverURL] {
-            known = ramShot
-        } else if let diskShot = localCache?.loadSpace(serverURL: serverURL) {
-            snapshots.keep(diskShot, for: serverURL)
-            known = diskShot
-        } else {
-            known = nil
-        }
+        let known = snapshots[serverURL]
         activeServerURL = serverURL
         placeWelcomedURL = targetAlreadyWarm ? serverURL : nil
         if newNorm != oldNorm && !targetAlreadyWarm {
@@ -2232,11 +2346,41 @@ public final class AppModel: ObservableObject {
         serverUploadToken = nil
         if let known {
             myMemberID = known.me
-            if store.useKeychain && !known.me.isEmpty {
+            if store.useKeychain && !known.me.isEmpty && known.channels.contains(where: { $0.encrypted == true }) {
                 initPlaceE2ee(serverURL: serverURL, memberID: known.me, sendConnectedOps: false)
             }
+        } else {
+            scheduleAsyncSpaceHydrate(serverURL: serverURL, slug: slug)
         }
         serverInfo = known?.info ?? SpaceEntry.fallbackInfo(slug: slug, spaces: orderedSpaces)
+    }
+
+    /// Loads an uncached server snapshot off MainActor so server taps never block the UI thread.
+    private func scheduleAsyncSpaceHydrate(serverURL: String, slug: String) {
+        let acct = accountInUse
+        guard !acct.isEmpty, let cache = ensureLocalCache(accountID: acct) else { return }
+        let norm = LocalCacheStore.normalizeServerURL(serverURL)
+        guard !norm.isEmpty, spaceLoadTasks[norm] == nil else { return }
+        spaceLoadTasks[norm] = Task { [weak self] in
+            defer { self?.spaceLoadTasks.removeValue(forKey: norm) }
+            guard let diskShot = await cache.loadSpaceAsync(serverURL: serverURL) else { return }
+            guard !Task.isCancelled, let self, self.accountInUse == acct else { return }
+            self.snapshots.keep(diskShot, for: serverURL)
+            guard LocalCacheStore.normalizeServerURL(self.activeServerURL) == norm, self.channels.isEmpty else { return }
+            self.myMemberID = diskShot.me
+            self.serverInfo = diskShot.info
+            self.serverInviteCode = diskShot.invite
+            self.channels = diskShot.channels
+            self.categories = diskShot.categories
+            self.members = diskShot.members
+            self.roles = diskShot.roles
+            self.activeServerEmojis = diskShot.emojis
+            self.channelReads = diskShot.reads
+            self.channelPinnedIDs = diskShot.pins
+            if self.store.useKeychain && !diskShot.me.isEmpty && diskShot.channels.contains(where: { $0.encrypted == true }) {
+                self.initPlaceE2ee(serverURL: serverURL, memberID: diskShot.me, sendConnectedOps: false)
+            }
+        }
     }
 
     public func messages(for destination: ChatDestination) -> [ChatItem] {

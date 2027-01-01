@@ -23,7 +23,7 @@ Like [cryptography.md](cryptography.md), every core protocol and server claim be
 | Discord Concept | Rooftop Equivalent Today | Status | Technical Notes |
 | --- | --- | --- | --- |
 | Incoming Webhooks (`POST /webhooks/:id/:token`) | `POST /api/webhooks/:id/:token` | `[Shipped]` | Discord-compatible JSON (`username`, `content`, `embeds[]`), `?wait=true`, `PATCH`/`DELETE` message editing, plus native GitHub & live workflow cards. |
-| GitHub Webhooks (`/github`) | `POST /api/webhooks/:id/:token/github` | `[Shipped]` | Native `X-GitHub-Event` formatter (`ping`, `release`, `push`, `pull_request`, `workflow_run`, `issues`, `deployment_status`) + constant-time `X-Hub-Signature-256`. |
+| GitHub Webhooks (`/github`) | `POST /api/webhooks/:id/:token/github` | `[Shipped]` | Native `X-GitHub-Event` formatter (`ping`, `release`, `push`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`, `workflow_run`, `issues`, `deployment_status`) + constant-time `X-Hub-Signature-256`. |
 | REST API (send/read/search messages) | `https://new.rooftop.gg/api/agent/*` | `[Shipped]` | Scoped personal agent tokens (`rta_`) exchanged for 5-min ES256 passes; supports DMs, groups, and readable/writable server text channels. |
 | Server / Channel / Role / Emoji Management | `/api/agent/servers/*` (`read` for reads, `servers` for mutations) | `[Shipped]` | Inspect via `GET /servers` & `GET /servers/:slug`; create/update/delete + reorder categories, text/voice channels, roles (12 permission names), icon/banner/emojis, and atomic 1-shot declarative server creation (server deletion is blocked by design). |
 | Remote MCP (AI agents & dev tools) | `POST /api/agent/mcp` (managed proxy: `POST https://rooftop.gg/mcp`) | `[Shipped]` | Streamable HTTP JSON-RPC 2.0 with 18 scope-filtered tools (including `rooftop_upload_file`); managed `rooftop.gg/mcp` auto-mints ES256 passes from `Authorization: Bearer <rta_token>`. |
@@ -53,7 +53,7 @@ Incoming webhooks run on each server's origin (`https://<server-slug>.rooftop.gg
 ### Payload Fields & Hard Limits
 
 - **Header**: `Content-Type: application/json` required.
-- **Body & structure**: max **32 KB** (`32768` bytes), JSON nesting depth <= **16**, prototype-pollution keys stripped.
+- **Body & structure**: max **32 KB** (`32768` bytes) for standard webhooks and **1 MB** (`1048576` bytes) for `/github`, JSON nesting depth <= **16**, prototype-pollution keys stripped.
 - **Webhook quotas**: max **10** webhooks per channel, **30** per server. IDs match `wh_<12-32 base64url>`; 256-bit tokens are stored strictly as SHA-256 digests.
 - **Message fields**:
   - `username`: optional display name override (<= **48** chars).

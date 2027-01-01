@@ -312,6 +312,100 @@ try {
     )
     await mika.page.screenshot({ path: join(shots, '04-mobile-room-returned.png') })
   }
+
+  // =========================================================================
+  // 7. SOTA 2026 SCREEN-SWITCH SPEED & ZERO-RELOAD INVARIANTS (Desktop 1440x820)
+  // =========================================================================
+  await r.openChat(ada, 'Lobby')
+  await until(() => ada.page.evaluate(() => document.querySelectorAll('#lines > p[data-message]').length >= 35), 10_000)
+
+  // Verify 0ms root transitions (no legacy 500ms layout crawl) & 0ms Settings switch (no fade flash).
+  const cssDurations = await ada.page.evaluate(() => {
+    const col = document.querySelector('.col')
+    const hv = document.querySelector('#homeview')
+    return {
+      colTransition: col ? getComputedStyle(col).transitionDuration : '',
+      hvTransition: hv ? getComputedStyle(hv).transitionDuration : '',
+    }
+  })
+  check(
+    'Web root containers have 0s layout transition duration (no 500ms crawl)',
+    cssDurations.colTransition === '0s' && cssDurations.hvTransition === '0s',
+    JSON.stringify(cssDurations),
+  )
+
+  // Stamp live DOM nodes in Lobby, sidebar user dock, and space rail; switch Lobby -> Random -> Home -> Settings -> Lobby
+  // and verify the exact same DOM nodes survive without destruction/reload.
+  const stamped = await ada.page.evaluate(() => {
+    const msg = document.querySelector('#lines > p[data-message]')
+    const dock = document.querySelector('#contactbook .userdock, #contactbook .cb-dock, #contactbook > :last-child')
+    const railHome = document.querySelector('#spacerail [data-rail-key="home"]')
+    if (!msg || !dock || !railHome) return { ok: false, hasMsg: !!msg, hasDock: !!dock, hasRail: !!railHome }
+    msg.__rooftopStableMsg = true
+    dock.__rooftopStableDock = true
+    railHome.__rooftopStableRail = true
+    window.__rooftopRefs = { msg, dock, railHome }
+    return { ok: true, msgId: msg.dataset.message }
+  })
+  check('Stamped live Lobby message, user dock, and rail nodes', stamped.ok, JSON.stringify(stamped))
+
+  // Switch Lobby -> Random -> Lobby -> Settings -> Back -> Home -> Lobby and measure warm switch wall times.
+  const switchTimesMs = []
+  const timedSwitch = async (fn) => {
+    const t0 = performance.now()
+    await fn()
+    switchTimesMs.push(Math.round(performance.now() - t0))
+  }
+  await timedSwitch(async () => {
+    await r.openChat(ada, 'Random')
+    await until(() => ada.page.evaluate(() => document.querySelectorAll('#lines > p[data-message]').length >= 5), 5000)
+  })
+  await timedSwitch(async () => {
+    await r.openChat(ada, 'Lobby')
+    await until(() => ada.page.evaluate(() => document.querySelectorAll('#lines > p[data-message]').length >= 35), 5000)
+  })
+  await timedSwitch(async () => {
+    await ada.page.click('#contactbook .udock-gear')
+    await until(() => ada.page.isVisible('#settings'), 5000)
+  })
+  const settingsAnim = await ada.page.evaluate(() => getComputedStyle(document.querySelector('#settings')).animationName)
+  check('Web #settings opens with 0ms animationName=none (no fade flash)', settingsAnim === 'none', `animationName=${settingsAnim}`)
+
+  await timedSwitch(async () => {
+    await ada.page.click('#prefsclose')
+    await until(() => ada.page.evaluate(() => {
+      const el = document.querySelector('#lines')
+      return !!el && el.clientHeight > 0
+    }), 5000)
+  })
+  await timedSwitch(async () => {
+    await ada.page.click('#spacerail .sr-home')
+    await until(() => ada.page.isVisible('#homeview'), 5000)
+  })
+  await timedSwitch(async () => {
+    await ada.page.click('#spacerail .sr-btn[data-space-slug]')
+    await until(() => ada.page.evaluate(() => {
+      const el = document.querySelector('#lines')
+      return !!el && el.clientHeight > 0 && el.querySelectorAll(':scope > p[data-message]').length >= 35
+    }), 5000)
+  })
+
+  const preserved = await ada.page.evaluate(() => {
+    const refs = window.__rooftopRefs
+    if (!refs) return { ok: false }
+    return {
+      ok: true,
+      msgConnected: refs.msg.isConnected && refs.msg.__rooftopStableMsg === true,
+      dockConnected: refs.dock.isConnected && refs.dock.__rooftopStableDock === true,
+      railConnected: refs.railHome.isConnected && refs.railHome.__rooftopStableRail === true,
+    }
+  })
+  check(
+    'Zero DOM reload: Lobby message node, user dock, and space rail keep exact node identity across Lobby->Random->Home->Settings->Lobby',
+    preserved.ok && preserved.msgConnected && preserved.dockConnected && preserved.railConnected,
+    `${JSON.stringify(preserved)} timesMs=${JSON.stringify(switchTimesMs)}`,
+  )
+  await ada.page.screenshot({ path: join(shots, '05-desktop-zero-reload-returned.png') })
 } finally {
   await r.close()
 }

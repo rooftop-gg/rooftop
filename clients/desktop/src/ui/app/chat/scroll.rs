@@ -3,10 +3,21 @@ use crate::ui::*;
 
 pub(crate) const CHAT_SCROLL_MEMORY_CAP: usize = 256;
 pub(crate) const ROOMS_SCROLL_MEMORY_CAP: usize = 128;
-/// Measure every row up front for ordinary chat pages so the scrollbar thumb is exact from frame 1.
-pub(crate) const CHAT_MEASURE_ALL_CAP: usize = 250;
-/// Fallback row height estimate for ultra-deep scrollback lists (> `CHAT_MEASURE_ALL_CAP` rows).
+/// Bounded LRU capacity of pre-measured `gpui::ListState` instances kept warm across switches.
+pub(crate) const CHAT_LIST_LRU_CAP: usize = 8;
+/// Only measure every row eagerly for tiny threads; larger threads use `with_uniform_item_height`
+/// so opening a room never stalls the UI thread shaping hundreds of off-screen messages.
+pub(crate) const CHAT_MEASURE_ALL_CAP: usize = 24;
+/// Fallback row height estimate for virtualized chat lists (> `CHAT_MEASURE_ALL_CAP` rows).
 pub(crate) const CHAT_ESTIMATED_ROW_H: f32 = 46.0;
+
+/// Cached already-measured `gpui::ListState` for a recently viewed room or DM.
+pub(in crate::ui) struct CachedChatList {
+    pub list: gpui::ListState,
+    pub rows: std::rc::Rc<Vec<(room::ChatRowKey, u64)>>,
+    pub style: (u32, bool),
+    pub seq: u64,
+}
 
 /// Resolves a saved anchor message ID against ordered message IDs, falling back to the nearest
 /// surviving neighbor after it (or the last message before it) when the exact anchor was deleted.
@@ -242,10 +253,32 @@ impl RooftopApp {
         );
     }
 
-    /// Saves the outgoing conversation's scroll position and detaches `chat_list_conv` so
-    /// subsequent mutations during navigation cannot clobber the outgoing conversation's memory.
+    /// Parks the active measured `ListState` into the bounded LRU cache so returning to this
+    /// conversation later reuses all row measurements in <1ms.
+    fn park_current_chat_list(&mut self) {
+        if self.chat_list_conv.is_empty() || self.chat_list_rows.is_empty() {
+            return;
+        }
+        let conv = std::mem::take(&mut self.chat_list_conv);
+        let rows = std::mem::replace(&mut self.chat_list_rows, std::rc::Rc::new(Vec::new()));
+        let style = self.chat_list_style;
+        let list = std::mem::replace(&mut self.chat_list, Self::new_chat_list_state(0));
+        self.chat_list_lru_seq = self.chat_list_lru_seq.wrapping_add(1);
+        let seq = self.chat_list_lru_seq;
+        insert_bounded_lru(
+            &mut self.chat_list_lru,
+            conv,
+            CachedChatList { list, rows, style, seq },
+            CHAT_LIST_LRU_CAP,
+            |c| c.seq,
+        );
+    }
+
+    /// Saves the outgoing conversation's scroll position, parks its measured `ListState` in the
+    /// bounded LRU cache, and detaches `chat_list_conv` so navigation mutations never clobber it.
     pub fn detach_chat_scroll_for_navigation(&mut self) {
         self.save_current_chat_scroll();
+        self.park_current_chat_list();
         self.chat_list_conv.clear();
         self.chat_list_rows = std::rc::Rc::new(Vec::new());
     }
@@ -444,6 +477,22 @@ impl RooftopApp {
         }
     }
 
+    /// Drops all cached `ListState` measurements (used on sign-out / account switch).
+    pub(in crate::ui) fn clear_chat_list_lru(&mut self) {
+        self.chat_list_lru.clear();
+        self.chat_list_lru_seq = 0;
+    }
+
+    fn new_chat_list_state(row_count: usize) -> gpui::ListState {
+        if row_count <= CHAT_MEASURE_ALL_CAP {
+            gpui::ListState::new(row_count, gpui::ListAlignment::Bottom, px(CHAT_OVERDRAW))
+                .measure_all()
+        } else {
+            gpui::ListState::new(row_count, gpui::ListAlignment::Bottom, px(CHAT_OVERDRAW))
+                .with_uniform_item_height(px(CHAT_ESTIMATED_ROW_H))
+        }
+    }
+
     /// Gives the thread's list this frame's rows, by key and height sum: new rows are spliced in where
     /// they differ, rows whose sum changed are measured again. Says whether rows came, went or lost
     /// their measure: then the list's pixel edges are only right after its next layout.
@@ -457,22 +506,68 @@ impl RooftopApp {
         let style = (font_scale.to_bits(), english);
         if conv != self.chat_list_conv {
             self.save_current_chat_scroll();
-            self.chat_list = if rows.len() <= CHAT_MEASURE_ALL_CAP {
-                gpui::ListState::new(
-                    rows.len(),
-                    gpui::ListAlignment::Bottom,
-                    px(CHAT_OVERDRAW),
-                )
-                .measure_all()
-            } else {
-                gpui::ListState::new(
-                    rows.len(),
-                    gpui::ListAlignment::Bottom,
-                    px(CHAT_OVERDRAW),
-                )
-                .with_uniform_item_height(px(CHAT_ESTIMATED_ROW_H))
-            };
+            self.park_current_chat_list();
             self.chat_list_conv = conv.clone();
+            if let Some(hit) = self.chat_list_lru.remove(&conv).filter(|c| c.style == style) {
+                self.chat_list = hit.list;
+                self.chat_list_rows = hit.rows;
+                self.chat_list_style = hit.style;
+                self.chat_list_remeasure = false;
+                // Reconcile only rows that changed while we were away, reusing all cached measurements.
+                let old: &[(room::ChatRowKey, u64)] = self.chat_list_rows.as_slice();
+                let new_rows: &[(room::ChatRowKey, u64)] = rows.as_slice();
+                let max_same = old.len().min(new_rows.len());
+                let head = old.iter().zip(new_rows).take_while(|(a, b)| a.0 == b.0).count();
+                let tail = old
+                    .iter()
+                    .rev()
+                    .zip(new_rows.iter().rev())
+                    .take(max_same - head)
+                    .take_while(|(a, b)| a.0 == b.0)
+                    .count();
+                let reshaped = head + tail != old.len() || head + tail != new_rows.len();
+                if reshaped {
+                    self.chat_list.splice(head..old.len() - tail, new_rows.len() - head - tail);
+                }
+                let changed: Vec<usize> = (0..head)
+                    .chain(new_rows.len() - tail..new_rows.len())
+                    .filter(|&ix| {
+                        let was = if ix < head { ix } else { ix + old.len() - new_rows.len() };
+                        old[was].1 != new_rows[ix].1
+                    })
+                    .collect();
+                if changed.len() > 32 {
+                    self.chat_list.remeasure();
+                } else {
+                    for ix in changed {
+                        self.chat_list.remeasure_items(ix..ix + 1);
+                    }
+                }
+                self.chat_list_rows = rows;
+                if self.jump_to.is_none()
+                    && self.chat_jump_settle.is_none()
+                    && !self
+                        .chat_scroll_restore
+                        .as_ref()
+                        .is_some_and(|r| r.conv == conv)
+                    && let Some(saved) = self.chat_scroll_memory.get(&conv).cloned()
+                    && !saved.pinned_bottom
+                {
+                    self.chat_pinned_bottom = false;
+                    self.new_jump_pending = false;
+                    self.chat_glide.cancel();
+                    self.chat_scroll_restore = Some(PendingChatScrollRestore {
+                        conv,
+                        anchor_key: saved.anchor_key,
+                        fallback_msg_id: saved.fallback_msg_id,
+                        offset_in_item: saved.offset_in_item,
+                        px_above: saved.px_above,
+                        frames_left: 6,
+                    });
+                }
+                return reshaped;
+            }
+            self.chat_list = Self::new_chat_list_state(rows.len());
             self.chat_list_rows = rows;
             self.chat_list_style = style;
             self.chat_list_remeasure = false;

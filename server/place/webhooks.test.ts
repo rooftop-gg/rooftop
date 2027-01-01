@@ -3,6 +3,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import {
+  WEBHOOK_GITHUB_MAX_BODY_BYTES,
   WEBHOOK_MAX_BODY_BYTES,
   cleanWebhookFileId,
   extractGithubAvatarUrls,
@@ -169,6 +170,93 @@ describe('webhook payload & cryptographic hardening', () => {
 
     const missingReview = parseGithubWebhookPayload('pull_request_review', { action: 'submitted', pull_request: { number: 11 } })
     expect(missingReview.ok).toBe(false)
+
+    const prComment = parseGithubWebhookPayload('issue_comment', {
+      action: 'created',
+      repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+      sender: { login: 'leGrandHeri' },
+      issue: {
+        number: 16,
+        title: "feat: leave any server, Rooftop's included, on every app",
+        html_url: 'https://github.com/rooftop-gg/rooftop/pull/16',
+        pull_request: { url: 'https://api.github.com/repos/rooftop-gg/rooftop/pulls/16' },
+      },
+      comment: {
+        body: 'Fixed all four points @everyone, ready for another look.',
+        html_url: 'https://github.com/rooftop-gg/rooftop/pull/16#issuecomment-1',
+        user: { login: 'leGrandHeri' },
+        created_at: '2026-12-31T23:30:00Z',
+      },
+    })
+    expect(prComment.ok).toBe(true)
+    if (prComment.ok) {
+      expect(prComment.skipped).toBeUndefined()
+      expect(prComment.data.embeds[0]!.title).toBe('rooftop-gg/rooftop · PR #16 Commentée')
+      expect(prComment.data.embeds[0]!.description).toContain("feat: leave any server, Rooftop's included, on every app")
+      expect(prComment.data.embeds[0]!.description).toContain('@\u200Beveryone')
+      expect(prComment.data.embeds[0]!.url).toBe('https://github.com/rooftop-gg/rooftop/pull/16#issuecomment-1')
+      expect(prComment.data.embeds[0]!.footer).toBe('Par leGrandHeri')
+    }
+
+    const issueComment = parseGithubWebhookPayload('issue_comment', {
+      action: 'created',
+      repository: { full_name: 'rooftop-gg/rooftop' },
+      issue: { number: 42, title: 'Mic drops on resume', html_url: 'https://github.com/rooftop-gg/rooftop/issues/42' },
+      comment: { body: 'Can reproduce on Linux.', user: { login: 'mat' } },
+    })
+    expect(issueComment.ok).toBe(true)
+    if (issueComment.ok) {
+      expect(issueComment.skipped).toBeUndefined()
+      expect(issueComment.data.embeds[0]!.title).toBe('rooftop-gg/rooftop · Issue #42 Commentée')
+      expect(issueComment.data.embeds[0]!.footer).toBe('Par mat')
+    }
+
+    expect(parseGithubWebhookPayload('issue_comment', {
+      action: 'edited',
+      issue: { number: 16, pull_request: {} },
+      comment: { body: 'typo' },
+    })).toMatchObject({ ok: true, skipped: true })
+    expect(parseGithubWebhookPayload('issue_comment', {
+      action: 'created',
+      issue: { number: 16, pull_request: {} },
+      comment: { body: '   ' },
+    })).toMatchObject({ ok: true, skipped: true })
+    expect(parseGithubWebhookPayload('issue_comment', { action: 'created', issue: { number: 16 } }).ok).toBe(false)
+
+    const inlineComment = parseGithubWebhookPayload('pull_request_review_comment', {
+      action: 'created',
+      repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+      sender: { login: 'alexfrih' },
+      pull_request: {
+        number: 16,
+        title: "feat: leave any server, Rooftop's included, on every app",
+        html_url: 'https://github.com/rooftop-gg/rooftop/pull/16',
+      },
+      comment: {
+        body: 'Guard @here against null owner.',
+        path: 'server/place/members.ts',
+        line: 84,
+        html_url: 'https://github.com/rooftop-gg/rooftop/pull/16#discussion_r1',
+        user: { login: 'alexfrih' },
+        created_at: '2026-12-31T23:31:00Z',
+      },
+    })
+    expect(inlineComment.ok).toBe(true)
+    if (inlineComment.ok) {
+      expect(inlineComment.skipped).toBeUndefined()
+      expect(inlineComment.data.embeds[0]!.title).toBe('rooftop-gg/rooftop · PR #16 Commentée')
+      expect(inlineComment.data.embeds[0]!.description).toContain('server/place/members.ts:84')
+      expect(inlineComment.data.embeds[0]!.description).toContain('@\u200Bhere')
+      expect(inlineComment.data.embeds[0]!.url).toBe('https://github.com/rooftop-gg/rooftop/pull/16#discussion_r1')
+      expect(inlineComment.data.embeds[0]!.footer).toBe('Par alexfrih')
+    }
+
+    expect(parseGithubWebhookPayload('pull_request_review_comment', {
+      action: 'deleted',
+      pull_request: { number: 16 },
+      comment: { body: 'old' },
+    })).toMatchObject({ ok: true, skipped: true })
+    expect(parseGithubWebhookPayload('pull_request_review_comment', { action: 'created', pull_request: { number: 16 } }).ok).toBe(false)
   })
 
   test('WebhookRateLimiter enforces burst, sustained, and failed-auth IP lockouts', () => {
@@ -354,6 +442,71 @@ describe('incoming webhooks end-to-end security & protocol', () => {
       expect(okGh.status).toBe(204)
       const ghMsg = await liam.next('message', (m) => m.message.embeds?.[0]?.footer === 'GitHub Release')
       expect(ghMsg.message.embeds?.[0]?.title).toContain('v1128')
+
+      // 7b. Large real-world GitHub pull_request_review (>32 KB, <1 MB) and issue_comment on a PR pass HMAC and post cleanly,
+      // while payloads above WEBHOOK_GITHUB_MAX_BODY_BYTES still fail fast with 413.
+      const largeReviewBody = JSON.stringify({
+        action: 'submitted',
+        repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+        sender: { login: 'alexfrih' },
+        pull_request: {
+          number: 16,
+          title: 'feat: leave any server',
+          html_url: 'https://github.com/rooftop-gg/rooftop/pull/16',
+          body: 'PR details '.repeat(4500),
+        },
+        review: {
+          state: 'changes_requested',
+          body: 'Four blockers to fix before merge.',
+          html_url: 'https://github.com/rooftop-gg/rooftop/pull/16#pullrequestreview-99',
+          user: { login: 'alexfrih' },
+          submitted_at: '2026-12-31T23:08:58Z',
+        },
+      })
+      expect(Buffer.byteLength(largeReviewBody, 'utf8')).toBeGreaterThan(WEBHOOK_MAX_BODY_BYTES)
+      const largeReviewSig = 'sha256=' + createHmac('sha256', 'super-secret-gh-key').update(largeReviewBody).digest('hex')
+      const largeReviewRes = await callHook(secretC.githubUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request_review', 'x-hub-signature-256': largeReviewSig },
+        body: largeReviewBody,
+      })
+      expect(largeReviewRes.status).toBe(204)
+      const reviewMsg = await liam.next('message', (m) => m.message.embeds?.[0]?.title === 'rooftop-gg/rooftop · PR #16 Modifications demandées')
+      expect(reviewMsg.message.embeds?.[0]?.description).toContain('Four blockers to fix before merge.')
+
+      const prCommentBody = JSON.stringify({
+        action: 'created',
+        repository: { full_name: 'rooftop-gg/rooftop', html_url: 'https://github.com/rooftop-gg/rooftop' },
+        sender: { login: 'leGrandHeri' },
+        issue: {
+          number: 16,
+          title: 'feat: leave any server',
+          html_url: 'https://github.com/rooftop-gg/rooftop/pull/16',
+          pull_request: { url: 'https://api.github.com/repos/rooftop-gg/rooftop/pulls/16' },
+          body: 'Long PR body '.repeat(3500),
+        },
+        comment: {
+          body: 'All four blockers are fixed now.',
+          html_url: 'https://github.com/rooftop-gg/rooftop/pull/16#issuecomment-7',
+          user: { login: 'leGrandHeri' },
+        },
+      })
+      const prCommentSig = 'sha256=' + createHmac('sha256', 'super-secret-gh-key').update(prCommentBody).digest('hex')
+      const prCommentRes = await callHook(secretC.githubUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'issue_comment', 'x-hub-signature-256': prCommentSig },
+        body: prCommentBody,
+      })
+      expect(prCommentRes.status).toBe(204)
+      const commentMsg = await liam.next('message', (m) => m.message.embeds?.[0]?.title === 'rooftop-gg/rooftop · PR #16 Commentée')
+      expect(commentMsg.message.embeds?.[0]?.description).toContain('All four blockers are fixed now.')
+
+      const overCapGhRes = await callHook(secretC.githubUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request_review' },
+        body: JSON.stringify({ pad: 'x'.repeat(WEBHOOK_GITHUB_MAX_BODY_BYTES + 100) }),
+      })
+      expect(overCapGhRes.status).toBe(413)
 
       // 8. Pause returns 403; Resume restores access; Rotate invalidates old URL immediately.
       heri.send({ t: 'webhook_update', channel: text.id, id: hookA.id, enabled: false })

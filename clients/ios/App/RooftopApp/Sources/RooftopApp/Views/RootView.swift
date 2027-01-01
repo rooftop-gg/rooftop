@@ -41,40 +41,8 @@ public struct RooftopRootView: View {
         .preferredColorScheme(app.themeChoice == .system ? nil : (activePalette.isLight ? .light : .dark))
         .tint(activePalette.accent)
         .overlay(alignment: .top) {
-            VStack(spacing: 8) {
-                if let ring = app.incomingRing {
-                    incomingCallBanner(ring)
-                } else if app.account.signedIn && !app.isBootstrapping && app.appUpdateStatus.showSoftBanner {
-                    softUpdateBanner(app.appUpdateStatus)
-                }
-                if let toast = app.toastMessage {
-                    HStack(spacing: 14) {
-                        Text(toast)
-                            .font(.ui(.subheadline, .medium))
-                            .padding(.vertical, 10)
-                        if app.toastRetry != nil {
-                            Button { app.retryFromToast() } label: {
-                                Text(app.l10n.t("Réessayer", "Retry"))
-                                    .font(.ui(.subheadline, .bold))
-                                    .underline()
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .background(Color.black.opacity(0.84), in: Capsule())
-                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
-            .padding(.top, 8)
-            .padding(.horizontal, 16)
-            .animation(.spring(response: 0.3), value: app.toastMessage)
-            .animation(.spring(response: 0.3), value: app.incomingRing)
-            .animation(.spring(response: 0.3), value: app.appUpdateStatus.showSoftBanner)
+            RootTopOverlays(palette: activePalette)
+                .environmentObject(app)
         }
         .overlay {
             if !app.isBootstrapping && app.appUpdateStatus.requiresBlockingUpdate {
@@ -352,87 +320,6 @@ public struct RooftopRootView: View {
         .shadow(color: .black.opacity(0.28), radius: 12, y: 4)
     }
 
-    private func incomingCallBanner(_ ring: IncomingRing) -> some View {
-        HStack(spacing: 12) {
-            RooftopAvatarView(name: ring.callerName, isHome: true, size: 40, status: "online")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ring.callerName)
-                    .font(.ui(.headline))
-                    .foregroundColor(activePalette.textPrimary)
-                Text(app.l10n.t("Appel entrant…", "Incoming call…"))
-                    .font(.ui(.caption))
-                    .foregroundColor(activePalette.textSecondary)
-            }
-            Spacer()
-            Button {
-                app.declineIncomingRing()
-            } label: {
-                Image(systemName: "phone.down.fill")
-                    .foregroundColor(.white)
-                    .frame(width: 38, height: 38)
-                    .background(activePalette.danger, in: Circle())
-            }
-            Button {
-                app.acceptIncomingRing()
-            } label: {
-                Image(systemName: "phone.fill")
-                    .foregroundColor(.white)
-                    .frame(width: 38, height: 38)
-                    .background(activePalette.success, in: Circle())
-            }
-        }
-        .padding(12)
-        .background(activePalette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(activePalette.accent.opacity(0.4), lineWidth: 1))
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-    }
-
-    private func softUpdateBanner(_ status: AppUpdateStatus) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.icon(.headline, .semibold))
-                .foregroundColor(activePalette.accent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(app.l10n.t("Nouvelle version disponible", "New version available"))
-                    .font(.ui(.subheadline, .semibold))
-                    .foregroundColor(activePalette.textPrimary)
-                    .lineLimit(1)
-                Text("Rooftop \(status.latestVersion)")
-                    .font(.ui(.caption))
-                    .foregroundColor(activePalette.textMuted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Button {
-                app.openAppStoreForUpdate()
-            } label: {
-                Text(app.l10n.t("Mettre à jour", "Update"))
-                    .font(.ui(.caption, .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(activePalette.accent, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            Button {
-                app.dismissAppUpdateBanner()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.icon(.caption, .semibold))
-                    .foregroundColor(activePalette.textMuted)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(activePalette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(activePalette.accent.opacity(0.35), lineWidth: 1))
-        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-        .transition(.move(edge: .top).combined(with: .opacity))
-    }
-
     private func requiredUpdateOverlay(_ status: AppUpdateStatus) -> some View {
         ZStack {
             activePalette.bg.ignoresSafeArea()
@@ -465,6 +352,131 @@ public struct RooftopRootView: View {
             .padding(28)
             .frame(maxWidth: 360)
         }
+    }
+}
+
+/// Isolated top overlay view so transient toast, incoming call, and soft-update updates
+/// do not force `RooftopRootView` to re-evaluate the 4-tab `TabView` body.
+private struct RootTopOverlays: View {
+    @EnvironmentObject private var app: AppModel
+    let palette: RooftopPalette
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let ring = app.incomingRing {
+                incomingCallBanner(ring)
+            } else if app.account.signedIn && !app.isBootstrapping && app.appUpdateStatus.showSoftBanner {
+                softUpdateBanner(app.appUpdateStatus)
+            }
+            if let toast = app.toastMessage {
+                HStack(spacing: 14) {
+                    Text(toast)
+                        .font(.ui(.subheadline, .medium))
+                        .padding(.vertical, 10)
+                    if app.toastRetry != nil {
+                        Button { app.retryFromToast() } label: {
+                            Text(app.l10n.t("Réessayer", "Retry"))
+                                .font(.ui(.subheadline, .bold))
+                                .underline()
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+                .background(Color.black.opacity(0.84), in: Capsule())
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.top, 8)
+        .padding(.horizontal, 16)
+        .animation(.spring(response: 0.3), value: app.toastMessage)
+        .animation(.spring(response: 0.3), value: app.incomingRing)
+        .animation(.spring(response: 0.3), value: app.appUpdateStatus.showSoftBanner)
+    }
+
+    private func incomingCallBanner(_ ring: IncomingRing) -> some View {
+        HStack(spacing: 12) {
+            RooftopAvatarView(name: ring.callerName, isHome: true, size: 40, status: "online")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ring.callerName)
+                    .font(.ui(.headline))
+                    .foregroundColor(palette.textPrimary)
+                Text(app.l10n.t("Appel entrant…", "Incoming call…"))
+                    .font(.ui(.caption))
+                    .foregroundColor(palette.textSecondary)
+            }
+            Spacer()
+            Button {
+                app.declineIncomingRing()
+            } label: {
+                Image(systemName: "phone.down.fill")
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+                    .background(palette.danger, in: Circle())
+            }
+            Button {
+                app.acceptIncomingRing()
+            } label: {
+                Image(systemName: "phone.fill")
+                    .foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+                    .background(palette.success, in: Circle())
+            }
+        }
+        .padding(12)
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(palette.accent.opacity(0.4), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+    }
+
+    private func softUpdateBanner(_ status: AppUpdateStatus) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.icon(.headline, .semibold))
+                .foregroundColor(palette.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(app.l10n.t("Nouvelle version disponible", "New version available"))
+                    .font(.ui(.subheadline, .semibold))
+                    .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
+                Text("Rooftop \(status.latestVersion)")
+                    .font(.ui(.caption))
+                    .foregroundColor(palette.textMuted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button {
+                app.openAppStoreForUpdate()
+            } label: {
+                Text(app.l10n.t("Mettre à jour", "Update"))
+                    .font(.ui(.caption, .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(palette.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Button {
+                app.dismissAppUpdateBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.icon(.caption, .semibold))
+                    .foregroundColor(palette.textMuted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(palette.accent.opacity(0.35), lineWidth: 1))
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
 

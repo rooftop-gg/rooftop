@@ -282,6 +282,7 @@ import gg.rooftop.Rooftop.ui.watch.WatchTogether
 private const val MAX_LEGACY_SHELL_READS = 3
 
 private const val MAX_MEMORY_SPACES = 10
+private const val HOME_REFRESH_MIN_AGE_MS = 15_000L
 private const val CACHE_SAVE_DEBOUNCE_MS = 600L
 private const val DRAFTS_SAVE_DEBOUNCE_MS = 300L
 
@@ -861,6 +862,10 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     private var dmsCacheSaveJob: Job? = null
     private var draftsCacheSaveJob: Job? = null
     private var verifySessionJob: Job? = null
+    private var spaceHydrateJob: Job? = null
+    private var spacePrewarmJob: Job? = null
+    private var lastHomeRefreshAtMs: Long = 0L
+    private var lastPublishedShortcutsSig: String = ""
     @Volatile
     private var accountVerifiedOnline = false
     private val cancelledOutboxNonces = ConcurrentHashMap.newKeySet<String>()
@@ -1119,6 +1124,12 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         draftsCacheSaveJob = null
         verifySessionJob?.cancel()
         verifySessionJob = null
+        spaceHydrateJob?.cancel()
+        spaceHydrateJob = null
+        spacePrewarmJob?.cancel()
+        spacePrewarmJob = null
+        lastHomeRefreshAtMs = 0L
+        lastPublishedShortcutsSig = ""
         synchronized(spaceMemoryCache) { spaceMemoryCache.clear() }
         channelLastSyncedAtMs.clear()
         channelSyncedId.clear()
@@ -1539,6 +1550,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                         audienceOverride = http.placeAudience(hydratedSpace.slug, hydratedSpace.baseUrl),
                     )
                 }
+                prewarmRecentSpacesAsync(accountKey, cachedHome.spaces, skipSlug = hydratedSpace.slug)
                 verifySessionOnline(initialWarmBoot = true)
                 return@launch
             }
@@ -2048,17 +2060,32 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     // --- Home & Space Navigation ---
 
     fun selectTab(tab: MainTab) {
-        _ui.update { it.copy(selectedTab = tab, lookedRoom = null, openChannelId = null, openDmId = null, voiceScreenOpen = false) }
-        if (tab == MainTab.HOME) refreshHomeData()
+        val cur = _ui.value
+        val alreadyHere = cur.selectedTab == tab &&
+            cur.lookedRoom == null &&
+            cur.openChannelId == null &&
+            cur.openDmId == null &&
+            !cur.voiceScreenOpen
+        if (!alreadyHere) {
+            _ui.update { it.copy(selectedTab = tab, lookedRoom = null, openChannelId = null, openDmId = null, voiceScreenOpen = false) }
+        }
+        if (tab == MainTab.HOME) {
+            val stale = !cur.catchupLoadedOnce || (System.currentTimeMillis() - lastHomeRefreshAtMs) >= HOME_REFRESH_MIN_AGE_MS
+            if (stale) refreshHomeData()
+        }
     }
 
     fun pullHome() {
         _ui.update { it.copy(homePulled = true) }
-        refreshHomeData().invokeOnCompletion { _ui.update { it.copy(homePulled = false) } }
+        refreshHomeData(force = true).invokeOnCompletion { _ui.update { it.copy(homePulled = false) } }
     }
 
-    fun refreshHomeData() =
+    fun refreshHomeData(force: Boolean = false) =
         viewModelScope.launch {
+            if (!force && lastHomeRefreshAtMs > 0L && (System.currentTimeMillis() - lastHomeRefreshAtMs) < 1_500L) {
+                return@launch
+            }
+            lastHomeRefreshAtMs = System.currentTimeMillis()
             refreshCatchup()
             val notes = http.fetchReleaseNotes(prefs.language, notesCacheFile())
             val pendingPrev = pendingWhatsNewPrevSeen
@@ -2181,6 +2208,16 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         val groups = st.groups
         val catchup = st.catchupItems
         val blockedIds = st.blockedUsers.mapTo(HashSet()) { it.id }
+        val sig = buildString {
+            append(meId).append('|')
+            for (f in friends) append(f.id).append(':').append(f.shownName).append(':').append(f.avatar.orEmpty()).append(',')
+            append('|')
+            for (g in groups) append(g.id).append(':').append(g.name).append(':').append(g.icon.orEmpty()).append(',')
+            append('|')
+            for (b in blockedIds.sorted()) append(b).append(',')
+        }
+        if (sig == lastPublishedShortcutsSig) return
+        lastPublishedShortcutsSig = sig
         directShareJob?.cancel()
         directShareJob = viewModelScope.launch(Dispatchers.Default) {
             // Publishing does not stop halfway: an older list must not land after a newer one.
@@ -2266,8 +2303,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         serverWait.silent()
         val spaceEntry = custom?.let { SpaceEntry(slug = it.slug, name = it.name, icon = it.icon, customUrl = it.url) }
             ?: _ui.value.spaces.firstOrNull { it.slug.equals(cleanSlug, ignoreCase = true) }
-        val hydrated = getSpaceMemoryCache(cleanSlug)
-            ?: hydrateSpaceFromDisk(currentAccountKey(), cleanSlug, base)?.also { putSpaceMemoryCache(it) }
+        // RAM-only lookup on Main thread (0ms tap latency); on RAM miss, hydrate disk + E2EE off Main thread.
+        val cachedInRam = getSpaceMemoryCache(cleanSlug)
+        val hydrated = cachedInRam
             ?: ActiveSpaceState(
                 slug = cleanSlug,
                 baseUrl = base,
@@ -2296,6 +2334,16 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 stagedAttachments = emptyList(),
             )
         }
+        if (cachedInRam == null) {
+            scheduleAsyncSpaceHydrate(
+                accountKey = currentAccountKey(),
+                cleanSlug = cleanSlug,
+                base = base,
+                openChannelId = openChannelId,
+                cleanRoomKey = cleanRoomKey,
+                look = look,
+            )
+        }
         viewPlaceSocket.connect(
             serverBase = base,
             displayName = _ui.value.account.name ?: "",
@@ -2307,6 +2355,75 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             rejoin = rejoin,
             forceReconnect = forceReconnect,
         )
+    }
+
+    /** Hydrates an uncached space (disk JSON + E2EE decryption) strictly on Dispatchers.IO. */
+    private fun scheduleAsyncSpaceHydrate(
+        accountKey: String,
+        cleanSlug: String,
+        base: String,
+        openChannelId: String?,
+        cleanRoomKey: String?,
+        look: Boolean,
+    ) {
+        if (accountKey.isBlank()) return
+        val epoch = cacheEpoch.get()
+        spaceHydrateJob?.cancel()
+        spaceHydrateJob = viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                hydrateSpaceFromDisk(accountKey, cleanSlug, base)
+            } ?: return@launch
+            if (cacheEpoch.get() != epoch || leavingAccount) return@launch
+            putSpaceMemoryCache(loaded)
+            val cur = _ui.value
+            if (!cur.activeSpace.slug.equals(cleanSlug, ignoreCase = true)) return@launch
+            if (cur.activeSpace.connected || cur.activeSpace.channels.isNotEmpty()) return@launch
+            val shown = openChannelId
+                ?.takeUnless { cleanRoomKey != null && !loaded.channels.know(it) }
+                ?.let { if (look) RoomShown(null, looked = it) else loaded.channels.shownFor(it) }
+            val resolvedOpen = shown?.conversation ?: cur.openChannelId
+            _ui.update { st ->
+                if (!st.activeSpace.slug.equals(cleanSlug, ignoreCase = true) || st.activeSpace.connected || st.activeSpace.channels.isNotEmpty()) {
+                    st
+                } else {
+                    st.copy(
+                        activeSpace = loaded.copy(
+                            slug = cleanSlug,
+                            baseUrl = base,
+                            connected = st.activeSpace.connected,
+                            typingByChannel = st.activeSpace.typingByChannel,
+                            uploadToken = st.activeSpace.uploadToken,
+                        ),
+                        openChannelId = resolvedOpen,
+                        lookedRoom = shown?.looked ?: st.lookedRoom,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Background-prewarms up to 6 recent spaces into RAM so server taps hit RAM on Frame 0. */
+    private fun prewarmRecentSpacesAsync(accountKey: String, spaces: List<SpaceEntry>, skipSlug: String) {
+        if (accountKey.isBlank() || spaces.isEmpty()) return
+        val epoch = cacheEpoch.get()
+        val origin = http.frontUrl
+        val targets = spaces
+            .asSequence()
+            .map { it.slug.trim().lowercase() to it.baseUrl(origin) }
+            .filter { (slug, _) -> slug.isNotBlank() && !slug.equals(skipSlug, ignoreCase = true) && getSpaceMemoryCache(slug) == null }
+            .take(6)
+            .toList()
+        if (targets.isEmpty()) return
+        spacePrewarmJob?.cancel()
+        spacePrewarmJob = viewModelScope.launch(Dispatchers.IO) {
+            for ((slug, base) in targets) {
+                if (cacheEpoch.get() != epoch || leavingAccount) break
+                if (getSpaceMemoryCache(slug) != null) continue
+                val loaded = hydrateSpaceFromDisk(accountKey, slug, base) ?: continue
+                if (cacheEpoch.get() != epoch || leavingAccount) break
+                putSpaceMemoryCache(loaded)
+            }
+        }
     }
 
     /** False before the list of servers came: what shows is not one's own yet. */

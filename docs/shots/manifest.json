@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T23:00:40.932Z",
+  "updatedAt": "2027-01-01T00:04:24.608Z",
   "shots": {
     "windows": {
       "file": "docs/shots/desktop-windows.webp",
@@ -11,8 +11,8 @@
       "width": 1920,
       "height": 1080,
       "sha256": "20a7bba3e53faab4bbbd0cb1177eed1c6dc30db219fcf000613df65d8ba4152a",
-      "uiHash": "98082b5acb1fffb53cb25df75a19e05947ac58a3e6fbe6476b314eba79e37ba4",
-      "capturedAt": "2026-12-31T23:00:40.932Z"
+      "uiHash": "bd2bf98694ec0d1e994bd1d1d8677edf8cc3cc65251d6339eaf311fa2a3940ff",
+      "capturedAt": "2027-01-01T00:04:24.608Z"
     },
     "macos": {
       "file": "docs/shots/desktop-macos.webp",
@@ -23,8 +23,8 @@
       "width": 1919,
       "height": 1248,
       "sha256": "bc36f7f4eef9c56035a9fcb8a81e5a06bb7086db0386ed10eabd3dffef4cbd5d",
-      "uiHash": "98082b5acb1fffb53cb25df75a19e05947ac58a3e6fbe6476b314eba79e37ba4",
-      "capturedAt": "2026-12-31T23:00:40.932Z"
+      "uiHash": "bd2bf98694ec0d1e994bd1d1d8677edf8cc3cc65251d6339eaf311fa2a3940ff",
+      "capturedAt": "2027-01-01T00:04:24.608Z"
     },
     "ubuntu": {
       "file": "docs/shots/desktop-ubuntu.webp",
@@ -35,8 +35,8 @@
       "width": 1920,
       "height": 1080,
       "sha256": "c9249fdbe07fdfe9da679037789a78e06238369565a9c265d04d694d99da8f59",
-      "uiHash": "98082b5acb1fffb53cb25df75a19e05947ac58a3e6fbe6476b314eba79e37ba4",
-      "capturedAt": "2026-12-31T23:00:40.932Z"
+      "uiHash": "bd2bf98694ec0d1e994bd1d1d8677edf8cc3cc65251d6339eaf311fa2a3940ff",
+      "capturedAt": "2027-01-01T00:04:24.608Z"
     },
     "web": {
       "file": "docs/shots/desktop-web.webp",
@@ -47,8 +47,8 @@
       "width": 1920,
       "height": 1280,
       "sha256": "68e2dc0a7c75d648e5e032706a750da89206739caa276c565eb25b69c4e7fcc4",
-      "uiHash": "8c328bafc2d1f9fd15d2e945f877370363aa6ef561c1a0937b2acf37d8340c64",
-      "capturedAt": "2026-12-31T23:00:40.932Z"
+      "uiHash": "6dec98b0b0eecf8afc9beec38fed1991b31b2456a79a8066b89bf834fb5f3d81",
+      "capturedAt": "2027-01-01T00:04:24.608Z"
     },
     "ios": {
       "file": "docs/shots/mobile-ios.webp",
@@ -59,8 +59,8 @@
       "width": 776,
       "height": 1688,
       "sha256": "a8eac5fd2deb41c1e2655adf4e38058e51eeaa04b88b4f2fcacc1ef595768567",
-      "uiHash": "526e95fd196339e8a07a59ad780fbe559beb493a95b2e934c91f0666a5148dfe",
-      "capturedAt": "2026-12-31T23:00:40.932Z"
+      "uiHash": "49f8901fde4ce7af20001a71fd975261679199efe9c70fdb236a287d3663e171",
+      "capturedAt": "2027-01-01T00:04:24.608Z"
     },
     "android": {
       "file": "docs/shots/mobile-android.webp",
@@ -71,8 +71,8 @@
       "width": 780,
       "height": 1733,
       "sha256": "a1b1041f0b3fa26c84ca3dd3cf07eee563d23085ef65bf2b0c208e6a6040ae2c",
-      "uiHash": "33de1251864d5668f876202bcc63f04ba582b50bdf0a9108f4504ff6902b4f7b",
-      "capturedAt": "2026-12-31T23:00:40.932Z"
+      "uiHash": "cd6ce2cec63732ed4dda5ba34510e65930a49a5d4100c525a10c16fd837e1c32",
+      "capturedAt": "2027-01-01T00:04:24.608Z"
     }
   }
 }

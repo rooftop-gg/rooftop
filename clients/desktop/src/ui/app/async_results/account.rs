@@ -208,6 +208,7 @@ impl RooftopApp {
             self.dm_notes.clear();
             self.clear_warm_spaces();
             self.space_cache.clear();
+            self.clear_chat_list_lru();
             self.clear_viewer();
             {
                 let mut g = self.server_connect_gen.lock();

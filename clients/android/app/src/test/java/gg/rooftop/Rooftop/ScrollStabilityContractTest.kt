@@ -187,9 +187,23 @@ class ScrollStabilityContractTest {
         val uiRoot = File(repoRoot(), "clients/android/app/src/main/java/gg/rooftop/Rooftop/ui")
         val appSrc = File(uiRoot, "RooftopApp.kt").readText()
         assertTrue("RooftopApp must preserve 4-tab scroll state with rememberSaveableStateHolder()", appSrc.contains("rememberSaveableStateHolder()"))
-        assertTrue("RooftopApp must wrap selected tab in SaveableStateProvider", appSrc.contains("SaveableStateProvider(ui.selectedTab)"))
+        assertTrue("RooftopApp must wrap mounted tabs in SaveableStateProvider", appSrc.contains("SaveableStateProvider(tab)"))
+        assertTrue("RooftopApp must keep 4-tab Scaffold mounted underneath overlays", appSrc.contains("keepMountedWhenHidden(inTabbedScaffold)"))
+        assertTrue("RooftopApp must keep visited tabs warm in memory", appSrc.contains("keepMountedWhenHidden(tab == ui.selectedTab)"))
         assertTrue("RooftopApp must key ChannelChatScreen by server + channelId", appSrc.contains("""key("channel:${'$'}{ui.activeSpace.baseUrl}:${'$'}{ui.openChannelId}")"""))
         assertTrue("RooftopApp must key DmChatScreen by dmId", appSrc.contains("""key("dm:${'$'}{ui.openDmId}")"""))
+
+        val vmSrc = File(uiRoot, "RooftopViewModel.kt").readText()
+        assertTrue("RooftopViewModel must hydrate uncached spaces off Main thread", vmSrc.contains("scheduleAsyncSpaceHydrate("))
+        assertTrue("RooftopViewModel must background-prewarm recent spaces into RAM", vmSrc.contains("prewarmRecentSpacesAsync("))
+        assertTrue("RooftopViewModel must throttle redundant Home tab refreshes", vmSrc.contains("HOME_REFRESH_MIN_AGE_MS"))
+        assertTrue("RooftopViewModel must deduplicate DirectShare shortcut publishing", vmSrc.contains("lastPublishedShortcutsSig"))
+        val selectSpaceIdx = vmSrc.indexOf("fun selectSpace(")
+        val selectSpaceBody = vmSrc.substring(selectSpaceIdx, (selectSpaceIdx + 3600).coerceAtMost(vmSrc.length))
+        assertFalse(
+            "RooftopViewModel.selectSpace must never call hydrateSpaceFromDisk synchronously on Main thread",
+            selectSpaceBody.contains("?: hydrateSpaceFromDisk("),
+        )
 
         val chatSrc = File(uiRoot, "screens/ChatScreens.kt").readText()
         assertTrue("ChatScreens must key rememberLazyListState() on conversationKey", chatSrc.contains("key(conversationKey) { rememberLazyListState() }"))

@@ -22,10 +22,19 @@ import {
   accountState, buildUserDock, categoryMenu, cbFriendSearch, cbFriendsPart, channelCaps, closeMenu,
   collapsedCategories, conversation, copyInvite, face, friendsState, home, iconButton, inboxState,
   inVoiceHere, inviteLink, listedRooms, marksOn, me, menu, myPhoto, myStatus, navigationState, online,
-  openRoomChat, openRoomWindow, openEventsModal, openSpaceMenu, paint, placeCaps, requestJoinRoom, resolveAvatarUrl, roomIsNew, roomMembers,
+  openRoomChat, openRoomWindow, openEventsModal, openSpaceMenu, paint, placeCaps, placeChildren, requestJoinRoom, resolveAvatarUrl, roomIsNew, roomMembers,
   roomMenu, roomModalState, roomNote, roomNotifyOf, roomPeopleState, roomPicture, roomsListSig, roomVoiceTimerStart, searchState,
   serverCardBanner, serverCardBody, serverCardLogo, serverCardSig, shownRoomId, sidebarState, stampVoiceTimer, tagCount, textOf, tr, userDockSig, wantRoutePush,
 } from '../index'
+
+/** Cached persistent contact-book regions so channel/DM switches never tear down server banner, logo, or user dock. */
+let cbTopSig = ''
+let cbTopEls: HTMLElement[] = []
+let cbListSig = ''
+let cbListStructSig = ''
+let cbScrollEl: HTMLElement | null = null
+let cbDockSig = ''
+let cbDockEl: HTMLElement | null = null
 
 /** The left column of the big window: the rooms or the friends, one's voice, oneself. */
 export function paintContactBook(visible: boolean): void {
@@ -33,8 +42,15 @@ export function paintContactBook(visible: boolean): void {
   host.setAttribute('aria-label', t.cbLabel)
   host.hidden = !visible
   if (!visible) {
-    if (!accountState.inside && roomModalState.contactBookSig) {
+    if (!accountState.inside && (roomModalState.contactBookSig || cbTopEls.length || cbScrollEl || cbDockEl)) {
       roomModalState.contactBookSig = ''
+      cbTopSig = ''
+      cbTopEls = []
+      cbListSig = ''
+      cbListStructSig = ''
+      cbScrollEl = null
+      cbDockSig = ''
+      cbDockEl = null
       host.replaceChildren()
     }
     return
@@ -55,22 +71,19 @@ export function paintContactBook(visible: boolean): void {
   const voiceChanName = voice.call
     ? (home.friends.get(voice.call)?.name ?? '')
     : (voice.channel ? (voiceNet.channels.find((c) => c.id === voice.channel)?.name ?? net.channels.find((c) => c.id === voice.channel)?.name ?? '') : '')
-  const sig = JSON.stringify([
-    voiceNet.base,
-    voiceChanName,
+  const activeRoomId = shownRoomId() ?? ''
+  const srvOpen = showServerCard && online() && menu.open && menu.tag === 'space:head'
+  const topSig = showServerCard
+    ? JSON.stringify([lang, activeSlug, online(), srvOpen, net.info?.name ?? activeSpace?.name ?? 'Rooftop', net.info?.open ?? null, net.info?.access ?? activeSpace?.access ?? '', net.info?.invitation ?? null, serverCardSig()])
+    : ''
+  const dockSig = JSON.stringify([lang, voiceNet.base, voiceChanName, myName, myPic ?? '', st, mood, voice.channel ?? '', voice.call ?? '', micShownOff, headShownOff, userDockSig()])
+  const listStructSig = JSON.stringify([
     lang,
-    myName,
-    myPic ?? '',
-    st,
-    mood,
+    inboxState.tab,
+    net.base,
     online(),
     voice.channel ?? '',
     voice.call ?? '',
-    searchState.readRoom ?? '',
-    conv ?? '',
-    inboxState.tab,
-    micShownOff,
-    headShownOff,
     roomModalState.cbAddFriendOpen,
     roomModalState.cbSortMode,
     cbFriendSearch,
@@ -80,83 +93,120 @@ export function paintContactBook(visible: boolean): void {
     nicknamesSig(),
     marksOn(),
     inboxState.tab === 'community' && online() ? roomsListSig() : '',
-    showServerCard ? serverCardSig() : '',
-    shownRoomId() ?? '',
-    userDockSig(),
   ])
+  const listSig = `${listStructSig}|${searchState.readRoom ?? ''}|${conv ?? ''}|${activeRoomId}`
+  const sig = `${topSig}##${listSig}##${dockSig}`
   if (sig === roomModalState.contactBookSig) return
   roomModalState.contactBookSig = sig
 
-  const prevScrollEl = host.querySelector<HTMLElement>('.cb-scroll')
-  const prevScrollScope = prevScrollEl?.dataset.scrollScope ?? ''
-  if (prevScrollEl && prevScrollScope) {
-    captureSurfaceScroll('contactbook', prevScrollScope, prevScrollEl)
-  }
   const nextScrollScope = inboxState.tab === 'friends'
     ? 'friends'
     : `server:${normalizeScrollServerKey(net.base || activeSlug || '')}`
-  const targetScroll = enterSurfaceScroll('contactbook', nextScrollScope)
-  const activeInput = document.activeElement instanceof HTMLInputElement && host.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null
-  const focused = activeInput ? { id: activeInput.id, at: [activeInput.selectionStart ?? activeInput.value.length, activeInput.selectionEnd ?? activeInput.value.length] as const } : null
 
-  const scroll = make('div', 'cb-scroll')
-  scroll.dataset.scrollScope = nextScrollScope
-  scroll.addEventListener('scroll', () => {
-    captureSurfaceScroll('contactbook', nextScrollScope, scroll)
-  }, { passive: true })
-  if (inboxState.tab === 'friends') scroll.append(cbFriendsPart(conv))
-  else scroll.append(cbRoomsPart())
-
-  const children: HTMLElement[] = []
-  if (showServerCard) {
-    const isOnline = online()
-    const srvOpen = isOnline && menu.open && menu.tag === 'space:head'
-    const srvHead = make('div', `cb-srv-head${isOnline ? ' clickable' : ''}${srvOpen ? ' open' : ''}`)
-    const titleWrap = make('div', 'cb-srv-title-wrap')
-    const srvTitle = make('span', 'cb-srv-title')
-    setEmojiText(srvTitle, net.info?.name ?? activeSpace?.name ?? 'Rooftop')
-    titleWrap.append(serverCardLogo(), srvTitle)
-    const isPrivate = net.info
-      ? (!net.info.open && (net.info.access === 'private' || (net.info.access === undefined && net.info.invitation !== false)))
-      : activeSpace?.access === 'private'
-    if (isPrivate) {
-      const lock = make('i', 'cb-srv-lock')
-      lock.innerHTML = icon('lock')
-      titleWrap.append(lock)
+  if (topSig !== cbTopSig) {
+    cbTopSig = topSig
+    const nextTop: HTMLElement[] = []
+    if (showServerCard) {
+      const isOnline = online()
+      const srvHead = make('div', `cb-srv-head${isOnline ? ' clickable' : ''}${srvOpen ? ' open' : ''}`)
+      const titleWrap = make('div', 'cb-srv-title-wrap')
+      const srvTitle = make('span', 'cb-srv-title')
+      setEmojiText(srvTitle, net.info?.name ?? activeSpace?.name ?? 'Rooftop')
+      titleWrap.append(serverCardLogo(), srvTitle)
+      const isPrivate = net.info
+        ? (!net.info.open && (net.info.access === 'private' || (net.info.access === undefined && net.info.invitation !== false)))
+        : activeSpace?.access === 'private'
+      if (isPrivate) {
+        const lock = make('i', 'cb-srv-lock')
+        lock.innerHTML = icon('lock')
+        titleWrap.append(lock)
+      }
+      srvHead.append(titleWrap)
+      const srvActs = make('div', 'cb-srv-acts')
+      const invBtn = glyphButton('b b-quiet b-icon b-sm cb-srv-act', 'user-plus', tr('Copier le lien d\'invitation', 'Copy invite link'), (ev) => { ev.stopPropagation(); if (online()) copyInvite(invBtn, t.copyLink, inviteLink()) })
+      invBtn.disabled = !isOnline
+      srvActs.append(invBtn)
+      const swBtn = make('button', `b b-quiet b-icon b-sm${srvOpen ? ' open' : ''}`) as HTMLButtonElement
+      swBtn.type = 'button'
+      swBtn.id = 'spacename'
+      swBtn.disabled = !isOnline
+      swBtn.setAttribute('aria-haspopup', 'menu')
+      swBtn.setAttribute('aria-expanded', String(srvOpen))
+      iconButton(swBtn, srvOpen ? 'chevron-up' : 'chevron-down', tr('Menu du serveur', 'Server menu'))
+      const toggleHeadMenu = (ev: MouseEvent): void => {
+        ev.stopPropagation()
+        if (!online()) return
+        if (menu.open && menu.tag === 'space:head') closeMenu()
+        else openSpaceMenu(srvHead, activeSlug, 'space:head')
+      }
+      swBtn.addEventListener('click', toggleHeadMenu)
+      titleWrap.append(swBtn)
+      srvHead.addEventListener('click', toggleHeadMenu)
+      srvHead.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (online()) openSpaceMenu({ x: ev.clientX, y: ev.clientY }, activeSlug) })
+      srvHead.append(srvActs)
+      const banner = serverCardBanner()
+      if (banner) nextTop.push(banner)
+      nextTop.push(srvHead)
+      if (net.info) nextTop.push(serverCardBody())
     }
-    srvHead.append(titleWrap)
-    const srvActs = make('div', 'cb-srv-acts')
-    const invBtn = glyphButton('b b-quiet b-icon b-sm cb-srv-act', 'user-plus', tr('Copier le lien d\'invitation', 'Copy invite link'), (ev) => { ev.stopPropagation(); if (online()) copyInvite(invBtn, t.copyLink, inviteLink()) })
-    invBtn.disabled = !isOnline
-    srvActs.append(invBtn)
-    const swBtn = make('button', `b b-quiet b-icon b-sm${srvOpen ? ' open' : ''}`) as HTMLButtonElement
-    swBtn.type = 'button'
-    swBtn.id = 'spacename'
-    swBtn.disabled = !isOnline
-    swBtn.setAttribute('aria-haspopup', 'menu')
-    swBtn.setAttribute('aria-expanded', String(srvOpen))
-    iconButton(swBtn, srvOpen ? 'chevron-up' : 'chevron-down', tr('Menu du serveur', 'Server menu'))
-    const toggleHeadMenu = (ev: MouseEvent): void => {
-      ev.stopPropagation()
-      if (!online()) return
-      if (menu.open && menu.tag === 'space:head') closeMenu()
-      else openSpaceMenu(srvHead, activeSlug, 'space:head')
-    }
-    swBtn.addEventListener('click', toggleHeadMenu)
-    titleWrap.append(swBtn)
-    srvHead.addEventListener('click', toggleHeadMenu)
-    srvHead.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (online()) openSpaceMenu({ x: ev.clientX, y: ev.clientY }, activeSlug) })
-    srvHead.append(srvActs)
-    const banner = serverCardBanner()
-    if (banner) children.push(banner)
-    children.push(srvHead)
-    if (net.info) children.push(serverCardBody())
+    cbTopEls = nextTop
   }
-  children.push(scroll)
-  children.push(buildUserDock())
 
-  host.replaceChildren(...children)
-  applySurfaceScroll(scroll, targetScroll)
+  let focused: { id: string; at: readonly [number, number] } | null = null
+  let scrollNeedsApply = false
+  let targetScroll = 0
+
+  if (listSig !== cbListSig || !cbScrollEl) {
+    // Fast path: clicking another visible channel in the same server toggles `.on` in place
+    // with zero DOM teardown or scroll reset.
+    const canToggleRoomInPlace = inboxState.tab === 'community'
+      && !conv
+      && listStructSig === cbListStructSig
+      && cbScrollEl !== null
+      && cbScrollEl.dataset.scrollScope === nextScrollScope
+      && (!activeRoomId || cbScrollEl.querySelector(`.cb-room[data-cb-room="${CSS.escape(activeRoomId)}"]`) !== null)
+      && collapsedCategories.size === 0
+    if (canToggleRoomInPlace && cbScrollEl) {
+      cbScrollEl.querySelectorAll<HTMLElement>('.cb-room[data-cb-room]').forEach((row) => {
+        const isOpen = row.dataset.cbRoom === activeRoomId
+        row.classList.toggle('on', isOpen)
+        if (isOpen) row.classList.remove('unread')
+      })
+      cbListSig = listSig
+    } else {
+      const prevScrollEl = cbScrollEl ?? host.querySelector<HTMLElement>('.cb-scroll')
+      const prevScrollScope = prevScrollEl?.dataset.scrollScope ?? ''
+      if (prevScrollEl && prevScrollScope) {
+        captureSurfaceScroll('contactbook', prevScrollScope, prevScrollEl)
+      }
+      targetScroll = enterSurfaceScroll('contactbook', nextScrollScope)
+      const activeInput = document.activeElement instanceof HTMLInputElement && host.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null
+      focused = activeInput ? { id: activeInput.id, at: [activeInput.selectionStart ?? activeInput.value.length, activeInput.selectionEnd ?? activeInput.value.length] as const } : null
+
+      const scroll = make('div', 'cb-scroll')
+      scroll.dataset.scrollScope = nextScrollScope
+      scroll.addEventListener('scroll', () => {
+        captureSurfaceScroll('contactbook', nextScrollScope, scroll)
+      }, { passive: true })
+      if (inboxState.tab === 'friends') scroll.append(cbFriendsPart(conv))
+      else scroll.append(cbRoomsPart())
+      cbScrollEl = scroll
+      cbListSig = listSig
+      cbListStructSig = listStructSig
+      scrollNeedsApply = true
+    }
+  }
+
+  if (dockSig !== cbDockSig || !cbDockEl) {
+    cbDockSig = dockSig
+    cbDockEl = buildUserDock()
+  }
+
+  const children: HTMLElement[] = [...cbTopEls, cbScrollEl, cbDockEl]
+  placeChildren(host, children)
+  if (scrollNeedsApply && cbScrollEl) {
+    applySurfaceScroll(cbScrollEl, targetScroll)
+  }
   if (focused) {
     const inp = host.querySelector<HTMLInputElement>(`#${focused.id}`)
     if (inp) {

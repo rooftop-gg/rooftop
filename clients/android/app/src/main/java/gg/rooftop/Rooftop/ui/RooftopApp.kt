@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -429,6 +431,22 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
     }
 
     val tabStateHolder = rememberSaveableStateHolder()
+    val visitedTabs = remember { mutableStateListOf(ui.selectedTab) }
+    LaunchedEffect(ui.selectedTab) {
+        if (ui.selectedTab !in visitedTabs) visitedTabs.add(ui.selectedTab)
+    }
+    val mountedTabs = if (ui.selectedTab in visitedTabs) visitedTabs else visitedTabs + ui.selectedTab
+
+    val totalDmUnread = totalVisibleDmUnread(
+        friends = ui.friends,
+        groups = ui.groups,
+        friendAsksCount = ui.friendAsks.size,
+        dmPrefs = ui.dmPrefs,
+    )
+    val totalServerUnread = totalVisibleServerUnread(
+        spaces = ui.spaces,
+        roomNotifyPrefs = ui.roomNotifyPrefs,
+    )
 
     Box(
         modifier = Modifier
@@ -444,7 +462,239 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                 subScreen = ProfileSubScreen.ADD_SERVER
             }
         }
-        when {
+
+        // Primary 4-Tab Native Scaffold stays permanently mounted underneath chat/subscreen overlays
+        // so Back navigation and bottom-tab switches complete in <1 frame with zero screen reload.
+        Box(modifier = Modifier.fillMaxSize().keepMountedWhenHidden(inTabbedScaffold)) {
+            Scaffold(
+                containerColor = p.s0,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = {
+                    if (!ui.isInPipMode) {
+                        RooftopSnackbarHost(
+                            hostState = snackbar,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                },
+                bottomBar = {
+                    Column(modifier = Modifier.background(p.s1).navigationBarsPadding()) {
+                        MiniVoiceDock(
+                            voice = voice,
+                            startedAt = ui.voiceStart(voice),
+                            strings = strings,
+                            onOpenVoice = viewModel::openVoiceScreen,
+                            onToggleMute = viewModel.voiceEngine::toggleMute,
+                            onToggleDeafen = viewModel.voiceEngine::toggleDeafen,
+                            onLeave = viewModel::leaveVoice,
+                        )
+                        HorizontalDivider(color = p.hairline)
+                        NavigationBar(
+                            modifier = Modifier.navigationSwipe(ui.selectedTab, backOnly = false) { direction ->
+                                ui.selectedTab.adjacentTab(direction)?.let(viewModel::selectTab)
+                            },
+                            containerColor = p.s1,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        ) {
+                            val navColors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = p.accent,
+                                selectedTextColor = p.t1,
+                                unselectedIconColor = p.t3,
+                                unselectedTextColor = p.t3,
+                                indicatorColor = p.accent.copy(alpha = 0.14f),
+                            )
+                            NavigationBarItem(
+                                selected = ui.selectedTab == MainTab.HOME,
+                                onClick = { viewModel.selectTab(MainTab.HOME) },
+                                icon = { Icon(Icons.Rounded.Home, contentDescription = strings.tabHome) },
+                                label = { Text(strings.tabHome, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                colors = navColors,
+                            )
+                            NavigationBarItem(
+                                selected = ui.selectedTab == MainTab.SERVERS,
+                                onClick = { viewModel.selectTab(MainTab.SERVERS) },
+                                icon = {
+                                    BadgedBox(badge = {
+                                        if (totalServerUnread > 0) Badge(containerColor = p.accent) { Text("$totalServerUnread", color = p.accentInk) }
+                                    }) {
+                                        Icon(Icons.Rounded.Hub, contentDescription = strings.tabServers)
+                                    }
+                                },
+                                label = { Text(strings.tabServers, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                colors = navColors,
+                            )
+                            NavigationBarItem(
+                                selected = ui.selectedTab == MainTab.MESSAGES,
+                                onClick = { viewModel.selectTab(MainTab.MESSAGES) },
+                                icon = {
+                                    BadgedBox(badge = {
+                                        if (totalDmUnread > 0) Badge(containerColor = p.red) { Text("$totalDmUnread", color = Color.White) }
+                                    }) {
+                                        Icon(Icons.Rounded.Forum, contentDescription = strings.tabMessages)
+                                    }
+                                },
+                                label = { Text(strings.tabMessages, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                colors = navColors,
+                            )
+                            NavigationBarItem(
+                                selected = ui.selectedTab == MainTab.PROFILE,
+                                onClick = { viewModel.selectTab(MainTab.PROFILE) },
+                                icon = {
+                                    val crates = ui.inventory?.crates?.count { it.openedAt == null } ?: 0
+                                    BadgedBox(badge = {
+                                        if (crates > 0) Badge(containerColor = p.green) { Text("$crates", color = p.greenInk) }
+                                    }) {
+                                        TabBarUserAvatar(
+                                            name = ui.account.name ?: "Rooftop",
+                                            avatarUrl = MediaUrls.fileUrl(viewModel.http.frontUrl, true, ui.selfAvatar),
+                                            status = ui.selfStatus,
+                                            selected = ui.selectedTab == MainTab.PROFILE,
+                                            contentDescription = strings.tabProfile,
+                                        )
+                                    }
+                                },
+                                label = { Text(strings.tabProfile, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                colors = navColors,
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(innerPadding)
+                ) {
+                    for (tab in mountedTabs) {
+                        key(tab) {
+                            Box(modifier = Modifier.fillMaxSize().keepMountedWhenHidden(tab == ui.selectedTab)) {
+                                tabStateHolder.SaveableStateProvider(tab) {
+                                    when (tab) {
+                                        MainTab.HOME -> HomeScreen(
+                                            ui = ui,
+                                            frontUrl = viewModel.http.frontUrl,
+                                            strings = strings,
+                                            onRefresh = viewModel::pullHome,
+                                            onSelectServer = viewModel::refreshCatchupForServer,
+                                            onToggleHiddenServer = viewModel::toggleHomeCatchupServerHidden,
+                                            onResetHiddenServers = viewModel::resetHomeCatchupHiddenServers,
+                                            onOpenDm = viewModel::openDm,
+                                            onJoinFriend = { friend ->
+                                                ensureVoicePermissionThen {
+                                                    if (!viewModel.joinFriend(friend)) friend.where?.base?.let { openWebLink(ctx, "${it.trimEnd('/')}/join?lang=${ui.language}") }
+                                                }
+                                            },
+                                            onOpenCatchup = {
+                                                viewModel.countUse("ux_feed_action", "open_room")
+                                                viewModel.openCatchupItem(it)
+                                            },
+                                            onOpenMedia = { viewed = it },
+                                            onJoinVoiceCatchup = { item ->
+                                                viewModel.countUse("ux_feed_action", "join_voice")
+                                                ensureVoicePermissionThen { viewModel.joinVoiceFromCatchup(item) }
+                                            },
+                                            onReturnVoice = viewModel::openVoiceScreen,
+                                            onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
+                                            onFriendsMoved = viewModel::friendsMoved,
+                                            voiceAt = voiceAt,
+                                            baseOf = viewModel::addressOf,
+                                            starts = HomeStarts(
+                                                call = { friend -> ensureVoicePermissionThen { viewModel.joinDmCall(friend.id, friend.shownName) } },
+                                                start = { name, topic, reuse, done ->
+                                                    ensureVoicePermissionThen(onDenied = { done(null) }) { viewModel.startRoom(name, topic, reuse, done) }
+                                                },
+                                                launch = { asked, done -> ensureVoicePermissionThen(onDenied = { done(strings.parity.micPermissionRequired) }) { viewModel.launchRoom(asked, done) } },
+                                                quickVoice = { done ->
+                                                    viewModel.countUse("ux_feed_action", "zero_friend_voice")
+                                                    ensureVoicePermissionThen(onDenied = { done(null) }) { viewModel.launchQuickVoice(done) }
+                                                },
+                                                addServer = {
+                                                    viewModel.countUse("ux_feed_action", "zero_friend_server")
+                                                    subScreen = ProfileSubScreen.ADD_SERVER
+                                                },
+                                            ),
+                                        )
+                                        MainTab.SERVERS -> ServersScreen(
+                                            onOpenPerson = openPerson,
+                                            ui = ui,
+                                            frontUrl = viewModel.http.frontUrl,
+                                            strings = strings,
+                                            spaceLayout = spaceLayout,
+                                            onChangeRail = viewModel::changeSpaceRail,
+                                            onToggleFolder = viewModel::toggleSpaceFolder,
+                                            onMarkSpacesRead = viewModel::markSpacesRead,
+                                            onSelectSpace = { viewModel.selectSpace(it) },
+                                            onOpenChannel = viewModel::openChannel,
+                                            onJoinVoice = { chId -> ensureVoicePermissionThen { viewModel.joinVoiceChannel(chId) } },
+                                            onOpenDiscover = { subScreen = ProfileSubScreen.DISCOVER_SERVERS },
+                                            onAddServer = { subScreen = ProfileSubScreen.ADD_SERVER },
+                                            onChange = viewModel::changeServer,
+                                            onOpenSettings = { subScreen = ProfileSubScreen.SERVER },
+                                            onOpenRoomSettings = openRoomSettings,
+                                            onCopyNotice = viewModel::showToast,
+                                            onMarkAllRead = viewModel::markActiveSpaceAllRead,
+                                            onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
+                                            onRemoveCustomServer = viewModel::removeCustomServer,
+                                            onLeaveServer = viewModel::leaveServer,
+                                            meIn = viewModel::meIn,
+                                            onOpenRules = {
+                                                rulesAt = ui.activeSpace.baseUrl
+                                                rulesAsked = true
+                                            },
+                                        )
+                                        MainTab.MESSAGES -> MessagesScreen(
+                                            ui = ui,
+                                            frontUrl = viewModel.http.frontUrl,
+                                            strings = strings,
+                                            drafts = viewModel.drafts,
+                                            onOpenDm = viewModel::openDm,
+                                            onStartVoice = { done -> ensureVoicePermissionThen(onDenied = { done(null) }) { viewModel.launchQuickVoice(done) } },
+                                            onAddFriend = viewModel::addFriend,
+                                            onAcceptFriend = viewModel::acceptFriend,
+                                            onRemoveFriend = viewModel::removeFriend,
+                                            onHandleDmRequest = viewModel::handleDmRequest,
+                                            onCreateGroup = viewModel::createGroup,
+                                            onToggleDmPin = viewModel::toggleDmPin,
+                                            onToggleDmMute = viewModel::toggleDmMute,
+                                            onToggleDmRead = viewModel::toggleDmRead,
+                                            onOpenPerson = openPerson,
+                                            onLeaveGroup = viewModel::leaveGroup,
+                                            onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
+                                        )
+                                        MainTab.PROFILE -> ProfileScreen(
+                                            ui = ui,
+                                            frontUrl = viewModel.http.frontUrl,
+                                            strings = strings,
+                                            onSetPresence = viewModel::setPresence,
+                                            onChangeProfile = viewModel::changeProfile,
+                                            onUploadAvatar = viewModel::uploadAvatar,
+                                            onSay = viewModel::showToast,
+                                            onOpenLoot = {
+                                                viewModel.refreshInventory()
+                                                subScreen = ProfileSubScreen.LOOT
+                                            },
+                                            onSetDefaultSpeaker = viewModel::setDefaultSpeaker,
+                                            soundbox = viewModel.soundbox,
+                                            onCameraQuality = viewModel::setCameraQuality,
+                                            onSetAllowVoiceInClips = viewModel::setAllowVoiceInClips,
+                                            onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = false) },
+                                            onOpenWhatsNew = { showWhatsNew = true },
+                                            onOpenLook = { subScreen = ProfileSubScreen.LOOK },
+                                            onOpenAccount = { subScreen = ProfileSubScreen.ACCOUNT },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!inTabbedScaffold) {
+            when {
             // Dedicated full-screen Voice / Screen-share room (zero overlap!)
             ui.voiceScreenOpen && voice.active -> key("voice:${voice.serverBase}:${voice.targetId}") {
                 VoiceRoomScreen(
@@ -681,239 +931,6 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                     onComposerHeight = { composerHeight = it },
                 )
             }
-
-            // Primary 4-Tab Native Scaffold
-            else -> {
-                val totalDmUnread = totalVisibleDmUnread(
-                    friends = ui.friends,
-                    groups = ui.groups,
-                    friendAsksCount = ui.friendAsks.size,
-                    dmPrefs = ui.dmPrefs,
-                )
-                val totalServerUnread = totalVisibleServerUnread(
-                    spaces = ui.spaces,
-                    roomNotifyPrefs = ui.roomNotifyPrefs,
-                )
-
-                Scaffold(
-                    containerColor = p.s0,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    snackbarHost = {
-                        if (!ui.isInPipMode) {
-                            RooftopSnackbarHost(
-                                hostState = snackbar,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                        }
-                    },
-                    bottomBar = {
-                        Column(modifier = Modifier.background(p.s1).navigationBarsPadding()) {
-                            MiniVoiceDock(
-                                voice = voice,
-                                startedAt = ui.voiceStart(voice),
-                                strings = strings,
-                                onOpenVoice = viewModel::openVoiceScreen,
-                                onToggleMute = viewModel.voiceEngine::toggleMute,
-                                onToggleDeafen = viewModel.voiceEngine::toggleDeafen,
-                                onLeave = viewModel::leaveVoice,
-                            )
-                            HorizontalDivider(color = p.hairline)
-                            NavigationBar(
-                                modifier = Modifier.navigationSwipe(ui.selectedTab, backOnly = false) { direction ->
-                                    ui.selectedTab.adjacentTab(direction)?.let(viewModel::selectTab)
-                                },
-                                containerColor = p.s1,
-                                tonalElevation = 0.dp,
-                                windowInsets = WindowInsets(0, 0, 0, 0),
-                            ) {
-                                val navColors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = p.accent,
-                                    selectedTextColor = p.t1,
-                                    unselectedIconColor = p.t3,
-                                    unselectedTextColor = p.t3,
-                                    indicatorColor = p.accent.copy(alpha = 0.14f),
-                                )
-                                NavigationBarItem(
-                                    selected = ui.selectedTab == MainTab.HOME,
-                                    onClick = { viewModel.selectTab(MainTab.HOME) },
-                                    icon = { Icon(Icons.Rounded.Home, contentDescription = strings.tabHome) },
-                                    label = { Text(strings.tabHome, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = navColors,
-                                )
-                                NavigationBarItem(
-                                    selected = ui.selectedTab == MainTab.SERVERS,
-                                    onClick = { viewModel.selectTab(MainTab.SERVERS) },
-                                    icon = {
-                                        BadgedBox(badge = {
-                                            if (totalServerUnread > 0) Badge(containerColor = p.accent) { Text("$totalServerUnread", color = p.accentInk) }
-                                        }) {
-                                            Icon(Icons.Rounded.Hub, contentDescription = strings.tabServers)
-                                        }
-                                    },
-                                    label = { Text(strings.tabServers, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = navColors,
-                                )
-                                NavigationBarItem(
-                                    selected = ui.selectedTab == MainTab.MESSAGES,
-                                    onClick = { viewModel.selectTab(MainTab.MESSAGES) },
-                                    icon = {
-                                        BadgedBox(badge = {
-                                            if (totalDmUnread > 0) Badge(containerColor = p.red) { Text("$totalDmUnread", color = Color.White) }
-                                        }) {
-                                            Icon(Icons.Rounded.Forum, contentDescription = strings.tabMessages)
-                                        }
-                                    },
-                                    label = { Text(strings.tabMessages, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = navColors,
-                                )
-                                NavigationBarItem(
-                                    selected = ui.selectedTab == MainTab.PROFILE,
-                                    onClick = { viewModel.selectTab(MainTab.PROFILE) },
-                                    icon = {
-                                        val crates = ui.inventory?.crates?.count { it.openedAt == null } ?: 0
-                                        BadgedBox(badge = {
-                                            if (crates > 0) Badge(containerColor = p.green) { Text("$crates", color = p.greenInk) }
-                                        }) {
-                                            TabBarUserAvatar(
-                                                name = ui.account.name ?: "Rooftop",
-                                                avatarUrl = MediaUrls.fileUrl(viewModel.http.frontUrl, true, ui.selfAvatar),
-                                                status = ui.selfStatus,
-                                                selected = ui.selectedTab == MainTab.PROFILE,
-                                                contentDescription = strings.tabProfile,
-                                            )
-                                        }
-                                    },
-                                    label = { Text(strings.tabProfile, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = navColors,
-                                )
-                            }
-                        }
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .padding(innerPadding)
-                    ) {
-                        tabStateHolder.SaveableStateProvider(ui.selectedTab) {
-                            when (ui.selectedTab) {
-                            MainTab.HOME -> HomeScreen(
-                                ui = ui,
-                                frontUrl = viewModel.http.frontUrl,
-                                strings = strings,
-                                onRefresh = viewModel::pullHome,
-                                onSelectServer = viewModel::refreshCatchupForServer,
-                                onToggleHiddenServer = viewModel::toggleHomeCatchupServerHidden,
-                                onResetHiddenServers = viewModel::resetHomeCatchupHiddenServers,
-                                onOpenDm = viewModel::openDm,
-                                onJoinFriend = { friend ->
-                                    ensureVoicePermissionThen {
-                                        if (!viewModel.joinFriend(friend)) friend.where?.base?.let { openWebLink(ctx, "${it.trimEnd('/')}/join?lang=${ui.language}") }
-                                    }
-                                },
-                                onOpenCatchup = {
-                                    viewModel.countUse("ux_feed_action", "open_room")
-                                    viewModel.openCatchupItem(it)
-                                },
-                                onOpenMedia = { viewed = it },
-                                onJoinVoiceCatchup = { item ->
-                                    viewModel.countUse("ux_feed_action", "join_voice")
-                                    ensureVoicePermissionThen { viewModel.joinVoiceFromCatchup(item) }
-                                },
-                                onReturnVoice = viewModel::openVoiceScreen,
-                                onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
-                                onFriendsMoved = viewModel::friendsMoved,
-                                voiceAt = voiceAt,
-                                baseOf = viewModel::addressOf,
-                                starts = HomeStarts(
-                                    call = { friend -> ensureVoicePermissionThen { viewModel.joinDmCall(friend.id, friend.shownName) } },
-                                    start = { name, topic, reuse, done ->
-                                        ensureVoicePermissionThen(onDenied = { done(null) }) { viewModel.startRoom(name, topic, reuse, done) }
-                                    },
-                                    launch = { asked, done -> ensureVoicePermissionThen(onDenied = { done(strings.parity.micPermissionRequired) }) { viewModel.launchRoom(asked, done) } },
-                                    quickVoice = { done ->
-                                        viewModel.countUse("ux_feed_action", "zero_friend_voice")
-                                        ensureVoicePermissionThen(onDenied = { done(null) }) { viewModel.launchQuickVoice(done) }
-                                    },
-                                    addServer = {
-                                        viewModel.countUse("ux_feed_action", "zero_friend_server")
-                                        subScreen = ProfileSubScreen.ADD_SERVER
-                                    },
-                                ),
-                            )
-                            MainTab.SERVERS -> ServersScreen(
-                                onOpenPerson = openPerson,
-                                ui = ui,
-                                frontUrl = viewModel.http.frontUrl,
-                                strings = strings,
-                                spaceLayout = spaceLayout,
-                                onChangeRail = viewModel::changeSpaceRail,
-                                onToggleFolder = viewModel::toggleSpaceFolder,
-                                onMarkSpacesRead = viewModel::markSpacesRead,
-                                onSelectSpace = { viewModel.selectSpace(it) },
-                                onOpenChannel = viewModel::openChannel,
-                                onJoinVoice = { chId -> ensureVoicePermissionThen { viewModel.joinVoiceChannel(chId) } },
-                                onOpenDiscover = { subScreen = ProfileSubScreen.DISCOVER_SERVERS },
-                                onAddServer = { subScreen = ProfileSubScreen.ADD_SERVER },
-                                onChange = viewModel::changeServer,
-                                onOpenSettings = { subScreen = ProfileSubScreen.SERVER },
-                                onOpenRoomSettings = openRoomSettings,
-                                onCopyNotice = viewModel::showToast,
-                                onMarkAllRead = viewModel::markActiveSpaceAllRead,
-                                onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
-                                onRemoveCustomServer = viewModel::removeCustomServer,
-                                onLeaveServer = viewModel::leaveServer,
-                                meIn = viewModel::meIn,
-                                onOpenRules = {
-                                    rulesAt = ui.activeSpace.baseUrl
-                                    rulesAsked = true
-                                },
-                            )
-                            MainTab.MESSAGES -> MessagesScreen(
-                                ui = ui,
-                                frontUrl = viewModel.http.frontUrl,
-                                strings = strings,
-                                drafts = viewModel.drafts,
-                                onOpenDm = viewModel::openDm,
-                                onStartVoice = { done -> ensureVoicePermissionThen(onDenied = { done(null) }) { viewModel.launchQuickVoice(done) } },
-                                onAddFriend = viewModel::addFriend,
-                                onAcceptFriend = viewModel::acceptFriend,
-                                onRemoveFriend = viewModel::removeFriend,
-                                onHandleDmRequest = viewModel::handleDmRequest,
-                                onCreateGroup = viewModel::createGroup,
-                                onToggleDmPin = viewModel::toggleDmPin,
-                                onToggleDmMute = viewModel::toggleDmMute,
-                                onToggleDmRead = viewModel::toggleDmRead,
-                                onOpenPerson = openPerson,
-                                onLeaveGroup = viewModel::leaveGroup,
-                                onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = true) },
-                            )
-                            MainTab.PROFILE -> ProfileScreen(
-                                ui = ui,
-                                frontUrl = viewModel.http.frontUrl,
-                                strings = strings,
-                                onSetPresence = viewModel::setPresence,
-                                onChangeProfile = viewModel::changeProfile,
-                                onUploadAvatar = viewModel::uploadAvatar,
-                                onSay = viewModel::showToast,
-                                onOpenLoot = {
-                                    viewModel.refreshInventory()
-                                    subScreen = ProfileSubScreen.LOOT
-                                },
-                                onSetDefaultSpeaker = viewModel::setDefaultSpeaker,
-                                soundbox = viewModel.soundbox,
-                                onCameraQuality = viewModel::setCameraQuality,
-                                onSetAllowVoiceInClips = viewModel::setAllowVoiceInClips,
-                                onOpenFeedback = { openFeedbackWithAutoCapture(captureFirst = false) },
-                                onOpenWhatsNew = { showWhatsNew = true },
-                                onOpenLook = { subScreen = ProfileSubScreen.LOOK },
-                                onOpenAccount = { subScreen = ProfileSubScreen.ACCOUNT },
-                            )
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -1215,3 +1232,14 @@ internal fun canProceedWithVoicePermissions(
     hasMicNow: Boolean,
     grantResults: Map<String, Boolean>,
 ): Boolean = hasMicNow || grantResults[Manifest.permission.RECORD_AUDIO] == true
+
+/** Keeps a composable subtree warm in memory while skipping layout, draw, and touch when hidden. */
+private fun Modifier.keepMountedWhenHidden(visible: Boolean): Modifier =
+    this.layout { measurable, constraints ->
+        if (!visible) {
+            layout(0, 0) {}
+        } else {
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+    }

@@ -256,6 +256,12 @@ impl RooftopApp {
                 HomeEvent::SpaceLayout(layout) => self.on_space_layout(layout, false),
                 HomeEvent::Spaces { list, space_order, hub_left } => {
                     self.take_spaces(list);
+                    let prewarm_urls: Vec<String> = self
+                        .spaces
+                        .iter()
+                        .filter_map(|s| self.space_url(&s.slug))
+                        .collect();
+                    self.prewarm_space_disk_caches(prewarm_urls);
                     // A server that keeps folders says the order with them (`SpaceLayout`).
                     // A change made here and about to go is the last word.
                     if !self.space_layout_on_account && self.space_layout_due.is_none() && !space_order.is_empty() && self.store.space_order != space_order {

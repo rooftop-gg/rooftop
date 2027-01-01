@@ -14,6 +14,8 @@ export const WEBHOOK_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/
 
 /** Hard resource and payload limits to stop abuse and DoS before parsing. */
 export const WEBHOOK_MAX_BODY_BYTES = 32 * 1024
+/** Native GitHub webhook envelopes embed full PR, repo, and commit metadata and routinely exceed 32 KB. */
+export const WEBHOOK_GITHUB_MAX_BODY_BYTES = 1024 * 1024
 export const WEBHOOK_MAX_PER_CHANNEL = 10
 export const WEBHOOK_MAX_PER_SPACE = 30
 export const WEBHOOK_NAME_MAX = 48
@@ -103,8 +105,14 @@ export function extractGithubAvatarUrls(raw: unknown): { repo?: string; author?:
   const ownerObj = repoObj?.owner && typeof repoObj.owner === 'object' ? (repoObj.owner as Record<string, unknown>) : null
   const orgObj = rec.organization && typeof rec.organization === 'object' ? (rec.organization as Record<string, unknown>) : null
   const senderObj = rec.sender && typeof rec.sender === 'object' ? (rec.sender as Record<string, unknown>) : null
+  const reviewObj = rec.review && typeof rec.review === 'object' ? (rec.review as Record<string, unknown>) : null
+  const reviewUser = reviewObj?.user && typeof reviewObj.user === 'object' ? (reviewObj.user as Record<string, unknown>) : null
+  const commentObj = rec.comment && typeof rec.comment === 'object' ? (rec.comment as Record<string, unknown>) : null
+  const commentUser = commentObj?.user && typeof commentObj.user === 'object' ? (commentObj.user as Record<string, unknown>) : null
   const repo = safeGithubAvatarUrl(ownerObj?.avatar_url) ?? safeGithubAvatarUrl(orgObj?.avatar_url)
   const author = safeGithubAvatarUrl(senderObj?.avatar_url)
+    ?? safeGithubAvatarUrl(reviewUser?.avatar_url)
+    ?? safeGithubAvatarUrl(commentUser?.avatar_url)
   return {
     ...(repo ? { repo } : {}),
     ...(author ? { author } : {}),
@@ -579,6 +587,72 @@ export function parseGithubWebhookPayload(
       color,
       ...(reviewer ? { footer: `Par ${reviewer}` } : {}),
       ...(parseTimestamp(review.submitted_at) ? { timestamp: parseTimestamp(review.submitted_at) } : {}),
+    })
+  }
+
+  if (ev === 'issue_comment') {
+    const action = typeof rec.action === 'string' ? rec.action : ''
+    const comment = rec.comment && typeof rec.comment === 'object' ? (rec.comment as Record<string, unknown>) : null
+    const issue = rec.issue && typeof rec.issue === 'object' ? (rec.issue as Record<string, unknown>) : null
+    if (!comment || !issue) return { ok: false, error: 'Missing issue_comment objects' }
+    if (action !== 'created') {
+      return { ok: true, data: { text: '', embeds: [] }, skipped: true }
+    }
+    const body = cleanBlockText(comment.body, 400)
+    if (!body) {
+      return { ok: true, data: { text: '', embeds: [] }, skipped: true }
+    }
+    const isPr = !!(issue.pull_request && typeof issue.pull_request === 'object')
+    const kind = isPr ? 'PR' : 'Issue'
+    const num = typeof issue.number === 'number' ? `#${issue.number}` : kind
+    const issueTitle = cleanBlockText(issue.title, 120)
+    const url = safeWebhookUrl(comment.html_url) ?? safeWebhookUrl(issue.html_url) ?? repoUrl
+    const description = issueTitle ? `${issueTitle}\n\n${body}` : body
+    const authorObj = comment.user && typeof comment.user === 'object' ? (comment.user as Record<string, unknown>) : null
+    const commenter = cleanBlockText(authorObj?.login, 60) || sender
+    return finish({
+      title: `${repoName} · ${kind} ${num} Commentée`,
+      description,
+      ...(url ? { url } : {}),
+      color: LEVEL_COLORS.info,
+      ...(commenter ? { footer: `Par ${commenter}` } : {}),
+      ...(parseTimestamp(comment.created_at) ? { timestamp: parseTimestamp(comment.created_at) } : {}),
+    })
+  }
+
+  if (ev === 'pull_request_review_comment') {
+    const action = typeof rec.action === 'string' ? rec.action : ''
+    const comment = rec.comment && typeof rec.comment === 'object' ? (rec.comment as Record<string, unknown>) : null
+    const pr = rec.pull_request && typeof rec.pull_request === 'object' ? (rec.pull_request as Record<string, unknown>) : null
+    if (!comment || !pr) return { ok: false, error: 'Missing pull_request_review_comment objects' }
+    if (action !== 'created') {
+      return { ok: true, data: { text: '', embeds: [] }, skipped: true }
+    }
+    const body = cleanBlockText(comment.body, 400)
+    if (!body) {
+      return { ok: true, data: { text: '', embeds: [] }, skipped: true }
+    }
+    const num = typeof pr.number === 'number' ? `#${pr.number}` : 'PR'
+    const prTitle = cleanBlockText(pr.title, 120)
+    const path = cleanBlockText(comment.path, 120)
+    const rawLine = typeof comment.line === 'number' && Number.isFinite(comment.line)
+      ? comment.line
+      : typeof comment.original_line === 'number' && Number.isFinite(comment.original_line)
+        ? comment.original_line
+        : null
+    const location = path ? (rawLine && rawLine > 0 ? `${path}:${Math.floor(rawLine)}` : path) : ''
+    const header = [prTitle, location].filter(Boolean).join(' · ')
+    const description = header ? `${header}\n\n${body}` : body
+    const url = safeWebhookUrl(comment.html_url) ?? safeWebhookUrl(pr.html_url) ?? repoUrl
+    const authorObj = comment.user && typeof comment.user === 'object' ? (comment.user as Record<string, unknown>) : null
+    const commenter = cleanBlockText(authorObj?.login, 60) || sender
+    return finish({
+      title: `${repoName} · PR ${num} Commentée`,
+      description,
+      ...(url ? { url } : {}),
+      color: LEVEL_COLORS.info,
+      ...(commenter ? { footer: `Par ${commenter}` } : {}),
+      ...(parseTimestamp(comment.created_at) ? { timestamp: parseTimestamp(comment.created_at) } : {}),
     })
   }
 

@@ -140,11 +140,11 @@
   html.sober #win.compact #settings .srow .seg .b-tab { flex: 1 1 auto; min-width: 0; max-width: 100%; height: auto; min-height: 30px; padding: 5px 8px; white-space: normal; line-height: 1.25; text-align: center; overflow-wrap: anywhere }
   html.sober #win.compact #settings .srow select,
   html.sober #win.compact #settings .srow input { max-width: 100%; min-width: 0; box-sizing: border-box }
-  /* Desktop settings overlay fades cleanly; mobile bottom-tab switches stay 0ms crisp with no flash. */
-  html.sober #settings:not([hidden]) { animation: sober-fade .15s ease-out }
+  /* Settings and screen switches stay 0ms crisp on both desktop and mobile (zero fade flash). */
+  html.sober #settings:not([hidden]),
   html.sober #win.compact #settings:not([hidden]),
-  html.sober #win.compact.back-in .col > :not(.settings) { animation: none }
-  html.sober #win.back-in .col > :not(.settings) { animation: sober-fade .15s ease-out }
+  html.sober #win.compact.back-in .col > :not(.settings),
+  html.sober #win.back-in .col > :not(.settings) { animation: none }
   @keyframes sober-fade { from { opacity: 0 } }
   @media (prefers-reduced-motion: reduce) { html.sober #settings:not([hidden]), html.sober #win.back-in .col > * { animation: none } }
   html.sober #settings .top h3 { font: 600 calc(20px * var(--font-scale, 1))/1.2 var(--body); color: var(--t1) }

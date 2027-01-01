@@ -316,4 +316,30 @@ final class ChatScrollLogicTests: XCTestCase {
             "ServersView must attach .id(app.selectedSpaceSlug) to its channel ScrollView"
         )
     }
+
+    func testScreenSwitchesNeverBlockMainActorOnDiskIO() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let sourcesRoot = here
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/RooftopApp")
+        let cacheSrc = try String(contentsOf: sourcesRoot.appendingPathComponent("Core/LocalCacheStore.swift"), encoding: .utf8)
+        XCTAssertTrue(cacheSrc.contains("func loadSpaceAsync("), "LocalCacheStore must expose non-blocking loadSpaceAsync")
+        XCTAssertTrue(cacheSrc.contains("func loadChannelMessagesAsync("), "LocalCacheStore must expose non-blocking loadChannelMessagesAsync")
+        XCTAssertTrue(cacheSrc.contains("func loadDMMessagesAsync("), "LocalCacheStore must expose non-blocking loadDMMessagesAsync")
+
+        let appModelSrc = try String(contentsOf: sourcesRoot.appendingPathComponent("State/AppModel.swift"), encoding: .utf8)
+        XCTAssertTrue(appModelSrc.contains("scheduleAsyncSpaceHydrate("), "AppModel.show must hydrate uncached spaces off MainActor")
+        XCTAssertTrue(appModelSrc.contains("prewarmRecentCachesAsync("), "AppModel must background-prewarm recent spaces and DMs into RAM")
+        XCTAssertTrue(appModelSrc.contains("loadChannelMessagesAsync("), "AppModel channel hydration must use loadChannelMessagesAsync")
+        XCTAssertTrue(appModelSrc.contains("loadDMMessagesAsync("), "AppModel DM hydration must use loadDMMessagesAsync")
+        XCTAssertFalse(
+            appModelSrc.contains("localCache?.loadSpace(serverURL: serverURL)"),
+            "AppModel.show(serverURL:) must never block MainActor on synchronous localCache?.loadSpace"
+        )
+
+        let rootSrc = try String(contentsOf: sourcesRoot.appendingPathComponent("Views/RootView.swift"), encoding: .utf8)
+        XCTAssertTrue(rootSrc.contains("struct RootTopOverlays"), "RootView must isolate top overlays from TabView body")
+    }
 }

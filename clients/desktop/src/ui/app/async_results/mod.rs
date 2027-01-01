@@ -39,6 +39,41 @@ impl RooftopApp {
                     res,
                 } => self.on_account_handle_saved(requested, old_handle, signout_epoch, res),
                 AsyncResult::DevicesLoaded(list) => self.devices = list,
+                AsyncResult::SpaceDiskCacheLoaded { url, conn_id, snap } => {
+                    let pri = snap
+                        .last_room
+                        .as_deref()
+                        .and_then(|rid| room_text_in(&snap.channels, rid))
+                        .or_else(|| snap.last_room.clone());
+                    let snap_val = *snap;
+                    self.space_cache.insert(&url, snap_val.clone(), pri.as_deref());
+                    if conn_id != 0
+                        && self.active_conn_id == conn_id
+                        && crate::store::same_server_url(&self.active_server_url, &url)
+                        && !self.rooms_synced
+                        && self.channels.is_empty()
+                    {
+                        self.apply_cached_space_snapshot(snap_val, &url);
+                        if !self.channels.is_empty() && matches!(self.active_view, ActiveView::Place) {
+                            let target = self
+                                .last_room
+                                .clone()
+                                .filter(|id| self.channels.iter().any(|c| &c.id == id))
+                                .or_else(|| self.standalone_text_channels().first().map(|c| c.id.clone()))
+                                .or_else(|| self.lobby_room_id());
+                            if let Some(rid) = target {
+                                self.pending_open_lobby = false;
+                                self.pending_space_landing = false;
+                                self.pending_cached_landing = true;
+                                self.active_view = ActiveView::Room {
+                                    channel_id: rid,
+                                    read_only: true,
+                                };
+                            }
+                        }
+                        dirty = true;
+                    }
+                }
                 AsyncResult::UpdateManifestChecked { kind, seq, res } => {
                     self.handle_update_manifest_checked(kind, seq, res, cx);
                 }
