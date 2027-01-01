@@ -26,6 +26,7 @@ impl Render for RooftopApp {
         self.sync_nav_history();
         self.sync_thread_draft_and_focus(window, cx);
         self.sync_alt_inputs(cx);
+        self.images.set_screen_scale(window.scale_factor());
         if let Some(d) = window.display(cx) {
             self.main_display_id = Some(d.id());
             let h: f32 = d.bounds().size.height.into();

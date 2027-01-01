@@ -50,9 +50,9 @@ pub(super) fn shared_sections(
             let mut grid = div().w_full().flex().flex_wrap().gap(px(6.));
             for (idx, item) in shared.images.iter().enumerate() {
                 let is_enc = item.encrypted || app.is_encrypted_attachment(true, &item.id);
-                app.fetch_attachment_image_flagged(true, is_enc, &item.id, item.url.clone());
+                app.fetch_attachment_image_flagged(true, is_enc, &item.id, item.url.clone(), crate::assets::PictureSize::Chat);
                 let cache_key = app.attachment_cache_key(is_enc, &item.url);
-                let thumb = app.images.get_remote(&cache_key);
+                let thumb = app.images.get_remote_chat(&cache_key);
                 let has_thumb = thumb.is_some();
                 let open_item = item.clone();
                 grid = grid.child(

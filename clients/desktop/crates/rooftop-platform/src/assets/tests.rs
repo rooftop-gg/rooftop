@@ -1573,3 +1573,106 @@ fn long_gifs_keep_the_last_frame_and_full_loop_within_the_atlas_budget() {
         }
     }
 }
+
+/// A still picture of this size, in bytes.
+fn still_png(w: u32, h: u32) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(w, h, image::Rgba([9, 90, 200, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+#[test]
+fn a_picture_of_the_chat_is_kept_no_larger_than_shown() {
+    let lib = Arc::new(ImageLibrary::new());
+    let keep = |key: &str, bytes: &[u8]| {
+        let (slot, bounds) = lib.claim_media_slot(key, PictureSize::Chat).expect("not asked yet");
+        assert!(lib.claim_media_slot(key, PictureSize::Chat).is_none(), "asked once");
+        let decoded = decode_within(bytes, bounds).expect("decoded");
+        lib.settle_media_slot(key, slot, decoded);
+    };
+    let sizes = |key: &str| {
+        let of = |im: Option<Arc<RenderImage>>| im.map(|im| (im.size(0).width.0, im.size(0).height.0));
+        (of(lib.get_remote_chat(key)), of(lib.get_remote(key)), lib.natural_size(key))
+    };
+
+    keep("photo", &still_png(2560, 1920));
+    assert_eq!(sizes("photo"), (Some((683, 512)), None, Some((2560, 1920))));
+    keep("tall", &still_png(1080, 2400));
+    assert_eq!(sizes("tall"), (Some((230, 512)), None, Some((1080, 2400))));
+    // Small enough, it is the whole one: kept once, and never let go while the chat shows it.
+    keep("small", &still_png(400, 300));
+    lib.forget_whole("small");
+    assert_eq!(sizes("small"), (Some((400, 300)), Some((400, 300)), Some((400, 300))));
+    assert!(lib.claim_media_slot("small", PictureSize::Whole).is_none());
+
+    // Enlarged: both are there, then the chat's alone.
+    let (slot, bounds) = lib.claim_media_slot("photo", PictureSize::Whole).expect("the whole one is asked");
+    assert_eq!(bounds, None);
+    lib.settle_media_slot("photo", slot, decode_within(&still_png(2560, 1920), None).expect("decoded"));
+    assert_eq!(sizes("photo"), (Some((683, 512)), Some((2560, 1920)), Some((2560, 1920))));
+    lib.forget_whole("photo");
+    assert_eq!(sizes("photo"), (Some((683, 512)), None, Some((2560, 1920))));
+    assert_eq!(lib.take_retired_images().len(), 1, "it leaves the graphics card");
+
+    // Closed before it came: not kept.
+    let (slot, _) = lib.claim_media_slot("photo", PictureSize::Whole).expect("asked again");
+    lib.forget_whole("photo");
+    lib.settle_media_slot("photo", slot, decode_within(&still_png(2560, 1920), None).expect("decoded"));
+    assert_eq!(sizes("photo").1, None);
+    assert!(lib.remote_asked("photo") && !lib.remote_failed("photo"));
+
+    // A denser screen: made again for it.
+    lib.set_screen_scale(2.5);
+    keep("photo", &still_png(2560, 1920));
+    assert_eq!(sizes("photo").0, Some((1024, 768)));
+
+    // The window changes screen while a photo is on its way: it is not taken for one of the new screen.
+    let (slot, bounds) = lib.claim_media_slot("moved", PictureSize::Chat).expect("not asked yet");
+    lib.set_screen_scale(1.0);
+    lib.settle_media_slot("moved", slot, decode_within(&still_png(2560, 1920), bounds).expect("decoded"));
+    assert_eq!(sizes("moved").0, None);
+    lib.set_screen_scale(2.5);
+    assert_eq!(sizes("moved").0, Some((1024, 768)));
+}
+
+/// A cut-out picture, made smaller: what is not seen does not tint what is.
+#[test]
+fn a_picture_with_holes_keeps_its_colours_when_made_smaller() {
+    // Two pixels wide each: half seen, barely seen beside opaque, nothing seen.
+    let picture = image::RgbaImage::from_fn(600, 200, |x, _| {
+        image::Rgba(match (x / 200, x % 2) {
+            (0, 0) | (1, 0) => [250, 120, 40, 255],
+            (0, _) => [0, 0, 0, 0],
+            (1, _) => [0, 0, 255, 51],
+            _ => [240, 230, 220, 0],
+        })
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let ours = decode_within(png.get_ref(), Some((300, 300))).expect("decoded").image;
+    let row = &ours.as_bytes(0).expect("pixels")[..300 * 4];
+    // BGRA.
+    let at = |x: usize| [row[x * 4 + 2], row[x * 4 + 1], row[x * 4], row[x * 4 + 3]];
+    assert_eq!(at(50), [250, 120, 40, 128], "the edge is not darkened");
+    // (250 x 255 + 0 x 51) / 306, and so on.
+    assert_eq!(at(150), [208, 100, 76, 153], "each counts as much as it is seen");
+    assert_eq!(at(250), [240, 230, 220, 0], "an empty place keeps its own colour");
+}
+
+/// A photo and a picture with holes, made smaller: the right colours in the right places, to the last pixel.
+#[test]
+fn a_picture_made_smaller_looks_the_same() {
+    let photo = image::RgbImage::from_fn(1601, 1207, |x, y| image::Rgb([(x / 7) as u8, (y / 5) as u8, if x > 800 { 200 } else { 20 }]));
+    let holes = image::RgbaImage::from_fn(1601, 1207, |x, y| image::Rgba([(x / 7) as u8, 9, (y / 5) as u8, if y > 600 { 255 } else { 0 }]));
+    for picture in [image::DynamicImage::from(photo), image::DynamicImage::from(holes)] {
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let ours = decode_within(png.get_ref(), Some((1024, 512))).expect("decoded");
+        let theirs = picture.thumbnail(1024, 512).to_rgba8();
+        assert_eq!((ours.image.size(0).width.0 as u32, ours.image.size(0).height.0 as u32), theirs.dimensions());
+        let apart = ours.image.as_bytes(0).expect("pixels").chunks_exact(4).zip(theirs.pixels());
+        // BGRA on our side. A wall between two colours may fall one pixel further.
+        let far = apart.filter(|(a, b)| [a[2], a[1], a[0], a[3]].iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 3)).count();
+        assert!(far <= 1100, "{far} pixels differ");
+    }
+}

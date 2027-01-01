@@ -412,6 +412,14 @@ impl RooftopApp {
         });
     }
 
+    /// Fetches a picture at the size the chat shows it: read with `get_remote_chat`.
+    pub fn fetch_chat_picture(&self, url: String) {
+        let tx = self.async_tx.clone();
+        self.images.ensure_remote_sized(url, crate::assets::PictureSize::Chat, self.http.client.clone(), move || {
+            let _ = tx.send(AsyncResult::RemoteImageReady { remeasure_chat: false });
+        });
+    }
+
     /// Fetches an unsized inline chat image/GIF whose decoded dimensions may change row height.
     pub fn fetch_remote_image_for_chat(&self, url: String) {
         let tx = self.async_tx.clone();

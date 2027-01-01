@@ -339,7 +339,7 @@ fn failure(app: &RooftopApp, w: Words) -> Option<&'static str> {
     let file = app.viewing.file()?;
     if file.kind == ViewKind::Image {
         let key = file.picture_key();
-        return (app.images.get_remote(&key).is_none() && app.images.remote_failed(&key))
+        return (app.images.get_remote_chat(&key).is_none() && app.images.remote_failed(&key))
             .then(|| w.t("Impossible d'afficher ce fichier", "Could not preview this file"));
     }
     Some(match app.viewing.fail? {
