@@ -5,6 +5,8 @@
  * would change that order. The parts that wait at the start (a top-level await) are also imported directly by every
  * part after them, so nothing runs before those waits are over, as before.
  */
+// First: it waits for nothing, and a part that starts early may already ask for a drawing.
+export * from './paint-pace'
 export * from './core'
 export * from './avatar'
 export * from './shell'

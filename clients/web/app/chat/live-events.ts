@@ -22,7 +22,7 @@ import {
   defaultRoomNotify, elsewhere, ensureServerAuditLogRequested, evictOldestTransientToast, passingToast, faceOf, goToRoom, handleSanctionEvent, home, inboxState, isAfk,
   isAlertsSilenced, isSoloInvited, isSpaceMuted, isStreamerMode, joiningState, joinRoom, knownBase, lineRefused, modLogOf, myRoom,
   navigationState, notesOpen, NOTIFY, NOTIFY_TEXT, notifyFace, notifyMentionsOn, notifyRoomOn, online, openDm,
-  openRoomChat, paint, paintBoard, paintRolePreviewBanner, paintSettings, pausedIn,
+  openRoomChat, paint, paintBoard, paintSoon, paintRolePreviewBanner, paintSettings, pausedIn,
   playSanctionSound, receiveCallSound, recordRecentRoom, renderRoomModal, reportError, reportTelemetry, reportsOf, reportWait, resetServerAuditLogRequest,
   scheduleRefreshHomeFeed,
   resolveAvatarUrl, rolesModal, roomActionsState, roomNotifyOf, roomPeopleState, rooms, roomStageState,
@@ -547,7 +547,11 @@ net.on((message) => {
   // A name someone wears, asked for oneself; a room's name taken is said under the rooms.
   if (message.t === 'error' && message.code === 'name_taken' && !roomActionsState.roomAsked && !roomActionsState.roomSaving) { navigationState.door = 'name'; navigationState.note = t.refused.name ?? ''; paint() }
 })
-net.onChange(() => { soundScreens(); paint() })
+/** The change about to be told comes from the server, not from something done here: it may be drawn with the next ones. */
+const said = { here: false, call: false }
+net.on(() => { said.here = true })
+voiceNet.on(() => { said.call = true })
+net.onChange(() => { const fromServer = said.here; said.here = false; soundScreens(); if (fromServer) paintSoon(); else paint() })
 /** Whether one's voice went out in the room one is in, when last read: a mod's mute or pause, or its end, change it. */
 liveEventsState.talkKnown = true
 const checkTalk = (): void => {
@@ -576,7 +580,7 @@ voiceNet.on((message) => {
     receiveCallSound(message.from, message.sound, false)
   }
 })
-voiceNet.onChange(() => { if (voiceNet.current === net.current) return; checkTalk(); paint() })
+voiceNet.onChange(() => { const fromServer = said.call; said.call = false; if (voiceNet.current === net.current) return; checkTalk(); if (fromServer) paintSoon(); else paint() })
 voice.onChange(() => { soundScreens(); syncMicSuggestionToast(); paint() })
 /** Friends come online with a sound, an OS alert when unfocused, and a sleek MSN-style in-app toast. */
 export const ONLINE_COOLDOWN = 60_000

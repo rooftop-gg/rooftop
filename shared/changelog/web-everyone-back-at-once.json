@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur le web, la page ne se bloque plus quand beaucoup de monde revient d’un coup sur un serveur.",
+      "en": "On the web, the page no longer freezes when many people come back to a server at once.",
+      "es": "En la web, la página ya no se bloquea cuando mucha gente vuelve a la vez a un servidor.",
+      "es-419": "En la web, la página ya no se congela cuando mucha gente vuelve a la vez a un servidor.",
+      "pt": "Na web, a página não trava mais quando muita gente volta ao mesmo tempo a um servidor.",
+      "pt-PT": "Na web, a página já não bloqueia quando muita gente volta ao mesmo tempo a um servidor.",
+      "de": "Im Web friert die Seite nicht mehr ein, wenn viele Leute gleichzeitig auf einen Server zurückkommen.",
+      "ja": "Web版で、大勢が一斉にサーバーへ戻ってきてもページが固まらなくなりました。",
+      "zh-CN": "在网页版中，很多人同时回到服务器时，页面不再卡住。",
+      "zh-TW": "在網頁版中，很多人同時回到伺服器時，頁面不再卡住。",
+      "ar": "على الويب، لم تعد الصفحة تتجمّد عندما يعود كثيرون إلى خادم في الوقت نفسه."
+    }
+  ]
+}
