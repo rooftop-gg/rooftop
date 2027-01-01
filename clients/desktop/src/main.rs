@@ -967,7 +967,24 @@ mod manifest_tests {
         let added: Vec<&str> = platform.lines().filter_map(|l| l.strip_prefix('+')).map(str::trim).collect();
         let at = |line: &str| added.iter().position(|l| *l == line).unwrap_or_else(|| panic!("the patch lost `{line}`"));
         assert!(at("|| IsIconic(hwnd.as_raw()).as_bool()") < at("continue;"), "skipped before it is invalidated");
-        assert!(at("continue;") < at("any_shown = true;"));
-        assert!(at("if !any_shown {") < at("std::thread::sleep(NOTHING_SHOWN_PAUSE);"), "the vsync thread rests too");
+        assert!(at("continue;") < at("is_drawing |= hwnd.frame_demand.is_on();"), "and the vsync thread rests too");
+    }
+
+    /// Jan. 2027: with nothing moving, the window was redrawn at each refresh of the screen, 143 times a second on one:
+    /// 5 to 7 % of a core with a chat open, instead of 2.
+    #[test]
+    fn a_still_window_is_not_drawn_at_each_refresh_of_the_screen() {
+        let patch = include_str!("../patches/gpui_ce_windows-0.3.0-hidpi-swapchain.patch");
+        let asks = |file: &str, line: &str| {
+            let change = patch.split("diff -ruN ").find(|d| d.starts_with(&format!("a/src/{file} ")));
+            let is_there = change.is_some_and(|c| c.lines().any(|l| l.strip_prefix('+').is_some_and(|l| l.trim() == line)));
+            assert!(is_there, "the patch of {file} lost `{line}`");
+        };
+        asks("platform.rs", "was_asked = wait_for_demand(STILL_INTERVAL);");
+        asks("window.rs", "Some(Rc::new(move || demand.want()))");
+        // What moves without a change in the app: the second after an input, and a gesture on the touchpad.
+        asks("events.rs", "self.state.frame_demand.keep_for(AFTER_INPUT);");
+        asks("events.rs", "self.state.frame_demand.keep_for(AFTER_TOUCH);");
+        asks("events.rs", "if self.state.direct_manipulation.is_moving() {");
     }
 }

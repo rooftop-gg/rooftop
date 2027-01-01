@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Sous Windows, Rooftop ouvert demande bien moins au processeur quand rien ne bouge à l'écran.",
+      "en": "On Windows, an open Rooftop asks much less of the processor when nothing moves on screen.",
+      "es": "En Windows, Rooftop abierto usa mucho menos el procesador cuando nada se mueve en la pantalla.",
+      "es-419": "En Windows, Rooftop abierto usa mucho menos el procesador cuando nada se mueve en la pantalla.",
+      "pt": "No Windows, o Rooftop aberto usa bem menos o processador quando nada se move na tela.",
+      "pt-PT": "No Windows, o Rooftop aberto usa muito menos o processador quando nada se move no ecrã.",
+      "de": "Unter Windows braucht ein offenes Rooftop viel weniger Prozessorleistung, wenn sich nichts bewegt.",
+      "ja": "Windowsで、画面に動きがないとき、開いているRooftopのプロセッサ使用量が大幅に減りました。",
+      "zh-CN": "在 Windows 上，当画面没有变化时，打开的 Rooftop 占用的处理器大幅减少。",
+      "zh-TW": "在 Windows 上，當畫面沒有變化時，開啟的 Rooftop 佔用的處理器大幅減少。",
+      "ar": "على Windows، أصبح Rooftop المفتوح يستهلك المعالج أقل بكثير عندما لا يتحرك شيء على الشاشة."
+    }
+  ]
+}
