@@ -26,8 +26,8 @@ use sha2::{Digest, Sha256};
 use crate::CryptoError;
 use crate::attachment::{decrypt_attachment, encrypt_attachment};
 use crate::kt::{
-    KtAsks, KtCheckpoint, KtLogLeaf, KtProofBundle, KtSignedTreeHead, devices_before,
-    normalize_kt_origin, verify_kt_answer,
+    KtAsks, KtCheckpoint, KtLogLeaf, KtMember, KtProofBundle, KtSignedTreeHead, devices_before,
+    kt_member, normalize_kt_origin, verify_kt_answer,
 };
 use crate::messaging::{
     DM_MLS_SUITE_ID, EncryptedMessageEnvelope as CryptoEnvelope, MessagingMlsClient,
@@ -1222,12 +1222,16 @@ impl MobileE2eeEngine {
             .cloned()
     }
 
+    /// The conversations that still hold a device `owner_id` has left behind, with its credential when it was installed
+    /// again. An error when one of them holds a device the log never had.
     fn audit_active_groups_against_kt(
         &self,
         owner_id: &str,
         verified_devices: &BTreeMap<String, String>,
-    ) -> Option<String> {
+        leaves: &[KtLogLeaf],
+    ) -> Result<Vec<(String, Option<String>)>, String> {
         let own_cred = self.client.own_credential();
+        let mut outdated = Vec::new();
         for scope in self.client.group_scopes() {
             let Ok(snap) = self.client.snapshot(&scope) else {
                 continue;
@@ -1236,21 +1240,39 @@ impl MobileE2eeEngine {
                 if dev.account_id != owner_id || dev.credential == own_cred {
                     continue;
                 }
-                let Some(kt_pub) = verified_devices.get(&dev.device_id) else {
-                    return Some(format!(
-                        "MLS group leaf {owner_id}/{} is missing from Key Transparency active devices",
-                        dev.device_id
-                    ));
-                };
-                if !ct_eq(kt_pub.as_bytes(), dev.signature_key_b64.as_bytes()) {
-                    return Some(format!(
-                        "MLS group leaf key for {owner_id}/{} does not match Key Transparency log",
-                        dev.device_id
-                    ));
+                match kt_member(leaves, verified_devices, &dev.device_id, &dev.signature_key_b64) {
+                    KtMember::Current => {}
+                    KtMember::Replaced => outdated.push((scope.clone(), Some(dev.credential.clone()))),
+                    KtMember::Revoked => outdated.push((scope.clone(), None)),
+                    KtMember::Unknown => {
+                        return Err(format!(
+                            "MLS group leaf {owner_id}/{} was never in the Key Transparency log",
+                            dev.device_id
+                        ));
+                    }
                 }
             }
         }
-        None
+        Ok(outdated)
+    }
+
+    /// Asks for the devices of the conversations that hold one left behind: the answer takes it out.
+    fn take_out_outdated(&mut self, outdated: Vec<(String, Option<String>)>, out: &mut MobileStepOutcome) {
+        for (scope, replaced) in outdated {
+            if self.inflight_commit.contains_key(&scope) || self.pending_devices_by_scope.contains_key(&scope) {
+                continue;
+            }
+            let Some(target) = target_from_scope(&scope, &self.owner_id) else {
+                continue;
+            };
+            if let Some(cred) = replaced {
+                self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
+            }
+            if !Self::is_inflight(&mut self.inflight_fetch, &scope) {
+                self.inflight_fetch.insert(scope.clone(), Instant::now());
+                out.outbound_ops.push(json!({ "op": "fetch_devices", "scope": scope, "target": target }));
+            }
+        }
     }
 
     fn apply_events(
@@ -2290,9 +2312,16 @@ impl MobileE2eeEngine {
                                 }
                             }
                         }
+                        let mut outdated = Vec::new();
                         if mismatch.is_none() {
-                            mismatch =
-                                self.audit_active_groups_against_kt(&owner_id, &verified.active_devices);
+                            match self.audit_active_groups_against_kt(
+                                &owner_id,
+                                &verified.active_devices,
+                                &bundle.leaves,
+                            ) {
+                                Ok(found) => outdated = found,
+                                Err(reason) => mismatch = Some(reason),
+                            }
                         }
                         let own_device = self.client.device_id().to_string();
                         let before_us = (owner_id == self.owner_id)
@@ -2440,6 +2469,7 @@ impl MobileE2eeEngine {
                                     );
                                 }
                             }
+                            self.take_out_outdated(outdated, &mut out);
                         } else {
                             let reason = mismatch.unwrap();
                             self.kt_verified_keys.remove(&owner_id);
@@ -3267,6 +3297,21 @@ mod tests {
             });
         }
 
+        fn revoke(&mut self, owner_id: &str, device_id: &str) {
+            let index = self.leaves.len() as u64;
+            let pre = kt_leaf_preimage(Self::ORIGIN, index, index, "revoke", owner_id, device_id, "");
+            self.leaves.push(crate::kt::KtLogLeaf {
+                leaf_index: index,
+                ts: index,
+                owner_id: owner_id.into(),
+                device_id: device_id.into(),
+                event: "revoke".into(),
+                identity_pub: String::new(),
+                leaf_hash_hex: encode_hex32(&merkle_leaf_hash(&pre)),
+                inclusion_proof: vec![],
+            });
+        }
+
         /// Answers the `kt_proof` the engine asked for among `ops`.
         fn answer(&self, ops: &[Value]) -> Value {
             let op = ops.iter().find(|op| op["op"] == "kt_proof").expect("the engine asks for a proof");
@@ -3856,6 +3901,51 @@ mod tests {
         assert_eq!(left(engine.handle_server_op(&ack.to_string()).unwrap()), ["n-1"]);
     }
 
+    /// A friend changes phone, or installs the app again: the old one stays in the conversation until someone takes it
+    /// out, and the log already says it is gone.
+    #[test]
+    fn a_friend_who_changes_phone_is_no_tampering() {
+        for reinstalled in [false, true] {
+            let phone = TestPhone::new("kt-new-phone");
+            let mut log = TestKtLog::new();
+            let bob = TestFriend::new(&mut log);
+            let mut engine = phone.open();
+            bob.write(&mut engine, "n-1");
+            let asked = bob.devices(&mut engine).outbound_ops;
+            engine.handle_server_op(&log.answer(&asked).to_string()).unwrap();
+            assert_eq!(bob.ack(&mut engine), ["n-1"]);
+
+            let device_id = if reinstalled { "native-bob" } else { "native-bob-2" };
+            let again = MessagingMlsClient::new("acc-b", device_id).unwrap();
+            if !reinstalled {
+                log.revoke("acc-b", "native-bob");
+            }
+            log.publish("acc-b", device_id, &again.identity_pub_b64());
+            let asked = engine.queue_kt_proof_for_event("acc-b").unwrap();
+            let told = engine.handle_server_op(&log.answer(&[asked]).to_string()).unwrap();
+            assert!(told.kt_codes.is_empty(), "{:?}", told.kt_alerts);
+            assert!(engine.kt_verified["acc-b"].verified);
+            // The old phone is on its way out: the devices of the conversation are asked for.
+            assert_eq!(names(&told.outbound_ops), ["fetch_devices"]);
+        }
+
+        // A device the log never held is still told.
+        let phone = TestPhone::new("kt-ghost-leaf");
+        let mut log = TestKtLog::new();
+        let bob = TestFriend::new(&mut log);
+        let mut engine = phone.open();
+        bob.write(&mut engine, "n-1");
+        let asked = bob.devices(&mut engine).outbound_ops;
+        engine.handle_server_op(&log.answer(&asked).to_string()).unwrap();
+        bob.ack(&mut engine);
+        engine.kt_checkpoint = None;
+        let mut hidden = TestKtLog::new();
+        hidden.publish("acc-b", "native-other", "PUB_OTHER");
+        let asked = engine.queue_kt_proof_for_event("acc-b").unwrap();
+        let told = engine.handle_server_op(&hidden.answer(&[asked]).to_string()).unwrap();
+        assert_eq!(told.kt_codes, [KtAlertCode::Mismatch]);
+    }
+
     /// The app keeps for the next connection what it could not send: a question of the last one may still be answered.
     #[test]
     fn an_answer_to_a_question_from_before_the_drop_neither_alerts_nor_counts() {
@@ -4339,8 +4429,8 @@ mod tests {
             .unwrap();
         let _ = staged;
         alice.client.commit_confirmed(&scope).unwrap();
-        let omitted = alice.audit_active_groups_against_kt("acc-b", &BTreeMap::new());
-        assert!(omitted.is_some(), "active leaf absent from KT verified_devices must be flagged");
+        let omitted = alice.audit_active_groups_against_kt("acc-b", &BTreeMap::new(), &[]);
+        assert!(omitted.is_err(), "active leaf absent from KT verified_devices must be flagged");
 
         alice.wipe_on_logout();
         let _ = fs::remove_dir_all(&tmp);

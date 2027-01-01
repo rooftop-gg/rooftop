@@ -27,7 +27,7 @@ use crate::e2ee::{
     encode_device_credential,
 };
 use rooftop_crypto::CryptoError;
-use rooftop_crypto::kt::{KtAsks, KtLogLeaf, devices_before, verify_kt_answer};
+use rooftop_crypto::kt::{KtAsks, KtLogLeaf, KtMember, devices_before, kt_member, verify_kt_answer};
 pub use rooftop_crypto::mobile_engine::KtAlertCode;
 use rooftop_crypto::attachment::{decrypt_attachment, encrypt_attachment};
 use rooftop_crypto::messaging::{
@@ -782,39 +782,59 @@ impl NativeE2eeManager {
         map
     }
 
-    /// Cross-check active MLS group leaf keys for `owner_id` against freshly verified KT keys.
-    /// Flags key substitution whenever KT holds an active key for a device that disagrees with the MLS leaf.
+    /// The conversations that still hold a device `owner_id` has left behind, with its credential when it was installed
+    /// again. An error when one of them holds a device the log never had.
     fn audit_active_groups_against_kt(
         &self,
         owner_id: &str,
         verified_devices: &BTreeMap<String, String>,
-    ) -> Option<String> {
-        let prefix = format!("{}:{owner_id}:", owner_id.len());
+        leaves: &[KtLogLeaf],
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let own_cred = self.client.own_credential();
+        let mut outdated = Vec::new();
         for scope in self.client.group_scopes() {
             let Ok(snap) = self.client.snapshot(&scope) else {
                 continue;
             };
             for dev in &snap.devices {
-                if !dev.credential.starts_with(&prefix) {
+                if dev.account_id != owner_id || dev.credential == own_cred {
                     continue;
                 }
-                let rest = &dev.credential[prefix.len()..];
-                let Some((_, dev_id)) = rest.split_once(':') else {
-                    continue;
-                };
-                let Some(kt_pub) = verified_devices.get(dev_id) else {
-                    return Some(format!(
-                        "MLS group leaf {owner_id}/{dev_id} is missing from Key Transparency active devices"
-                    ));
-                };
-                if kt_pub != &dev.signature_key_b64 {
-                    return Some(format!(
-                        "MLS group leaf key for {owner_id}/{dev_id} does not match Key Transparency log"
-                    ));
+                match kt_member(leaves, verified_devices, &dev.device_id, &dev.signature_key_b64) {
+                    KtMember::Current => {}
+                    KtMember::Replaced => outdated.push((scope.clone(), Some(dev.credential.clone()))),
+                    KtMember::Revoked => outdated.push((scope.clone(), None)),
+                    KtMember::Unknown => {
+                        return Err(format!(
+                            "MLS group leaf {owner_id}/{} was never in the Key Transparency log",
+                            dev.device_id
+                        ));
+                    }
                 }
             }
         }
-        None
+        Ok(outdated)
+    }
+
+    /// Asks for the devices of the conversations that hold one left behind: the answer takes it out.
+    fn take_out_outdated(&mut self, outdated: Vec<(String, Option<String>)>, out: &mut E2eeStepOutcome) {
+        for (scope, replaced) in outdated {
+            if self.inflight_commit.contains_key(&scope) || self.pending_devices_by_scope.contains_key(&scope) {
+                continue;
+            }
+            let Some(target) =
+                self.scope_targets.get(&scope).cloned().or_else(|| target_from_scope(&scope, &self.owner_id))
+            else {
+                continue;
+            };
+            if let Some(cred) = replaced {
+                self.rejoin_creds.entry(scope.clone()).or_default().insert(cred);
+            }
+            if !Self::is_inflight(&mut self.inflight_fetch, &scope) {
+                self.inflight_fetch.insert(scope.clone(), Instant::now());
+                out.outbound_ops.push(E2eeClientOp::FetchDevices { scope, target });
+            }
+        }
     }
 
     fn owners_verified_for_devices(&self, devices: &[crate::e2ee::E2eeDeviceBundle]) -> bool {
@@ -2090,9 +2110,16 @@ impl NativeE2eeManager {
                                 }
                             }
                         }
+                        let mut outdated = Vec::new();
                         if mismatch_reason.is_none() {
-                            mismatch_reason = self
-                                .audit_active_groups_against_kt(&owner_id, &verified.active_devices);
+                            match self.audit_active_groups_against_kt(
+                                &owner_id,
+                                &verified.active_devices,
+                                &bundle.leaves,
+                            ) {
+                                Ok(found) => outdated = found,
+                                Err(reason) => mismatch_reason = Some(reason),
+                            }
                         }
                         // The answer may have crossed our publication, or that one was lost: publish and ask once more,
                         // in that order. What waits for this account keeps waiting. An answer to what was asked before
@@ -2238,6 +2265,7 @@ impl NativeE2eeManager {
                                     self.process_verified_devices(s, payload, &mut out);
                                 }
                             }
+                            self.take_out_outdated(outdated, &mut out);
                         }
                         out.state_changed = true;
                     }
@@ -4605,6 +4633,46 @@ mod tests {
             assert_eq!(codes, if rewritten { vec![KtAlertCode::Mismatch] } else { vec![] });
             assert_eq!(mgr.kt_status("acc-a").unwrap().verified, !rewritten);
             assert_eq!(mgr.self_checked, !rewritten);
+            mgr.wipe_on_logout();
+            let _ = fs::remove_dir_all(&tmp);
+        }
+    }
+
+    /// A friend installs the app again: the old key stays in the conversation until someone takes it out.
+    #[test]
+    fn a_friend_who_installs_again_is_no_tampering() {
+        let origin = "https://reinstalled.rooftop.test";
+        let scope = dm_mls_scope(origin, &canonical_dm_conv_key("acc-a", "acc-b"));
+        for known in [true, false] {
+            let tmp = std::env::temp_dir().join(format!("rooftop-e2ee-reinstalled-{known}-{}", std::process::id()));
+            let signer = SignatureKeyPair::new(SignatureScheme::ED25519).unwrap();
+            let mut mgr = NativeE2eeManager::open_in_dir(origin, "acc-a", false, tmp.clone()).unwrap();
+            let bob = MessagingMlsClient::new("acc-b", "phone").unwrap();
+            let old = bob.identity_pub_b64();
+            mgr.client.create_group(&scope).unwrap();
+            mgr.client
+                .stage_sync_devices(
+                    &scope,
+                    &[PendingDeviceKeyPackage {
+                        account_id: "acc-b".into(),
+                        device_id: "phone".into(),
+                        key_package: bob.generate_key_packages(1).unwrap()[0].clone(),
+                        expected_identity_pub: Some(old.clone()),
+                    }],
+                    &[],
+                )
+                .unwrap();
+            mgr.client.commit_confirmed(&scope).unwrap();
+
+            let first = if known { old.as_str() } else { "OTHER" };
+            let log = [("acc-b", "phone", first), ("acc-b", "phone", "NEW")];
+            mgr.request_kt_proof("acc-b").unwrap();
+            let told = mgr.handle_server_op(proof_in(origin, &signer, &log, "acc-b", None));
+            let codes: Vec<_> = told.kt_alerts.iter().map(|alert| alert.1).collect();
+            assert_eq!(codes, if known { vec![] } else { vec![KtAlertCode::Mismatch] });
+            assert_eq!(mgr.kt_status("acc-b").unwrap().verified, known);
+            let asks = told.outbound_ops.iter().any(|op| matches!(op, E2eeClientOp::FetchDevices { .. }));
+            assert_eq!(asks, known, "the old one is on its way out");
             mgr.wipe_on_logout();
             let _ = fs::remove_dir_all(&tmp);
         }

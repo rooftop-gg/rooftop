@@ -492,6 +492,39 @@ pub fn devices_before(leaves: &[KtLogLeaf], device_id: &str) -> Option<BTreeMap<
     None
 }
 
+/// What a conversation holds of a device, next to what the log says of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KtMember {
+    /// The log has this key for it today.
+    Current,
+    /// The log had this key for it, and has another one now: the app was installed again.
+    Replaced,
+    /// The log had this key for it, and says it is gone.
+    Revoked,
+    /// The log never had this key for it.
+    Unknown,
+}
+
+/// A phone changed or installed again stays in its conversations until someone takes it out: only a key the log never
+/// had for that device was slipped in. `leaves` and `active` come from the same verified proof.
+pub fn kt_member(
+    leaves: &[KtLogLeaf],
+    active: &BTreeMap<String, String>,
+    device_id: &str,
+    key: &str,
+) -> KtMember {
+    let now = active.get(device_id);
+    if now.is_some_and(|k| k == key) {
+        KtMember::Current
+    } else if !leaves.iter().any(|l| l.event == "publish" && l.device_id == device_id && l.identity_pub == key) {
+        KtMember::Unknown
+    } else if now.is_some() {
+        KtMember::Replaced
+    } else {
+        KtMember::Revoked
+    }
+}
+
 /// A proof asked for: the checkpoint it starts from, and whether this device published itself again since.
 #[derive(Debug)]
 pub struct KtAsk {

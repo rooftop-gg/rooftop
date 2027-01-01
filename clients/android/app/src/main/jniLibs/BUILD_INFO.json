@@ -1,8 +1,8 @@
 {
   "source_crate": "clients/desktop/crates/rooftop-crypto",
   "build_script": "clients/android/tools/build-crypto-jni.sh",
-  "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
-  "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
   "ndk": "27.1.12297006",
   "targets": [
     "aarch64-linux-android",
@@ -11,7 +11,7 @@
   "features": "android-jni",
   "locked": true,
   "sha256": {
-    "arm64-v8a/librooftop_crypto.so": "caf3ca342c1ce364a6166b95ff84235c29261fd5b3cfdf45eaf9f29f8f58ddd4",
-    "x86_64/librooftop_crypto.so": "3e3edb36c04bab8a143f837037687830ed6207f811b63a66c7a5e3cd01ec951e"
+    "arm64-v8a/librooftop_crypto.so": "ffc53c39e3a51501f84719e214c92117c2c14814c0b1aa9adcc8ad617843b9c5",
+    "x86_64/librooftop_crypto.so": "2f3fd6d11b00030897474dc39b565a9d27006b83375030ad272bbda8f628647c"
   }
 }

@@ -718,3 +718,28 @@ test('verifyOwnerKt treats transient rate_limited as bounded pending without val
     ctrl.dispose({ forLogout: true })
   }
 })
+
+test('a friend who installed the app again is no tampering, a key the log never had is', () => {
+  const ctrl = new DmE2eeController({ origin: `http://${FRONT}`, ownerId: 'acc-a', withVault: false, sendE2ee: () => true })
+  const cred = encodeDeviceCredential('acc-b', 'phone')
+  const inside = ctrl as unknown as {
+    client: unknown
+    scopeTargets: Map<string, string>
+    rejoinCredsByScope: Map<string, Set<string>>
+    snapshot(scope: string): { devices: string[]; deviceKeys: Record<string, string> }
+    auditActiveGroupsAgainstKt(
+      owner: string,
+      active: Record<string, string>,
+      leaves: { event: string; deviceId: string; identityPub: string }[],
+    ): string | null
+  }
+  inside.client = {}
+  inside.scopeTargets.set('dm', 'acc-b')
+  inside.snapshot = () => ({ devices: [cred], deviceKeys: { [cred]: 'OLD' } })
+  const published = (identityPub: string) => ({ event: 'publish', deviceId: 'phone', identityPub })
+
+  expect(inside.auditActiveGroupsAgainstKt('acc-b', { phone: 'NEW' }, [published('OLD'), published('NEW')])).toBeNull()
+  // The old one is on its way out of the conversation.
+  expect([...inside.rejoinCredsByScope.get('dm')!]).toEqual([cred])
+  expect(inside.auditActiveGroupsAgainstKt('acc-b', { phone: 'NEW' }, [published('NEW')])).toContain('does not match')
+})

@@ -613,7 +613,11 @@ export class DmE2eeController {
   }
 
   /** Cross-check all active MLS groups against a newly verified owner's KT device keys. */
-  private auditActiveGroupsAgainstKt(ownerId: string, verifiedDevices: Record<string, string>): string | null {
+  private auditActiveGroupsAgainstKt(
+    ownerId: string,
+    verifiedDevices: Record<string, string>,
+    leaves: ReadonlyArray<{ event: string; deviceId: string; identityPub: string }>,
+  ): string | null {
     if (!this.client) return null
     const prefix = `${new TextEncoder().encode(ownerId).length}:${ownerId}:`
     for (const scope of this.scopeTargets.keys()) {
@@ -629,6 +633,13 @@ export class DmE2eeController {
         // Only flag key substitution when KT still has an active key for `devId` that disagrees
         // with the MLS leaf; a revoked device (`!ktPub`) is about to be evicted by `staleCreds`.
         if (ktPub && ktPub !== sigKey) {
+          // Installed again: the log had the old key too, and the next sync takes it out. Only a key it never had was
+          // slipped in.
+          if (leaves.some((l) => l.event === 'publish' && l.deviceId === devId && l.identityPub === sigKey)) {
+            const rejoining = this.rejoinCredsByScope.get(scope) ?? new Set<string>()
+            this.rejoinCredsByScope.set(scope, rejoining.add(cred))
+            continue
+          }
           return `MLS group leaf key for ${ownerId}/${devId} does not match Key Transparency log`
         }
       }
@@ -807,7 +818,7 @@ export class DmE2eeController {
             }
           }
         }
-        const groupAuditErr = this.auditActiveGroupsAgainstKt(ownerId, verified.activeDevices)
+        const groupAuditErr = this.auditActiveGroupsAgainstKt(ownerId, verified.activeDevices, resp.leaves)
         if (groupAuditErr) {
           throw new Error(groupAuditErr)
         }
