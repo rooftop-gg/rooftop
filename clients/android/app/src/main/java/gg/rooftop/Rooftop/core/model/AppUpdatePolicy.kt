@@ -34,17 +34,18 @@ data class AppUpdateDecision(
 /**
  * SOTA 2026 Android update policy:
  * - Trust Google Play's per-device availability (never prompt during phased rollout lag).
- * - Let Play auto-update run silently for 5 days (`clientVersionStalenessDays >= 5` or first-seen fallback).
- * - Respect a 14-day cooldown after banner dismissal across releases to avoid banner fatigue.
+ * - Let Play auto-update run silently for 24 h, tracked from the first moment this install became outdated
+ *   (never reset the clock when newer releases ship back-to-back).
+ * - Respect a 3-day cooldown after banner dismissal to avoid banner fatigue while closing version drift.
  * - Never show banners, restart to apply, or launch an immediate update while in a voice call or ringing.
  * - Never prompt sideloaded or debug builds.
  * - Show an immediate non-blocking hint inside Feedback when Play confirms a newer version is available.
  * - Fail open on network/JSON errors; never allow `minSupported > latest`.
  */
 object AppUpdatePolicy {
-    const val GRACE_PERIOD_DAYS = 5
-    const val GRACE_PERIOD_MS = 5L * 24L * 3600L * 1000L
-    const val DISMISS_COOLDOWN_MS = 14L * 24L * 3600L * 1000L
+    const val GRACE_PERIOD_DAYS = 1
+    const val GRACE_PERIOD_MS = 24L * 3600L * 1000L
+    const val DISMISS_COOLDOWN_MS = 3L * 24L * 3600L * 1000L
     const val CHECK_INTERVAL_MS = 6L * 3600L * 1000L
     const val FEEDBACK_CHECK_INTERVAL_MS = 15L * 60L * 1000L
 
@@ -102,12 +103,11 @@ object AppUpdatePolicy {
         val isEmergency = safeMin > 0 && currentVersion < safeMin && storeDownloadable
         val requiresImmediateUpdate = isEmergency && !isInVoiceOrCall
 
-        val graceElapsed = when {
-            play?.stalenessDays != null -> play.stalenessDays >= GRACE_PERIOD_DAYS
-            firstSeenAvailableAtMs > 0L && (firstSeenAvailableVersion > currentVersion || play?.available == true) ->
-                (nowMs - firstSeenAvailableAtMs) >= GRACE_PERIOD_MS
-            else -> false
-        }
+        val playGraceElapsed = play?.stalenessDays != null && play.stalenessDays >= GRACE_PERIOD_DAYS
+        val firstSeenGraceElapsed = firstSeenAvailableAtMs > 0L &&
+            (firstSeenAvailableVersion > currentVersion || play?.available == true) &&
+            (nowMs - firstSeenAvailableAtMs) >= GRACE_PERIOD_MS
+        val graceElapsed = playGraceElapsed || firstSeenGraceElapsed
 
         val cooldownElapsed = lastDismissedAtMs <= 0L || (nowMs - lastDismissedAtMs) >= DISMISS_COOLDOWN_MS
 

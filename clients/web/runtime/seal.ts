@@ -1,11 +1,12 @@
 import type { EncryptedMessageEnvelope } from '../../../shared/e2ee'
+import type { MessagePersona } from '../../../shared/profiles'
 import type { Pending } from './net'
 
-/** Encrypts one of our messages for its conversation or room; null when it cannot be now. */
-export type Seal = (channel: string, text: string) => Promise<EncryptedMessageEnvelope | null>
+/** Encrypts one of our messages, its style with it, for its conversation or room; null when it cannot be now. */
+export type Seal = (channel: string, text: string, persona?: MessagePersona) => Promise<EncryptedMessageEnvelope | null>
 
 /** Set once by the encryption (app/chat/e2ee.ts). Without it nothing goes to an encrypted conversation. */
-export const seals: { dm: Seal | null; room: ((base: string, channel: string, text: string) => ReturnType<Seal>) | null } = { dm: null, room: null }
+export const seals: { dm: Seal | null; room: ((base: string, channel: string, text: string, persona?: MessagePersona) => ReturnType<Seal>) | null } = { dm: null, room: null }
 
 /** How long one message may take to be encrypted before it says « not sent ». */
 export const SEAL_WAIT = 15_000
@@ -30,7 +31,7 @@ export function createSealing(on: {
     // Its files went up in clear: they cannot follow it there, and it does not go without them.
     if (seal && !one.files?.length && on.held(one)) {
       envelope = await Promise.race([
-        seal(one.channel, one.text).catch(() => null),
+        seal(one.channel, one.text, one.persona).catch(() => null),
         new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), SEAL_WAIT) }),
       ])
       clearTimeout(timer)

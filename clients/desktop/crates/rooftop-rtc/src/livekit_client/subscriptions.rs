@@ -116,6 +116,11 @@ impl WatchedStallEntry {
             .is_some_and(|(frames, _)| *frames > self.baseline_frames)
     }
 
+    /// Whether the Windows MediaFoundation HW decoder is still in its bounded trial window before fallback.
+    pub(super) fn is_decoder_trying(&self) -> bool {
+        self.is_decoder_trying
+    }
+
     /// One health check of a share that should play. `frames` is what was shown of it since the call
     /// started; `is_readable` is false when its key is missing, which a relaunch would not bring.
     pub(super) fn check_freeze(
@@ -682,6 +687,14 @@ mod tests {
         assert!(
             mf_cpp.contains("DecodeInternal(input_image, false)"),
             "HW->SW fallback on a keyframe must decode that keyframe immediately on the CPU MFT"
+        );
+        assert!(
+            mf_cpp.contains("inputs_since_last_output_ >= 2 && stall_ms >= 3000"),
+            "slow 1440p keyframe stalls must trigger HW->SW fallback within 3s after 2 unanswered inputs"
+        );
+        assert!(
+            mf_cpp.contains("kMaxConsecutiveSwResets = 1"),
+            "SW MFT must escalate to OpenH264 after 1 reset instead of 9s+ black screens"
         );
     }
 }

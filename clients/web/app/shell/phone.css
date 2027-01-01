@@ -122,7 +122,7 @@
       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       border-top: 1px solid var(--hairline); box-sizing: border-box }
     /* a stream in the page's own full screen (iOS): the tabs go, the stream's bar and text are under them */
-    html.sober:has(#win.mobile-tile-fs) #mobiletabs:not([hidden]) { display: none }
+    html.sober #win.mobile-tile-fs #mobiletabs:not([hidden]) { display: none }
     html.sober #mobiletabs .mobtab-btn {
       position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
       min-height: 46px; padding: 4px 4px; min-width: 0;

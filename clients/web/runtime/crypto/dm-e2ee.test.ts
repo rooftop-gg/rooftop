@@ -146,7 +146,7 @@ test('DmE2eeController end-to-end: automatic X-Wing DM encryption, encrypted att
     expect(adaInfo?.devices.length).toBe(2)
     expect(matInfo?.devices.length).toBe(2)
 
-    const replyEnv = await matWrap.ctrl.encryptOutgoing(scope, 'ada-id', 'Parfait, reçu en post-quantique !')
+    const replyEnv = await matWrap.ctrl.encryptOutgoing(scope, 'ada-id', 'Parfait, reçu en post-quantique !', [], { persona: { color: '#F7419B', style: { bold: true, prefix: '✦' } } })
     expect(replyEnv).not.toBeNull()
     mat.send({ t: 'say', to: 'ada-id', text: '', e2ee: replyEnv!, nonce: 'n-ctrl-2' })
     const replyDelivered = await ada.next('note', (m) => m.note.from === 'mat-id')
@@ -158,6 +158,9 @@ test('DmE2eeController end-to-end: automatic X-Wing DM encryption, encrypted att
       at: replyDelivered.note.at,
     })
     expect(replyDec?.text).toBe('Parfait, reçu en post-quantique !')
+    // The writing style goes with the words, inside the encrypted part: the server never sees it.
+    expect(replyDec?.appearance).toEqual({ color: '#F7419B', style: { bold: true, prefix: '✦' } })
+    expect(JSON.stringify(replyDelivered)).not.toContain('F7419B')
 
     // 4. Mat's on-device search index finds accent-insensitive word AND attachment filename locally!
     const hitWord = matWrap.ctrl.searchIndex.search({ target: 'ada-id', rawQuery: 'cafe' })

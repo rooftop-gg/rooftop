@@ -205,7 +205,7 @@ bool MfH264DecoderImpl::ConfigureInternal(const Settings& settings,
 }
 
 int32_t MfH264DecoderImpl::FallbackToSoftwareOrError(const char* reason) {
-  constexpr int kMaxConsecutiveSwResets = 3;
+  constexpr int kMaxConsecutiveSwResets = 1;
   if (!using_sw_fallback_) {
     g_mf_hw_decode_disabled.store(true, std::memory_order_release);
     RTC_LOG(LS_WARNING)
@@ -495,13 +495,14 @@ int32_t MfH264DecoderImpl::DecodeInternal(const EncodedImage& input_image,
     return rc;
   }
   // Guard against silent HW or SW MFT black screens (e.g. non-16-aligned streams like 1920x1032,
-  // wedged DXVA pipelines, mid-stream simulcast SPS changes, or low-fps 2-5 fps shares that never
-  // reach 24 frames within 10 s): fall back HW->SW or cleanly reset SW well before a 10 s black screen.
+  // 1440p/4K DXVA pipeline stalls, mid-stream simulcast SPS changes, or low-fps/packet-loss
+  // keyframe cadences that deliver only 2-3 frames in 3 s): fall back HW->SW or to OpenH264 well
+  // before a 10 s black screen.
   const int64_t stall_ms = first_unanswered_input_ms_ > 0
                                ? (NowSteadyMs() - first_unanswered_input_ms_)
                                : 0;
   if (failed_emits_ >= 3 || inputs_since_last_output_ >= 24 ||
-      (inputs_since_last_output_ >= 4 && stall_ms >= 3000)) {
+      (inputs_since_last_output_ >= 2 && stall_ms >= 3000)) {
     const bool was_sw = using_sw_fallback_;
     const int32_t fb = FallbackToSoftwareOrError(
         failed_emits_ >= 3
@@ -554,7 +555,7 @@ int32_t MfH264DecoderImpl::DrainOutputs(
       }
       if (!output_buf_ &&
           FAILED(mf->create_memory_buffer(
-              std::max<DWORD>(output_buffer_size_, 1920 * 1088 * 3 / 2),
+              std::max<DWORD>(output_buffer_size_, 2560 * 1440 * 3 / 2),
               output_buf_.Put()))) {
         return WEBRTC_VIDEO_CODEC_FALLBACK_SOFTWARE;
       }

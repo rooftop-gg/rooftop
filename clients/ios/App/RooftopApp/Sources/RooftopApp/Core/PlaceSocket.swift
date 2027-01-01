@@ -35,6 +35,7 @@ public enum PlaceSocketEvent: Sendable {
     case roomKicked(serverURL: String, channel: String, banned: Bool)
     case wizz(serverURL: String, channel: String, author: String)
     case reported(serverURL: String)
+    case rateAsk(serverURL: String, ask: String, ctx: String)
     /// `streamed`: already heard in the voice of who plays it.
     case sound(serverURL: String, channel: String, from: String, sound: PlayedSound, streamed: Bool)
     /// Cut, paused, kicked or banned.
@@ -857,6 +858,16 @@ public final class PlaceSocketManager: @unchecked Sendable {
         targetConnection(forVoice: false, serverURL: serverURL)?.send(msg)
     }
 
+    public func sendRate(serverURL: String, ask: String, score: Int, reasons: [CallRatingReason], text: String) {
+        let msg = CallRatingProtocol.ratePayload(ask: ask, score: score, reasons: reasons, text: text)
+        (targetConnection(forVoice: true, serverURL: serverURL) ?? targetConnection(forVoice: false, serverURL: serverURL))?.send(msg)
+    }
+
+    public func sendRateSkip(serverURL: String, ask: String) {
+        let msg = CallRatingProtocol.skipPayload(ask: ask)
+        (targetConnection(forVoice: true, serverURL: serverURL) ?? targetConnection(forVoice: false, serverURL: serverURL))?.send(msg)
+    }
+
     public func sendUnsay(messageID: Int64) {
         targetConnection(forVoice: false)?.send(["t": "unsay", "message": messageID])
     }
@@ -1406,6 +1417,10 @@ public final class PlaceSocketManager: @unchecked Sendable {
             }
         case "sanction":
             if let member = obj["member"] as? String { continuation.yield(.sanctioned(serverURL: handle.serverURL, member: member)) }
+        case "rate_ask":
+            if let ask = obj["ask"] as? String, !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                continuation.yield(.rateAsk(serverURL: handle.serverURL, ask: ask, ctx: obj["ctx"] as? String ?? "voice"))
+            }
         case "reported":
             continuation.yield(.reported(serverURL: handle.serverURL))
         case "error":

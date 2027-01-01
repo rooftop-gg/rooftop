@@ -98,6 +98,7 @@ import gg.rooftop.Rooftop.ui.i18n.viewerWordsFor
 import gg.rooftop.Rooftop.ui.screens.AccountScreen
 import gg.rooftop.Rooftop.ui.screens.AddServerScreen
 import gg.rooftop.Rooftop.ui.screens.AppUpdateBanner
+import gg.rooftop.Rooftop.ui.screens.CallRatingCard
 import gg.rooftop.Rooftop.ui.screens.DiscoverServersScreen
 import gg.rooftop.Rooftop.ui.screens.AuthScreen
 import gg.rooftop.Rooftop.ui.screens.ChannelChatScreen
@@ -994,6 +995,21 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                 latestVersion = playUpdate.decision.latestVersion,
                 onUpdate = playUpdate.onStartImmediateUpdate,
             )
+        }
+
+        // Post-call 0-5 rating card (« C'était comment ? ») matching Web & Desktop.
+        ui.pendingCallRating?.let { rating ->
+            if (ui.incomingCall == null && !ui.isInPipMode && !playUpdate.decision.requiresImmediateUpdate) {
+                CallRatingCard(
+                    pending = rating,
+                    strings = strings,
+                    onSubmit = { score, reasons, text -> viewModel.submitCallRating(score, reasons, text) },
+                    onDismiss = { viewModel.dismissCallRating() },
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(bottom = if (inTabbedScaffold) 72.dp else 0.dp),
+                )
+            }
         }
 
         // Global SnackbarHost for full-screen views (Chat, Voice, Loot, Games); the 4-tab Scaffold mounts its own above the NavigationBar

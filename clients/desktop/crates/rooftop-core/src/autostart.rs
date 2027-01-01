@@ -44,8 +44,8 @@ fn format_desktop_entry(exec_path: &str, minimized: bool) -> String {
 Type=Application\n\
 Version=1.0\n\
 Name=Rooftop\n\
-Comment=Voice, chat and 1440p60 stream with your friends\n\
-Comment[fr]=Vocal, chat et partage d'écran 1440p60 entre amis\n\
+Comment=Voice, chat and up to 4K 120 fps stream with your friends\n\
+Comment[fr]=Vocal, chat et partage d'écran jusqu'en 4K 120 images/s entre amis\n\
 Exec=\"{escaped}\"{args}\n\
 Icon=gg.rooftop.Rooftop\n\
 Terminal=false\n\

@@ -50,6 +50,7 @@ public enum HomeSocketEvent: Sendable {
     case dmSearchResults(with: String, query: String, notes: [DirectNote])
     case pushTested(sent: Int, failed: Int, detail: String?)
     case reported
+    case rateAsk(ask: String, ctx: String)
     case error(code: String, nonce: String? = nil)
     case sendAnswered(SendAnswer)
 }
@@ -497,6 +498,12 @@ public final class HomeSocket: @unchecked Sendable {
     public func startDm(name: String) { send(["t": "dm_start", "name": name]) }
     public func respondDmRequest(from: String, action: String) { send(["t": "dm_request_action", "from": from, "action": action]) }
     public func joinSpace(slug: String) { send(["t": "space_join", "slug": slug]) }
+    public func sendRate(ask: String, score: Int, reasons: [CallRatingReason], text: String) {
+        send(CallRatingProtocol.ratePayload(ask: ask, score: score, reasons: reasons, text: text))
+    }
+    public func sendRateSkip(ask: String) {
+        send(CallRatingProtocol.skipPayload(ask: ask))
+    }
     public func dropSpace(slug: String) { send(["t": "space_drop", "slug": slug]) }
     public func markSpaceRead(slug: String) { send(["t": "space_read", "slug": slug]) }
 
@@ -891,6 +898,10 @@ public final class HomeSocket: @unchecked Sendable {
             ))
         case "profiles":
             continuation.yield(.profiles(decodeArray(obj["profiles"], as: UserProfile.self, decoder: decoder)))
+        case "rate_ask":
+            if let ask = obj["ask"] as? String, !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                continuation.yield(.rateAsk(ask: ask, ctx: obj["ctx"] as? String ?? "voice"))
+            }
         case "reported":
             continuation.yield(.reported)
         case "error":

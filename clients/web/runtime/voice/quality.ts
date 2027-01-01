@@ -18,7 +18,7 @@ export function screenHintFor(
   effectiveFps: number = 0,
 ): ScreenHint {
   if (picked === 30) return 'text'
-  if (picked === 60 || effectiveFps >= 60) return 'motion'
+  if (picked >= 60 || effectiveFps >= 60) return 'motion'
   return surface === 'monitor' || surface === 'browser' ? 'text' : 'motion'
 }
 

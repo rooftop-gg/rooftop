@@ -38,7 +38,7 @@ use crate::vault::{
     parse_recovery_key, seal_vault_blob, unwrap_amk, wrap_amk,
 };
 
-const KP_BATCH_SIZE: usize = 12;
+const KP_BATCH_SIZE: usize = 6;
 const KP_REFILL_THRESHOLD: usize = 4;
 const MAX_DECRYPT_CACHE: usize = 2_000;
 const CAS_MAX_RETRIES: u8 = 4;

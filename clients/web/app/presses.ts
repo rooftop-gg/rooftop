@@ -8,7 +8,7 @@ import { $, addresses, kept, make, net, rooftop, saveAttachment, viewer, voice }
 import { shell } from './shell'
 import { resolveRoomBack } from './shell/mobile-nav'
 import {
-  accountState, atHome, boardMode, callIn, callSeatMenu, cameraState,
+  accountState, applyWebUpdate, atHome, boardMode, callIn, callSeatMenu, cameraState,
   canPreviewFile, closeBoard, closeDm, closeInbox, closeMenu, closeRoomModal, closeSearch,
   closeSotaModal, closeSwitch, COLUMN_HIDDEN_PREF, conversation, copyInvite, disconnect, DM_INFO_PREF,
   dmInfoOpenNow, dmInviteRoomMenu, dockHeadMenu, dockMicMenu, dockToolsMenu, feedbackUi, followLink, friendMenu,
@@ -297,7 +297,7 @@ document.addEventListener('click', (event) => {
   if (target.closest('#notesclose') || target === $('#notes')) { setNotes(false); return }
   if (target.closest('#sbfeedback')) { void feedbackUi.open(); return }
   if (target.closest('#sbnews, #corner')) { if (!win.classList.contains('login')) setNotes(!notesOpen); return }
-  if (target.closest('#sbcheck')) return
+  if (target.closest('#sbcheck')) { applyWebUpdate(); return }
   if (target.closest('#sbmid')) { if (voice.channel) setTab('settings'); return }
   const reader = target.closest('#talklabel')
   if (reader) {

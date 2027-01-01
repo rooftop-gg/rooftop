@@ -147,6 +147,8 @@ export interface PlaceHostRouterOptions {
   primary: { id?: string; label?: string; domain: string; lat?: number; lon?: number }
   remotes?: string | readonly PlaceHostConfig[]
   quiet?: boolean
+  /** Override directory fresh-cache TTL (defaults to 30 s; primarily for deterministic tests). */
+  dirCacheMs?: number
 }
 
 export function openPlaceHostRouter(opts: PlaceHostRouterOptions) {
@@ -176,8 +178,10 @@ export function openPlaceHostRouter(opts: PlaceHostRouterOptions) {
     ? allEntries.map((e) => ({ id: e.id, label: e.label }))
     : []
 
-  const DIR_CACHE_MS = 30_000
+  const DIR_CACHE_MS = opts.dirCacheMs ?? 30_000
+  const DIR_MAX_STALE_MS = Math.max(5 * 60_000, DIR_CACHE_MS * 10)
   const dirCache = new Map<string, { at: number; items: RemoteDirectoryEntry[] }>()
+  const inFlightDir = new Map<string, Promise<RemoteDirectoryEntry[]>>()
   const STATS_CACHE_MS = 10_000
   let statsCache: { at: number; items: HostNodeStatus[] } | null = null
   /** In-memory cache of remote place cards keyed by composite slug (`<localSlug>.<subDomain>`). */
@@ -244,20 +248,43 @@ export function openPlaceHostRouter(opts: PlaceHostRouterOptions) {
       const fullSlug = compositeSlug(slug, dom)
       cardCache.set(fullSlug, { name: input.name, access: input.access, owner: input.owner })
       if (cardCache.size > 10_000) cardCache.clear()
+      if (input.access === 'public') {
+        const cached = dirCache.get(target.id)
+        if (cached && !cached.items.some((e) => e.slug === fullSlug)) {
+          cached.items = [
+            ...cached.items,
+            {
+              slug: fullSlug,
+              name: input.name,
+              address,
+              about: '',
+              online: 0,
+              voice: 0,
+              members: 0,
+              rooms: 1,
+              open: false,
+              invitation: false,
+              access: 'public',
+              tags: input.tags,
+              region: target.id,
+            },
+          ]
+        }
+        void refreshRemoteDirectory(target)
+      }
       return { ok: true, created: { address, admin, slug, domain: dom }, compositeSlug: fullSlug }
     } catch {
       return { ok: false, status: 503, error: 'remote_host_unreachable' }
     }
   }
 
-  /** Fetch public directory listings from every remote regional host (30 s cache, fail-safe on offline hosts). */
-  const remoteDirectory = async (): Promise<RemoteDirectoryEntry[]> => {
-    if (remoteEntries.length === 0) return []
-    const now = Date.now()
-    const batches = await Promise.all(remoteEntries.map(async (remote): Promise<RemoteDirectoryEntry[]> => {
-      const cached = dirCache.get(remote.id)
-      if (cached && now - cached.at < DIR_CACHE_MS) return cached.items
+  /** Refresh a single remote regional directory with single-flight deduplication (fail-safe on offline hosts). */
+  const refreshRemoteDirectory = (remote: PlaceHostEntry): Promise<RemoteDirectoryEntry[]> => {
+    const existing = inFlightDir.get(remote.id)
+    if (existing) return existing
+    const run = (async (): Promise<RemoteDirectoryEntry[]> => {
       if (!remote.apiUrl) return []
+      const cached = dirCache.get(remote.id)
       try {
         const res = await fetch(`${remote.apiUrl}/api/places`, {
           headers: { host: `new.${remote.domain}` },
@@ -297,9 +324,43 @@ export function openPlaceHostRouter(opts: PlaceHostRouterOptions) {
         return list
       } catch {
         return cached?.items ?? []
+      } finally {
+        inFlightDir.delete(remote.id)
       }
+    })()
+    inFlightDir.set(remote.id, run)
+    return run
+  }
+
+  /**
+   * Fetch public directory listings from every remote regional host using stale-while-revalidate:
+   * - Fresh (< 30 s): returns cached items immediately.
+   * - Stale (< 5 min): returns cached items immediately (< 1 ms) and refreshes asynchronously in the background.
+   * - Cold or expired (>= 5 min): awaits a single-flight fetch (3 s timeout).
+   */
+  const remoteDirectory = async (opts?: { fresh?: boolean }): Promise<RemoteDirectoryEntry[]> => {
+    if (remoteEntries.length === 0) return []
+    const now = Date.now()
+    const batches = await Promise.all(remoteEntries.map(async (remote): Promise<RemoteDirectoryEntry[]> => {
+      const cached = dirCache.get(remote.id)
+      if (!opts?.fresh && cached) {
+        const age = now - cached.at
+        if (age < DIR_CACHE_MS) return cached.items
+        if (age < DIR_MAX_STALE_MS) {
+          void refreshRemoteDirectory(remote)
+          return cached.items
+        }
+      }
+      return refreshRemoteDirectory(remote)
     }))
     return batches.flat()
+  }
+
+  // Pre-warm remote regional directories asynchronously on boot so the first /api/places request never blocks.
+  if (remoteEntries.length > 0) {
+    queueMicrotask(() => {
+      for (const remote of remoteEntries) void refreshRemoteDirectory(remote)
+    })
   }
 
   /** Fetch live CPU/RAM/disk/user telemetry from every configured remote regional place host (fail-safe when offline). */

@@ -23,8 +23,10 @@ import {
   type EncryptedMessageEnvelope,
   type SealedVaultBlob,
 } from '../../../../shared/e2ee'
+import type { MessagePersona } from '../../../../shared/profiles'
 import type { FileRef } from '../../../../shared/protocol'
 import { evaluatePasskeyPrf } from '../passkey'
+import { cleanAppearance } from './appearance'
 import { LocalDecryptedSearchIndex } from './local-search'
 import { ensureVoiceCryptoWasm } from './voice-mls'
 import {
@@ -45,7 +47,7 @@ import {
 const STATE_DB_PREFIX = 'rooftop-e2ee-state-v1:'
 const STATE_STORE = 'kv'
 const MAX_TAB_SLOTS = 8
-const KP_BATCH_SIZE = 12
+const KP_BATCH_SIZE = 6
 const KP_REFILL_THRESHOLD = 4
 const MAX_OBJECT_URLS = 128
 const MAX_DECRYPT_CACHE = 4000
@@ -1628,13 +1630,15 @@ export class DmE2eeController {
     target: string,
     text: string,
     attachments: E2eeAttachmentDescriptor[] = [],
-    opts?: { requireE2ee?: boolean; editMsgId?: number },
+    opts?: { requireE2ee?: boolean; editMsgId?: number; persona?: Pick<MessagePersona, 'color' | 'style'> },
   ): Promise<EncryptedMessageEnvelope | null> {
     const mode = await this.ensureSession(scope, target, opts)
     if (mode !== 'ready' || !this.client) return null
+    const appearance = cleanAppearance(opts?.persona)
     const payload: E2eeDecryptedMessage = {
       v: 1,
       text,
+      ...(appearance ? { appearance } : {}),
       ...(attachments.length ? { attachments } : {}),
       ...(opts?.editMsgId !== undefined ? { edit_msg_id: opts.editMsgId } : {}),
     }

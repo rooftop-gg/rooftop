@@ -127,7 +127,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
   const tagged = new Set<(what: Extract<HomeServer, { t: 'tagged' }>) => void>()
   const spaceActivity = new Set<(what: Extract<HomeServer, { t: 'space_activity' }>) => void>()
   const lines = { media: new Set<(with_: string, url: string, token: string, e2ee?: string) => void>(), mls: new Set<(with_: string, op: MlsServerOp) => void>(), e2ee: new Set<(op: E2eeServerOp) => void>(), moved: new Set<(with_: string) => void>(), ring: new Set<(with_: string, from: string) => void>(), opened: new Set<(id: string) => void>(), unring: new Set<(with_: string) => void>() }
-  const handlers = { blockRefused: new Set<() => void>(), accepted: new Set<(person: Person) => void>(), change: new Set<() => void>(), note: new Set<(other: string, note: Note) => void>(), edited: new Set<(other: string, note: Note) => void>(), ask: new Set<(person: Person) => void>(), gone: new Set<(id: string, kicked?: boolean) => void>(), error: new Set<(code: HomeError, wait?: number) => void>(), welcome: new Set<() => void>(), spaces: new Set<(hubLeft: boolean) => void>(), spaceLayout: new Set<(layout: SpaceLayout, welcome: boolean) => void>(), reported: new Set<() => void>(), wizz: new Set<(other: string, from: string) => void>(), sound: new Set<(other: string, from: string, sound: Played) => void>(), soundUi: new Set<(other: string, from: string, sound: Played) => void>(), avatar: new Set<(id: string | null) => void>(), revoked: new Set<() => void>(), serverReboot: new Set<(info: { at: number; seconds: number; reason?: string }) => void>(), draft: new Set<(draft: AgentDraft) => void>(), pushTested: new Set<(result: Extract<HomeServer, { t: 'push_tested' }>) => void>(), dmSearchResults: new Set<(res: { with: string; q: string; results: Note[] }) => void>(), searchAllResults: new Set<(res: { q: string; scope: GlobalSearchScope; sort: SearchSort; words: string[]; results: GlobalSearchHit[] }) => void>(), dmPins: new Set<(res: { with: string; notes: Note[] }) => void>(), mutuals: new Set<(res: { person: string; friends: MutualFriend[]; servers: MutualServer[] }) => void>(), lootOpened: new Set<(crate: LootCrate) => void>(), dmE2ee: new Set<(with_: string, enabled: boolean, by: string) => void>(), dmE2eeDowngradeBlocked: new Set<(with_: string, by: string) => void>() }
+  const handlers = { blockRefused: new Set<() => void>(), accepted: new Set<(person: Person) => void>(), change: new Set<(fromServer: boolean) => void>(), note: new Set<(other: string, note: Note) => void>(), edited: new Set<(other: string, note: Note) => void>(), ask: new Set<(person: Person) => void>(), gone: new Set<(id: string, kicked?: boolean) => void>(), error: new Set<(code: HomeError, wait?: number) => void>(), welcome: new Set<() => void>(), spaces: new Set<(hubLeft: boolean) => void>(), spaceLayout: new Set<(layout: SpaceLayout, welcome: boolean) => void>(), reported: new Set<() => void>(), wizz: new Set<(other: string, from: string) => void>(), sound: new Set<(other: string, from: string, sound: Played) => void>(), soundUi: new Set<(other: string, from: string, sound: Played) => void>(), avatar: new Set<(id: string | null) => void>(), revoked: new Set<() => void>(), serverReboot: new Set<(info: { at: number; seconds: number; reason?: string }) => void>(), draft: new Set<(draft: AgentDraft) => void>(), pushTested: new Set<(result: Extract<HomeServer, { t: 'push_tested' }>) => void>(), dmSearchResults: new Set<(res: { with: string; q: string; results: Note[] }) => void>(), searchAllResults: new Set<(res: { q: string; scope: GlobalSearchScope; sort: SearchSort; words: string[]; results: GlobalSearchHit[] }) => void>(), dmPins: new Set<(res: { with: string; notes: Note[] }) => void>(), mutuals: new Set<(res: { person: string; friends: MutualFriend[]; servers: MutualServer[] }) => void>(), lootOpened: new Set<(crate: LootCrate) => void>(), dmE2ee: new Set<(with_: string, enabled: boolean, by: string) => void>(), dmE2eeDowngradeBlocked: new Set<(with_: string, by: string) => void>() }
   let socket: WebSocket | null = null
   let me = ''
   /** Who we were at the last welcome: kept through a cut, as what we write meanwhile is theirs. Signing out forgets it. */
@@ -224,7 +224,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
   const rateAsked = new Set<(ask: string, ctx: 'voice' | 'leave') => void>()
   let rateWaiting: ((ask: string | null) => void) | null = null
 
-  const changed = (): void => { version += 1; for (const handler of handlers.change) handler() }
+  const changed = (fromServer = false): void => { version += 1; for (const handler of handlers.change) handler(fromServer) }
   /** Our notes not written yet (`channel` is the conversation), kept on this device as a room's are (net.ts). */
   const OUTBOX = 'rooftop.dmoutbox'
   let outbox: Pending[] = []
@@ -883,7 +883,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
         rateWaiting?.(null)
         return
     }
-    changed()
+    changed(true)
   }
 
   async function connect(): Promise<void> {
@@ -1449,7 +1449,8 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
       const preset = presetAvatarIndex(id)
       return preset !== null ? `assets/avatars/${preset}.webp` : `${front}/home/files/${id}`
     },
-    onChange(handler: () => void): () => void { handlers.change.add(handler); return () => { handlers.change.delete(handler) } },
+    /** `fromServer`: the home said it, rather than something done here. */
+    onChange(handler: (fromServer: boolean) => void): () => void { handlers.change.add(handler); return () => { handlers.change.delete(handler) } },
     /** The server did not take a block: nobody was blocked. */
     onBlockRefused(handler: () => void): void { handlers.blockRefused.add(handler) },
     onNote(handler: (other: string, note: Note) => void): void { handlers.note.add(handler) },

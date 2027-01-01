@@ -38,7 +38,7 @@ export function formatPerfEncInit(codec: string, hw: boolean, layers: number, he
   const mode = hw ? 'hw' : 'sw'
   const l = Math.min(3, Math.max(1, Math.round(layers)))
   const h = height === 360 || height === 480 || height === 720 || height === 1080 || height === 1440 || height === 2160 ? String(height) : 'other'
-  const f = fps === 15 || fps === 30 || fps === 60 ? String(fps) : 'other'
+  const f = fps === 15 || fps === 30 || fps === 60 || fps === 120 ? String(fps) : 'other'
   return `${c}_${mode}_${l}l_${h}p${f}`
 }
 

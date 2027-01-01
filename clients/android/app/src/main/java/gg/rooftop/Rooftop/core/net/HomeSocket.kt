@@ -1,5 +1,7 @@
 package gg.rooftop.Rooftop.core.net
 
+import gg.rooftop.Rooftop.core.model.CallRatingProtocol
+import gg.rooftop.Rooftop.core.model.CallRatingReason
 import gg.rooftop.Rooftop.core.model.DirectNote
 import gg.rooftop.Rooftop.core.model.DmPref
 import gg.rooftop.Rooftop.core.model.DmRequest
@@ -151,6 +153,7 @@ sealed interface HomeEvent {
     data class DmPins(val withId: String, val notes: List<DirectNote>) : HomeEvent
     data class DmSearchResults(val withId: String, val query: String, val results: List<DirectNote>) : HomeEvent
     data class Reported(val nonce: String?) : HomeEvent
+    data class RateAsk(val ask: String, val ctx: String) : HomeEvent
     /** [about]: the kind of request a `bad` answers. [gone]: the message it was for, which is no longer there. */
     data class Error(val code: String, val nonce: String?, val wait: Int?, val about: String? = null, val gone: NoteDeleted? = null) : HomeEvent {
         /** What is reported of it: the kind of request, never what it held. */
@@ -927,6 +930,11 @@ class HomeSocket(
         put("slug", slug)
     })
 
+    fun sendRate(ask: String, score: Int, reasons: Collection<CallRatingReason>, text: String) =
+        send(CallRatingProtocol.buildRatePayload(ask, score, reasons, text))
+
+    fun sendRateSkip(ask: String) = send(CallRatingProtocol.buildRateSkipPayload(ask))
+
     /** Leaves now or not at all (false): kept for later, it would go after we said it had not. */
     fun reportDm(withId: String, why: String, nonce: String, noteId: Long? = null, detail: String? = null): Boolean {
         val ws = socket ?: return false
@@ -1117,6 +1125,10 @@ class HomeSocket(
             )
             "revoked" -> HomeEvent.Revoked
             "refused" -> HomeEvent.Refused
+            "rate_ask" -> {
+                val ask = obj["ask"]?.jsonPrimitive?.content?.trim().orEmpty()
+                if (ask.isNotEmpty()) HomeEvent.RateAsk(ask, obj["ctx"]?.jsonPrimitive?.content ?: "voice") else null
+            }
             "reported" -> HomeEvent.Reported(obj["nonce"]?.jsonPrimitive?.content)
             "error" -> parseHomeError(obj)
             else -> null

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Le style d'écriture s'affiche aussi dans les messages chiffrés sur le web, et entre le web et l'ordinateur.",
+      "en": "Writing styles now show in encrypted messages on the web too, and between the web and desktop apps.",
+      "es": "El estilo de escritura también se ve en los mensajes cifrados en la web, y entre la web y el ordenador.",
+      "es-419": "El estilo de escritura también se ve en los mensajes cifrados en la web, y entre la web y la computadora.",
+      "pt": "O estilo de escrita agora também aparece nas mensagens criptografadas na web, e entre a web e o computador.",
+      "pt-PT": "O estilo de escrita também aparece nas mensagens encriptadas na web, e entre a web e o computador.",
+      "de": "Der Schreibstil erscheint jetzt auch in verschlüsselten Nachrichten im Web und zwischen Web und Desktop.",
+      "ja": "Web版の暗号化メッセージでも、またWeb版とデスクトップ版の間でも、文字スタイルが表示されるようになりました。",
+      "zh-CN": "文字样式现在也会显示在网页版的加密消息中，网页版与桌面版之间同样有效。",
+      "zh-TW": "文字樣式現在也會顯示在網頁版的加密訊息中，網頁版與桌面版之間同樣有效。",
+      "ar": "يظهر نمط الكتابة الآن أيضًا في الرسائل المشفرة على الويب، وبين الويب والكمبيوتر."
+    }
+  ]
+}

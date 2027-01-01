@@ -208,9 +208,16 @@ internal fun rememberPlayUpdateState(
                 fetchedRemote?.latest ?: 0,
                 if (info != null && info.availableVersionCode() > 1000) info.availableVersionCode() - 1000 else 0,
             )
-            if (detectedLatest > currentInt && prefs.updateFirstSeenVersion != detectedLatest) {
-                prefs.updateFirstSeenVersion = detectedLatest
-                prefs.updateFirstSeenAtMs = now
+            if (detectedLatest > currentInt) {
+                // Anchor the grace timer to the first time this install became outdated;
+                // never reset `updateFirstSeenAtMs` when rapid releases advance `detectedLatest`.
+                if (prefs.updateFirstSeenAtMs <= 0L || prefs.updateFirstSeenVersion <= currentInt) {
+                    prefs.updateFirstSeenVersion = detectedLatest
+                    prefs.updateFirstSeenAtMs = now
+                }
+            } else if (detectedLatest > 0) {
+                prefs.updateFirstSeenVersion = 0
+                prefs.updateFirstSeenAtMs = 0L
             }
         }
     }

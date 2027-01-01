@@ -2903,8 +2903,6 @@
   "The mic opens above the mark.": "يُفتح الميكروفون فوق العلامة.",
   "The minimize button also hides the window in the system tray.": "زر التصغير يُخفي النافذة أيضًا في شريط النظام.",
   "The minimize button keeps Rooftop in the taskbar.": "زر التصغير يُبقي Rooftop في شريط المهام.",
-  "The most your friends get. 1440p when what you show is that big.": "أعلى دقة يتلقاها أصدقاؤك. تصل إلى 1440p إذا كان ما تعرضه بهذا الحجم.",
-  "The most your friends receive. 1440p when what you show is tall enough.": "أعلى دقة يستقبلها أصدقاؤك. 1440p عندما يكون المحتوى المعروض طويلًا بما يكفي.",
   "The old link stops working. Those already in lose nothing.": "سيتوقف الرابط القديم عن العمل، ولن يتأثر الأعضاء الموجودون بالفعل.",
   "The ones you can join, even empty": "الغرف التي يمكنك الانضمام إليها، حتى لو كانت فارغة",
   "The owner account is protected.": "حساب المالك محمي.",
@@ -3482,5 +3480,10 @@
   "Max upload size": "الحد الأقصى لحجم الملف",
   "Maximum file size allowed per upload on this server (1 to 10,240 MB). Applies immediately.": "الحد الأقصى المسموح به لحجم كل ملف يُرفع على هذا الخادم (من 1 إلى 10,240 ميجابايت). يسري فورًا.",
   "Max size in MB": "الحد الأقصى بالميجابايت",
-  "Upload limit updated.": "تم تحديث حد رفع الملفات."
+  "Upload limit updated.": "تم تحديث حد رفع الملفات.",
+  "120 fps · ultra-smooth gaming": "120 إطار/ث · لعب فائق السلاسة",
+  "The most your friends get. 1440p and 4K when what you show is tall enough.": "أقصى ما يستقبله أصدقاؤك. 1440p و4K إذا كان ما تعرضه كبيراً بما يكفي.",
+  "The most your friends receive. 1440p and 4K when what you show is tall enough.": "أقصى ما يستقبله أصدقاؤك. 1440p و4K إذا كان ما تعرضه كبيراً بما يكفي.",
+  "Update · {0}": "تحديث · {0}",
+  "Reload to apply the update": "أعد التحميل لتطبيق التحديث"
 }

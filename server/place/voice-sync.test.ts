@@ -293,7 +293,7 @@ test('startMedia boots LiveKit 1.13.11 with batch_io, enlarged packet buffers, a
     }
     expect(up).toBe(true)
     const yaml = readFileSync(join(dir, 'media.yaml'), 'utf8')
-    expect(yaml).toContain('packet_buffer_size_video: 1500')
+    expect(yaml).toContain('packet_buffer_size_video: 3000')
     expect(yaml).toContain('packet_buffer_size_audio: 500')
     expect(yaml).toContain('batch_size: 128')
     expect(yaml).toContain('max_flush_interval: 2ms')

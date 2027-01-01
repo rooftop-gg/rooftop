@@ -253,13 +253,33 @@ impl RoomListener {
         })
     }
 
-    /// Whether a share watched owes a picture: still asked for, there, and not paused by its owner.
+    /// Whether a share watched owes a picture: connected, visible (or pinned in keep_peers),
+    /// still asked for, subscribed, and not paused by its owner — matching `relaunch_frozen_streams`.
     fn is_watched_share_due(&self) -> bool {
+        let is_connected = self.room.connection_state() == ConnectionState::Connected;
+        let (is_hidden, keep_peers) = self.hidden_video.lock().clone();
         self.room.remote_participants().values().any(|rp| {
-            self.health.prev_rx_watched.contains(&rp.identity().0)
+            let pid = &rp.identity().0;
+            self.health.prev_rx_watched.contains(pid)
                 && rp.track_publications().values().any(|p| {
-                    p.source() == TrackSource::Screenshare && p.is_desired() && p.is_subscribed() && !p.is_muted()
+                    p.source() == TrackSource::Screenshare
+                        && should_watch_share_owe_picture(
+                            is_connected,
+                            is_hidden,
+                            keep_peers.contains(pid),
+                            p.is_desired(),
+                            p.is_subscribed(),
+                            p.is_muted(),
+                        )
                 })
+        })
+    }
+
+    fn is_any_watched_decoder_trying(&self) -> bool {
+        self.health.prev_rx_watched.iter().any(|pid| {
+            self.watched_stalls
+                .get(pid)
+                .is_some_and(|entry| entry.is_decoder_trying())
         })
     }
 
@@ -279,7 +299,8 @@ impl RoomListener {
         let cur_video_rx = video_rx_snapshot(subscriber_stats);
         if !self.health.prev_rx_watched.is_empty() {
             let is_due = self.is_watched_share_due();
-            if let Some(vrx) = cur_video_rx.as_ref().filter(|_| is_due) {
+            let decoder_trying = is_due && self.is_any_watched_decoder_trying();
+            if let Some(vrx) = cur_video_rx.as_ref().filter(|_| is_due && !decoder_trying) {
                 if let Some(prev) = &self.health.prev_health_video_rx {
                     if vrx.frames_decoded < prev.frames_decoded {
                         self.health.rx_black_streak = 0;
@@ -311,7 +332,7 @@ impl RoomListener {
                     }
                 }
                 self.health.prev_health_video_rx = Some(vrx.clone());
-            } else if is_due && has_video_rtp_stream(subscriber_stats, false) {
+            } else if is_due && !decoder_trying && has_video_rtp_stream(subscriber_stats, false) {
                 self.health.prev_health_video_rx = None;
                 self.health.rx_black_streak = self.health.rx_black_streak.saturating_add(1);
                 if self.health.rx_black_streak >= 2 && !self.health.rx_black_alerted {
@@ -615,6 +636,24 @@ fn rx_flow_words(prev: &VideoRxSnapshot, cur: &VideoRxSnapshot, key: &str) -> St
         step(|s| s.packets_received),
         step(|s| s.packets_discarded),
     )
+}
+
+/// Single source of truth for whether a watched screenshare currently owes decoded frames.
+/// Matches `relaunch_frozen_streams`: minimized/hidden windows (unless pinned in `keep_peers`)
+/// and disconnected rooms never owe frames, preventing false `stream_rx_black` alerts.
+fn should_watch_share_owe_picture(
+    is_connected: bool,
+    is_hidden: bool,
+    is_keep_peer: bool,
+    is_desired: bool,
+    is_subscribed: bool,
+    is_muted: bool,
+) -> bool {
+    is_connected
+        && should_subscribe_track(TrackSource::Screenshare, true, is_hidden, is_keep_peer, false, false)
+        && is_desired
+        && is_subscribed
+        && !is_muted
 }
 
 /// The state of a key, as the media library names it, lets pictures through.
@@ -945,5 +984,18 @@ mod tests {
         // Startup black screen (0 total frames decoded) -> ALWAYS black!
         let zero = VideoRxSnapshot::default();
         assert!(should_report_rx_black(&zero, &zero));
+    }
+
+    #[test]
+    fn watched_share_does_not_owe_picture_when_hidden_or_disconnected() {
+        assert!(should_watch_share_owe_picture(true, false, false, true, true, false));
+        // Minimized / hidden window without keep_peer -> must not report black screen!
+        assert!(!should_watch_share_owe_picture(true, true, false, true, true, false));
+        // Hidden window WITH explicit keep_peer (PiP / active watch override) -> still owes picture.
+        assert!(should_watch_share_owe_picture(true, true, true, true, true, false));
+        // Disconnected room or muted/unsubscribed track -> never owes picture.
+        assert!(!should_watch_share_owe_picture(false, false, false, true, true, false));
+        assert!(!should_watch_share_owe_picture(true, false, false, true, true, true));
+        assert!(!should_watch_share_owe_picture(true, false, false, false, true, false));
     }
 }

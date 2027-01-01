@@ -203,7 +203,15 @@ public struct RooftopRootView: View {
 
             // Over the server alone: the rest of the app is not held by the rules of one server.
             ServerRulesWindow()
+
+            if let pendingRating = app.pendingCallRating, app.incomingRing == nil {
+                CallRatingCard(pending: pendingRating, palette: activePalette)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, app.activeChat == nil ? 62 : 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(.spring(response: 0.28), value: app.pendingCallRating)
     }
 
     private var tabs: some View {

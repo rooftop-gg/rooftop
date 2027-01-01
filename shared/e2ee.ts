@@ -13,10 +13,10 @@ export type DmMlsSuite = typeof DM_MLS_SUITE
 
 /** Max active E2EE devices per account/member on one server. */
 export const E2EE_MAX_DEVICES_PER_OWNER = 16
-/** Max queued one-time KeyPackages stored per device. */
-export const E2EE_MAX_KPS_PER_DEVICE = 32
+/** Max queued one-time KeyPackages stored per device (bounded to keep home.db compact with PQ X-Wing KPs). */
+export const E2EE_MAX_KPS_PER_DEVICE = 8
 /** Remaining KeyPackage count at or below which the Delivery Service pushes `kp_low` so online devices refill promptly. */
-export const E2EE_KP_LOW_THRESHOLD = 4
+export const E2EE_KP_LOW_THRESHOLD = 2
 /** Max KeyPackages published in a single frame. */
 export const E2EE_PUBLISH_KP_BATCH_MAX = 16
 /** Max encrypted message ciphertext length (Base64 chars, ~96 KiB decoded). */

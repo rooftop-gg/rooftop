@@ -57,15 +57,16 @@ public struct AppUpdateStatus: Equatable, Sendable {
 }
 
 /// SOTA 2026 mobile update policy:
-/// - Let iOS automatic updates work silently for 5 days after a release (also avoids App Store CDN lag).
-/// - Never nag more than once every 14 days when dismissed, even across frequent releases.
+/// - Let iOS automatic updates work silently for 24 h from the first time this install became outdated
+///   (never reset the clock when rapid releases ship back-to-back).
+/// - Never nag more than once every 3 days when dismissed.
 /// - Never show a banner or blocking screen during an active voice call or incoming ring.
 /// - Never prompt TestFlight or Debug builds to open the App Store.
 /// - Always show an immediate non-blocking update hint inside the Feedback sheet when outdated.
 /// - Fail open on any network/parsing error; never allow a blocking floor above the live store version.
 public enum AppUpdatePolicy {
-    public static let gracePeriodSeconds: TimeInterval = 5 * 24 * 3600
-    public static let dismissCooldownSeconds: TimeInterval = 14 * 24 * 3600
+    public static let gracePeriodSeconds: TimeInterval = 24 * 3600
+    public static let dismissCooldownSeconds: TimeInterval = 3 * 24 * 3600
     public static let checkIntervalSeconds: TimeInterval = 6 * 3600
     public static let feedbackCheckIntervalSeconds: TimeInterval = 15 * 60
     public static let appStoreDeepLink = URL(string: "itms-apps://apps.apple.com/app/id6841462388")!
@@ -98,12 +99,16 @@ public enum AppUpdatePolicy {
         let isEmergency = safeMin > 0 && currentVersion < safeMin
         let requiresBlockingUpdate = isEmergency && !isInVoiceOrCall
 
+        let validFirstSeen: Date? = (firstSeenLatestVersion > currentVersion) ? firstSeenLatestAt : nil
         let effectiveReleasedAt: Date?
-        if let released = remote.releasedAt {
+        switch (remote.releasedAt, validFirstSeen) {
+        case let (released?, seen?):
+            effectiveReleasedAt = min(released, seen)
+        case let (released?, nil):
             effectiveReleasedAt = released
-        } else if firstSeenLatestVersion == remote.latest {
-            effectiveReleasedAt = firstSeenLatestAt
-        } else {
+        case let (nil, seen?):
+            effectiveReleasedAt = seen
+        case (nil, nil):
             effectiveReleasedAt = nil
         }
 

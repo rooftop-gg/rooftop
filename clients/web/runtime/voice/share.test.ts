@@ -291,4 +291,19 @@ describe('cross-platform streaming perf telemetry formatters', () => {
     // On a 1080p-only display, 1440p stays unavailable.
     expect(resolveWebScreenChoice(1440, 60, 0, 1080, 50_000, true, null)).toEqual({ size: 1080, fps: 60 })
   })
+
+  test('web 4K (2160p) and 120 fps choices stick on 4K displays, cap on smaller sources, and keep 60 fps as auto recommendation', () => {
+    expect(offeredSizes(2160)).toEqual([480, 720, 1080, 1440, 2160])
+    expect(resolveWebScreenChoice(2160, 120, 0, 2160, 0, true, null)).toEqual({ size: 2160, fps: 120 })
+    // High upload recommends 4K 60 fps (120 fps stays explicit opt-in).
+    expect(resolveWebScreenChoice(0, 0, 0, 2160, 50_000, true, null)).toEqual({ size: 2160, fps: 60 })
+    // Explicit 120 fps works on 1080p displays too (e.g. 144 Hz / 240 Hz esports monitors).
+    expect(resolveWebScreenChoice(1080, 120, 0, 1080, 50_000, true, null)).toEqual({ size: 1080, fps: 120 })
+    // Sharing a 1440p window on a 4K display caps resolution to 1440p while preserving 120 fps.
+    expect(resolveWebScreenChoice(2160, 120, 1440, 2160, 50_000, true, null)).toEqual({ size: 1440, fps: 120 })
+    // 4K120 simulcast layers preserve all 3 layers (360p30, 720p60, 2160p120) and fit on 4K source.
+    const layers = screenLayers(2160, 120, true, 2160)
+    expect(layers.map((l) => `${l.height}p${l.fps}`)).toEqual(['360p30', '720p60', '2160p120'])
+    expect(layers.at(-1)?.kbps).toBe(24_000)
+  })
 })

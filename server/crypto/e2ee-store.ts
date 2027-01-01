@@ -41,6 +41,74 @@ const KP_POP_WINDOW_MS = 60_000
 const KP_POP_LIMIT_MEMBER = 6
 const KP_POP_WINDOW_LIMITED_MS = 5 * 60_000
 const KP_POP_LIMIT_LIMITED = 1
+const KP_IDLE_DEVICE_MS = 30 * 86_400_000
+const KP_IDLE_DEVICE_KEEP = 2
+const KP_VACUUM_THRESHOLD = 500
+
+/**
+ * Reclaim excess and stale X-Wing KeyPackages across `e2ee_key_packages`:
+ * - Deletes rows belonging to deleted or revoked devices.
+ * - Trims every device above `E2EE_MAX_KPS_PER_DEVICE` to its newest rows.
+ * - Trims devices idle for > 30 days down to `KP_IDLE_DEVICE_KEEP` newest rows (keeping offline invites intact).
+ */
+export function pruneKeyPackages(db: Database, now = Date.now(), allowVacuum = false): number {
+  let deleted = 0
+  db.transaction(() => {
+    deleted += db
+      .query(
+        `DELETE FROM e2ee_key_packages
+         WHERE NOT EXISTS (
+           SELECT 1 FROM e2ee_devices d
+           WHERE d.owner_id = e2ee_key_packages.owner_id AND d.device_id = e2ee_key_packages.device_id
+         )
+         OR EXISTS (
+           SELECT 1 FROM e2ee_revoked_devices r
+           WHERE r.owner_id = e2ee_key_packages.owner_id AND r.device_id = e2ee_key_packages.device_id
+         )`,
+      )
+      .run().changes
+
+    const overActive = db
+      .query(
+        `SELECT owner_id, device_id, COUNT(*) AS n
+         FROM e2ee_key_packages
+         GROUP BY owner_id, device_id
+         HAVING n > ?`,
+      )
+      .all(E2EE_MAX_KPS_PER_DEVICE) as { owner_id: string; device_id: string; n: number }[]
+    const trimStmt = db.query(
+      `DELETE FROM e2ee_key_packages WHERE id IN (
+         SELECT id FROM e2ee_key_packages WHERE owner_id = ? AND device_id = ? ORDER BY id ASC LIMIT ?
+       )`,
+    )
+    for (const row of overActive) {
+      deleted += trimStmt.run(row.owner_id, row.device_id, row.n - E2EE_MAX_KPS_PER_DEVICE).changes
+    }
+
+    const idleCutoff = now - KP_IDLE_DEVICE_MS
+    const overIdle = db
+      .query(
+        `SELECT kp.owner_id, kp.device_id, COUNT(*) AS n
+         FROM e2ee_key_packages kp
+         INNER JOIN e2ee_devices d ON d.owner_id = kp.owner_id AND d.device_id = kp.device_id
+         WHERE d.updated_at < ?
+         GROUP BY kp.owner_id, kp.device_id
+         HAVING n > ?`,
+      )
+      .all(idleCutoff, KP_IDLE_DEVICE_KEEP) as { owner_id: string; device_id: string; n: number }[]
+    for (const row of overIdle) {
+      deleted += trimStmt.run(row.owner_id, row.device_id, row.n - KP_IDLE_DEVICE_KEEP).changes
+    }
+  })()
+  if (allowVacuum && deleted >= KP_VACUUM_THRESHOLD) {
+    try {
+      db.exec('VACUUM')
+    } catch {
+      // Non-fatal if another transaction holds a read snapshot during startup.
+    }
+  }
+  return deleted
+}
 
 export function initE2eeTables(db: Database, withVault: boolean): void {
   db.exec(`
@@ -150,6 +218,7 @@ export function initE2eeTables(db: Database, withVault: boolean): void {
       );
     `)
   }
+  pruneKeyPackages(db, Date.now(), true)
 }
 
 export interface E2eeScopeAuth {
@@ -1843,5 +1912,6 @@ export function openE2eeStore<Ctx>(opts: E2eeStoreOptions<Ctx>) {
     isActiveDevice,
     readVault,
     ktLog,
+    pruneKeyPackages: (now?: number) => pruneKeyPackages(db, now, false),
   }
 }

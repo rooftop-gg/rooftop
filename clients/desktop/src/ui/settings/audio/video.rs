@@ -86,8 +86,8 @@ fn share_quality(app: &RooftopApp, w: Words, t: ThemeTokens, cx: &mut Context<Ro
                 .child(label(w.t("Partage d'écran", "Screen share"), t))
                 .child(hint(
                     w.t(
-                        "Ce que tes amis reçoivent au plus. 1440p si ce que tu montres est assez grand.",
-                        "The most your friends receive. 1440p when what you show is tall enough.",
+                        "Ce que tes amis reçoivent au plus. 1440p et 4K si ton écran est assez grand.",
+                        "The most your friends receive. 1440p and 4K when what you show is tall enough.",
                     ),
                     t,
                 )),
@@ -111,7 +111,7 @@ fn share_quality(app: &RooftopApp, w: Words, t: ThemeTokens, cx: &mut Context<Ro
             let group = || div().flex().flex_wrap().p(px(3.)).rounded(px(9.)).bg(t.c(t.s0)).border_1().border_color(t.c(t.border));
             let mut sizes = group();
             for size in crate::screen_quality::offered_sizes(app.effective_screen_source_height()) {
-                sizes = sizes.child(seg(format!("sq-{size}").into(), now.size == size, rec(format!("{size}p"), size == fit.size)).on_click(cx.listener(move |this, _, _, cx| {
+                sizes = sizes.child(seg(format!("sq-{size}").into(), now.size == size, rec(crate::screen_quality::size_label(size), size == fit.size)).on_click(cx.listener(move |this, _, _, cx| {
                     this.set_publisher_screen_choice(Some(size), None);
                     cx.notify();
                 })));

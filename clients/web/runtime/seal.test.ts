@@ -84,6 +84,18 @@ describe('nothing leaves in clear for an encrypted conversation', () => {
     home.stop()
   })
 
+  test('its writing style is encrypted with it, and not said in clear', async () => {
+    const styled: unknown[] = []
+    seals.dm = async (_to, text, persona) => { styled.push(persona); return envelopeOf(text) }
+    const home = await open(['acc-ana'])
+    const persona = { name: 'Ada', color: '#F7419B', style: { bold: true } }
+    home.say('acc-ana', 'mot secret', undefined, undefined, persona)
+    await sleep()
+    expect(styled).toEqual([persona])
+    expect(FakeWebSocket.last.sent.join()).not.toContain('F7419B')
+    home.stop()
+  })
+
   test('written while cut, the other having turned the encryption on meanwhile: encrypted once back', async () => {
     const home = await open([])
     cut()

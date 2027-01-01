@@ -1,7 +1,7 @@
 //! Screen share quality, the same in the native app and the browser: both read
 //! `shared/screen-quality.json` (see `shared/screen-quality.ts`, tested on the same cases). The
-//! streamer picks a size (480p to 1440p) and a frame rate (30 or 60); the picture leaves the
-//! computer in simulcast layers, always at least two, which the media server only relays.
+//! streamer picks a size (480p to 4K / 2160p) and a frame rate (30, 60 or 120); the picture leaves
+//! the computer in simulcast layers (with hardware encoding), which the media server only relays.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -15,12 +15,24 @@ struct Table {
     only_from_source: Vec<u32>,
     #[serde(rename = "smallestLayerFps")]
     smallest_layer_fps: u32,
+    #[serde(rename = "middleLayerMaxFps", default = "default_mid_fps")]
+    middle_layer_max_fps: u32,
+    #[serde(rename = "recommendedMaxFps", default = "default_rec_fps")]
+    recommended_max_fps: u32,
     ladder: BTreeMap<String, Vec<u32>>,
-    kbps: BTreeMap<String, [u32; 2]>,
+    kbps: BTreeMap<String, BTreeMap<String, u32>>,
     #[serde(rename = "withoutEncoder")]
     without_encoder: WithoutEncoder,
     headroom: f64,
     default: Choice,
+}
+
+fn default_mid_fps() -> u32 {
+    60
+}
+
+fn default_rec_fps() -> u32 {
+    60
 }
 
 #[derive(Debug, Deserialize)]
@@ -63,12 +75,21 @@ pub struct ScreenSend {
     pub fps_picked: bool,
 }
 
+/// Display label for a screen share height (`2160` -> `"4K"`, others -> `"{size}p"`).
+pub fn size_label(size: u32) -> String {
+    if size >= 2160 {
+        "4K".into()
+    } else {
+        format!("{size}p")
+    }
+}
+
 /// Whether one's screen keeps its frames first (`true`) or its letters: a frame rate the streamer
-/// picks says it (30 « texte net », 60 « mouvement fluide »); not picked (0), what is shown guesses.
+/// picks says it (30 « texte net », 60+ « mouvement fluide »); not picked (0), what is shown guesses.
 pub fn send_motion(picked_fps: u32, guessed: bool) -> bool {
     match picked_fps {
         30 => false,
-        60 => true,
+        f if f >= 60 => true,
         _ => guessed,
     }
 }
@@ -78,6 +99,7 @@ pub fn fps_words(fps: u32) -> (String, String) {
     match fps {
         30 => ("30 images/s · texte net".into(), "30 fps · sharp text".into()),
         60 => ("60 images/s · mouvement fluide".into(), "60 fps · smooth motion".into()),
+        120 => ("120 images/s · jeu ultra fluide".into(), "120 fps · ultra-smooth gaming".into()),
         _ => (format!("{fps} images/s"), format!("{fps} fps")),
     }
 }
@@ -121,19 +143,22 @@ pub fn default_choice() -> Choice {
     table().default
 }
 
-/// The most a layer of this height may spend: its row, or the nearest smaller one.
+/// The most a layer of this height and frame rate may spend: its row/rate, or the nearest smaller one.
 pub fn layer_kbps(height: u32, fps: u32) -> u32 {
     let t = table();
     let mut rows: Vec<u32> = t.kbps.keys().filter_map(|k| k.parse().ok()).collect();
     rows.sort_unstable();
     let row = rows.iter().rev().find(|&&h| h <= height).or(rows.first()).copied().unwrap_or(0);
-    t.kbps
-        .get(&row.to_string())
-        .map(|pair| pair[usize::from(fps > 30)])
-        .unwrap_or(0)
+    let Some(rates) = t.kbps.get(&row.to_string()) else {
+        return 0;
+    };
+    let mut fps_keys: Vec<u32> = rates.keys().filter_map(|k| k.parse().ok()).collect();
+    fps_keys.sort_unstable();
+    let rate = fps_keys.iter().rev().find(|&&f| f <= fps).or(fps_keys.first()).copied().unwrap_or(0);
+    rates.get(&rate.to_string()).copied().unwrap_or(0)
 }
 
-/// The sizes a streamer may pick: 1440p only when the source is at least that tall (0: unknown).
+/// The sizes a streamer may pick: 1440p and 4K (2160p) only when the source is at least that tall (0: unknown).
 pub fn offered_sizes(source: u32) -> Vec<u32> {
     let t = table();
     t.sizes
@@ -144,7 +169,8 @@ pub fn offered_sizes(source: u32) -> Vec<u32> {
 }
 
 /// The layers that go out (smallest first). Without a hardware encoder: 30 images a second and
-/// one layer (zero duplicate CPU encode tax). A source smaller than a layer sends it at its own height, never enlarged.
+/// one layer (zero duplicate CPU encode tax). Intermediate layers cap at `middle_layer_max_fps`
+/// (60) so 120 fps streams keep bandwidth sane. A source smaller than a layer sends at its own height.
 pub fn screen_layers(size: u32, fps: u32, encoder: bool, source: u32) -> Vec<Layer> {
     let t = table();
     let top = if encoder { fps } else { fps.min(t.without_encoder.max_fps) };
@@ -157,10 +183,20 @@ pub fn screen_layers(size: u32, fps: u32, encoder: bool, source: u32) -> Vec<Lay
         };
     }
     let multi = heights.len() > 1;
+    let last_idx = heights.len().saturating_sub(1);
     let mut layers: Vec<(u32, u32)> = heights
         .iter()
         .enumerate()
-        .map(|(i, &h)| (h, if i == 0 && multi { top.min(t.smallest_layer_fps) } else { top }))
+        .map(|(i, &h)| {
+            let f = if i == 0 && multi {
+                top.min(t.smallest_layer_fps)
+            } else if i < last_idx {
+                top.min(t.middle_layer_max_fps)
+            } else {
+                top
+            };
+            (h, f)
+        })
         .collect();
     if source > 0 {
         let over = layers.iter().find(|(h, _)| *h > source).copied();
@@ -180,15 +216,17 @@ pub fn total_kbps(layers: &[Layer]) -> u32 {
     layers.iter().map(|l| l.kbps).sum()
 }
 
-/// « Recommandé »: the largest size, then frame rate, whose layers fit in the headroom of the
-/// measured upload. Without a measure (0), the default; without an encoder, never 60.
+/// « Recommandé »: the largest size, then frame rate (up to `recommended_max_fps`, keeping 120 fps
+/// explicit opt-in), whose layers fit in the headroom of the measured upload. Without a measure (0),
+/// the default; without an encoder, never above 30 fps.
 pub fn recommend(upload_kbps: u32, encoder: bool, source: u32) -> Choice {
     let t = table();
+    let max_fps = if encoder { t.recommended_max_fps } else { t.without_encoder.max_fps };
     let mut fps: Vec<u32> = t
         .fps
         .iter()
         .copied()
-        .filter(|&f| encoder || f <= t.without_encoder.max_fps)
+        .filter(|&f| f <= max_fps)
         .collect();
     fps.sort_unstable_by(|a, b| b.cmp(a));
     if upload_kbps == 0 {
@@ -225,13 +263,13 @@ pub fn announce(layers: &[Layer]) -> String {
 
 /// Reads an announcement back: `(height, fps)` per layer, nothing when it is not one.
 pub fn read_layers(raw: &str) -> Vec<(u32, u32)> {
-    if raw.len() > 40 {
+    if raw.len() > 48 {
         return Vec::new();
     }
     let mut out = Vec::new();
     for part in raw.split(',') {
         let Some((h, f)) = part.split_once('p') else { return Vec::new() };
-        let ok = (3..=4).contains(&h.len()) && f.len() == 2 && h.bytes().chain(f.bytes()).all(|b| b.is_ascii_digit());
+        let ok = (3..=4).contains(&h.len()) && (2..=3).contains(&f.len()) && h.bytes().chain(f.bytes()).all(|b| b.is_ascii_digit());
         if !ok {
             return Vec::new();
         }
@@ -306,7 +344,11 @@ mod tests {
         assert_eq!(chosen(0, 0, 1080, d), d, "nothing picked: the recommended one");
         assert_eq!(chosen(1440, 60, 1080, d), Choice { size: d.size, fps: 60 }, "1440p needs a source that tall");
         assert_eq!(chosen(1440, 60, 2160, d), Choice { size: 1440, fps: 60 });
-        assert_eq!(chosen(1080, 45, 1080, d).fps, d.fps, "only 30 or 60");
+        assert_eq!(chosen(2160, 120, 1440, d), Choice { size: d.size, fps: 120 }, "4K needs a 2160p source");
+        assert_eq!(chosen(2160, 120, 2160, d), Choice { size: 2160, fps: 120 });
+        assert_eq!(chosen(1080, 45, 1080, d).fps, d.fps, "only 30, 60 or 120");
+        assert_eq!(size_label(2160), "4K");
+        assert_eq!(size_label(1440), "1440p");
     }
 
     #[test]
@@ -314,21 +356,27 @@ mod tests {
         let layers = screen_layers(1080, 60, true, 1080);
         assert_eq!(announce(&layers), "360p30,720p60,1080p60");
         assert_eq!(read_layers("360p30,720p60,1080p60"), vec![(360, 30), (720, 60), (1080, 60)]);
+        let layers4k = screen_layers(2160, 120, true, 2160);
+        assert_eq!(announce(&layers4k), "360p30,720p60,2160p120");
+        assert_eq!(read_layers("360p30,720p60,2160p120"), vec![(360, 30), (720, 60), (2160, 120)]);
         assert!(read_layers("360p30,<b>").is_empty());
         assert!(read_layers("").is_empty());
         assert_eq!(total_kbps(&layers), 500 + 4000 + 8000);
+        assert_eq!(total_kbps(&layers4k), 500 + 4000 + 24000);
     }
 
     #[test]
     fn a_picked_frame_rate_says_what_goes_first() {
         // 30 « texte net »: the letters first, even for a game.
         assert!(!send_motion(30, true));
-        // 60 « mouvement fluide »: the frames first, even for a whole screen.
+        // 60+ « mouvement fluide »: the frames first, even for a whole screen.
         assert!(send_motion(60, false));
+        assert!(send_motion(120, false));
         // Nothing picked: what is shown guesses.
         assert!(send_motion(0, true));
         assert!(!send_motion(0, false));
         assert_eq!(fps_words(30), ("30 images/s · texte net".to_string(), "30 fps · sharp text".to_string()));
         assert_eq!(fps_words(60), ("60 images/s · mouvement fluide".to_string(), "60 fps · smooth motion".to_string()));
+        assert_eq!(fps_words(120), ("120 images/s · jeu ultra fluide".to_string(), "120 fps · ultra-smooth gaming".to_string()));
     }
 }

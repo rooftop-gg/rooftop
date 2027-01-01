@@ -1,6 +1,8 @@
 package gg.rooftop.Rooftop.core.net
 
 import gg.rooftop.Rooftop.core.crypto.DeviceIdentity
+import gg.rooftop.Rooftop.core.model.CallRatingProtocol
+import gg.rooftop.Rooftop.core.model.CallRatingReason
 import gg.rooftop.Rooftop.core.model.Category
 import gg.rooftop.Rooftop.core.model.Channel
 import gg.rooftop.Rooftop.core.model.ChannelRead
@@ -118,6 +120,7 @@ sealed interface PlaceEvent {
     /** Someone was just put out of the call, or of the server. */
     data class PutOut(override val serverBase: String, val member: String) : PlaceEvent
     data class MlsInbound(override val serverBase: String, val channel: String, val op: JsonObject) : PlaceEvent
+    data class RateAsk(override val serverBase: String, val ask: String, val ctx: String) : PlaceEvent
     data class E2eeInbound(override val serverBase: String, val op: JsonObject) : PlaceEvent
     data class Refused(override val serverBase: String, val reason: String) : PlaceEvent
     data class ServerError(override val serverBase: String, val code: String, val channel: String?, val wait: Int?, val nonce: String? = null) : PlaceEvent
@@ -686,6 +689,11 @@ class PlaceSocket(
             if (!detail.isNullOrBlank()) put("detail", detail)
         })
 
+    fun sendRate(ask: String, score: Int, reasons: Collection<CallRatingReason>, text: String) =
+        send(CallRatingProtocol.buildRatePayload(ask, score, reasons, text))
+
+    fun sendRateSkip(ask: String) = send(CallRatingProtocol.buildRateSkipPayload(ask))
+
     // --- Wire parser ---
 
     /** Strips Rooftop platform-only staff/team/owner claims from untrusted third-party self-hosted servers. */
@@ -842,6 +850,10 @@ class PlaceSocket(
                 wait = obj["wait"]?.jsonPrimitive?.intOrNull,
                 nonce = obj["nonce"]?.jsonPrimitive?.content,
             )
+            "rate_ask" -> {
+                val ask = obj["ask"]?.jsonPrimitive?.content?.trim().orEmpty()
+                if (ask.isNotEmpty()) PlaceEvent.RateAsk(base, ask, obj["ctx"]?.jsonPrimitive?.content ?: "voice") else null
+            }
             "reported" -> PlaceEvent.Reported(base, obj["nonce"]?.jsonPrimitive?.content)
             else -> null
         }

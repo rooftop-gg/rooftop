@@ -1,3 +1,35 @@
+diff -ruN a/src/direct_manipulation.rs b/src/direct_manipulation.rs
+--- a/src/direct_manipulation.rs	2027-01-01 05:02:44.154302000 +0100
++++ b/src/direct_manipulation.rs	2027-01-01 05:02:44.441258000 +0100
+@@ -94,15 +94,27 @@
+         self.scale_factor.set(scale_factor);
+     }
+ 
+-    pub fn on_pointer_hit_test(&self, wparam: WPARAM) {
++    /// True when a finger is on the touchpad.
++    pub fn on_pointer_hit_test(&self, wparam: WPARAM) -> bool {
+         unsafe {
+             let pointer_id = wparam.loword() as u32;
+             let mut pointer_type = POINTER_INPUT_TYPE::default();
+             if GetPointerType(pointer_id, &mut pointer_type).is_ok() && pointer_type == PT_TOUCHPAD
+             {
+                 self.viewport.SetContact(pointer_id).log_err();
++                return true;
+             }
+         }
++        false
++    }
++
++    /// True while a gesture, or its inertia, goes on: it advances at each `update`.
++    pub fn is_moving(&self) -> bool {
++        let status = unsafe { self.viewport.GetStatus() };
++        matches!(
++            status,
++            Ok(DIRECTMANIPULATION_RUNNING | DIRECTMANIPULATION_INERTIA)
++        )
+     }
+ 
+     pub fn update(&self) {
 diff -ruN a/src/directx_renderer.rs b/src/directx_renderer.rs
 --- a/src/directx_renderer.rs	2006-07-24 03:21:28.000000000 +0200
 +++ b/src/directx_renderer.rs	2026-12-21 04:08:23.470562676 +0100
@@ -39,9 +71,31 @@ diff -ruN a/src/directx_renderer.rs b/src/directx_renderer.rs
          self.present()
      }
 diff -ruN a/src/events.rs b/src/events.rs
---- a/src/events.rs	2006-07-24 03:21:28.000000000 +0200
-+++ b/src/events.rs	2026-12-21 04:08:23.432562578 +0100
-@@ -237,17 +237,17 @@
+--- a/src/events.rs	2027-01-01 05:02:44.281214200 +0100
++++ b/src/events.rs	2027-01-01 05:03:13.155139500 +0100
+@@ -77,6 +77,11 @@
+     }
+ }
+ 
++/// GPUI presents at the screen's rate for 1 s after a fast input (`InputRateTracker`), so the frames must come.
++const AFTER_INPUT: std::time::Duration = std::time::Duration::from_secs(1);
++/// A finger may rest on the touchpad before it moves.
++const AFTER_TOUCH: std::time::Duration = std::time::Duration::from_secs(5);
++
+ impl WindowsWindowInner {
+     pub(crate) fn handle_msg(
+         self: &Rc<Self>,
+@@ -85,6 +90,9 @@
+         wparam: WPARAM,
+         lparam: LPARAM,
+     ) -> LRESULT {
++        if matches!(msg, WM_KEYFIRST..=WM_KEYLAST | WM_MOUSEFIRST..=WM_MOUSELAST | WM_NCMOUSEMOVE) {
++            self.state.frame_demand.keep_for(AFTER_INPUT);
++        }
+         let handled = match msg {
+             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
+             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
+@@ -237,17 +245,17 @@
          let new_size = size(DevicePixels(width), DevicePixels(height));
  
          let scale_factor = self.state.scale_factor.get();
@@ -63,7 +117,7 @@ diff -ruN a/src/events.rs b/src/events.rs
          Some(0)
      }
  
-@@ -908,8 +908,21 @@
+@@ -908,8 +916,21 @@
                  }
  
                  // SetWindowPos may not send WM_SIZE for maximized windows in some cases,
@@ -87,7 +141,7 @@ diff -ruN a/src/events.rs b/src/events.rs
                  self.handle_size_change(device_size, new_scale_factor, true);
              }
          } else {
-@@ -933,6 +946,20 @@
+@@ -933,6 +954,20 @@
                  .context("unable to set window position after dpi has changed")
                  .log_err();
              }
@@ -108,14 +162,196 @@ diff -ruN a/src/events.rs b/src/events.rs
          }
  
          Some(0)
+@@ -1339,7 +1374,9 @@
+     }
+ 
+     fn handle_dm_pointer_hit_test(&self, wparam: WPARAM) -> Option<isize> {
+-        self.state.direct_manipulation.on_pointer_hit_test(wparam);
++        if self.state.direct_manipulation.on_pointer_hit_test(wparam) {
++            self.state.frame_demand.keep_for(AFTER_TOUCH);
++        }
+         None
+     }
+ 
+@@ -1352,15 +1389,19 @@
+             }
+             // Validate the region so a nested message pump doesn't keep
+             // re-dispatching WM_PAINT for the still-invalid region in a busy
+-            // loop until the in-progress draw unwinds. The vsync thread
+-            // re-invalidates every window on each vsync (see
+-            // `begin_vsync_thread`), so the deferred frame still gets drawn,
+-            // at most one vsync late.
++            // loop until the in-progress draw unwinds. The frame is asked for
++            // again, so the vsync thread (see `begin_vsync_thread`) still gets
++            // it drawn, at most one vsync late.
++            self.state.frame_demand.want();
+             unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+             return Some(0);
+         };
+         let mut request_frame = self.state.callbacks.request_frame.take()?;
++        self.state.frame_demand.served();
+         self.state.direct_manipulation.update();
++        if self.state.direct_manipulation.is_moving() {
++            self.state.frame_demand.want();
++        }
+ 
+         let events = self.state.direct_manipulation.drain_events();
+         if !events.is_empty() {
+diff -ruN a/src/frame_demand.rs b/src/frame_demand.rs
+--- a/src/frame_demand.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/src/frame_demand.rs	2027-01-01 05:02:44.432589800 +0100
+@@ -0,0 +1,96 @@
++use std::{
++    sync::{
++        Condvar, LazyLock, Mutex, PoisonError,
++        atomic::{AtomicBool, AtomicU64, Ordering},
++    },
++    time::{Duration, Instant},
++};
++
++static START: LazyLock<Instant> = LazyLock::new(Instant::now);
++/// Rings the vsync thread, which rests while no window has anything to draw.
++static BELL: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
++
++/// Says when a window has something to draw, so that a still one is not redrawn at every refresh of the screen.
++#[derive(Default)]
++pub(crate) struct FrameDemand {
++    is_wanted: AtomicBool,
++    busy_until_ms: AtomicU64,
++}
++
++impl FrameDemand {
++    /// Asks for one frame.
++    pub(crate) fn want(&self) {
++        if !self.is_wanted.swap(true, Ordering::AcqRel) {
++            ring();
++        }
++    }
++
++    /// Asks for a frame per refresh for that long.
++    pub(crate) fn keep_for(&self, time: Duration) {
++        let was_on = self.is_on();
++        let until = (START.elapsed() + time).as_millis() as u64;
++        self.busy_until_ms.fetch_max(until, Ordering::AcqRel);
++        if !was_on {
++            ring();
++        }
++    }
++
++    /// The frame that was asked for is being drawn. What is asked from now on is for the next one.
++    pub(crate) fn served(&self) {
++        self.is_wanted.store(false, Ordering::Release);
++    }
++
++    pub(crate) fn is_on(&self) -> bool {
++        self.is_wanted.load(Ordering::Acquire)
++            || (START.elapsed().as_millis() as u64) < self.busy_until_ms.load(Ordering::Acquire)
++    }
++}
++
++fn ring() {
++    *BELL.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
++    BELL.1.notify_one();
++}
++
++/// Waits for a window to ask for a frame, no longer than `at_most`. True when one did.
++pub(crate) fn wait_for_demand(at_most: Duration) -> bool {
++    let rung = BELL.0.lock().unwrap_or_else(PoisonError::into_inner);
++    let (mut rung, _) = BELL
++        .1
++        .wait_timeout_while(rung, at_most, |rung| !*rung)
++        .unwrap_or_else(PoisonError::into_inner);
++    std::mem::take(&mut *rung)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_still_window_lets_the_thread_rest_and_wakes_it_at_once() {
++        let window = FrameDemand::default();
++        assert!(!window.is_on());
++        assert!(!wait_for_demand(Duration::from_millis(5)), "nothing was asked");
++
++        window.want();
++        assert!(window.is_on());
++        let asked = Instant::now();
++        assert!(wait_for_demand(Duration::from_secs(5)), "asked before the wait");
++        assert!(asked.elapsed() < Duration::from_secs(1));
++        window.want();
++        assert!(!wait_for_demand(Duration::from_millis(5)), "one frame, one ring");
++
++        window.served();
++        assert!(!window.is_on());
++        window.want();
++        assert!(window.is_on(), "asked while the frame was drawn: one more");
++        assert!(wait_for_demand(Duration::from_secs(5)));
++        window.served();
++
++        window.keep_for(Duration::from_millis(40));
++        assert!(wait_for_demand(Duration::from_secs(5)));
++        window.served();
++        assert!(window.is_on(), "the hand is still on the mouse");
++        std::thread::sleep(Duration::from_millis(60));
++        assert!(!window.is_on());
++    }
++}
+diff -ruN a/src/gpui_windows.rs b/src/gpui_windows.rs
+--- a/src/gpui_windows.rs	2027-01-01 05:02:44.284218600 +0100
++++ b/src/gpui_windows.rs	2027-01-01 05:02:44.465735200 +0100
+@@ -11,6 +11,7 @@
+ mod dispatcher;
+ mod display;
+ mod events;
++mod frame_demand;
+ mod keyboard;
+ mod platform;
+ mod system_notifications;
+@@ -29,6 +30,7 @@
+ pub(crate) use dispatcher::*;
+ pub(crate) use display::*;
+ pub(crate) use events::*;
++pub(crate) use frame_demand::*;
+ pub(crate) use keyboard::*;
+ pub(crate) use platform::*;
+ pub(crate) use system_notifications::*;
 diff -ruN a/src/platform.rs b/src/platform.rs
---- a/src/platform.rs	2027-01-01 02:05:40.661225700 +0100
-+++ b/src/platform.rs	2027-01-01 02:05:40.808953900 +0100
-@@ -473,29 +473,39 @@
+--- a/src/platform.rs	2027-01-01 05:02:44.321911900 +0100
++++ b/src/platform.rs	2027-01-01 05:02:44.460226600 +0100
+@@ -42,6 +42,7 @@
+ struct TrackedWindow {
+     handle: SafeHwnd,
+     frame_signal: Arc<PlatformFrameSignal>,
++    frame_demand: Arc<FrameDemand>,
+ }
+ 
+ impl TrackedWindow {
+@@ -451,8 +452,17 @@
+             .name("VSyncProvider".to_owned())
+             .spawn(move || {
+                 let vsync_provider = VSyncProvider::new();
++                let mut is_drawing = true;
+                 loop {
+-                    let signal_source = vsync_provider.wait_for_vsync();
++                    // At the pace of the screen while a window draws. Otherwise at the first demand, without waiting
++                    // for the screen: a still window costs next to nothing.
++                    let mut was_asked = false;
++                    let signal_source = if is_drawing {
++                        vsync_provider.wait_for_vsync()
++                    } else {
++                        was_asked = wait_for_demand(STILL_INTERVAL);
++                        FrameRequestSource::LocalSchedule
++                    };
+                     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
+                     if stop.load(Ordering::Acquire) {
+                         break;
+@@ -473,17 +483,21 @@
                      let Some(all_windows) = all_windows.upgrade() else {
                          break;
                      };
-+                    let mut any_shown = false;
++                    // After a demand, the next frame waits for the screen, even if this one is already drawn.
++                    is_drawing = was_asked;
                      for hwnd in all_windows.read().iter() {
                          unsafe {
 +                            // A minimized or hidden window draws nothing. Invalidating it anyway sent it a
@@ -126,7 +362,7 @@ diff -ruN a/src/platform.rs b/src/platform.rs
 +                                hwnd.frame_signal.take();
 +                                continue;
 +                            }
-+                            any_shown = true;
++                            is_drawing |= hwnd.frame_demand.is_on();
                              if let Some(signal_at) = signal_at {
 -                                if IsWindowVisible(hwnd.as_raw()).as_bool()
 -                                    && !IsIconic(hwnd.as_raw()).as_bool()
@@ -140,22 +376,53 @@ diff -ruN a/src/platform.rs b/src/platform.rs
                              }
                              RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
                                  .ok()
-                                 .log_err();
-                         }
-                     }
-+                    if !any_shown {
-+                        std::thread::sleep(NOTHING_SHOWN_PAUSE);
-+                    }
-                 }
-             })
-             .unwrap();
+@@ -496,6 +510,10 @@
      }
  }
  
-+/// How long the vsync thread rests when no window is shown. A window that comes back waits for its first frame that
-+/// long at worst: under the 100 ms from which a delay is felt.
-+const NOTHING_SHOWN_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
++/// How often the windows are looked at while none asks for a frame: one that comes back from the taskbar waits for its
++/// first frame that long at worst, under the 100 ms from which a delay is felt.
++const STILL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 +
  fn encode_restart_arguments(arguments: &[OsString]) -> OsString {
      // `Start-Process` accepts a single native command line, so quote each argument according to
      // the Windows argv parsing rules before passing the complete string through the environment.
+@@ -755,6 +773,7 @@
+         self.raw_window_handles.write().push(TrackedWindow {
+             handle: handle.into(),
+             frame_signal: window.state.frame_signal.clone(),
++            frame_demand: window.state.frame_demand.clone(),
+         });
+ 
+         Ok(Box::new(window))
+diff -ruN a/src/window.rs b/src/window.rs
+--- a/src/window.rs	2027-01-01 05:02:44.391431700 +0100
++++ b/src/window.rs	2027-01-01 05:02:44.432589800 +0100
+@@ -54,6 +54,7 @@
+ 
+     pub callbacks: Callbacks,
+     pub frame_signal: Arc<PlatformFrameSignal>,
++    pub frame_demand: Arc<FrameDemand>,
+     pub input_handler: Cell<Option<PlatformInputHandler>>,
+     pub ime_enabled: Cell<bool>,
+     pub pending_surrogate: Cell<Option<u16>>,
+@@ -168,6 +169,7 @@
+             min_size,
+             callbacks,
+             frame_signal: Arc::new(PlatformFrameSignal::new()),
++            frame_demand: Arc::default(),
+             input_handler: Cell::new(input_handler),
+             ime_enabled: Cell::new(true),
+             pending_surrogate: Cell::new(pending_surrogate),
+@@ -1079,6 +1081,11 @@
+         };
+     }
+ 
++    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
++        let demand = self.state.frame_demand.clone();
++        Some(Rc::new(move || demand.want()))
++    }
++
+     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
+         self.state.callbacks.request_frame.set(Some(callback));
+     }

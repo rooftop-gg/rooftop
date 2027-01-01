@@ -1,5 +1,5 @@
 /** Settings: voice. */
-import { SCREEN_FPS } from '../../../../shared/screen-quality'
+import { SCREEN_FPS, sizeLabel } from '../../../../shared/screen-quality'
 import type { ToggleAction } from '../../../../shared/hotkeys'
 import { icon } from '../../icons'
 import { textButton } from '../../buttons'
@@ -241,9 +241,9 @@ export function voiceCards(again: () => void): HTMLElement[] {
   const shareNow = voice.screenChoice()
   const shareFit = voice.screenRecommended()
   const screen = canShare && kw(card({ icon: 'screen-share', title: t.groupScreen },
-    setRow(t.screenSize, t.screenSizeAbout, segmented(voice.screenSizes().map((size) => ({ label: size === shareFit.size ? t.screenRecommended(`${size}p`) : `${size}p`, on: shareNow.size === size, pick: () => { void voice.setSettings({ screenSize: size }); again() } })))),
+    setRow(t.screenSize, t.screenSizeAbout, segmented(voice.screenSizes().map((size) => ({ label: size === shareFit.size ? t.screenRecommended(sizeLabel(size)) : sizeLabel(size), on: shareNow.size === size, pick: () => { void voice.setSettings({ screenSize: size }); again() } })))),
     setRow(t.screenFps, '', segmented(SCREEN_FPS.map((fps) => ({ label: fps === shareFit.fps ? t.screenRecommended(t.screenFpsN(fps)) : t.screenFpsN(fps), on: shareNow.fps === fps, pick: () => { void voice.setSettings({ screenFps: fps }); again() } })))),
-  ), 'partage ecran screen share stream streaming qualite resolution fps 720p 1080p 1440p 30fps 60fps')
+  ), 'partage ecran screen share stream streaming qualite resolution fps 720p 1080p 1440p 2160p 4k 30fps 60fps 120fps')
 
   // Technical audio overrides tucked cleanly inside a collapsible disclosure (closed by default)
   const adv = kw(make('details', 'sbox sadv') as HTMLDetailsElement, 'avance advanced audio echo annulation cancellation gain automatique agc micro mic haut parleur speaker')
