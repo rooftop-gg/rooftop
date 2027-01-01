@@ -193,7 +193,7 @@ fun ServerSettingsScreen(
                 }
                 Rule()
                 ValueRow(words.about, info.about.orEmpty().ifBlank { words.aboutHint }) {
-                    writing = Writing(words.about, info.about.orEmpty(), SERVER_ABOUT_MAX, words.aboutHint, lines = 3, mayBeEmpty = true) { raw ->
+                    writing = Writing(words.about, info.about.orEmpty(), SERVER_ABOUT_MAX, words.aboutHint + "  [accent:★] [green:GG] [gold:⚡]", lines = 3, mayBeEmpty = true) { raw ->
                         oneLine(raw, SERVER_ABOUT_MAX).takeIf { it != info.about.orEmpty() }?.let(ServerChange::About)
                     }
                 }

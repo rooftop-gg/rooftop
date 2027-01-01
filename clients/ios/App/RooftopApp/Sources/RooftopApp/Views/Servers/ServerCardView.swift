@@ -72,7 +72,7 @@ struct ServerCardBody: View {
         let hasRules = info.rules?.isEmpty == false
         VStack(alignment: .leading, spacing: 6) {
             if let about = info.about, !about.isEmpty {
-                Text(about).font(.ui(.footnote)).foregroundColor(palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+                DirectoryDescription(raw: about).font(.ui(.footnote)).foregroundColor(palette.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             if app.serverConnected, let count = ServerCard.numbers(online: info.online, members: info.members, voice: info.voice, from: app.members) {
                 either(12) { numbers(count) }.font(.ui(.caption)).foregroundColor(palette.textMuted)

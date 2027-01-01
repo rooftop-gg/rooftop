@@ -217,7 +217,7 @@ export function openAddSpaceModal({ first = false }: { first?: boolean } = {}): 
   // ---- shortcut to the full-pane Discover (/list) directory
   const discoverRow = make('button', 'asm-discover-btn') as HTMLButtonElement
   discoverRow.type = 'button'
-  discoverRow.innerHTML = `<span class="asm-disc-ico">${icon('globe')}</span><span class="asm-disc-lbl">${tr('Parcourir les serveurs publics', 'Browse public servers')}</span><span class="asm-disc-slash">/list</span><span class="asm-disc-chev">${icon('chevron-right')}</span>`
+  discoverRow.innerHTML = `<span class="asm-disc-ico">${icon('globe')}</span><span class="asm-disc-lbl">${tr('Parcourir les serveurs publics', 'Browse public servers')}</span><span class="asm-disc-chev">${icon('chevron-right')}</span>`
   discoverRow.addEventListener('click', () => {
     if (busy) return
     leave('explore')

@@ -167,7 +167,7 @@ public struct ServersView: View {
                         .background(palette.surfaceElevated, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(app.l10n.t("Découvrir les serveurs", "Discover servers")) (/list)")
+                .accessibilityLabel(app.l10n.t("Découvrir les serveurs", "Discover servers"))
 
                 Rectangle()
                     .fill(palette.border)

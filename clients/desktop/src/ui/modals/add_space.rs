@@ -202,17 +202,6 @@ fn discover_shortcut(w: Words, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> 
                 .text_color(t.c(t.t1))
                 .child(w.t("Parcourir les serveurs publics", "Browse public servers")),
         )
-        .child(
-            div()
-                .px(px(6.))
-                .py(px(1.))
-                .rounded(px(6.))
-                .bg(t.c(t.s2))
-                .text_size(crate::theme::fsz(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(t.c(t.accent_soft))
-                .child("/list"),
-        )
         .child(icon("chevron-right", 16., t.c(t.t3)))
         .into_any_element()
 }

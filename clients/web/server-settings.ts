@@ -1,4 +1,5 @@
 import { ABOUT_MAX, NAME_MAX, RULES_MAX, RULE_MAX, SITE_MAX, UPLOAD_MAX, cleanAbout, cleanName, cleanRules, cleanSite, type ServerInfo } from '../../shared/protocol'
+import { directoryDescription } from './directory-description'
 import { SQUARE, prepare } from './runtime/pictures'
 import { icon } from './icons'
 
@@ -1242,7 +1243,14 @@ export function createServerSettingsController(deps: ServerSettingsDeps): Server
         if (ev.key === 'Enter') { ev.preventDefault(); saveSettings() }
       })
       aboutInputEl = aboutIn
-      aboutField.append(aboutLbl, aboutIn)
+      const sample = el('p', 'ssm-hint')
+      const syntax = '[accent:★] [green:GG] [gold:⚡]'
+      sample.append(syntax + ' → ', directoryDescription(syntax))
+      const preview = el('p', 'ssm-hint')
+      const updatePreview = () => preview.replaceChildren(directoryDescription(aboutIn.value))
+      aboutIn.addEventListener('input', updatePreview)
+      updatePreview()
+      aboutField.append(aboutLbl, aboutIn, sample, preview)
 
       const bannerField = el('div', 'ssm-field')
       bannerField.append(el('div', 'asm-lbl', deps.tr('Bannière', 'Banner')))

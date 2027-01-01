@@ -32,9 +32,22 @@ try {
   })
   check('Discover sits right after Messages and above Crates in the rail', railOrderOk)
 
+  await n.route('**/api/places*', async route => {
+    const url = new URL(route.request().url())
+    const host = url.host
+    url.hostname = '127.0.0.1'
+    const response = await route.fetch({ url: url.href, headers: { ...route.request().headers(), host } })
+    const json = await response.json()
+    const row = json.places?.find(item => item.name === 'Guilde du Nord')
+    if (row) row.about = '[green:★ Été] [gold:GG] [accent:Avec nous] <img src=x> [css:red]'
+    await route.fulfill({ response, json })
+  })
   await n.click('#spacerail .sr-discover')
   check('full Discover /list view opens and lists all public servers', !!(await until(async () => await n.isVisible('#discoverpanel') && (await n.locator('#discoverpanel .dp-row').count()) >= 4, 6000)))
-  check('Discover view shows /list pill and Open for own servers', await n.locator('#discoverpanel .dp-slash').innerText() === '/list' && /Guilde du Nord[\s\S]*(Ouvrir|Open)/.test(await n.innerText('#discoverpanel .dp-list')))
+  const description = n.locator('.dp-row', { hasText: 'Guilde du Nord' }).locator('.dp-about')
+  check('only named colours render, HTML stays text', await description.textContent() === '★ Été GG Avec nous <img src=x> [css:red]' &&
+    await description.locator('.directory-accent,.directory-gold,.directory-green').count() === 3 && !await description.locator('img').count())
+  check('Discover uses its translated name and Open for own servers', !await n.locator('#discoverpanel .dp-slash').count() && /Guilde du Nord[\s\S]*(Ouvrir|Open)/.test(await n.innerText('#discoverpanel .dp-list')))
   await n.fill('#dp-search', 'guilde')
   check('Discover search filters to matching server', !!(await until(async () => (await n.locator('#discoverpanel .dp-row').count()) === 1 && /Guilde du Nord/.test(await n.innerText('#discoverpanel .dp-list')), 5000)))
   await n.click('#discoverpanel .dp-search-clear')

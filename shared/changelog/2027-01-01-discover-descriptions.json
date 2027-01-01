@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Découvrir affiche les descriptions de serveurs en couleur, sans le libellé /list.",
+      "en": "Discover shows server descriptions in color and drops the /list label.",
+      "es": "Descubrir muestra descripciones de servidores en color y elimina la etiqueta /list.",
+      "es-419": "Descubrir muestra descripciones de servidores en color y elimina la etiqueta /list.",
+      "pt": "Descobrir mostra descrições de servidores em cores e remove o rótulo /list.",
+      "pt-PT": "Descobrir mostra descrições de servidores a cores e remove a etiqueta /list.",
+      "de": "Entdecken zeigt Serverbeschreibungen in Farbe und ohne die Bezeichnung /list.",
+      "ja": "「見つける」でサーバー説明がカラー表示になり、/list の表記がなくなりました。",
+      "zh-CN": "发现页面支持彩色服务器简介，并移除了 /list 标签。",
+      "zh-TW": "探索頁面支援彩色伺服器簡介，並移除了 /list 標籤。",
+      "ar": "تعرض صفحة الاكتشاف أوصاف الخوادم بالألوان وأزلنا تسمية ‎/list."
+    }
+  ]
+}
