@@ -334,5 +334,5 @@
   html.sober, html.sober body { background: var(--s0) }
   /* One family for everything one reads, in its own case: Barlow. The logo and the sign-in keep the poster type.
      Sizes: 12 a time or a count, 13 what explains, 14 what acts, 15 what one reads, 20 a title. Weights: 400, 600. */
-  :where(html.sober body:not(:has(#win.login)) *) { font-family: var(--body); letter-spacing: 0; text-transform: none }
+  :where(html.sober #win:not(.login), html.sober #win:not(.login) ~ *, html.sober #win:not(.login) *, html.sober #win:not(.login) ~ * *) { font-family: var(--body); letter-spacing: 0; text-transform: none }
 }
