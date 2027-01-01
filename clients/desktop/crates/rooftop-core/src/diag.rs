@@ -50,7 +50,7 @@ pub fn take_encoder_refused() -> bool {
 }
 
 fn log_file_path() -> Option<PathBuf> {
-    if cfg!(test) {
+    if cfg!(test) || !crate::store::keeps_a_log() {
         return None;
     }
     let base = crate::store::config_root()?;
