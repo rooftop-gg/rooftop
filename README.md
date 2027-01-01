@@ -7,7 +7,7 @@
 <h1 align="center">Just you, your friends, and voice.</h1>
 
 <p align="center">
-  <strong>Open-source, native voice, chat, and up to 1440p 60 fps screen sharing.</strong><br />
+  <strong>Open-source, native voice, chat, and up to 4K 120 fps screen sharing.</strong><br />
   Self-hostable in one Docker container. End-to-end encrypted voice, video, and screen sharing.<br />
   Opt-in E2EE for DMs, groups, and private channels. Not independently audited yet.
 </p>
@@ -46,7 +46,7 @@
 
 ## Self-Host in One Container
 
-Run your own private server (chat, voice, 1440p 60 fps screen sharing, local accounts, webhooks, MCP, and embedded web UI) in a single container (`amd64` / `arm64`). Everything stays in one `/data` volume (SQLite + embedded LiveKit) with **zero outbound calls to `rooftop.gg`**.
+Run your own private server (chat, voice, 4K 120 fps screen sharing, local accounts, webhooks, MCP, and embedded web UI) in a single container (`amd64` / `arm64`). Everything stays in one `/data` volume (SQLite + embedded LiveKit) with **zero outbound calls to `rooftop.gg`**.
 
 ```sh
 mkdir -p rooftop && cd rooftop
@@ -71,7 +71,7 @@ See [docs/self-hosting.md](docs/self-hosting.md) for Windows (Docker Desktop + W
 ## Native on Every Platform
 
 - **Native clients everywhere:** Rust + [GPUI](https://www.gpui.rs/) on Windows, macOS, and Linux, native SwiftUI on iOS, native Kotlin &amp; Jetpack Compose on Android, plus a lightweight Web client.
-- **Voice &amp; streaming built for friends and teams:** local AI noise suppression ([DeepFilterNet3](docs/noise-suppression.md)), keyboard click filtering, LiveKit WebRTC, and up to 1440p 60 fps screen sharing.
+- **Voice &amp; streaming built for friends and teams:** local AI noise suppression ([DeepFilterNet3](docs/noise-suppression.md)), keyboard click filtering, LiveKit WebRTC, and up to 4K 120 fps screen sharing.
 - **End-to-end encrypted calls:** OpenMLS (hybrid X-Wing key exchange) + SFrame on voice, video, and screen sharing with a 30-digit Privacy Code; opt-in E2EE on DMs, groups, and private channels; standard server text channels stay server-stored for history and search. Not independently audited yet.
 
 <table>
@@ -117,7 +117,7 @@ See [docs/self-hosting.md](docs/self-hosting.md) for Windows (Docker Desktop + W
 | **Self-hosting** | Single Docker container | Hosted only | Voice server | Homeserver + MatrixRTC |
 | **Voice &amp; video E2EE** | OpenMLS (X-Wing) + SFrame | DAVE (MLS + SFrame) | Transport TLS | MatrixRTC / LiveKit E2EE |
 | **Message E2EE** | Opt-in (DMs, groups, private rooms) | No | No | Default (Olm/Megolm) |
-| **Screen sharing** | Up to 1440p 60 fps | 720p 30 fps (free) / 4K 60 fps (Nitro) | Screen sharing | WebRTC |
+| **Screen sharing** | Up to 4K 120 fps | 720p 30 fps (free) / 4K 60 fps (Nitro) | Screen sharing | WebRTC |
 | **License** | Apache-2.0 clients &middot; AGPL-3.0 server | Proprietary | Proprietary | Apache-2.0 / AGPL-3.0 |
 
 Discord leads on public community ecosystems and OAuth2 bots, Element / Matrix leads on open federation and mature audits, and TeamSpeak has decades of battle-tested voice ops. Rooftop focuses on fast, native, self-hosted or hosted rooms.
