@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur le web, une conversation laissée longtemps ouverte ralentit beaucoup moins la page à chaque nouveau message.",
+      "en": "On the web, a conversation left open for a long time slows the page down far less at each new message.",
+      "es": "En la web, una conversación abierta durante mucho tiempo ralentiza mucho menos la página con cada mensaje nuevo.",
+      "es-419": "En la web, una conversación abierta por mucho tiempo hace mucho menos lenta la página con cada mensaje nuevo.",
+      "pt": "Na web, uma conversa aberta por muito tempo deixa a página bem menos lenta a cada nova mensagem.",
+      "pt-PT": "Na web, uma conversa aberta durante muito tempo atrasa muito menos a página a cada nova mensagem.",
+      "de": "Im Web bremst eine lange geöffnete Unterhaltung die Seite bei jeder neuen Nachricht viel weniger.",
+      "ja": "Web版で、会話を長時間開いたままでも、新しいメッセージが届くたびにページが重くなりにくくなりました。",
+      "zh-CN": "在网页版中，长时间打开的对话在每条新消息到来时，页面卡顿大幅减少。",
+      "zh-TW": "在網頁版中，長時間開啟的對話在每則新訊息到來時，頁面卡頓大幅減少。",
+      "ar": "على الويب، أصبحت المحادثة المفتوحة لوقت طويل تبطئ الصفحة أقل بكثير عند كل رسالة جديدة."
+    }
+  ]
+}

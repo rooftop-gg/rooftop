@@ -63,7 +63,7 @@
     background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 50%, var(--s2) 75%);
     background-size: 200% 100%; animation: linkShimmer 1.4s ease-in-out infinite }
   html.sober .lines .pic.pic-loading:not([width]) { min-width: 120px; min-height: 96px }
-  html.sober .lines .pic.pic-ready { animation: picReveal .18s ease-out both }
+  html.sober .lines .pic.pic-ready { animation: picReveal .18s ease-out }
   html.sober .lines .pic.pic-failed {
     min-width: 140px; min-height: 96px; cursor: pointer;
     border: 1px dashed var(--hairline-strong); background: var(--s2); color: var(--t3) }
