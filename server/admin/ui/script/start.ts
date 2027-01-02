@@ -49,7 +49,10 @@ function openAddress() {
     sub = parts[1] || "";
     if (head === "users" && sub) { pendingAdminUser = sub; sub = ""; }
   }
-  const raw = (!head || head === "dashboard") ? "home" : (TAB_ALIASES[head] || head);
+  // A screen that left its tab for a menu of its own keeps its old address, "tab/sub".
+  const moved = sub && TAB_ALIASES[head + "/" + sub];
+  if (moved) sub = "";
+  const raw = moved || ((!head || head === "dashboard") ? "home" : (TAB_ALIASES[head] || head));
   const tab = document.querySelector('[data-sub-group="' + CSS.escape(raw) + '"]') ? (firstInGroup(raw) || "home") : raw;
   const button = tabTrigger(tab);
   const resolved = button && button.style.display !== "none" ? tab : "home";

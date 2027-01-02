@@ -191,6 +191,7 @@
   "Indirect match for {0}": "{0} の間接的な一致",
   "Infra OK": "インフラ正常",
   "Infra {0}/{1} UP": "インフラ {0}/{1} 稼働中",
+  "Infrastructure": "インフラ",
   "Internal note (audit log)": "内部メモ（監査ログ）",
   "Invalid SMTP host.": "SMTPホストが無効です。",
   "Invalid SMTP port (1-65535).": "SMTPポートが無効です（1-65535）。",

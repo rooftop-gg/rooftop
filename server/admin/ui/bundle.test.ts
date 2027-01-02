@@ -96,6 +96,22 @@ test('an address typed or followed while the page is open changes the screen, no
   expect(js).toContain('history.pushState')
 })
 
+test('the machines have their own menu, apart from the figures, and an extension can add to it', () => {
+  const chips = (html: string, group: string): string[] => {
+    const bar = html.match(new RegExp(`data-sub-group="${group}"[\\s\\S]*?</div>`))![0]
+    return [...bar.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]!)
+  }
+  expect(appHtml).toContain('<button class="nav-btn" data-group="infrastructure">')
+  expect(chips(appHtml, 'metrics')).toEqual(['live'])
+  expect(chips(appHtml, 'infrastructure')).toEqual(['nodes', 'audio'])
+  const withExt = renderAuthenticatedAdminHtml(bundle, { hash: 'ext1234567', subtabsHtml: { infrastructure: '<button class="chip" data-tab="custom"></button>' } })
+  expect(chips(withExt, 'infrastructure')).toEqual(['nodes', 'audio', 'custom'])
+})
+
+test('a screen that moved to its own menu still answers at its old address', () => {
+  expect(js).toContain('TAB_ALIASES[head + "/" + sub]')
+})
+
 test('the sidebar scrolls only its navigation list while keeping brand and footer fixed', () => {
   const rule = (selector: string): string => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -113,9 +129,9 @@ test('the sidebar scrolls only its navigation list while keeping brand and foote
   expect(rule('.rail-foot')).toContain('flex-shrink: 0')
 })
 
-test('the standalone instance admin sidebar keeps 4 flat entries with sub-tabs for all self-hosted screens', () => {
+test('the standalone instance admin sidebar keeps 5 flat entries with sub-tabs for all self-hosted screens', () => {
   const rail = appHtml.slice(appHtml.indexOf('<aside class="rail">'), appHtml.indexOf('</aside>'))
-  expect(rail.match(/class="nav-btn"/g)?.length).toBe(4)
+  expect(rail.match(/class="nav-btn"/g)?.length).toBe(5)
   expect(rail).not.toContain('nav-head')
   const coreTabs = ['home', 'users', 'reports', 'isolations', 'audio', 'live', 'nodes', 'roles', 'settings', 'audit']
   for (const tab of coreTabs) {

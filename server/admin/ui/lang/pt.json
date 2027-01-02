@@ -191,6 +191,7 @@
   "Indirect match for {0}": "Correspondência indireta para {0}",
   "Infra OK": "Infra OK",
   "Infra {0}/{1} UP": "Infra {0}/{1} no ar",
+  "Infrastructure": "Infraestrutura",
   "Internal note (audit log)": "Nota interna (registro de auditoria)",
   "Invalid SMTP host.": "Host SMTP inválido.",
   "Invalid SMTP port (1-65535).": "Porta SMTP inválida (1-65535).",

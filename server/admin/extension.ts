@@ -100,8 +100,8 @@ export interface AdminExtensionUI {
   title?: string
   /** Extra navigation buttons appended right after Dashboard in `.nav-links`. */
   navHtml?: string
-  /** Extra chips inserted inside existing subtab groups (`moderation`, `metrics`, `team`). */
-  subtabsHtml?: Partial<Record<'moderation' | 'metrics' | 'team', string>>
+  /** Extra chips inserted inside existing subtab groups (`moderation`, `metrics`, `infrastructure`, `team`). */
+  subtabsHtml?: Partial<Record<'moderation' | 'metrics' | 'infrastructure' | 'team', string>>
   /** Extra buttons appended into the Roles tab toolbar (e.g. team signature editor). */
   rolesToolbarHtml?: string
   /** Extra `<section class="panel" id="tab-...">` elements appended inside `<main class="main">`. */

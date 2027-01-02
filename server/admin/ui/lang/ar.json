@@ -191,6 +191,7 @@
   "Indirect match for {0}": "تطابق غير مباشر لـ {0}",
   "Infra OK": "البنية التحتية سليمة",
   "Infra {0}/{1} UP": "البنية التحتية {0}/{1} تعمل",
+  "Infrastructure": "البنية التحتية",
   "Internal note (audit log)": "ملاحظة داخلية (سجل التدقيق)",
   "Invalid SMTP host.": "مضيف SMTP غير صالح.",
   "Invalid SMTP port (1-65535).": "منفذ SMTP غير صالح (1-65535).",

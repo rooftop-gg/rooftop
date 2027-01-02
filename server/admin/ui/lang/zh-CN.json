@@ -191,6 +191,7 @@
   "Indirect match for {0}": "{0} 的间接匹配",
   "Infra OK": "基础设施正常",
   "Infra {0}/{1} UP": "基础设施 {0}/{1} 正常",
+  "Infrastructure": "基础设施",
   "Internal note (audit log)": "内部备注（记入审计日志）",
   "Invalid SMTP host.": "SMTP 主机无效。",
   "Invalid SMTP port (1-65535).": "SMTP 端口无效 (1-65535)。",

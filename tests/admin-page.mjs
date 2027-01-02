@@ -29,7 +29,7 @@ try {
     await page.goto(`${r.front}/admin${hash}`)
     return page
   }
-  const GROUPS = { users: 'moderation', reports: 'moderation', isolations: 'moderation', audio: 'metrics', live: 'metrics', nodes: 'metrics', roles: 'team', audit: 'team' }
+  const GROUPS = { users: 'moderation', reports: 'moderation', isolations: 'moderation', audio: 'infrastructure', live: 'metrics', nodes: 'infrastructure', roles: 'team', audit: 'team' }
   const tab = async (page, name) => {
     const group = GROUPS[name]
     if (page.viewportSize()?.width <= 960) await page.click('#menu-open')

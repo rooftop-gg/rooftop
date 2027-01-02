@@ -17,6 +17,7 @@ export const tabs = (ext?: AdminExtensionUI): string => `<div class="shell" id="
 ${ext?.navHtml ?? ''}
       <button class="nav-btn" data-group="moderation">${ico('shield')}<span data-t="Moderation">Modération</span><b class="nav-count" id="nav-reports"></b></button>
       <button class="nav-btn" data-group="metrics">${ico('bar-chart')}<span data-t="Metrics">Mesures</span></button>
+      <button class="nav-btn" data-group="infrastructure">${ico('server')}<span data-t="Infrastructure">Infrastructure</span><b class="nav-count soft" id="nav-infra"></b></button>
       <button class="nav-btn" data-group="team">${ico('users')}<span data-t="Team">Équipe</span><b class="nav-count soft" id="nav-people"></b></button>
     </div>
     <div class="rail-foot">
@@ -38,9 +39,12 @@ ${ext?.subtabsHtml?.moderation ?? ''}
       </div>
       <div class="chips" data-sub-group="metrics" role="tablist" aria-label="Mesures" data-ta="Metrics" hidden>
 ${ext?.subtabsHtml?.metrics ?? ''}
-        <button type="button" class="chip" role="tab" data-tab="audio">${ico('headphones')}<span data-t="Audio">Audio</span></button>
         <button type="button" class="chip" role="tab" data-tab="live">${ico('volume-2')}<span data-t="Live">En direct</span></button>
+      </div>
+      <div class="chips" data-sub-group="infrastructure" role="tablist" aria-label="Infrastructure" data-ta="Infrastructure" hidden>
         <button type="button" class="chip" role="tab" data-tab="nodes">${ico('server')}<span data-t="Nodes">Nœuds</span></button>
+        <button type="button" class="chip" role="tab" data-tab="audio">${ico('headphones')}<span data-t="Audio">Audio</span></button>
+${ext?.subtabsHtml?.infrastructure ?? ''}
       </div>
       <div class="chips" data-sub-group="team" role="tablist" aria-label="Équipe" data-ta="Team" hidden>
         <button type="button" class="chip" role="tab" data-tab="roles">${ico('shield')}<span data-t="Roles">Rôles</span></button>
