@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Une photo au nom trompeur ne garde plus le lieu où elle a été prise dans un échange chiffré.",
+      "en": "A photo with a misleading file name no longer keeps where it was taken in an encrypted chat.",
+      "es": "Una foto con un nombre engañoso ya no conserva el lugar donde se hizo en un chat cifrado.",
+      "es-419": "Una foto con un nombre engañoso ya no conserva el lugar donde se tomó en un chat cifrado.",
+      "pt": "Uma foto com nome enganoso não guarda mais o lugar onde foi tirada em uma conversa criptografada.",
+      "pt-PT": "Uma foto com nome enganador já não guarda o local onde foi tirada numa conversa encriptada.",
+      "de": "Ein Foto mit irreführendem Dateinamen verrät im verschlüsselten Chat nicht mehr den Aufnahmeort.",
+      "ja": "拡張子が実際と違う写真でも、暗号化チャットで撮影場所の情報が残らなくなりました。",
+      "zh-CN": "在加密聊天中，文件名与实际格式不符的照片不再保留拍摄地点。",
+      "zh-TW": "在加密聊天中，檔名與實際格式不符的照片不再保留拍攝地點。",
+      "ar": "الصورة ذات الاسم المضلل لم تعد تحتفظ بمكان التقاطها في المحادثة المشفرة."
+    }
+  ]
+}

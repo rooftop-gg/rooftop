@@ -234,6 +234,44 @@ class ImageMetadataStripTest {
         assertFalse(withLeftover.contains("CROPPED_IMAGE_LEFTOVER"))
     }
 
+    @Test
+    fun whatTheBytesAreDecidesAndNotTheAnnouncedType() {
+        val place = "PLACE_48_85N"
+        val secret = place.toByteArray(Charsets.US_ASCII)
+        fun chunk(type: String, payload: ByteArray): ByteArray = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0, 0, 0, payload.size.toByte()))
+            write(type.toByteArray(Charsets.US_ASCII)); write(payload); write(ByteArray(4))
+        }.toByteArray()
+        fun riff(type: String, payload: ByteArray): ByteArray =
+            type.toByteArray(Charsets.US_ASCII) + byteArrayOf(payload.size.toByte(), 0, 0, 0) + payload
+        val jpegEnd = byteArrayOf(0xFF.toByte(), 0xDA.toByte(), 1, 0xFF.toByte(), 0xD9.toByte())
+        val jpegStart = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
+        val pngHead = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + chunk("IHDR", ByteArray(13))
+        val pngEnd = chunk("IDAT", byteArrayOf(1, 2, 3)) + chunk("IEND", ByteArray(0))
+        val webpBody = "WEBP".toByteArray(Charsets.US_ASCII) + riff("VP8 ", ByteArray(4)) + riff("EXIF", secret)
+        val pictures = mapOf(
+            "JPEG" to jpegStart + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, (secret.size + 2).toByte()) + secret + jpegEnd,
+            "PNG" to pngHead + chunk("tEXt", secret) + pngEnd,
+            "WebP" to "RIFF".toByteArray(Charsets.US_ASCII) + byteArrayOf(webpBody.size.toByte(), 0, 0, 0) + webpBody,
+        )
+        val announced = listOf(
+            "image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic",
+            "IMAGE/PNG", "image/png; charset=binary", "video/mp4", "image/*", "",
+        )
+        for ((kind, bytes) in pictures) {
+            assertTrue("$kind holds the place before", String(bytes, Charsets.ISO_8859_1).contains(place))
+            val honest = stripImageMetadataBytes(bytes, "")
+            for (mime in announced) {
+                val cleaned = stripImageMetadataBytes(bytes, mime)
+                assertFalse("$kind announced as '$mime' keeps its place", String(cleaned, Charsets.ISO_8859_1).contains(place))
+                assertArrayEquals("$kind announced as '$mime'", honest, cleaned)
+            }
+        }
+        // Not a picture, whatever it is called, or too short to tell: left as it is.
+        val others = listOf(ByteArray(0), jpegStart, "RIFF".toByteArray(), secret, "GIF89a$place".toByteArray())
+        for (bytes in others) for (mime in announced) assertArrayEquals(bytes, stripImageMetadataBytes(bytes, mime))
+    }
+
     private fun assertEquals(expected: Int, actual: Int) {
         org.junit.Assert.assertEquals(expected, actual)
     }
