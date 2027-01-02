@@ -70,6 +70,7 @@
   position: relative;
   flex: none;
   width: 100%;
+  max-height: 88px;
   aspect-ratio: 8 / 1;
   overflow: hidden;
   border-bottom: 1px solid var(--hairline);

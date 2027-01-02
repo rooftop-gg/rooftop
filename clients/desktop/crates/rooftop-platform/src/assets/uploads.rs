@@ -691,8 +691,8 @@ pub fn encode_room_banner(bytes: &[u8]) -> Option<Vec<u8>> {
     let (width, height) = (source.width(), source.height());
     let w = width.min(height.saturating_mul(8));
     let h = height.min((width / 8).max(1));
-    let strip = source.crop_imm((width - w) / 2, (height - h) / 2, w, h)
-        .resize_exact(1600, 200, image::imageops::FilterType::Lanczos3);
+    let cropped = source.crop_imm((width - w) / 2, (height - h) / 2, w, h);
+    let strip = resized_picture(cropped, (1600, 200), image::imageops::FilterType::Lanczos3);
     let mut out = std::io::Cursor::new(Vec::new());
     strip.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())

@@ -80,9 +80,13 @@ try {
   check('Ayk sees the banner over the text channel', !!(await until(() => shows(ayk), 8000)), await where(ayk))
   const ratio = () => dan.page.locator('.room-banner-img').evaluate(el => {
     const rect = el.getBoundingClientRect()
-    return Math.abs(rect.height - rect.width / 8) <= 1.1
+    return Math.abs(rect.height - Math.min(88, rect.width / 8)) <= 1.1
   })
   check('same crop on desktop', await ratio())
+  for (const width of [2560, 3440]) {
+    await dan.page.setViewportSize({ width, height: 940 })
+    check('banner height capped at ' + width, await ratio())
+  }
   // On a phone, the room's chat.
   await dan.page.setViewportSize({ width: 390, height: 844 })
   check('on a phone too', !!(await until(() => dan.page.evaluate((id) => [...document.querySelectorAll('img.room-banner-img')].some((img) => img.src.includes(id) && img.checkVisibility() && img.getBoundingClientRect().width > 100), banner), 8000)), await where(dan))
