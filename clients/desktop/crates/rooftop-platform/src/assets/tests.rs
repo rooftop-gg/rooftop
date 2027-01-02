@@ -1754,3 +1754,47 @@ fn rare_pictures_with_holes_are_resized_too() {
     all(ImageBuffer::from_pixel(300, 200, LumaA([180u8, 90])).into(), (64, 64), [180, 180, 180, 90]);
     all(ImageBuffer::from_pixel(300, 200, Rgba([51400u16, 25700, 12850, 32896])).into(), (64, 64), [200, 100, 50, 128]);
 }
+
+/// A photo as a phone writes it: the pixels as the sensor lies, 40 by 20 with a red top left corner, and the way up beside them.
+fn photo_held(orientation: Option<u16>) -> Vec<u8> {
+    let lying = image::RgbImage::from_fn(40, 20, |x, y| if x < 16 && y < 8 { image::Rgb([250, 20, 10]) } else { image::Rgb([10, 20, 250]) });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 100).encode_image(&lying).unwrap();
+    if let Some(way) = orientation {
+        jpeg.splice(2..2, build_orientation_app1(way));
+    }
+    jpeg
+}
+
+/// What is shown before a photo leaves is what everyone gets: the same way up, and the size that goes with it.
+#[test]
+fn a_photo_held_any_way_is_previewed_as_it_will_be_seen() {
+    // Where the red corner of the sensor ends up: left or right, top or bottom.
+    let corners = [(1, (40, 20), (0, 0)), (2, (40, 20), (1, 0)), (3, (40, 20), (1, 1)), (4, (40, 20), (0, 1)), (5, (20, 40), (0, 0)), (6, (20, 40), (1, 0)), (7, (20, 40), (1, 1)), (8, (20, 40), (0, 1))];
+    for (way, (w, h), (right, bottom)) in corners {
+        let (sent, _, mime) = normalize_image_for_upload(photo_held(Some(way)), "photo.jpg".into(), "image/jpeg").unwrap();
+        assert_eq!(mime, "image/jpeg");
+        let (preview, told_w, told_h) = decode_thumbnail_to_render_image(&sent).unwrap();
+        assert_eq!((told_w, told_h), (w, h), "the size told to the others, way {way}");
+        let preview = shown(&preview);
+        assert_eq!(preview.dimensions(), (w, h), "way {way}");
+        let red = preview.get_pixel(right * (w - 1), bottom * (h - 1)).0;
+        assert!(red[0] > 200 && red[2] < 60, "way {way}: {red:?}");
+        assert!(preview == shown(&decode_bytes_to_render_image(&sent).unwrap()), "as it is seen once received, way {way}");
+        let (small, whole_w, whole_h) = decode_preview_to_render_image(&sent, 10).unwrap();
+        assert_eq!((shown(&small).dimensions(), (whole_w, whole_h)), ((w / 4, h / 4), (w, h)), "made smaller, way {way}");
+    }
+}
+
+/// No way up, one that means nothing, a note cut short: the photo is shown as it lies, never lost.
+#[test]
+fn a_photo_with_no_readable_way_up_is_still_previewed() {
+    let mut cut_short = photo_held(None);
+    cut_short.splice(2..2, *b"\xff\xe1\x00\x0aExif\0\0MM");
+    for (what, photo) in [("none", photo_held(None)), ("zero", photo_held(Some(0))), ("nine", photo_held(Some(9))), ("cut short", cut_short)] {
+        let (preview, w, h) = decode_thumbnail_to_render_image(&photo).expect(what);
+        assert_eq!((w, h, shown(&preview).dimensions()), (40, 20, (40, 20)), "{what}");
+    }
+    assert!(decode_thumbnail_to_render_image(b"not a picture").is_none());
+    assert!(decode_thumbnail_to_render_image(&[]).is_none());
+}

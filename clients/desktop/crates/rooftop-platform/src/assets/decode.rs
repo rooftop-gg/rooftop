@@ -273,9 +273,10 @@ pub fn decode_thumbnail_to_render_image(bytes: &[u8]) -> Option<(Arc<RenderImage
     decode_preview_to_render_image(bytes, 256)
 }
 
-/// A still picture no larger than `max` on its longest side, with its size as it was.
+/// A still picture no larger than `max` on its longest side, with its size as it was: the right way up, both of them,
+/// since that size goes with the picture to everyone it is sent to.
 pub fn decode_preview_to_render_image(bytes: &[u8], max: u32) -> Option<(Arc<RenderImage>, u32, u32)> {
-    let dyn_img = image::load_from_memory(bytes).ok()?;
+    let dyn_img = load_oriented_image(bytes).or_else(|| image::load_from_memory(bytes).ok())?;
     let (orig_w, orig_h) = (dyn_img.width(), dyn_img.height());
     let mut rgba = within(dyn_img, (max, max));
     rgba_to_bgra_in_place(&mut rgba);
