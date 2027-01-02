@@ -134,7 +134,7 @@ export const openDoor = (place: Place) => {
     let account = false
     // A Rooftop account says who this is from any computer, and a pass that does not hold says nothing.
     // AI agent passes (`agent: true`) are strictly scoped to `/api/agent/*` and NEVER authenticate to places.
-    const rawSignedIn = await readHeldPass(message.account, given.accountKey, ws.data.rp, ws.data.line)
+    const rawSignedIn = await readHeldPass(message.account, given.accountKey, ws.data.rp, ws.data.line, given.stands)
     // Gone while all this was read: nothing would ever say they left.
     if (ws.readyState !== WebSocket.OPEN || place.shutDown) return
     if (rawSignedIn && !rawSignedIn.agent && (rawSignedIn.act === 'forget' || given.isSidRevoked?.(rawSignedIn.account, rawSignedIn.sid))) {

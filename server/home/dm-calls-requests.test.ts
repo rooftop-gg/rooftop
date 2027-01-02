@@ -576,6 +576,31 @@ test('DM call seats and timer survive a graceful server restart without re-ringi
   }
 })
 
+test('a friend being rung when the server is replaced is still rung after, and can answer', async () => {
+  const data = folder()
+  let server = start({ port: 0, data, quiet: true, places: 'places.test', accountKey, reconcileEvery: 0 })
+  try {
+    const [ada, mat] = await befriend(server.port)
+    ada.send({ t: 'voice', with: 'mat-id', muted: false, deafened: false })
+    await mat.next('ring')
+    await server.stop()
+    server = start({ port: 0, data, quiet: true, places: 'places.test', accountKey, reconcileEvery: 0 })
+    const matBack = await device(server.port, 'mat-id', 'Mat')
+    await matBack.next('welcome')
+    expect(await matBack.next('ring')).toMatchObject({ with: 'ada-id', from: 'ada-id' })
+    const adaBack = await device(server.port, 'ada-id', 'Ada')
+    await adaBack.next('welcome')
+    adaBack.send({ t: 'voice', with: 'mat-id', muted: false, deafened: false, resume: true })
+    matBack.send({ t: 'voice', with: 'ada-id', muted: false, deafened: false })
+    await matBack.next('unring')
+    await adaBack.next('call', (m) => m.with === 'mat-id' && m.people.length === 2)
+    adaBack.close()
+    matBack.close()
+  } finally {
+    await server.stop()
+  }
+})
+
 test('unfriending keeps both histories read-only, including after reconnect, until a block', async () => {
   const server = hosting({ dmRequestMinAgeMs: 0 })
   try {

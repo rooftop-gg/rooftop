@@ -382,6 +382,8 @@ export interface Given {
   hasWerewolfBadge?: (account: string) => boolean
   /** True when this account's session ID was recently revoked (remotely signed out). */
   isSidRevoked?: (account: string, sid?: string) => boolean
+  /** True while this account exists and this session is open, where accounts are kept here. Elsewhere nobody can say. */
+  stands?: (account: string, sid?: string) => boolean
   /** Staff-only inspection dossier lookup for a member on this place. */
   inspectMember?: (actor: string, targetAccount: string | null, member: MemberRow) => AdminInspectInfo | null
   /** True when server-side chat translation is configured (`POST /api/translate`). */

@@ -48,7 +48,7 @@ export const openState = (options: Options) => {
   const heldPushes = new Map<string, { timer: ReturnType<typeof setTimeout>; again: () => void }>()
   const calls = new Map<string, Map<string, Seat>>()
   const callMeta = new Map<string, CallMeta>()
-  const ringing = new Map<string, { from: string; to: Set<string>; timer: ReturnType<typeof setTimeout> }>()
+  const ringing = new Map<string, { from: string; to: Set<string>; until: number; timer: ReturnType<typeof setTimeout> }>()
   return {
     given, mainSlugClean, blob, filesDir, db, homeFileSalt, sockets, graceMs, pendingOffline, standing, manualStatus, uploads, posted, revokedSids,
     revokedAll, agentHits, mcpAnonHits, agentObs, calls, callMeta, ringing, heldPushes, roomPushAt, tell, tellAll,

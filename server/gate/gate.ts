@@ -22,26 +22,32 @@ export interface GateOptions {
 const HELD_MOST = 256
 const HELD_BYTES = 1024 * 1024
 const AGAIN_MS = 100
-/** Everyone signing again in the same instant would be a wave for the server: spread over this long. */
+/** Everyone signing again in the same instant would be a wave for the server: spread over this long, and longer for a crowd. */
 const SPREAD_MS = 400
+const SPREAD_EACH_MS = 2
+const SPREAD_MOST_MS = 4000
+/** Back in, a device first says where it sits: what was held goes after it, or this long later when it sits nowhere. */
+const SETTLE_MS = 500
+/** What the server takes from one connection: so many at once (`/ws`, friends), then ten a second. A little under it. */
+const BURST = 14
+const BURST_FRIENDS = 40
+const EACH_MS = 115
 /** A server that said it was going and is still there: it listens again. */
 const STAYED_MS = 6000
 /** What a server says when it goes away, or what is left when it fell. Any other code is meant for the person. */
 const AWAY = new Set([1001, 1006, 1011, 1012])
 /** Carries a line's own number to the server, which asks back with it (`/gate/given`). Never taken from outside. */
 export const LINE_HEADER = 'x-rooftop-line'
-/** An app gives its pass when it comes in, friends' socket a newer one now and then. */
-const PASSES_MOST = 8
 /** The front's own, and what each connection makes anew. */
 const NOT_PASSED = /^(connection|upgrade|keep-alive|transfer-encoding|content-length|sec-websocket-.*)$/i
 
 type Raw = string | Uint8Array<ArrayBuffer>
+interface Hello { raw: string; pass: string | null; at: number }
 interface Line {
   /** Known to the doorkeeper and the server behind it only. */
   id: string
-  /** The account passes given on this line, and when each one first was. */
-  given: Map<string, number>
   url: string
+  friends: boolean
   headers: Record<string, string>
   up: WebSocket | null
   /** Came in at least once: only then is there something to hold. */
@@ -53,8 +59,19 @@ interface Line {
   awaySince: number
   /** The server said it is about to go: nothing more is given to it, or it would be lost with it. */
   paused: boolean
-  /** What friends' socket opens with: the server asks nothing there, so the last one given is given again. */
-  hello: string | null
+  /** The hello the server is answering: the first on a connection, the only one it reads. */
+  asked: Hello | null
+  /** The one it said welcome to. Friends' socket is asked nothing, so it is given again there. A later one proves nothing: the server says nothing of it. */
+  entered: Hello | null
+  /** Welcomed again, and what was held has not all gone yet: what is said now goes behind it. */
+  settling: boolean
+  /** It said where it sits since it is back: only the first time goes ahead. */
+  seated: boolean
+  budget: number
+  /** What this line waits for next: the server looked for, or what was held sent on. */
+  timer: ReturnType<typeof setTimeout> | undefined
+  /** The server said it was going: how long that is believed. */
+  staying: ReturnType<typeof setTimeout> | undefined
   held: Raw[]
   bytes: number
   over: boolean
@@ -67,6 +84,10 @@ const kindOf = (raw: string): string => {
   try { return String((JSON.parse(raw) as { t?: unknown } | null)?.t ?? '') } catch { return '' }
 }
 
+/** Which conversation it is about. What people send may be anything at all: nothing here may throw on it. */
+const withIn = (raw: string): string | null => {
+  try { const about = (JSON.parse(raw) as { with?: unknown } | null)?.with; return typeof about === 'string' ? about : null } catch { return null }
+}
 const passIn = (raw: string): string | null => {
   try { const said = JSON.parse(raw) as { account?: unknown; pass?: unknown } | null; const pass = said?.account ?? said?.pass; return typeof pass === 'string' && pass.length <= 2000 ? pass : null } catch { return null }
 }
@@ -76,6 +97,7 @@ export function openGate(options: GateOptions) {
   const holdMs = options.holdMs ?? 25_000
   const lines = new Set<ServerWebSocket<Line>>()
   const byId = new Map<string, Line>()
+  let looking: Promise<void> | null = null
   let resumed = 0
   let dropped = 0
 
@@ -83,6 +105,8 @@ export function openGate(options: GateOptions) {
     const line = ws.data
     if (line.over) return
     line.over = true
+    clearTimeout(line.timer)
+    clearTimeout(line.staying)
     lines.delete(ws)
     byId.delete(line.id)
     const up = line.up
@@ -94,6 +118,8 @@ export function openGate(options: GateOptions) {
 
   const hold = (ws: ServerWebSocket<Line>, raw: Raw): void => {
     const line = ws.data
+    // An app back in says again what it has no answer for: the same words, still waiting here.
+    if (typeof raw === 'string' && kindOf(raw) === 'say' && raw.includes('"nonce":"') && line.held.includes(raw)) return
     line.held.push(raw)
     line.bytes += raw.length
     if (line.held.length > HELD_MOST || line.bytes > HELD_BYTES) giveUp(ws, 'too much was said meanwhile')
@@ -106,6 +132,33 @@ export function openGate(options: GateOptions) {
     for (const raw of held) line.up?.send(raw)
   }
 
+  /** What was held goes at the pace the server takes, in order. */
+  const flow = (ws: ServerWebSocket<Line>): void => {
+    const line = ws.data
+    clearTimeout(line.timer)
+    if (line.over || line.resuming) return
+    if (!line.paused && line.up?.readyState === WebSocket.OPEN) {
+      for (; line.budget > 0 && line.held.length; line.budget -= 1) { const raw = line.held.shift()!; line.bytes -= raw.length; line.up.send(raw) }
+      if (!line.held.length) { line.settling = false; return }
+      line.budget += 1
+    }
+    line.timer = setTimeout(() => flow(ws), EACH_MS)
+  }
+  /** A call still ringing, as the server knows it, that was answered or turned down meanwhile: it is about to hear so. */
+  const answered = (line: Line, data: string): boolean => {
+    if (kindOf(data) !== 'ring') return false
+    const conv = withIn(data)
+    return conv !== null && line.held.some((raw) => typeof raw === 'string' && /^(decline|voice)$/.test(kindOf(raw)) && withIn(raw) === conv)
+  }
+  const settle = (ws: ServerWebSocket<Line>): void => {
+    const line = ws.data
+    line.settling = true
+    line.seated = false
+    clearTimeout(line.timer)
+    line.budget = line.friends ? BURST_FRIENDS : BURST
+    line.timer = setTimeout(() => flow(ws), SETTLE_MS)
+  }
+
   const away = (ws: ServerWebSocket<Line>): void => {
     const line = ws.data
     line.up = null
@@ -113,12 +166,27 @@ export function openGate(options: GateOptions) {
     if (!line.welcomed && line.reached) return end(ws, 1012)
     line.resuming = line.welcomed
     line.paused = false
+    line.settling = false
+    clearTimeout(line.timer)
+    clearTimeout(line.staying)
     line.awaySince ||= Date.now()
-    setTimeout(() => void comeBack(ws), AGAIN_MS + Math.random() * SPREAD_MS)
+    line.timer = setTimeout(() => void comeBack(ws), AGAIN_MS)
   }
+  /** One looks out for the server, for everyone. */
+  const look = (): Promise<void> => looking ??= (async () => {
+    const until = Date.now() + holdMs
+    while (Date.now() < until && lines.size) {
+      const there = await fetch(`${base}/api/info`, { redirect: 'manual', signal: AbortSignal.timeout(3000) }).then((answer) => { void answer.body?.cancel(); return answer.status }, () => 0)
+      if (there > 0 && there < 500) return
+      await Bun.sleep(AGAIN_MS)
+    }
+  })().finally(() => { looking = null })
   const comeBack = async (ws: ServerWebSocket<Line>): Promise<void> => {
     const line = ws.data
     while (!line.over) {
+      await look()
+      await Bun.sleep(Math.random() * Math.min(SPREAD_MOST_MS, Math.max(SPREAD_MS, lines.size * SPREAD_EACH_MS)))
+      if (line.over) return
       if (Date.now() - line.awaySince > holdMs) return giveUp(ws, 'no server came back')
       const there = await fetch(`${base}/api/info`, { headers: { host: line.headers.host ?? '' }, redirect: 'manual', signal: AbortSignal.timeout(3000) }).then((answer) => { void answer.body?.cancel(); return answer.status }, () => 0)
       // Deleted meanwhile: theirs to know, and the app asks by itself.
@@ -132,8 +200,12 @@ export function openGate(options: GateOptions) {
   /** The server asks for it just before it stops. */
   const pause = (): number => {
     const told = [...lines].filter((ws) => ws.data.welcomed && !ws.data.resuming)
-    for (const ws of told) ws.data.paused = true
-    setTimeout(() => { for (const ws of told) if (ws.data.paused && !ws.data.over) { ws.data.paused = false; letGo(ws) } }, options.stayedMs ?? STAYED_MS)
+    for (const ws of told) {
+      const line = ws.data
+      line.paused = true
+      clearTimeout(line.staying)
+      line.staying = setTimeout(() => { line.paused = false; if (!line.settling) { line.settling = line.seated = true; line.budget = line.friends ? BURST_FRIENDS : BURST; flow(ws) } }, options.stayedMs ?? STAYED_MS)
+    }
     return told.length
   }
 
@@ -142,10 +214,11 @@ export function openGate(options: GateOptions) {
     const up = new WebSocket(line.url, { headers: line.headers } as unknown as string[])
     up.binaryType = 'arraybuffer'
     line.up = up
+    if (line.resuming) line.asked = null
     up.onopen = () => {
       if (line.over || line.up !== up) { up.close(); return }
       line.reached = true
-      if (line.resuming) { if (line.hello) up.send(line.hello) } else { line.awaySince = 0; letGo(ws) }
+      if (line.resuming) { if (line.friends && line.entered) up.send(line.entered.raw) } else { line.awaySince = 0; letGo(ws) }
     }
     up.onmessage = ({ data }) => {
       if (line.over || line.up !== up) return
@@ -157,9 +230,14 @@ export function openGate(options: GateOptions) {
         ws.send(data)
         if (kind !== 'welcome') return
         line.welcomed = true
-        if (line.resuming) { line.resuming = false; line.awaySince = 0; resumed += 1; letGo(ws) }
+        // The same pass again is worth what it was when first given.
+        if (line.asked && line.asked.pass !== line.entered?.pass) line.entered = line.asked
+        line.entered ??= line.asked
+        line.asked = null
+        if (line.resuming) { line.resuming = false; line.awaySince = 0; resumed += 1; settle(ws) }
         return
       }
+      if (line.friends && line.settling && answered(line, data)) return
       ws.send(data)
     }
     up.onclose = ({ code, reason }) => {
@@ -169,11 +247,12 @@ export function openGate(options: GateOptions) {
     }
   }
 
-  /** When a line that came in was given this very pass, or null. */
+  /** When a line that is being taken up again was given the pass it had come in by, or null: for that pass only. */
   const givenAt = async (request: Request): Promise<Response> => {
     const asked = await request.json().catch(() => null) as { line?: unknown; pass?: unknown } | null
     const line = byId.get(String(asked?.line ?? ''))
-    return Response.json({ at: (line?.welcomed && line.given.get(String(asked?.pass ?? ''))) || null })
+    const entered = line?.resuming ? line.entered : null
+    return Response.json({ at: entered?.pass && entered.pass === asked?.pass ? entered.at : null })
   }
 
   const server = Bun.serve<Line>({
@@ -189,7 +268,7 @@ export function openGate(options: GateOptions) {
       request.headers.forEach((value, name) => { if (!NOT_PASSED.test(name)) headers[name] = value })
       const id = crypto.randomUUID()
       headers[LINE_HEADER] = id
-      const line: Line = { id, given: new Map(), url: `${base.replace(/^http/, 'ws')}${url.pathname}${url.search}`, headers, up: null, welcomed: false, reached: false, resuming: false, awaySince: 0, paused: false, hello: null, held: [], bytes: 0, over: false }
+      const line: Line = { id, friends: url.pathname === '/api/home', url: `${base.replace(/^http/, 'ws')}${url.pathname}${url.search}`, headers, up: null, welcomed: false, reached: false, resuming: false, awaySince: 0, paused: false, asked: null, entered: null, settling: false, seated: false, budget: 0, timer: undefined, staying: undefined, held: [], bytes: 0, over: false }
       return bun.upgrade(request, { data: line }) ? undefined : new Response('WebSocket expected', { status: 426 })
     },
     websocket: {
@@ -201,22 +280,29 @@ export function openGate(options: GateOptions) {
         const line = ws.data
         const said: Raw = typeof raw === 'string' ? raw : new Uint8Array(raw)
         if (line.over) return
-        if (typeof said === 'string' && kindOf(said) === 'hello') {
-          const pass = passIn(said)
-          if (pass && !line.given.has(pass)) {
-            line.given.set(pass, Date.now())
-            if (line.given.size > PASSES_MOST) line.given.delete(line.given.keys().next().value!)
-          }
-        }
-        const friends = line.url.includes('/api/home')
-        if (friends && typeof said === 'string' && said.startsWith('{"t":"hello"')) line.hello = said
-        if ((line.resuming || line.paused) && typeof said === 'string') {
-          const kind = kindOf(said)
+        const kind = typeof said === 'string' ? kindOf(said) : ''
+        const hello = typeof said === 'string' && kind === 'hello' ? { raw: said, pass: passIn(said), at: Date.now() } : null
+        if (!line.welcomed && hello) line.asked ??= hello
+        if (line.resuming || line.paused || line.settling) {
           // The app listens for an answer to know the line lives: it does.
           if (kind === 'ping') { ws.send('{"t":"pong"}'); return }
-          if (kind === 'hello' && line.resuming) { if (line.up?.readyState === WebSocket.OPEN && !friends) line.up.send(said); return }
+          if (hello && line.resuming && !line.friends) {
+            // The one the server reads is the first that reaches it, not the first said.
+            if (line.up?.readyState === WebSocket.OPEN) { line.asked ??= hello; line.up.send(said) }
+            return
+          }
+          // Where it sits, all of it: it goes first, and says more than any held before it.
+          if (kind === 'voice' && line.settling && !line.seated && !line.paused && line.up?.readyState === WebSocket.OPEN) {
+            line.held = line.held.filter((raw) => typeof raw !== 'string' || kindOf(raw) !== 'voice')
+            line.bytes = line.held.reduce((sum, raw) => sum + raw.length, 0)
+            line.seated = true
+            line.up.send(said)
+            line.budget -= 1
+            flow(ws)
+            return
+          }
         }
-        if (line.resuming || line.paused || line.up?.readyState !== WebSocket.OPEN) { hold(ws, said); return }
+        if (line.resuming || line.paused || line.settling || line.up?.readyState !== WebSocket.OPEN) { hold(ws, said); return }
         line.up.send(said)
       },
       close(ws) { end(ws, 1000) },
@@ -229,6 +315,8 @@ export function openGate(options: GateOptions) {
 /** `rooftop gate`: PORT is its own, ROOFTOP_GATE_SERVER the server's. */
 export function runGate(): void {
   const gate = openGate({ server: process.env.ROOFTOP_GATE_SERVER ?? 'http://127.0.0.1:4310', port: Number(process.env.PORT ?? 4311), hostname: process.env.HOST ?? '127.0.0.1', log: console.log })
+  // Everyone's connection is in this one program: one line's trouble is written down, and never ends the others.
+  for (const trouble of ['uncaughtException', 'unhandledRejection'] as const) process.on(trouble, (error: unknown) => { console.error('[gate]', error) })
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { void gate.stop().finally(() => process.exit(0)) })
 }
 
