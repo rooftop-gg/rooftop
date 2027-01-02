@@ -3,6 +3,8 @@
   ", until ": "、終了：",
   ", where you are alone": "（あなた1人です）",
   ": nothing was sent.": "：何も送信されませんでした。",
+  "Desktop": "パソコン",
+  "Mobile": "スマホ",
   "· a role acts only on those after it": "· ロールは自分より下のロールにのみ作用します",
   "· Enter to": "· Enterで",
   "\"Always\" also shows banners while Rooftop is focused (dual monitor).": "「常に」を選ぶと、Rooftopがアクティブな時もバナーを表示します（デュアルモニター向け）。",

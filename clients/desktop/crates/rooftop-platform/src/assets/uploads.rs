@@ -684,3 +684,33 @@ mod tone_tests {
         assert_eq!(classify_rgba_tone(&gold_icon), ImageTone::Normal);
     }
 }
+
+/// Crop before scaling so tall photos never need an oversized intermediate bitmap.
+pub fn encode_room_banner(bytes: &[u8]) -> Option<Vec<u8>> {
+    let source = super::decode::load_oriented_image(bytes)?;
+    let (width, height) = (source.width(), source.height());
+    let w = width.min(height.saturating_mul(8));
+    let h = height.min((width / 8).max(1));
+    let strip = source.crop_imm((width - w) / 2, (height - h) / 2, w, h)
+        .resize_exact(1600, 200, image::imageops::FilterType::Lanczos3);
+    let mut out = std::io::Cursor::new(Vec::new());
+    strip.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+#[test]
+fn room_banner_keeps_the_center_of_portrait_and_panorama() {
+    for (w, h) in [(80, 160), (320, 10)] {
+        let source = image::RgbaImage::from_fn(w, h, |x, y| {
+            let inside = x.abs_diff(w / 2) <= 40 && y.abs_diff(h / 2) <= 5;
+            image::Rgba([if inside { 255u8 } else { 0 }, 0, 0, 255])
+        });
+        let mut out = std::io::Cursor::new(Vec::new());
+        source.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        let bytes = encode_room_banner(out.get_ref()).unwrap();
+        let strip = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        assert_eq!(strip.dimensions(), (1600, 200));
+        assert!(strip.pixels().all(|p| p[0] == 255));
+    }
+    assert!(encode_room_banner(b"broken").is_none());
+}

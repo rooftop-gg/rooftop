@@ -933,6 +933,7 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
 
             subScreen == ProfileSubScreen.ROOM -> {
                 RoomSettingsScreen(
+                    onBanner = viewModel::changeRoomBanner,
                     roomId = settingsOfRoom,
                     ui = ui,
                     strings = strings,

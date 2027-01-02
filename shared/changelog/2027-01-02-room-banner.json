@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Avant de publier une bannière de salon, vérifie son cadrage sur ordinateur et mobile.",
+      "en": "Preview a room banner on desktop and mobile before uploading it.",
+      "es": "Comprueba cómo queda el banner de la sala en ordenador y móvil antes de subirlo.",
+      "es-419": "Revisa el banner de la sala en computadora y celular antes de subirlo.",
+      "pt": "Veja o banner da sala no computador e no celular antes de enviá-lo.",
+      "pt-PT": "Vê a faixa da sala no computador e no telemóvel antes de a enviares.",
+      "de": "Sieh dir das Raumbanner vor dem Hochladen auf Desktop und Smartphone an.",
+      "ja": "ルームのバナーをアップロード前にパソコンとスマホの表示で確認できます。",
+      "zh-CN": "上传前可预览房间横幅在电脑和手机上的显示效果。",
+      "zh-TW": "上傳前可預覽房間橫幅在電腦和手機上的顯示效果。",
+      "ar": "عاين لافتة الغرفة على الكمبيوتر والهاتف قبل رفعها."
+    }
+  ]
+}

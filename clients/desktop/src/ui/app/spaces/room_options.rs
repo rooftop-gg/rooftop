@@ -9,6 +9,7 @@ impl RooftopApp {
         let topic = ch.topic.clone().unwrap_or_default();
         self.room_cfg_name_input.update(cx, |s, cx| s.emplace(&ch.name, cx));
         self.room_cfg_topic_input.update(cx, |s, cx| s.emplace(&topic, cx));
+        self.clear_room_banner_preview();
         self.room_cfg_delete_armed = false;
         self.room_cfg_ban_armed = None;
         self.room_cfg_transfer_armed = None;
@@ -238,94 +239,73 @@ impl RooftopApp {
         self.push_toast(w.t("Image du salon retirée", "Room picture removed"));
     }
 
-    pub fn upload_room_banner(&mut self, channel_id: String) {
-        let Some(ch) = self.channels.iter().find(|c| c.id == channel_id) else {
-            return;
-        };
-        if !self.may_edit_room(ch) {
-            return;
-        }
-        let server_base = self.active_server_url.clone();
-        self.pick_and_upload_banner(move |file_id| AsyncResult::RoomBannerUploaded { server_base, channel_id, file_id });
+    pub fn clear_room_banner_preview(&mut self) {
+        self.room_banner_generation = self.room_banner_generation.wrapping_add(1);
+        self.room_banner_draft = None;
     }
 
-    /// A banner picked on this computer and sent to the server (1600 x 400 at most); `done` says what it is for.
-    pub(in crate::ui) fn pick_and_upload_banner(&mut self, done: impl FnOnce(String) -> AsyncResult + Send + 'static) {
-        let w = Words::new(self.store.lang);
-        let Some(token) = self.server_upload_token.clone() else {
-            self.push_toast(w.t(
-                "Upload indisponible sur ce serveur.",
-                "Upload unavailable on this server.",
-            ));
-            return;
-        };
+    pub(in crate::ui) fn accepts_room_banner(&self, draft: &crate::ui::async_result::RoomBannerDraft) -> bool {
+        self.room_banner_generation == draft.generation
+            && self.active_server_url == draft.server_base
+            && matches!(&self.active_modal, Some(ModalKind::RoomSettings { channel }) if channel == &draft.channel_id)
+            && self.channels.iter().any(|c| c.id == draft.channel_id && self.may_edit_room(c) && !self.is_afk_channel(c))
+    }
+
+    pub fn pick_room_banner(&mut self, channel_id: String) {
+        self.clear_room_banner_preview();
+        let generation = self.room_banner_generation;
+        let server_base = self.active_server_url.clone();
         let lang = self.store.lang;
-        let base = self.active_server_url.clone();
-        let http = self.http.clone();
         let tx = self.account_tx();
-        let rt_handle = self.rt_handle.clone();
         std::thread::spawn(move || {
-            let Some(path) = os_shell::pick_image_file() else {
+            let Some(path) = os_shell::pick_image_file() else { return };
+            let w = Words::new(lang);
+            let Ok(bytes) = std::fs::read(path) else {
+                tx.send(AsyncResult::Toast(w.t("Impossible de lire ce fichier image.", "Could not read this image file.").to_string()));
                 return;
             };
-            let bytes = match std::fs::read(&path) {
-                Ok(b) => b,
-                Err(e) => {
-                    crate::diag::log(format!("banner read failed: {e}"));
-                    let w = Words::new(lang);
-                    let _ = tx.send(AsyncResult::Toast(
-                        w.t(
-                            "Impossible de lire ce fichier image.",
-                            "Could not read this image file.",
-                        )
-                        .to_string(),
-                    ));
-                    return;
-                }
+            let prepared = crate::assets::encode_room_banner(&bytes)
+                .and_then(|bytes| Some((crate::assets::decode_bytes_to_render_image(&bytes)?, bytes)));
+            let Some((preview, bytes)) = prepared else {
+                tx.send(AsyncResult::Toast(w.t(
+                    "Image non reconnue : PNG, JPG, GIF ou WebP.",
+                    "Unrecognized image: PNG, JPG, GIF, or WebP.",
+                ).to_string()));
+                return;
             };
-            let fname = path
-                .file_name()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| "banner.png".into());
-            let mime = os_shell::guess_mime(&fname);
-            let (bytes, fname, mime) =
-                match crate::assets::normalize_image_for_upload(bytes, fname, mime) {
-                    Ok(norm) => norm,
-                    Err(e) => {
-                        crate::diag::log(format!("banner normalize failed: {e}"));
-                        let w = Words::new(lang);
-                        let _ = tx.send(AsyncResult::Toast(
-                            w.t(
-                                "Image non reconnue : PNG, JPG, GIF ou WebP.",
-                                "Unrecognized image: PNG, JPG, GIF, or WebP.",
-                            )
-                            .to_string(),
-                        ));
-                        return;
-                    }
-                };
-            rt_handle.spawn(async move {
-                let w = Words::new(lang);
-                match http
-                    .upload_file(&base, false, &token, bytes, &fname, mime, 1600, 400)
-                    .await
-                {
-                    Ok(fref) => {
-                        let _ = tx.send(done(fref.id));
-                    }
-                    Err(e) => {
-                        let raw = format!("{e:#}");
-                        crate::diag::log(format!("banner upload failed: {raw}"));
-                        let _ = tx.send(AsyncResult::Toast(
-                            friendly_upload_error(&raw, w).to_string(),
-                        ));
-                    }
+            tx.send(AsyncResult::RoomBannerPicked(Box::new(crate::ui::async_result::RoomBannerDraft {
+                server_base, channel_id, generation, bytes, preview,
+            })));
+        });
+    }
+
+    pub fn apply_room_banner(&mut self) {
+        let Some(draft) = self.room_banner_draft.as_ref() else { return };
+        if !self.accepts_room_banner(draft) { return }
+        let lang = self.store.lang;
+        let Some(token) = self.server_upload_token.clone() else {
+            self.push_toast(Words::new(lang).t("Upload indisponible sur ce serveur.", "Upload unavailable on this server."));
+            return;
+        };
+        let Some(draft) = self.room_banner_draft.take() else { return };
+        let http = self.http.clone();
+        let tx = self.account_tx();
+        self.rt_handle.spawn(async move {
+            let server_base = draft.server_base;
+            let channel_id = draft.channel_id;
+            match http.upload_file(&server_base, false, &token, draft.bytes, "banner.png", "image/png", 1600, 200).await {
+                Ok(fref) => {
+                    tx.send(AsyncResult::RoomBannerUploaded { server_base, channel_id, file_id: fref.id });
                 }
-            });
+                Err(e) => {
+                    tx.send(AsyncResult::Toast(friendly_upload_error(&format!("{e:#}"), Words::new(lang)).to_string()));
+                }
+            }
         });
     }
 
     pub fn remove_room_banner(&mut self, channel_id: &str) {
+        self.clear_room_banner_preview();
         let Some(ch) = self.channels.iter().find(|c| c.id == channel_id) else {
             return;
         };

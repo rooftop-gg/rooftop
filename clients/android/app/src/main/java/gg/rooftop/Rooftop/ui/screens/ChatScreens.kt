@@ -1987,7 +1987,7 @@ private fun ChatScaffoldBody(
                         model = rememberBoundedImageRequest(bannerUrl),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(56.dp).background(p.s2),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(8f).background(p.s2),
                     )
                     HorizontalDivider(color = p.hairline)
                 }

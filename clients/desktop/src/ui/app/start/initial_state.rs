@@ -752,6 +752,8 @@ impl RooftopApp {
             edit_member_mood_input: inputs.edit_member_mood_input,
             room_cfg_name_input: inputs.room_cfg_name_input,
             room_cfg_topic_input: inputs.room_cfg_topic_input,
+            room_banner_draft: None,
+            room_banner_generation: 0,
             room_cfg_delete_armed: false,
             server_opt_state: None,
             server_opt_tab: "",

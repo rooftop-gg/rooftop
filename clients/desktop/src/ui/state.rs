@@ -970,6 +970,8 @@ pub struct RooftopApp {
     pub room_cfg_name_input: Entity<EditableTextState>,
     pub room_cfg_topic_input: Entity<EditableTextState>,
     /// « Supprimer ce salon » was clicked once in the room's settings: the next click deletes it.
+    pub(super) room_banner_draft: Option<Box<super::async_result::RoomBannerDraft>>,
+    pub(super) room_banner_generation: u64,
     pub room_cfg_delete_armed: bool,
     /// Which of the space options the last click acted on ("name", "about", "link", "link-armed", "deleting").
     pub server_opt_state: Option<&'static str>,

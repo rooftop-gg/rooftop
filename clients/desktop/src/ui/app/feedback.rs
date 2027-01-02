@@ -386,6 +386,7 @@ impl RooftopApp {
     }
 
     pub fn close_active_modal(&mut self, cx: &mut Context<Self>) {
+        self.clear_room_banner_preview();
         // Being deleted: the window stays until the server has answered.
         if self.active_modal == Some(ModalKind::DeleteAccount) && self.goodbye.running {
             return;

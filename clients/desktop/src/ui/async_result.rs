@@ -1,6 +1,14 @@
 //! What comes back from work done away from the window, to be applied in it.
 use super::*;
 
+pub struct RoomBannerDraft {
+    pub server_base: String,
+    pub channel_id: String,
+    pub generation: u64,
+    pub bytes: Vec<u8>,
+    pub preview: Arc<gpui::RenderImage>,
+}
+
 /// Where work done for the account signed in now sends its result. Once that account signs out, the result is
 /// dropped: nothing of one account is applied, let alone sent, under the next.
 #[derive(Clone)]
@@ -65,6 +73,7 @@ pub enum AsyncResult {
         msg: Box<ClientMessage>,
         done: String,
     },
+    RoomBannerPicked(Box<RoomBannerDraft>),
     RoomBannerUploaded {
         server_base: String,
         channel_id: String,

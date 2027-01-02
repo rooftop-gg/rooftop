@@ -269,7 +269,7 @@
   /* The room's banner (roles.css) on top of the stage's column. It spans to the last row like the stage, so the auto rows
      of the chat's column never grow; the head is moved down by an offset, not a margin, for the same reason. */
   html.sober #win.extended.inroom:not(.chanread):not(.watching) .talk > .room-banner-bar {
-    grid-column: 1; grid-row: 2 / -1; align-self: start; z-index: 2; border-radius: 18px }
+    grid-column: 1; grid-row: 2 / -1; align-self: start; justify-self: center; max-width: 704px; z-index: 2; border-radius: 18px }
   html.sober #win.extended.inroom:not(.chanread):not(.watching) .talk:has(> .room-banner-bar) > .talkhead { top: 96px }
   html.sober #win.extended.inroom:not(.chanread):not(.watching) .talk:has(> .room-banner-bar) > .roomstage { margin-top: 96px }
   html.sober #win.extended.inroom:not(.chanread):not(.watching) .talk:has(> .room-banner-bar) > .invitebanner:not([hidden]) { margin-top: 104px }

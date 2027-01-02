@@ -158,6 +158,8 @@ Every login method is configurable live in **Server settings → Self-hosted VPS
 
 ## Client Support & Self-Hosted Caveats
 
+Room banners use a centered 8:1 crop. For the best results use a 1600 × 200 image. Room editors can check desktop and mobile previews before uploading. New banners are static PNGs. Existing files are displayed in the same frame without rewriting them.
+
 | Client | Connecting to a self-hosted server |
 | --- | --- |
 | **Web (Browser)** | Direct: open `https://chat.example.com` (served directly by your container, zero calls to `rooftop.gg`) |
