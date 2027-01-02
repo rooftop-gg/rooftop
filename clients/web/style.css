@@ -273,7 +273,8 @@ button { cursor: pointer; white-space: nowrap }
 :is(.lines .msgtext, .rooftop-rich) .spoiler * { visibility: hidden }
 :is(.lines .msgtext, .rooftop-rich) .spoiler.shown { background: var(--s3); color: inherit; cursor: auto }
 :is(.lines .msgtext, .rooftop-rich) .spoiler.shown * { visibility: visible }
-.lines p.new { animation: line .3s var(--ease) both }
+/* No « both »: it holds a line's animation for as long as the line is there, and the browser then goes through every one of them for each picture it draws. */
+.lines p.new { animation: line .3s var(--ease) }
 .lines b { font-weight: 400; color: var(--t1) }
 .lines time { margin-right: 6px; font: 400 calc(12px * var(--font-scale, 1)) var(--label); color: var(--t3) }
 .lines a { color: var(--ember); text-decoration: underline; cursor: pointer }
