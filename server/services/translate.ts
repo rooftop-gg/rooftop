@@ -16,6 +16,7 @@
  * - Rolling per-account burst cap on uncached calls (default 60/min; 120/min for staff/mods) so client loops cannot drain a daily budget.
  * - Persistent global daily cap (default 10,000 uncached calls/day; overrides never exceed the global cap).
  * - Input length cap (1,000 chars) and strict allowlisted target languages.
+ * - An answer the provider cut is refused and never cached, but still counts for the day: it was paid for.
  */
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
@@ -39,6 +40,15 @@ const DEFAULT_USER_BURST_WINDOW_MS = 60_000
 const DEFAULT_BURST_MAX_SCOPES = 4_096
 const UPSTREAM_TIMEOUT_MS = 12_000
 const QUOTA_RETENTION_DAYS = 14
+const ANSWER_TOKENS_MIN = 320
+/**
+ * Room left for the answer, per character of the message. 1,000 characters of Japanese or Chinese make
+ * about 2,500 in English, so some 600 tokens at 4 characters each; models that know a script badly take
+ * up to three times that. It is a ceiling: only what is written is paid for.
+ */
+const ANSWER_TOKENS_PER_CHAR = 2
+/** Why a provider says it stopped before the end. Local servers may say nothing, or use words of their own. */
+const CUT_SHORT = new Set(['length', 'content_filter', 'error'])
 
 export interface TranslatorOptions {
   /** Data directory where `translate.db` is stored (use `:memory:` in unit tests via `dbPath`). */
@@ -130,6 +140,10 @@ function hasNoTranslatableText(raw: string): boolean {
     .replace(NON_PROSE_MENTION_RE, ' ')
     .trim()
   return !stripped || !ANY_LETTER_RE.test(stripped)
+}
+
+function answerTokens(text: string): number {
+  return Math.max(ANSWER_TOKENS_MIN, text.length * ANSWER_TOKENS_PER_CHAR)
 }
 
 function cleanTranslatedOutput(raw: string): string {
@@ -395,7 +409,7 @@ export function openTranslator(options: TranslatorOptions = {}): Translator {
     const payload: Record<string, unknown> = {
       model: cfg.model,
       temperature: 0.2,
-      max_tokens: 320,
+      max_tokens: answerTokens(text),
       messages: [
         {
           role: 'system',
@@ -424,7 +438,8 @@ export function openTranslator(options: TranslatorOptions = {}): Translator {
     if (!resp.ok) {
       return { error: resp.status === 429 ? 'upstream_limit' : 'upstream_error', status: resp.status === 429 ? 429 : 502 }
     }
-    const data = (await resp.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown } }> } | null
+    const data = (await resp.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }> } | null
+    if (CUT_SHORT.has(String(data?.choices?.[0]?.finish_reason))) return { error: 'upstream_cut', status: 502 }
     const raw = typeof data?.choices?.[0]?.message?.content === 'string' ? data.choices[0].message.content : ''
     const out = cleanTranslatedOutput(raw)
     if (!out) return { error: 'upstream_empty', status: 502 }
@@ -473,7 +488,9 @@ export function openTranslator(options: TranslatorOptions = {}): Translator {
       }
 
       const normalizedForCache = rawText.normalize('NFC').replace(/\s+/g, ' ')
-      const cacheKey = createHash('sha256').update(`${targetLang}\0${normalizedForCache}`).digest('hex')
+      // Long messages once had room for 320 tokens whatever their length: what was kept then may be cut, so it is left behind.
+      const whole = answerTokens(normalizedForCache) > ANSWER_TOKENS_MIN ? 'whole\0' : ''
+      const cacheKey = createHash('sha256').update(`${whole}${targetLang}\0${normalizedForCache}`).digest('hex')
 
       // 1. Permanent SQLite cache hit: instant, free, never consumes daily quota
       const cached = qGetCache.get(cacheKey)
@@ -547,7 +564,7 @@ export function openTranslator(options: TranslatorOptions = {}): Translator {
       try {
         const result = await work
         if ('error' in result) {
-          refundDailyQuota(day, userScope)
+          if (result.error !== 'upstream_cut') refundDailyQuota(day, userScope)
           bump(day, { req: 1, api: 1, err: 1 })
           options.onUsage?.('error')
           return Response.json({ error: result.error }, { status: result.status, headers: CORS })

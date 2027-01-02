@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "fixed",
+      "fr": "Un long message traduit l'est maintenant jusqu'à la fin, au lieu de s'arrêter au milieu d'une phrase.",
+      "en": "A long message is now translated to its end, instead of stopping in the middle of a sentence.",
+      "es": "Un mensaje largo ahora se traduce hasta el final, en vez de detenerse a mitad de una frase.",
+      "es-419": "Un mensaje largo ahora se traduce hasta el final, en vez de detenerse a mitad de una frase.",
+      "pt": "Uma mensagem longa agora é traduzida até o fim, em vez de parar no meio de uma frase.",
+      "pt-PT": "Uma mensagem longa é agora traduzida até ao fim, em vez de parar a meio de uma frase.",
+      "de": "Eine lange Nachricht wird jetzt bis zum Ende übersetzt, statt mitten im Satz aufzuhören.",
+      "ja": "長いメッセージの翻訳が文の途中で切れず、最後まで表示されるようになりました。",
+      "zh-CN": "较长的消息现在会完整翻译到结尾，不再在句子中间中断。",
+      "zh-TW": "較長的訊息現在會完整翻譯到結尾，不再於句子中間中斷。",
+      "ar": "أصبحت الرسالة الطويلة تُترجم حتى نهايتها، بدلاً من التوقف في منتصف الجملة."
+    }
+  ]
+}
