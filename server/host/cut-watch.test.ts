@@ -8,7 +8,7 @@ const T = Date.UTC(2027, 0, 2, 12)
 const LATER = T + 10 * 60_000
 let dir = ''
 let told: { title: string; message: string }[] = []
-let health: { waiting: number; resumed: number; dropped: number } | null = null
+let health: { lines: number; waiting: number; resumed: number; dropped: number } | null = null
 let hook: ReturnType<typeof Bun.serve>
 let gate: ReturnType<typeof Bun.serve>
 const before = process.env.ZENHOOK_ERRORS_URL
@@ -16,7 +16,7 @@ const before = process.env.ZENHOOK_ERRORS_URL
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'cuts-'))
   told = []
-  health = { waiting: 0, resumed: 0, dropped: 0 }
+  health = { lines: 110, waiting: 0, resumed: 0, dropped: 0 }
   hook = Bun.serve({ port: 0, fetch: async (request) => { told.push(await request.json() as typeof told[number]); return new Response('ok') } })
   gate = Bun.serve({ port: 0, fetch: () => health ? Response.json(health) : new Response('no', { status: 502 }) })
   process.env.ZENHOOK_ERRORS_URL = `http://127.0.0.1:${hook.port}/`
@@ -33,7 +33,7 @@ const person = (n: number, net = n, kind = 'desktop') => ({ account: `person-${n
 
 test('an update everyone stays through says nothing, and is counted', async () => {
   start(); stopCutWatch(); start(T + 1000)
-  health = { waiting: 0, resumed: 105, dropped: 2 }
+  health = { lines: 110, waiting: 0, resumed: 105, dropped: 2 }
   await lookAtCuts(T + 16_000)
   expect(await titles()).toEqual([])
   expect(cutsOf('2027-01-02')).toEqual({ restarts: 1, crashes: 0, held: 105, cut: 2 })
@@ -41,7 +41,7 @@ test('an update everyone stays through says nothing, and is counted', async () =
 
 test('an update that cuts people says how many and why, once, then that it is over', async () => {
   start(); stopCutWatch(); start(T + 1000)
-  health = { waiting: 0, resumed: 2, dropped: 43 }
+  health = { lines: 110, waiting: 0, resumed: 2, dropped: 43 }
   await lookAtCuts(T + 16_000)
   await lookAtCuts(T + 31_000)
   expect(await titles()).toEqual(['Rooftop · Connections outage'])
@@ -53,14 +53,14 @@ test('an update that cuts people says how many and why, once, then that it is ov
 
 test('lines lost a few at a time add up within the minute, and a new doorkeeper counts from zero', async () => {
   start()
-  health = { waiting: 0, resumed: 50, dropped: 2 }
+  health = { lines: 110, waiting: 0, resumed: 50, dropped: 2 }
   await lookAtCuts(LATER)
-  health = { waiting: 0, resumed: 0, dropped: 0 }
+  health = { lines: 110, waiting: 0, resumed: 0, dropped: 0 }
   await lookAtCuts(LATER + 120_000)
   expect(await titles()).toEqual([])
-  health = { waiting: 0, resumed: 0, dropped: 2 }
+  health = { lines: 110, waiting: 0, resumed: 0, dropped: 2 }
   await lookAtCuts(LATER + 135_000)
-  health = { waiting: 0, resumed: 0, dropped: 4 }
+  health = { lines: 110, waiting: 0, resumed: 0, dropped: 4 }
   await lookAtCuts(LATER + 150_000)
   expect(await titles()).toEqual(['Rooftop · Connections outage'])
   expect(told[0]!.message).toContain('No update was going on')
@@ -78,7 +78,7 @@ test('a server that did not stop by itself says so at its next start; a first st
 
 test('a restart in the middle of an incident does not say it twice, and still says when it ends', async () => {
   start()
-  health = { waiting: 0, resumed: 0, dropped: 9 }
+  health = { lines: 110, waiting: 0, resumed: 0, dropped: 9 }
   await lookAtCuts(LATER)
   stopCutWatch(); start(LATER + 30_000)
   await lookAtCuts(LATER + 45_000)
@@ -89,7 +89,7 @@ test('a restart in the middle of an incident does not say it twice, and still sa
 
 test('connections that stay frozen, and a doorkeeper that does not answer, are said', async () => {
   start()
-  health = { waiting: 3, resumed: 0, dropped: 0 }
+  health = { lines: 110, waiting: 12, resumed: 0, dropped: 0 }
   for (let n = 0; n < 3; n += 1) await lookAtCuts(LATER + n * 15_000)
   expect(await titles()).toEqual([])
   for (let n = 3; n < 8; n += 1) await lookAtCuts(LATER + n * 15_000)
@@ -97,6 +97,20 @@ test('connections that stay frozen, and a doorkeeper that does not answer, are s
   health = null
   for (let n = 8; n < 12; n += 1) await lookAtCuts(LATER + n * 15_000)
   expect((await titles()).at(-1)).toBe('Rooftop · Doorkeeper outage')
+})
+
+test('the few asleep when an update comes are not cut by the next one; whoever is awake is', async () => {
+  start()
+  for (let n = 0; n < 8; n += 1) { health = { lines: 110, waiting: 4, resumed: 109, dropped: 0 }; await lookAtCuts(LATER + n * 15_000) }
+  stopCutWatch(); start(LATER + 180_000)
+  health = { lines: 110, waiting: 0, resumed: 218, dropped: 4 }
+  await lookAtCuts(LATER + 195_000)
+  expect(await titles()).toEqual([])
+  expect(cutsOf('2027-01-02')?.cut).toBe(0)
+  stopCutWatch(); start(LATER + 400_000)
+  health = { lines: 110, waiting: 0, resumed: 320, dropped: 8 }
+  await lookAtCuts(LATER + 415_000)
+  expect(await titles()).toEqual(['Rooftop · Connections outage'])
 })
 
 test('many people gone and back within the minute is a cut', async () => {
