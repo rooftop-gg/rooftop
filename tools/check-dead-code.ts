@@ -1121,6 +1121,7 @@ export function checkDeadCssClasses(root: string): DeadCodeFinding[] {
 /** Documented external, server-to-server, webhook, public audit, and intentional redirect/tombstone HTTP routes. */
 const EXTERNAL_OR_INTERNAL_ROUTES = new Set([
   // Between the server and its doorkeeper, and for whoever watches it (server/gate/gate.ts).
+  '/gate/given',
   '/gate/health',
   '/gate/pause',
   '/',

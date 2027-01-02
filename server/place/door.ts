@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from 'bun'
-import { readPass } from '../../shared/account'
+import { readHeldPass } from '../gate/held-pass'
 import { SUPPORT_BOT_NAME } from '../../shared/home'
 import { cleanName, CODE_LENGTH, CODE_TTL, PROTOCOL, QR_TTL, type ClientMessage, type ServerMessage } from '../../shared/protocol'
 import { GUEST_AWAY_MS, stepIn } from '../../shared/roles'
@@ -134,7 +134,7 @@ export const openDoor = (place: Place) => {
     let account = false
     // A Rooftop account says who this is from any computer, and a pass that does not hold says nothing.
     // AI agent passes (`agent: true`) are strictly scoped to `/api/agent/*` and NEVER authenticate to places.
-    const rawSignedIn = await readPass(message.account, given.accountKey, ws.data.rp)
+    const rawSignedIn = await readHeldPass(message.account, given.accountKey, ws.data.rp, ws.data.line)
     // Gone while all this was read: nothing would ever say they left.
     if (ws.readyState !== WebSocket.OPEN || place.shutDown) return
     if (rawSignedIn && !rawSignedIn.agent && (rawSignedIn.act === 'forget' || given.isSidRevoked?.(rawSignedIn.account, rawSignedIn.sid))) {

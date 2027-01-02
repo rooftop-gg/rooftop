@@ -1,3 +1,4 @@
+import { LINE_HEADER } from '../../gate/gate'
 import { base64url } from '../keys'
 import { isTrustedProxyIp, trustedClientCountry, trustedClientIp } from '../request'
 import type { Listener, Live, Place, Session } from '../types'
@@ -27,7 +28,8 @@ export const openAnswer = (place: Place) => {
       const proto = rawProto === 'https' ? 'https' : 'http'
       const host = url.host
       const origin = host ? `${proto}://${host}` : url.origin
-      const session: Session = { at: live, nonce: base64url(crypto.getRandomValues(new Uint8Array(24))), id: null, sid: null, ...(ip ? { ip } : {}), ...(country ? { country } : {}), origin, metricUA: (request.headers.get('user-agent') ?? '').slice(0, 300), phone: /^Rooftop(?:Android|IOS)\//.test(request.headers.get('user-agent') ?? ''), key: null, rp: place.door.rpOf(url.hostname), enrol: '', upload: base64url(crypto.getRandomValues(new Uint8Array(24))), mails: 0, pass: '', tokens: 20, stamp: performance.now() }
+      const line = request.headers.get(LINE_HEADER)
+      const session: Session = { at: live, ...(line ? { line } : {}), nonce: base64url(crypto.getRandomValues(new Uint8Array(24))), id: null, sid: null, ...(ip ? { ip } : {}), ...(country ? { country } : {}), origin, metricUA: (request.headers.get('user-agent') ?? '').slice(0, 300), phone: /^Rooftop(?:Android|IOS)\//.test(request.headers.get('user-agent') ?? ''), key: null, rp: place.door.rpOf(url.hostname), enrol: '', upload: base64url(crypto.getRandomValues(new Uint8Array(24))), mails: 0, pass: '', tokens: 20, stamp: performance.now() }
       return bun.upgrade(request, { data: session }) ? undefined : new Response('WebSocket expected', { status: 426 })
     }
     // Incoming Discord- & GitHub-compatible webhooks (cryptographically token-authenticated, strictly rate-limited).

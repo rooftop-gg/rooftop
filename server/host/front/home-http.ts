@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { readForgetProof, readPass } from '../../../shared/account'
+import { LINE_HEADER } from '../../gate/gate'
 import { isTrustedProxyIp, trustedClientCountry, trustedClientIp } from '../../place/request'
 import type { Listener } from '../../place/types'
 import { forgetFeedback } from '../feedback'
@@ -95,6 +96,8 @@ export const openHomeHttp = (host: Host, hosted: Hosted | null) => {
       const proto = rawProto === 'https' ? 'https' : 'http'
       const origin = url.host ? `${proto}://${url.host}` : url.origin
       const sess = home.session()
+      const line = request.headers.get(LINE_HEADER)
+      if (line) sess.line = line
       if (ip) sess.ip = ip
       if (country) sess.country = country
       if (ua) sess.ua = ua

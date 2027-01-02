@@ -28,11 +28,19 @@ const SPREAD_MS = 400
 const STAYED_MS = 6000
 /** What a server says when it goes away, or what is left when it fell. Any other code is meant for the person. */
 const AWAY = new Set([1001, 1006, 1011, 1012])
+/** Carries a line's own number to the server, which asks back with it (`/gate/given`). Never taken from outside. */
+export const LINE_HEADER = 'x-rooftop-line'
+/** An app gives its pass when it comes in, friends' socket a newer one now and then. */
+const PASSES_MOST = 8
 /** The front's own, and what each connection makes anew. */
 const NOT_PASSED = /^(connection|upgrade|keep-alive|transfer-encoding|content-length|sec-websocket-.*)$/i
 
 type Raw = string | Uint8Array<ArrayBuffer>
 interface Line {
+  /** Known to the doorkeeper and the server behind it only. */
+  id: string
+  /** The account passes given on this line, and when each one first was. */
+  given: Map<string, number>
   url: string
   headers: Record<string, string>
   up: WebSocket | null
@@ -59,10 +67,15 @@ const kindOf = (raw: string): string => {
   try { return String((JSON.parse(raw) as { t?: unknown } | null)?.t ?? '') } catch { return '' }
 }
 
+const passIn = (raw: string): string | null => {
+  try { const said = JSON.parse(raw) as { account?: unknown; pass?: unknown } | null; const pass = said?.account ?? said?.pass; return typeof pass === 'string' && pass.length <= 2000 ? pass : null } catch { return null }
+}
+
 export function openGate(options: GateOptions) {
   const base = options.server.replace(/\/$/, '')
   const holdMs = options.holdMs ?? 25_000
   const lines = new Set<ServerWebSocket<Line>>()
+  const byId = new Map<string, Line>()
   let resumed = 0
   let dropped = 0
 
@@ -71,18 +84,19 @@ export function openGate(options: GateOptions) {
     if (line.over) return
     line.over = true
     lines.delete(ws)
+    byId.delete(line.id)
     const up = line.up
     line.up = null
     try { up?.close() } catch { /* already closed */ }
     try { ws.close(code, reason) } catch { /* already closed */ }
   }
-  const giveUp = (ws: ServerWebSocket<Line>): void => { dropped += 1; end(ws, 1012) }
+  const giveUp = (ws: ServerWebSocket<Line>, why: string): void => { dropped += 1; options.log?.(`a line was dropped: ${why}`); end(ws, 1012) }
 
   const hold = (ws: ServerWebSocket<Line>, raw: Raw): void => {
     const line = ws.data
     line.held.push(raw)
     line.bytes += raw.length
-    if (line.held.length > HELD_MOST || line.bytes > HELD_BYTES) giveUp(ws)
+    if (line.held.length > HELD_MOST || line.bytes > HELD_BYTES) giveUp(ws, 'too much was said meanwhile')
   }
   const letGo = (ws: ServerWebSocket<Line>): void => {
     const line = ws.data
@@ -105,7 +119,7 @@ export function openGate(options: GateOptions) {
   const comeBack = async (ws: ServerWebSocket<Line>): Promise<void> => {
     const line = ws.data
     while (!line.over) {
-      if (Date.now() - line.awaySince > holdMs) return giveUp(ws)
+      if (Date.now() - line.awaySince > holdMs) return giveUp(ws, 'no server came back')
       const there = await fetch(`${base}/api/info`, { headers: { host: line.headers.host ?? '' }, redirect: 'manual', signal: AbortSignal.timeout(3000) }).then((answer) => { void answer.body?.cancel(); return answer.status }, () => 0)
       // Deleted meanwhile: theirs to know, and the app asks by itself.
       if (there === 404 || there === 410) return end(ws, 1001)
@@ -138,8 +152,8 @@ export function openGate(options: GateOptions) {
       if (typeof data !== 'string') { ws.send(new Uint8Array(data as ArrayBuffer)); return }
       if (!line.welcomed || line.resuming) {
         const kind = kindOf(data)
-        // Its pass ran out while it was held: on a line of its own the app takes a new one, here it would read « refused ».
-        if (line.resuming && kind === 'refused') return giveUp(ws)
+        // Refused only because the server was replaced: on a line of its own the app asks again, here it would read « refused ».
+        if (line.resuming && kind === 'refused') return giveUp(ws, `refused, ${/"reason":"([a-z]+)"/.exec(data)?.[1] ?? 'no reason'}`)
         ws.send(data)
         if (kind !== 'welcome') return
         line.welcomed = true
@@ -155,6 +169,13 @@ export function openGate(options: GateOptions) {
     }
   }
 
+  /** When a line that came in was given this very pass, or null. */
+  const givenAt = async (request: Request): Promise<Response> => {
+    const asked = await request.json().catch(() => null) as { line?: unknown; pass?: unknown } | null
+    const line = byId.get(String(asked?.line ?? ''))
+    return Response.json({ at: (line?.welcomed && line.given.get(String(asked?.pass ?? ''))) || null })
+  }
+
   const server = Bun.serve<Line>({
     port: options.port,
     hostname: options.hostname ?? '127.0.0.1',
@@ -162,21 +183,31 @@ export function openGate(options: GateOptions) {
       const url = new URL(request.url)
       if (url.pathname === '/gate/health') return Response.json({ lines: lines.size, waiting: [...lines].filter((ws) => ws.data.resuming).length, resumed, dropped })
       if (url.pathname === '/gate/pause' && request.method === 'POST') return Response.json({ paused: pause() })
+      if (url.pathname === '/gate/given' && request.method === 'POST') return givenAt(request)
       if (url.pathname !== '/ws' && url.pathname !== '/api/home') return new Response('Not here', { status: 404 })
       const headers: Record<string, string> = {}
       request.headers.forEach((value, name) => { if (!NOT_PASSED.test(name)) headers[name] = value })
-      const line: Line = { url: `${base.replace(/^http/, 'ws')}${url.pathname}${url.search}`, headers, up: null, welcomed: false, reached: false, resuming: false, awaySince: 0, paused: false, hello: null, held: [], bytes: 0, over: false }
+      const id = crypto.randomUUID()
+      headers[LINE_HEADER] = id
+      const line: Line = { id, given: new Map(), url: `${base.replace(/^http/, 'ws')}${url.pathname}${url.search}`, headers, up: null, welcomed: false, reached: false, resuming: false, awaySince: 0, paused: false, hello: null, held: [], bytes: 0, over: false }
       return bun.upgrade(request, { data: line }) ? undefined : new Response('WebSocket expected', { status: 426 })
     },
     websocket: {
       maxPayloadLength: 1024 * 1024,
       idleTimeout: 120,
       perMessageDeflate: false,
-      open(ws) { lines.add(ws); connect(ws) },
+      open(ws) { lines.add(ws); byId.set(ws.data.id, ws.data); connect(ws) },
       message(ws, raw) {
         const line = ws.data
         const said: Raw = typeof raw === 'string' ? raw : new Uint8Array(raw)
         if (line.over) return
+        if (typeof said === 'string' && kindOf(said) === 'hello') {
+          const pass = passIn(said)
+          if (pass && !line.given.has(pass)) {
+            line.given.set(pass, Date.now())
+            if (line.given.size > PASSES_MOST) line.given.delete(line.given.keys().next().value!)
+          }
+        }
         const friends = line.url.includes('/api/home')
         if (friends && typeof said === 'string' && said.startsWith('{"t":"hello"')) line.hello = said
         if ((line.resuming || line.paused) && typeof said === 'string') {

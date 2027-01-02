@@ -13,7 +13,7 @@ const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2' }
 
 /** With `app`, the folder holding `app/`: the page is served here at /app/, on the service's own address, as the site serves it. */
-export async function startAccounts({ app, port = 0 } = {}) {
+export async function startAccounts({ app, port = 0, passSeconds = 300 } = {}) {
   const keys = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const { kty, crv, x, y } = await webcrypto.subtle.exportKey('jwk', keys.publicKey)
   const people = new Map()
@@ -134,7 +134,7 @@ export async function startAccounts({ app, port = 0 } = {}) {
       if (!who) return answer(401, { error: 'signed out' })
       if (!who.name) return answer(409, { error: 'no name yet' })
       const tok = tokenOf(request)
-      return answer(200, { token: await sign({ sub: who.id, name: who.name, sid: sidOf(tok), aud: String(body.aud).toLowerCase(), exp: Math.floor(Date.now() / 1000) + 300 }) })
+      return answer(200, { token: await sign({ sub: who.id, name: who.name, sid: sidOf(tok), aud: String(body.aud).toLowerCase(), exp: Math.floor(Date.now() / 1000) + passSeconds }) })
     }
     if (path === '/account/devices' && request.method === 'GET') {
       if (!who) return answer(401, { error: 'signed out' })

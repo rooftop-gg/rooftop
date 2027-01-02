@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
-import { openGate, tellGate } from './gate'
+import { LINE_HEADER, openGate, tellGate } from './gate'
+import { readHeldPass } from './held-pass'
 
 /** A server as the doorkeeper meets it: it asks to sign, says welcome, and repeats what it hears. */
 function serverOn(port: number, answer: (said: { t: string; n?: number }) => string | null = () => null, info = 200) {
@@ -94,7 +95,7 @@ test("friends' socket gives again the last pass it was given", async () => {
   expect(second.heard).toEqual(['open 203.0.113.9', '{"t":"hello","pass":"newer"}'])
 })
 
-test('refused once back (its pass ran out): the line closes, and the app never reads that it was refused', async () => {
+test('refused once back: the line closes, and the app never reads that it was refused', async () => {
   const { first, port } = setUp()
   const one = device(port)
   await one.gets('welcome')
@@ -156,4 +157,55 @@ test('what is kept for a server that is away has a limit, and someone leaving le
   for (let i = 0; i < 300; i++) much.say({ t: 'say', n: i })
   expect(await much.closed).toBe(1012)
   expect(gate.lines.size).toBe(0)
+})
+
+const part = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url')
+const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', keys.publicKey)
+const key = { kty: kty!, crv: crv!, x: x!, y: y! }
+async function passFor(seconds: number, sub = 'a-1'): Promise<string> {
+  const body = `${part({ alg: 'ES256' })}.${part({ sub, name: 'Ana', aud: 'localhost', exp: Date.now() / 1000 + seconds })}`
+  return `${body}.${Buffer.from(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, new TextEncoder().encode(body))).toString('base64url')}`
+}
+
+test('a pass that ran out on a line held all along is read as of when it was given, and nowhere else', async () => {
+  const lineOf: string[] = []
+  const server = Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    fetch(request, bun) { lineOf.push(request.headers.get(LINE_HEADER) ?? ''); return bun.upgrade(request, { data: undefined }) ? undefined : new Response('no') },
+    websocket: { message(ws, raw) { if (String(raw).includes('hello')) ws.send('{"t":"welcome"}') } },
+  })
+  ends.push(() => server.stop(true))
+  const gate = openGate({ server: `http://127.0.0.1:${server.port}`, port: 0 })
+  ends.push(() => gate.stop())
+  const at = `http://127.0.0.1:${gate.server.port}`
+  const enter = async (hello: object): Promise<{ ws: WebSocket; line: string }> => {
+    const ws = new WebSocket(`${at.replace('http', 'ws')}/ws`, { headers: { [LINE_HEADER]: 'mine' } } as unknown as string[])
+    await new Promise((done) => { ws.onopen = done })
+    ws.send(JSON.stringify(hello))
+    await new Promise((done) => { ws.onmessage = done })
+    return { ws, line: lineOf.at(-1)! }
+  }
+  const [short, other, stale] = [await passFor(0.4), await passFor(0.4, 'a-2'), await passFor(-1)]
+  const ana = await enter({ t: 'hello', account: short })
+  const late = await enter({ t: 'hello', account: stale })
+  expect(ana.line).not.toBe('mine')
+  await Bun.sleep(500)
+  const read = (pass: string, line: string | undefined, gateAt: string | undefined = at) => readHeldPass(pass, key, 'localhost', line, gateAt)
+  expect((await read(short, ana.line))?.account).toBe('a-1')
+  // Another's pass, one already run out when given, another line, no line, a made-up one, another place, a forged one.
+  expect(await read(other, ana.line)).toBeNull()
+  expect(await read(stale, late.line)).toBeNull()
+  expect(await read(short, late.line)).toBeNull()
+  expect(await read(short, undefined)).toBeNull()
+  expect(await read(short, 'mine')).toBeNull()
+  expect(await readHeldPass(short, key, 'elsewhere', ana.line, at)).toBeNull()
+  expect(await read(`${short.slice(0, -4)}AAAA`, ana.line)).toBeNull()
+  // The line gone, so is what it was worth.
+  ana.ws.close()
+  for (let i = 0; i < 100 && gate.lines.size > 1; i++) await Bun.sleep(10)
+  expect(await read(short, ana.line)).toBeNull()
+  // The doorkeeper away: refused, never let in.
+  await gate.stop()
+  expect(await read(short, late.line)).toBeNull()
 })

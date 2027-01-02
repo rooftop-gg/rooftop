@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun'
 import { readPass } from '../../shared/account'
+import { readHeldPass } from '../gate/held-pass'
 import { platformOf, platformFromUA } from '../counts/usage-metrics'
 import { isPresenceStatus, SUPPORT_BOT_ID, type DeviceHint, type Person } from '../../shared/home'
 import { DEFAULT_PROFILE_ID } from '../../shared/profiles'
@@ -39,7 +40,7 @@ export const openDoor = (home: Home) => {
     return false
   }
   async function hello(ws: ServerWebSocket<HomeSession>, pass: unknown, deviceHint?: DeviceHint, silent = false): Promise<void> {
-    const claim = await readPass(pass, accountKey, address || ws.data.audience || '')
+    const claim = await readHeldPass(pass, accountKey, address || ws.data.audience || '', ws.data.line)
     // Gone while its pass was read: nothing would ever say it left. Already in by another pass: that one is who it is.
     if (ws.readyState !== WebSocket.OPEN || home.shutDown) return
     if (ws.data.account) return refreshHello(ws, pass)

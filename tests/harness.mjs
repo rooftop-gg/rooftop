@@ -38,7 +38,7 @@ export async function startRooftop(opts = {}) {
   // Any test can be run behind the doorkeeper: ROOFTOP_TEST_GATE=1.
   if (process.env.ROOFTOP_TEST_GATE === '1') opts = { gate: true, ...opts }
   await turn([opts.sitePort, opts.port, opts.apart?.tcp])
-  const accounts = await startAccounts({ app: join(root, 'dist', 'web'), port: opts.sitePort ?? 0 })
+  const accounts = await startAccounts({ app: join(root, 'dist', 'web'), port: opts.sitePort ?? 0, passSeconds: opts.passSeconds })
   const work = mkdtempSync(join(tmpdir(), 'rooftop-test-'))
   const [port, mediaUdp, mediaTcp] = [opts.port ?? await freePort(), await freePort(), await freePort()]
   const home = join(work, 'server-home')

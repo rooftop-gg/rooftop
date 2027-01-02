@@ -4,7 +4,9 @@ import { startRooftop, until, wait } from './harness.mjs'
 import { allHear, caller, checks, enter, longestSilence } from './calls.mjs'
 
 const { check, finish } = checks()
-const r = await startRooftop({ apart: true, gate: !process.argv.includes('--without') })
+// People have been there for hours when an update comes: the pass they came in by ran out long ago.
+const PASS_SECONDS = 15
+const r = await startRooftop({ apart: true, passSeconds: PASS_SECONDS, gate: !process.argv.includes('--without') })
 try {
   const [ana, bob, cleo] = [await caller(r, 'Ana'), await caller(r, 'Bob'), await caller(r, 'Cleo')]
   const all = [ana, bob, cleo]
@@ -33,6 +35,7 @@ try {
   await wait(300)
   for (const one of all) await seenBy(one)
 
+  await wait(PASS_SECONDS * 1000 + 1500)
   for (const turn of [1, 2, 3]) {
     // Reactions are not said twice by the app as words are: one lost at the instant the server stops would stay lost.
     const marks = await inPage(bob, async ([id, turn]) => { const { net } = window.__rooftop; const first = `marks ${turn}`; net.say(id, first); for (let i = 0; i < 100 && !net.log(id).messages.some((m) => m.text === first && m.id > 0); i++) await new Promise((done) => setTimeout(done, 50)); return net.log(id).messages.find((m) => m.text === first).id }, [room, turn])

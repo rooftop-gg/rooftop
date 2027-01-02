@@ -42,6 +42,8 @@ import type { openSupport } from './support'
 /** One connection to home, and what is known of it. */
 export interface HomeSession {
   home: true
+  /** The doorkeeper's number for it, when one is in front (`readHeldPass`). */
+  line?: string
   account: string | null
   sid: string | null
   /** Background one-shot socket (e.g. notification quick-reply/mark-read): never flips offline presence to online. */

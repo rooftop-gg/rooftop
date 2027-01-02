@@ -640,6 +640,8 @@ export interface AgentWebhookSecretResult {
 export interface Session {
   /** The place this connection came to. */
   at: Live
+  /** The doorkeeper's number for it, when one is in front (`readHeldPass`). */
+  line?: string
   nonce: string
   id: string | null
   /** Public session id carried by the Rooftop account pass, for live multi-device revocation. */
