@@ -332,11 +332,12 @@ export const openDoor = (place: Place) => {
         // Match ONLY the ES256-verified @handle (never a free-form display name) to prevent shared-IP guest takeover.
         const lowerName = name.toLowerCase()
         for (const [otherId, otherSockets] of [...sockets.entries()]) {
-          if (otherId === id || store.accountOfMember(otherId) || store.emailOf(otherId) || store.passkeysOf(otherId).length > 0) continue
+          // The address first: it is at hand, and few share one. The rest is read from the disk, for everyone here.
+          if (otherId === id || ![...otherSockets].some((s) => s.data.ip === ws.data.ip)) continue
+          if (store.accountOfMember(otherId) || store.emailOf(otherId) || store.passkeysOf(otherId).length > 0) continue
           const otherRow = store.member(otherId)
           if (!otherRow || otherRow.left || otherRow.name.toLowerCase() !== lowerName) continue
-          const sameIp = [...otherSockets].some((s) => s.data.ip && s.data.ip === ws.data.ip)
-          if (sameIp) retireGuestGhost(otherId, false)
+          retireGuestGhost(otherId, false)
         }
       }
       // Sync member name from active profile display name (or verified @handle when home says display_name is null)
@@ -383,18 +384,17 @@ export const openDoor = (place: Place) => {
     const key = place.rights.mayInvite(id) ? invite() : ''
     const myAccount = store.accountOfMember(id)
     const isStaff = !!(myAccount && given.isStaff?.(myAccount))
-    const roleMap = store.allMemberRoles()
     const welcomeChannels = place.rooms.channelsFor(id)
     const welcomeCaps = place.rights.placeCaps(id)
     const canSeeBans = isStaff || welcomeCaps.banMembers || welcomeCaps.removeMembers || welcomeCaps.viewAuditLog
     const welcomeRows = canSeeBans ? [...store.activeMembers(), ...store.bannedMembers()] : store.activeMembers()
     place.page.welcomed()
-    tell(ws, { t: 'welcome', me: id, info: place.page.info(true), channels: welcomeChannels, categories: store.categories(), roles: store.roles(), members: welcomeRows.map((row) => place.members.memberOf(row, id, roleMap, isStaff)), emojis: store.customEmojis(), events: place.events.visibleEventsFor(id), upload: ws.data.upload, caps: welcomeCaps, ...(key ? { invite: key } : {}), ...(isStaff ? { staff: true as const } : {}) })
+    tell(ws, { t: 'welcome', me: id, info: place.page.info(true), channels: welcomeChannels, categories: store.categories(), roles: store.roles(), members: place.members.membersOf(welcomeRows, id, isStaff), emojis: store.customEmojis(), events: place.events.visibleEventsFor(id), upload: ws.data.upload, caps: welcomeCaps, ...(key ? { invite: key } : {}), ...(isStaff ? { staff: true as const } : {}) })
     tell(ws, accountOf(id))
     // Back in, one hears again where a mod cut one's mic or deafened them: the app holds it off from the start.
     for (const key of hushed) if (key.endsWith(`\n${id}`)) tell(ws, { t: 'room_muted', channel: key.slice(0, -id.length - 1) })
     for (const key of serverDeafened) if (key.endsWith(`\n${id}`)) tell(ws, { t: 'room_deafened', channel: key.slice(0, -id.length - 1) })
-    const initialReads = place.reads.readsOf(id)
+    const initialReads = place.reads.readsOf(id, welcomeChannels)
     tell(ws, { t: 'reads', reads: initialReads })
     // Replay recent deletions (last 24 h, bounded) for visible channels so clients reconnecting after a drop or
     // server restart (including older desktop versions <= 2308) immediately evict purged messages from memory/cache.

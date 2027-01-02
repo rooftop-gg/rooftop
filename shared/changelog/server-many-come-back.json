@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Quand beaucoup de monde revient en même temps sur un grand serveur, on y entre bien plus vite.",
+      "en": "When many people come back at once to a big server, getting in is much faster.",
+      "es": "Cuando mucha gente vuelve a la vez a un servidor grande, se entra mucho más rápido.",
+      "es-419": "Cuando mucha gente vuelve al mismo tiempo a un servidor grande, se entra mucho más rápido.",
+      "pt": "Quando muita gente volta ao mesmo tempo para um servidor grande, a entrada é bem mais rápida.",
+      "pt-PT": "Quando muita gente volta ao mesmo tempo a um servidor grande, a entrada é muito mais rápida.",
+      "de": "Wenn viele Leute gleichzeitig auf einen großen Server zurückkommen, ist man viel schneller wieder drin.",
+      "ja": "大きなサーバーに大勢が同時に戻ってきても、ずっと早く入れるようになりました。",
+      "zh-CN": "很多人同时回到大型服务器时，进入速度快了很多。",
+      "zh-TW": "很多人同時回到大型伺服器時，進入速度快了很多。",
+      "ar": "عندما يعود كثير من الناس في الوقت نفسه إلى خادم كبير، يصبح الدخول أسرع بكثير."
+    }
+  ]
+}

@@ -84,10 +84,10 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
     db, webhookKey, LEGACY_MODBOT_ID, readsPostJoinAt, settingRev, setting, setSetting,
   } = databasePart(dir)
   const {
-    member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed,
+    member, members, activeMembers, activeMarks, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed,
     handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy,
     setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail, memberOfAccount,
-    accountOfMember, tieAccount, accountNamed, hasAdmin, passkey, passkeysOf, addPasskey, usedPasskey,
+    accountOfMember, tieAccount, accountNamed, hasAdmin, adminAccounts, passkey, passkeysOf, addPasskey, usedPasskey,
     removePasskey, removePasskeysForSid, removeOtherPasskeys, deviceMember, localDeviceLink, isLocalLinkedDevice, linkDevice, removeDevice, removeDevicesForSid, removeOtherDevices,
   } = membersPart(db, { LEGACY_MODBOT_ID, setting, setSetting })
   const {
@@ -175,7 +175,7 @@ export function openStore(dir: string, { hub = false }: { hub?: boolean } = {}) 
   return {
     db,
     setting, setSetting, settingRev,
-    member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed, handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy, setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, hasAdmin,
+    member, members, activeMembers, activeMarks, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed, handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy, setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, hasAdmin, adminAccounts,
     roles, role, createRole, updateRole, deleteRole, reorderRoles, memberRoles, allMemberRoles, membersWithRole, setMemberRoles, channelOverrides, allChannelOverrides, setChannelOverride, clearChannelOverride,
     passkey, passkeysOf, addPasskey, usedPasskey, removePasskey, removePasskeysForSid, removeOtherPasskeys, deviceMember, localDeviceLink, isLocalLinkedDevice, linkDevice, removeDevice, removeDevicesForSid, removeOtherDevices,
     emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail,

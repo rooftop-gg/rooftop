@@ -143,6 +143,11 @@ export const openAccounts = (host: Host) => {
   const accountDisplayName: NonNullable<Given['accountDisplayName']> = {
     of: (account: string): string | null | undefined => host.home?.displayNameOf(account),
   }
+  /** Many accounts looked at in one go: what the front desk and the back office say of them is read once, not person by person. */
+  const accountsTogether = <T>(accounts: readonly string[], look: () => T): T => {
+    const withTeam = (): T => host.admin ? host.admin.teamTogether(look) : look()
+    return host.home ? host.home.peopleTogether(accounts, withTeam) : withTeam()
+  }
   const accountOnline = (account: string): boolean => host.home?.isOnline(account) ?? false
   const accountInvisible = (account: string): boolean => host.home?.isInvisible(account) ?? false
   const accountStatus = (account: string): 'away' | 'busy' | undefined => host.home?.shownStatus(account)
@@ -240,7 +245,7 @@ export const openAccounts = (host: Host) => {
   }
 
   return {
-    report, isNewReporter, reportMuted, reportWaitSeconds, reportSame, barred, accountAvatar, accountMoodHub, accountMoodRead, accountDisplayName, accountOnline, accountInvisible, accountStatus, accountClient, ownSound, roomBanned, hiddenFrom, seatIn, metricSeatIn,
+    report, isNewReporter, reportMuted, reportWaitSeconds, reportSame, barred, accountAvatar, accountMoodHub, accountMoodRead, accountDisplayName, accountsTogether, accountOnline, accountInvisible, accountStatus, accountClient, ownSound, roomBanned, hiddenFrom, seatIn, metricSeatIn,
     syncEarly26, onSignal, onProfile, onArrived, isStaff, isPlatformOwner, hasEarly26, hasO4bBadge, hasWerewolfBadge, inspectMember, rating, isSidRevoked,
     translateEnabled, safety,
   }

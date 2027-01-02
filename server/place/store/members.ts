@@ -25,6 +25,9 @@ export function membersPart(db: Database, { LEGACY_MODBOT_ID, setting, setSettin
   /** Active non-banned identified members — shares the exact canonical predicate with `memberCount()`. */
   const activeMembers = (): MemberRow[] =>
     (db.query(`SELECT ${COLUMNS} FROM members WHERE "left" = 0 AND banned = 0 AND ${IDENTIFIED_MEMBER_SQL} AND id != ? ORDER BY joined`).all(LEGACY_MODBOT_ID) as RawMember[]).map((row) => toMember(row)!)
+  /** The same people, with only what says who leads here: what listing the rooms needs of them. */
+  const activeMarks = (): { id: string; admin: boolean; mod: boolean }[] =>
+    (db.query(`SELECT id, admin, mod FROM members WHERE "left" = 0 AND banned = 0 AND ${IDENTIFIED_MEMBER_SQL} AND id != ? ORDER BY joined`).all(LEGACY_MODBOT_ID) as { id: string; admin: number; mod: number }[]).map((row) => ({ id: row.id, admin: row.admin === 1, mod: row.mod === 1 }))
   /** Banned identified members (sent only to staff and place moderators so the Bans panel keeps working). */
   const bannedMembers = (): MemberRow[] =>
     (db.query(`SELECT ${COLUMNS} FROM members WHERE "left" = 0 AND banned = 1 AND ${IDENTIFIED_MEMBER_SQL} AND id != ? ORDER BY joined`).all(LEGACY_MODBOT_ID) as RawMember[]).map((row) => toMember(row)!)
@@ -208,6 +211,9 @@ export function membersPart(db: Database, { LEGACY_MODBOT_ID, setting, setSettin
   const accountNamed = (name: string, except: string): boolean =>
     db.query('SELECT 1 FROM members WHERE account IS NOT NULL AND "left" = 0 AND (lower(name) = lower(?) OR lower(handle) = lower(?)) AND id <> ?').get(name, name, except) !== null
   const hasAdmin = (): boolean => !!db.query('SELECT 1 FROM members WHERE admin = 1 LIMIT 1').get()
+  /** The accounts of whoever is marked admin here (one person, as a rule). */
+  const adminAccounts = (): string[] =>
+    (db.query('SELECT account FROM members WHERE admin = 1 AND account IS NOT NULL').all() as { account: string }[]).map((row) => row.account)
 
   /**
    * An account: the passkeys that prove a member, and the devices let into it. A device is known
@@ -251,10 +257,10 @@ export function membersPart(db: Database, { LEGACY_MODBOT_ID, setting, setSettin
     else db.query('DELETE FROM devices WHERE member = ?').run(memberId)
   }
   return {
-    member, members, activeMembers, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed,
+    member, members, activeMembers, activeMarks, bannedMembers, memberCount, voiceRoomCount, admit, rename, setNamed, named, setLocalNamed, localNamed,
     handleExp, setHandleExp, setAvatar, setPersonaAvatar, setProfileMeta, setMood, setMod, setBanned, setBanNote, bannedBy,
     setLeft, makeAdmin, setAdmin, reconcileSingleOwner, transferOwnership, emailOf, emailSidOf, memberByEmail, setEmail, clearEmailForSid, clearOtherEmail, memberOfAccount,
-    accountOfMember, tieAccount, accountNamed, hasAdmin, passkey, passkeysOf, addPasskey, usedPasskey,
+    accountOfMember, tieAccount, accountNamed, hasAdmin, adminAccounts, passkey, passkeysOf, addPasskey, usedPasskey,
     removePasskey, removePasskeysForSid, removeOtherPasskeys, deviceMember, localDeviceLink, isLocalLinkedDevice, linkDevice, removeDevice, removeDevicesForSid, removeOtherDevices,
   }
 }

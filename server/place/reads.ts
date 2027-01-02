@@ -1,5 +1,5 @@
 import { tags } from '../../shared/mentions'
-import type { ChannelRead, ServerMessage } from '../../shared/protocol'
+import type { Channel, ChannelRead, ServerMessage } from '../../shared/protocol'
 import type { Place } from './types'
 
 /** How far each member has read, and telling their other devices. */
@@ -117,9 +117,10 @@ export const openReads = (place: Place) => {
     const tagged = countMentionsIn(memberId, channelId, after)
     return { channel: channelId, upTo, unread: after.length, tagged }
   }
-  const readsOf = (memberId: string): ChannelRead[] => {
+  /** `channels`: what `channelsFor` just gave for them, when it was. */
+  const readsOf = (memberId: string, channels: Channel[] = place.rooms.channelsFor(memberId)): ChannelRead[] => {
     const isHidden = hiddenAuthorTest(memberId)
-    return place.rooms.channelsFor(memberId).filter((one) => one.kind === 'text' && place.rights.mayIn(memberId, one.id)).map((one) => readOf(memberId, one.id, isHidden))
+    return channels.filter((one) => one.kind === 'text' && place.rights.mayIn(memberId, one.id)).map((one) => readOf(memberId, one.id, isHidden))
   }
   const readSyncTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const syncAccountReads = (memberId: string, reads?: ChannelRead[]): void => {
