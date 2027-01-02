@@ -4,13 +4,15 @@ import { onlyEmoji } from '../../runtime/emoji'
 import { textButton } from '../../buttons'
 import {
   type TranslateLang, normalizeTranslateLang, translateLangInfo, TRANSLATE_MAX_CHARS,
-  defaultTranslateTarget, shouldSkipAutoTranslate, TRANSLATE_BACKFILL_LIMIT,
+  defaultTranslateTarget, shouldSkipAutoTranslate,
   filterTranslateLangs, pushRecentTranslateLang,
 } from '../../../../shared/translate'
 import { lang } from '../../words'
 import { addresses, kept, make, net, rooftop } from '../core'
 import '../shell'
 import { type DraftPlace, sendDraft } from './draft-stay'
+import { latestToTranslate } from './translate-latest'
+import { pace } from '../paint-pace'
 import {
   closeMenu, composerFor, dmDockHolds, draftIn, frontTranslateAvailable, home, inviteScope, isEncryptedChannel, menu, paint,
   paintLines, putDraft, showNoticeToast, tr, whereKey, paintBars, writingIn,
@@ -118,11 +120,22 @@ const translatedRooms = new Set<string>(
 )
 let translateQuotaToastAt = 0
 let translationSession = 0
+/**
+ * A room translated as a whole changes line after line: what is asked, then each answer, is drawn together. Never on the
+ * spot either: it is asked for while the lines are being drawn, and each would draw them all again inside that drawing.
+ */
+const answers = pace()
+const paintAnswers = (): void => {
+  answers.started()
+  paintLines()
+  answers.ended()
+}
 /** The drafts being translated, one at most for each conversation: a second request takes the place of the first. */
 const draftTranslating = new Map<string, symbol>()
 
 export function resetTranslationSession(): void {
   translationSession++
+  answers.started()
   draftTranslating.clear()
   translatedMsgs.clear()
   translatingKeys.clear()
@@ -465,9 +478,11 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
   const base = (addresses.front || net.base || '').replace(/\/$/, '')
   if (!base) return
   const session = translationSession
+  // Asked by a press, it is drawn at once.
+  const draw = manual ? paintLines : (): void => answers.soon(paintAnswers)
   translatingKeys.add(key)
   translateState.translateUiRev += 1
-  paintLines()
+  draw()
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     try {
@@ -536,7 +551,7 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
     if (session === translationSession) {
       translatingKeys.delete(key)
       translateState.translateUiRev += 1
-      paintLines()
+      draw()
     }
   }
 }
@@ -544,17 +559,15 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
 export function autoTranslateVisible(scope: string, list: readonly Message[], myId: string): void {
   if (!translateAvailable() || !scope || !isRoomTranslateOn(scope)) return
   const targetLang = translateTargetLang()
-  const candidates: Message[] = []
-  for (let i = list.length - 1; i >= 0 && candidates.length < TRANSLATE_BACKFILL_LIMIT; i -= 1) {
-    const m = list[i]!
-    if (m.id <= 0 || m.wizz || m.sound || m.event || m.author === myId) continue
-    const clean = extractInvites(m.text, inviteScope()).text.trim()
-    if (!clean || gifIn(m.text) || onlyEmoji(m.text) || shouldSkipAutoTranslate(clean)) continue
+  const wordsOf = (m: Message): string => extractInvites(m.text, inviteScope()).text.trim()
+  const candidates = latestToTranslate(list, (m) => {
+    if (m.id <= 0 || m.wizz || m.sound || m.event || m.author === myId) return false
+    const clean = wordsOf(m)
+    return !!clean && !gifIn(m.text) && !onlyEmoji(m.text) && !shouldSkipAutoTranslate(clean)
+  }, (m) => {
     const key = msgTranslateKey(scope, m.id, targetLang)
-    const cached = translatedMsgs.get(key)
-    if ((cached && cached.sourceText === clean) || translatingKeys.has(key)) continue
-    candidates.push(m)
-  }
+    return translatingKeys.has(key) || translatedMsgs.get(key)?.sourceText === wordsOf(m)
+  })
   for (const m of candidates) void requestTranslateMessage(scope, m.id, m.text, false)
 }
 

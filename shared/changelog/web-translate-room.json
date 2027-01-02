@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur le web, traduire un salon ne bloque plus la page, et ne traduit que les 20 derniers messages.",
+      "en": "On the web, translating a room no longer freezes the page, and only translates the last 20 messages.",
+      "es": "En la web, traducir una sala ya no bloquea la página y solo traduce los últimos 20 mensajes.",
+      "es-419": "En la web, traducir una sala ya no congela la página y solo traduce los últimos 20 mensajes.",
+      "pt": "Na web, traduzir uma sala não trava mais a página e só traduz as últimas 20 mensagens.",
+      "pt-PT": "Na web, traduzir uma sala já não bloqueia a página e só traduz as últimas 20 mensagens.",
+      "de": "Im Web friert die Seite beim Übersetzen eines Raums nicht mehr ein und übersetzt nur die letzten 20 Nachrichten.",
+      "ja": "Web版で、ルームを翻訳してもページが固まらなくなりました。翻訳されるのは最新の20件だけです。",
+      "zh-CN": "在网页版中，翻译房间不再卡住页面，并且只翻译最近 20 条消息。",
+      "zh-TW": "在網頁版中，翻譯頻道不再卡住頁面，並且只翻譯最近 20 則訊息。",
+      "ar": "على الويب، ترجمة غرفة لم تعد تجمّد الصفحة، وتترجم آخر 20 رسالة فقط."
+    }
+  ]
+}
