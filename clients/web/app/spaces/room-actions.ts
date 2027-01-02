@@ -238,12 +238,26 @@ export function warn(button: HTMLButtonElement): HTMLButtonElement {
   button.classList.add('warn')
   return button
 }
-/** What destroys something: it asks once more, on the spot. */
-export function sureAct(label: string, run: () => void): HTMLButtonElement {
+/** The last "Sure?" asked by a button that names what it ends, and when. */
+let asking: { what: string; at: number } | null = null
+/** How long a "Sure?" is carried over to the button that takes its place: the time to read it and answer. */
+const ASKING_MS = 10_000
+/** A button asks "Sure?" about `what`, or nothing is asked any more. */
+export const asksSure = (what?: string): void => { asking = what ? { what, at: Date.now() } : null }
+/** Whether that question was just asked, by a button the page has drawn again since. */
+export const stillAsks = (what?: string): boolean => !!what && asking?.what === what && Date.now() - asking.at < ASKING_MS
+/**
+ * What destroys something: it asks once more, on the spot. `what` names what it ends, where the page may be drawn again
+ * between the two clicks (a friend's news is enough): the new button goes on asking, for that same thing alone.
+ */
+export function sureAct(label: string, run: () => void, what?: string): HTMLButtonElement {
+  const ask = (): void => { button.classList.add('sure'); button.textContent = t.sure }
   const button = act(label, false, () => {
-    if (!button.classList.contains('sure')) { button.classList.add('sure'); button.textContent = t.sure; return }
+    if (!button.classList.contains('sure')) { ask(); asksSure(what); return }
+    asksSure()
     run()
   })
+  if (stillAsks(what)) ask()
   button.classList.add('danger', 'b-danger'); button.classList.remove('b-soft')
   return button
 }

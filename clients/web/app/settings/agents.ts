@@ -7,8 +7,8 @@ import { t, tr } from '../../words'
 import { addresses, make, rooftop } from '../core'
 import '../shell'
 import {
-  deviceRenameButton, deviceRenameForm, devicesRefreshButton, clearPairReview, deviceAgo, devicesLoaded, devicesLoading, deviceTitle, home, mergedDevices,
-  pairCode, pairLoading, refreshDevices, setRow, settingsControlsState, showNoticeToast, switchRow,
+  asksSure, deviceRenameButton, deviceRenameForm, devicesRefreshButton, clearPairReview, deviceAgo, devicesLoaded, devicesLoading, deviceTitle, home, mergedDevices,
+  pairCode, pairLoading, refreshDevices, setRow, settingsControlsState, showNoticeToast, stillAsks, switchRow,
 } from '../index'
 
 /** What other parts of the app change here: one object, since a module's own variables can't be assigned from outside. */
@@ -400,13 +400,14 @@ export function agentCards(again: () => void): HTMLElement[] {
       if (settingsControlsState.deviceEditingId !== dev.id) {
         acts.append(deviceRenameButton(dev, again))
       }
+      const ask = (): void => {
+        kickBtn.classList.add('sure', 'b-danger')
+        kickBtn.classList.remove('b-soft', 'warn')
+        kickBtn.textContent = t.sure
+      }
       const kickBtn = textButton('b b-soft b-sm warn', t.agentRevoke, async () => {
-        if (!kickBtn.classList.contains('sure')) {
-          kickBtn.classList.add('sure', 'b-danger')
-          kickBtn.classList.remove('b-soft', 'warn')
-          kickBtn.textContent = t.sure
-          return
-        }
+        if (!kickBtn.classList.contains('sure')) { ask(); asksSure(`device ${dev.id}`); return }
+        asksSure()
         if (settingsControlsState.deviceBusyId) return
         settingsControlsState.deviceBusyId = dev.id
         again()
@@ -418,6 +419,7 @@ export function agentCards(again: () => void): HTMLElement[] {
         showNoticeToast(t.agentRevokedDone)
         again()
       })
+      if (stillAsks(`device ${dev.id}`)) ask()
       if (settingsControlsState.deviceBusyId === dev.id) kickBtn.disabled = true
       acts.append(kickBtn)
 

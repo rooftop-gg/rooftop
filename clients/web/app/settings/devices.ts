@@ -184,7 +184,7 @@ export function devicesCard(again: () => void): HTMLElement {
       sound('tick')
       showNoticeToast(t.devicesRevokedAllDone)
       again()
-    }))
+    }, 'devices'))
     allBtn.classList.add('b-sm', 'dev-others')
     if (settingsControlsState.deviceBusyAll) allBtn.disabled = true
     acts.append(allBtn)
@@ -240,7 +240,7 @@ export function devicesCard(again: () => void): HTMLElement {
         sound('tick')
         showNoticeToast(t.devicesRevokedDone)
         again()
-      })
+      }, `device ${dev.id}`)
       kickBtn.classList.add('b-sm')
       if (settingsControlsState.deviceBusyId === dev.id) kickBtn.disabled = true
       acts.append(kickBtn)
