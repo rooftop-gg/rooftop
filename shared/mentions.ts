@@ -67,6 +67,13 @@ export function tagsIn(text: string, names: readonly string[]): Tag[] {
 /** Whether a text tags this member (by canonical name, active alt alias, `@here`, or `@everyone`). */
 export function tags(text: string, name: string | undefined, names: readonly string[], opts?: PingOptions): boolean {
   if (!text.includes('@')) return false
+  const extraNames = opts?.aliases?.length ? [...names, ...opts.aliases] : names
+  return tagsMember(tagsIn(text, extraNames), name, opts)
+}
+
+/** The same, of tags already found with everyone's names, aliases included: a text is read once for many members. */
+export function tagsMember(found: readonly Tag[], name: string | undefined, opts?: PingOptions): boolean {
+  if (!found.length) return false
   const myNeedles = new Set<string>()
   if (name?.trim()) myNeedles.add(fold(name.trim()))
   if (opts?.aliases) {
@@ -76,8 +83,7 @@ export function tags(text: string, name: string | undefined, names: readonly str
   }
   const allowHere = opts?.allowHere ?? true
   const allowEveryone = opts?.allowEveryone ?? true
-  const extraNames = opts?.aliases?.length ? [...names, ...opts.aliases] : names
-  return tagsIn(text, extraNames).some((tag) => {
+  return found.some((tag) => {
     if (tag.kind === 'here') return allowHere
     if (tag.kind === 'everyone') return allowEveryone
     return myNeedles.has(fold(tag.name))

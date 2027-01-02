@@ -1,4 +1,4 @@
-import { pings, tags, tagsIn } from '../../shared/mentions'
+import { tagsIn, tagsMember } from '../../shared/mentions'
 import { isImageType, type Message } from '../../shared/protocol'
 import { placeStaff, SYSTEM_ROLE_IDS } from '../../shared/roles'
 import { fromMachine, webhookEmbedSummary } from '../../shared/webhooks'
@@ -152,9 +152,12 @@ export const openNotify = (place: Place) => {
       for (const ws of set) if (ws.data.viewing !== false) return true
       return false
     }
+    // Read once: every alias is among the names, so the text holds the same tags whoever they are looked up for.
+    const found = tagsIn(said.text, names)
+    const mayRead = place.rights.readersOf(said.channel, store.allMemberRoles())
     for (const row of everyone) {
       if (!staffBroadcast && told >= maxTagged) break
-      if (row.id === said.author || !place.rights.mayIn(row.id, said.channel)) continue
+      if (row.id === said.author || !mayRead(row)) continue
       if (joinedSet && !joinedSet.has(row.id) && row.id !== answered) continue
       const isOnline = sockets.has(row.id)
       const isRoomActive = recentWriters.has(row.id)
@@ -164,8 +167,9 @@ export const openNotify = (place: Place) => {
       const allowHere = !said.webhook && (staffBroadcast === 'here' ? isOnline : (given.open ? (isOnline && isRoomActive) : isOnline))
       const allowEveryone = !said.webhook && (staffBroadcast === 'everyone' ? true : (given.open ? isRoomActive : true))
       const aliases = recentAliases.has(row.id) ? [...recentAliases.get(row.id)!] : undefined
-      if (!pings(said, row.id, row.name, names, { aliases, allowHere, allowEveryone })) continue
-      const account = store.accountOfMember(row.id)
+      const tagged = tagsMember(found, row.name, { aliases, allowHere, allowEveryone })
+      if (!tagged && (said.quiet || said.reply?.author !== row.id)) continue
+      const account = row.account
       if (!account) continue
       if (fromAccount && given.hiddenFrom?.(fromAccount, account)) continue
       told += 1
@@ -182,7 +186,7 @@ export const openNotify = (place: Place) => {
           from: senderName,
           fromAccount,
           text: said.text.slice(0, 180),
-          ...(row.id === answered && !tags(said.text, row.name, names, { aliases, allowHere, allowEveryone }) ? { reply: true as const } : {}),
+          ...(row.id === answered && !tagged ? { reply: true as const } : {}),
           ...(isViewing(row.id) ? { present: true as const } : {}),
         },
       })
@@ -205,9 +209,10 @@ export const openNotify = (place: Place) => {
       for (const ws of set) if (ws.data.viewing !== false) return true
       return false
     }
+    const mayRead = place.rights.readersOf(said.channel, store.allMemberRoles())
     for (const row of store.members()) {
-      if (row.banned || row.left || row.id === said.author || !place.rights.mayIn(row.id, said.channel)) continue
-      const account = store.accountOfMember(row.id)
+      if (row.banned || row.left || row.id === said.author || !mayRead(row)) continue
+      const account = row.account
       if (!account || alreadyTagged.has(account)) continue
       if (fromAccount && given.hiddenFrom?.(fromAccount, account)) continue
       accounts.push(account)

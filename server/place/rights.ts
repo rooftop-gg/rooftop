@@ -127,6 +127,20 @@ export const openRights = (place: Place) => {
     return !room || enters(room, place.members.roleOf(memberId))
   }
   /**
+   * `mayIn` for many members in one go (everyone a message reaches): the room, its roles and its boxes are read once,
+   * not once per member. What was read lasts as long as the function it gives: ask for a new one at each message.
+   * `roleMap`, when every member is asked about, saves one more question for each; for the few connected it would read
+   * more than it saves. `platformOwner` is left out: `seesRoom` never counts it.
+   */
+  const readersOf = (channelId: string, roleMap?: ReadonlyMap<string, string[]>): ((row: MemberRow | null) => boolean) => {
+    const room = store.channel(channelId)
+    if (!room) return () => true
+    const roles = store.roles()
+    const overrides = store.channelOverrides(room.id)
+    const roleIdsOf = (id: string): string[] => roleMap ? roleMap.get(id) ?? [] : store.memberRoles(id)
+    return (row) => !!row && seesRoom({ ...row, roleIds: roleIdsOf(row.id) }, room, roles, overrides)
+  }
+  /**
    * Whoever leads a room and sees into it: the place's staff lead the rooms people made (`stepIn`) but a locked one
    * stays closed to them, its reports, log and settings included; its maker and their mods always.
    */
@@ -202,7 +216,7 @@ export const openRights = (place: Place) => {
   const seenAlikeRoom = (room: Channel): boolean => seenAlike(room, store.channelOverrides(room.id))
 
   return {
-    placeCaps, channelCaps, canEditChannelImage, broadcastCaps, enters, sameName, roomOf, keptOut, mayIn, leadsHere,
+    placeCaps, channelCaps, canEditChannelImage, broadcastCaps, enters, sameName, roomOf, keptOut, mayIn, readersOf, leadsHere,
     mayWrite, writesIn, changed, setWho, maySpeak, mayStream, openToAllRoom, seenAlikeRoom, canReadServerAudit,
     serverAuditFor, mayInvite,
   }
