@@ -4,6 +4,7 @@ import { cleanMessagePersona, isPresetAvatar } from '../../shared/profiles'
 import { cleanMessageText, cleanName, FILES_MAX, isImageType, isSpoilerFileName, isVideoType, MESSAGE_MAX, type FileRef, type Message, type ServerMessage } from '../../shared/protocol'
 import { canIn, PERM, SYSTEM_ROLE_IDS } from '../../shared/roles'
 import { foldWord, parseSearchTerms, searchAsks, type SearchSort } from '../../shared/search'
+import { sayMany } from './say-many'
 import type { AgentChannelHit, AgentChannelNote, AgentChannelSummary, Live, Place } from './types'
 
 /** What the front desk and whoever runs the server change here for one account. */
@@ -139,7 +140,7 @@ export const accountsOf = (place: Place) => {
       place.e2ee.clearOwner(found.id)
       place.members.announce(found.id)
       const { said, removed } = store.forgetMember(found.id)
-      for (const one of said) everyone({ t: 'unsaid', channel: one.channel, message: one.id })
+      void sayMany([...sockets.values()].flatMap((theirs) => [...theirs]), said.map((one) => ({ t: 'unsaid', channel: one.channel, message: one.id })))
       for (const item of removed) if (/^[0-9a-f]{32}$/.test(item.id)) void given.blob.remove(given.blobNamespace, item, join(filesDir, item.id))
     },
     purgeAccountKeepMessages(account) {
