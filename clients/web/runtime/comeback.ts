@@ -29,3 +29,25 @@ export function whenBack(base: string, tries: { count: number }, back: () => voi
   later()
   return () => { stopped = true; clearTimeout(timer) }
 }
+
+/** How long a line may take to open, as on the desktop (`connect_ws` in rooftop-net). */
+export const OPENS_WITHIN = 15_000
+/** How many of our lines opened, to any server. */
+let opened = 0
+/**
+ * Calls `lost` when a line does not open. A network that swallows the request (Wi-Fi left for 4G, a tunnel) never says
+ * no: Chromium and WebKit still waited a minute later, and nothing else was tried meanwhile. Browsers open the lines to
+ * one address one after the other: as long as others of ours open, this one may only be in the queue, and keeps waiting.
+ */
+export function opensInTime(ws: WebSocket, lost: () => void): void {
+  if (ws.readyState !== 0) return
+  ws.addEventListener('open', () => { opened += 1 })
+  const wait = (before: number): void => {
+    setTimeout(() => {
+      if (ws.readyState !== 0) return
+      if (opened === before) lost()
+      else wait(opened)
+    }, OPENS_WITHIN)
+  }
+  wait(opened)
+}
