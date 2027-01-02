@@ -1,3 +1,4 @@
+import { seatLost } from '../host/cut-watch'
 import { cleanAfkTimeoutSecs, isAfkChannel, mayTalk, watchPositionMs, type Channel, type Refusal, type VoiceState } from '../../shared/protocol'
 import { cleanLayers } from '../../shared/screen-quality'
 import type { Place } from './types'
@@ -147,6 +148,7 @@ export const openVoice = (place: Place) => {
     const timer = setTimeout(() => {
       pendingLeave.delete(id)
       if (place.shutDown || holders.has(id) || voices.get(id)?.channel !== channelId) return
+      seatLost(store.accountOfMember(id) ?? null)
       voices.delete(id)
       place.mls.seatLeft(channelId, id)
       place.watch.clearStreamPreview(channelId, id)

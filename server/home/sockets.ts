@@ -1,4 +1,5 @@
 import type { ServerWebSocket } from 'bun'
+import { deviceOut, seatLost } from '../host/cut-watch'
 import type { PresenceStatus } from '../../shared/home'
 import { PRESENCE_SNAPSHOT_KEY, PRESENCE_SNAPSHOT_MAX } from './keys'
 import type { Home, HomeSession } from './types'
@@ -22,7 +23,7 @@ export const socketsOf = (home: Home) => {
       if (key && me && seat?.ws === ws && !home.shutDown) {
         seat.ws = null
         home.call.suspendSeat(key, me)
-        seat.left = setTimeout(() => home.call.unseat(key, me), SEAT_HELD)
+        seat.left = setTimeout(() => { seatLost(me); home.call.unseat(key, me) }, SEAT_HELD)
       }
       const mine = me ? sockets.get(me) : undefined
       if (!me || !mine) return
@@ -31,6 +32,7 @@ export const socketsOf = (home: Home) => {
       if (!mine.size) sockets.delete(me)
       // Background one-shot sockets (e.g. push quick-reply/mark-read) never alter presence or schedule offline grace.
       if (ws.data.silent) return
+      if (!home.shutDown) deviceOut({ account: me, sid: ws.data.sid })
       // A computer gone: what it held for the phone is weighed again without it.
       if (ws.data.desk) home.push.reweighHeld(me)
       if (home.presence.hasPresenceSocket(me)) {

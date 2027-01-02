@@ -1,3 +1,4 @@
+import { messageRefused } from '../host/cut-watch'
 import { cleanNonce, type ClientMessage } from '../../shared/protocol'
 import { serverError } from '../services/zenhook'
 import { openReceive } from './messages/receive'
@@ -18,6 +19,7 @@ export const socketsOf = (place: Place) => {
       if (!message || typeof message.t !== 'string') return
       if (!place.door.allowed(ws.data)) {
         // A message refused for going too fast says which one, so it is « not sent » at once, not after the wait.
+        if (message.t === 'say') messageRefused(ws.data.id ? store.accountOfMember(ws.data.id) ?? null : null)
         const nonce = message.t === 'say' ? cleanNonce(message.nonce) : undefined
         return tell(ws, { t: 'error', code: 'slow_down', ...(nonce ? { nonce } : {}) })
       }

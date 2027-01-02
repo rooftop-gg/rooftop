@@ -9,6 +9,7 @@ import { openInternal } from '../counts/internal'
 import { openSteps } from '../counts/steps'
 import { openUsage } from '../counts/usage'
 import { openBlobStore } from '../files/blob'
+import { startCutWatch, stopCutWatch } from './cut-watch'
 import { checkScanAtStart, stopScanWatch } from '../files/scan-watch'
 import { newKey } from '../place/keys'
 import { openStore, seedLang } from '../place/store'
@@ -288,6 +289,7 @@ export function start(options: Options = {}) {
   const nodeMetrics = host.nodeMetrics = openNodeMetrics(host)
   const { server, secure } = listen(host, port)
   void checkScanAtStart(dataDir)
+  startCutWatch(dataDir)
 
   const address = process.env.ROOFTOP_URL?.replace(/\/$/, '') ?? `${secure ? 'https' : 'http'}://localhost:${server.port}`
   let pendingAdminKey = ''
@@ -347,6 +349,7 @@ export function start(options: Options = {}) {
       // cut. Refused, they are kept waiting by the proxy, or try again, and the next server is the one that answers.
       void server.stop()
       stopScanWatch()
+      stopCutWatch()
       clearInterval(numbers.lagging)
       nodeMetrics.stop()
       if (daily) clearInterval(daily)

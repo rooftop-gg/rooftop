@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import { createHash } from 'node:crypto'
 import { isIPv6 } from 'node:net'
 
@@ -327,6 +328,28 @@ export const callsStopped = (said: string): void => {
       process.env.ZENHOOK_ERRORS_URL,
     )
   }
+}
+
+/** What `host/cut-watch.ts` watches, and how it is said. « outage » and « back online » on the same words: one closes the other. */
+export type Incident = 'server' | 'connections' | 'frozen' | 'calls' | 'messages' | 'doorkeeper'
+const INCIDENTS: Record<Incident, { title: string; emoji: string; level: 'error' | 'warning'; cost: (count: number) => string }> = {
+  server: { title: 'Rooftop · Server', emoji: '🔴', level: 'error', cost: () => 'The server stopped without being asked, and started again' },
+  connections: { title: 'Rooftop · Connections', emoji: '✂️', level: 'error', cost: (count) => `${count} connections were cut` },
+  frozen: { title: 'Rooftop · Frozen connections', emoji: '🧊', level: 'error', cost: (count) => `${count} ${count === 1 ? 'app looks' : 'apps look'} connected and receive nothing` },
+  calls: { title: 'Rooftop · Calls', emoji: '🔇', level: 'error', cost: (count) => `${count} people lost their call, with their app still connected` },
+  messages: { title: 'Rooftop · Messages', emoji: '✉️', level: 'warning', cost: (count) => `${count} people had messages refused for coming too fast` },
+  doorkeeper: { title: 'Rooftop · Doorkeeper', emoji: '🚪', level: 'warning', cost: () => 'Nobody is cut yet, but the next update would cut everyone' },
+}
+const cutUrl = (): string | undefined => process.env.ZENHOOK_ERRORS_URL || process.env.ZENHOOK_URL
+
+export const incidentSaid = (kind: Incident, info: { since: number; count: number; cause: string }): void => {
+  const { title, emoji, level, cost } = INCIDENTS[kind]
+  void send({ title: `${title} outage`, emoji, level, collapseKey: `cut:${kind}:${hostname()}`, message: `${cost(info.count)}. ${info.cause}`, fields: { Product: 'Rooftop', Host: hostname(), Cause: info.cause, Since: `${new Date(info.since).toISOString().slice(0, 16).replace('T', ' ')} UTC` }, linkUrl: nodesLinkUrl(), linkText: 'Nodes' }, cutUrl())
+}
+export const incidentOver = (kind: Incident, info: { since: number; last: number; count: number }): void => {
+  const { title, cost } = INCIDENTS[kind]
+  const minutes = Math.round((info.last - info.since) / 60_000)
+  void send({ title: `${title} back online`, emoji: '🟢', level: 'success', collapseKey: `cut:${kind}:${hostname()}`, message: kind === 'server' || kind === 'doorkeeper' ? 'Over, nothing more for two minutes.' : `Over, nothing more for two minutes. In all: ${cost(info.count)}.`, fields: { Product: 'Rooftop', Host: hostname(), Lasted: minutes < 1 ? 'under a minute' : `${minutes} min` } }, cutUrl())
 }
 
 /** A phone could not be reached, for another reason than the app having left it. */

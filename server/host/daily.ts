@@ -1,4 +1,5 @@
 import { dayNumbers } from '../services/zenhook'
+import { cutsOf } from './cut-watch'
 import type { Host } from './types'
 
 /** The numbers of the day before, said once each morning (UTC), and a warning when nobody came at all. */
@@ -20,6 +21,7 @@ export const openDaily = (host: Host) => {
     const voicers = voiceDay?.voicers ?? 0
     const voiceRooms = voiceDay?.rooms ?? 0
     const rustLabel = fleet && fleet.total > 0 ? `${fleet.pct}% (${fleet.rust}/${fleet.total})` : 'n/a'
+    const cuts = cutsOf(date)
     const anomaly = dau === 0 && wau > 0
     const summary = anomaly
       ? `Anomaly: 0 active accounts yesterday (WAU ${wau}, MAU ${mau}) · ${voiceMin} voice min · ${placeNums.created} places.`
@@ -39,6 +41,7 @@ export const openDaily = (host: Host) => {
         'first call': placeNums.call,
         friendships: eng?.friendships ?? 0,
         'rust fleet': rustLabel,
+        ...(cuts ? { 'server restarts': cuts.crashes ? `${cuts.restarts} (${cuts.crashes} not asked)` : cuts.restarts, 'connections held': cuts.held, 'connections cut': cuts.cut } : {}),
       },
       anomaly ? 'warning' : 'info',
     )

@@ -1,3 +1,4 @@
+import { seatLost } from '../host/cut-watch'
 import { createHash } from 'node:crypto'
 import type { ServerWebSocket } from 'bun'
 import { isGroupId, SUPPORT_BOT_ID, type HomeClient, type InCall } from '../../shared/home'
@@ -305,7 +306,7 @@ export const openCalls = (home: Home) => {
           if (!account || !validMembers.has(account) || !home.people.row(account) || home.given.barred?.(account)) continue
           const state = cleanRestoredInCall(account, one.state)
           if (!state) continue
-          const left = setTimeout(() => unseat(key, account), remaining)
+          const left = setTimeout(() => { seatLost(account); unseat(key, account) }, remaining)
           left.unref?.()
           restoredSeats.set(account, { ws: null, state, left })
         }
