@@ -21,7 +21,7 @@ Offline never becomes « not sent »: it is nobody's failure, and it leaves when
 - **Asked again**: no answer, 408, 429, 5xx, and 401 with a new ticket. Never a file refused for what it is (400, 413, 415, 422).
 - **When**: 2 s, 4 s, 8 s… 60 s at most, each wait drawn between half and all of it, so that everyone does not come back at once. At once when the connection returns, when the app comes back to the front, or on a tap.
 - **« Not sent » still leaves by itself** when the service is back. After 24 h it waits for a tap: nobody wants yesterday's message to go alone.
-- **Kept on the device** with its files until the server has written it: a reload, a restart or a crash loses nothing. What was sealed for an encrypted conversation, or would be, is never on the disk in clear. Signing out erases it, and another account never sends it.
+- **Kept on the device** with its files until the server has written it: a reload, a restart or a crash loses nothing. What was sealed for an encrypted conversation, or would be, is never on the disk in clear. Signing out erases it, and another account never sends it. The web writes and reads each file 8 MB at a time, the message last: what was cut halfway is erased, never sent.
 - **Once**: the nonce is made with the message and never changes. Files already on the server are not sent again, unless it no longer knows them.
 - **Order**: messages with files of one conversation leave in the order they were written; one refused, not sent or stuck for more than 10 s does not hold the next ones. A text alone never waits for a file: a long video must not hold the conversation. Texts keep their order among themselves.
 - **Fail closed**: a file nobody could check never goes through.

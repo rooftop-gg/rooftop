@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Sur le web, envoyer un très gros fichier ne fige plus la page et ne remplit plus la mémoire.",
+      "en": "On the web, sending a very big file no longer freezes the page or fills up the memory.",
+      "es": "En la web, enviar un archivo muy grande ya no congela la página ni llena la memoria.",
+      "es-419": "En la web, enviar un archivo muy grande ya no congela la página ni llena la memoria.",
+      "pt": "Na web, enviar um arquivo muito grande não trava mais a página nem enche a memória.",
+      "pt-PT": "Na web, enviar um ficheiro muito grande já não bloqueia a página nem enche a memória.",
+      "de": "Im Web friert die Seite beim Senden sehr großer Dateien nicht mehr ein und der Speicher läuft nicht mehr voll.",
+      "ja": "Web版で、とても大きなファイルを送っても、ページが固まったりメモリを使い切ったりしなくなりました。",
+      "zh-CN": "在网页版中，发送很大的文件时，页面不再卡住，也不会占满内存。",
+      "zh-TW": "在網頁版中，傳送很大的檔案時，頁面不再卡住，也不會佔滿記憶體。",
+      "ar": "على الويب، إرسال ملف كبير جدًا لم يعد يجمّد الصفحة ولا يملأ الذاكرة."
+    }
+  ]
+}
