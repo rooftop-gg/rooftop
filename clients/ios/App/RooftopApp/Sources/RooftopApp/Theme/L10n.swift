@@ -1161,6 +1161,10 @@ public struct L10n: Sendable {
     public var privacy: String {
         pick(fr: "Confidentialité", en: "Privacy", es: "Privacidad", de: "Datenschutz", pt: "Privacidade", ja: "プライバシー", zh: "隐私", zhTw: "隱私", ar: "الخصوصية")
     }
+    public var feedbackQueued: String {
+        pick(fr: "Avis enregistré. Envoi à la reconnexion.", en: "Feedback saved. It will be sent when you reconnect.", es: "Comentario guardado. Se enviará al recuperar la conexión.", de: "Feedback gespeichert. Versand bei erneuter Verbindung.", pt: "Feedback salvo. Será enviado ao reconectar.", ja: "保存しました。再接続時に送信します。", zh: "反馈已保存，联网后会自动发送。", zhTw: "意見已儲存，重新連線後會自動傳送。", ar: "حُفظت الملاحظات وستُرسل عند عودة الاتصال.")
+    }
+
     public var sendFeedback: String {
         pick(fr: "Envoyer un feedback", en: "Send feedback", es: "Enviar comentarios", de: "Feedback senden", pt: "Enviar feedback", ja: "フィードバックを送る", zh: "发送反馈", zhTw: "傳送意見回饋", ar: "إرسال ملاحظات")
     }

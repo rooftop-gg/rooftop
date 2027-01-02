@@ -810,6 +810,7 @@ public final class AppModel: ObservableObject {
         switch phase {
         case .active:
             isAppInBackground = false
+            resumeFeedback()
             backgroundParkTask?.cancel()
             backgroundParkTask = nil
             endBackgroundParkBgTask()
@@ -1988,6 +1989,10 @@ public final class AppModel: ObservableObject {
         cancelledOutboxOrder.removeAll()
         for item in outbox.items { settleHeld(item.nonce, taken: false) }
         courier.erase()
+        feedbackDelivery?.cancel()
+        feedbackDelivery = nil
+        feedbackRetry?.cancel()
+        Task { [feedbackQueue] in await feedbackQueue.clear() }
         store.accountID = nil
         myAccountID = ""
         myDisplayName = ""
@@ -3400,6 +3405,7 @@ public final class AppModel: ObservableObject {
             placeSocket.nudgeReconnect()
         }
         courier.networkChanged(has)
+        if has { resumeFeedback() }
     }
 
     /// iOS lets an app that is left finish what it started, for a little while.
@@ -5312,7 +5318,53 @@ public final class AppModel: ObservableObject {
         await api.transcribeFeedbackAudio(wavData: wavData, lang: l10n.lang.rawValue, live: live)
     }
 
+    private let feedbackQueue = FeedbackQueue()
+    private var feedbackDelivery: Task<Void, Never>?
+    private var feedbackRetry: Task<Void, Never>?
     private var feedbackID = UUID().uuidString
+
+    private func deliverFeedback(_ item: PendingFeedback) async throws {
+        try await api.sendFeedback(id: item.id, text: item.text, shotsDataURLs: item.shots,
+                                   videoDataURL: item.video, spoken: item.spoken, viewName: item.view,
+                                   size: item.size, diagnostics: item.diagnostics)
+    }
+
+    private func retryFeedbackLater() {
+        feedbackRetry?.cancel()
+        feedbackRetry = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
+            self?.resumeFeedback()
+        }
+    }
+
+    private func resumeFeedback() {
+        let owner = accountInUse
+        guard !owner.isEmpty, homeConnected, !isAppInBackground, feedbackDelivery == nil else { return }
+        feedbackRetry?.cancel()
+        feedbackDelivery = Task { @MainActor in
+            defer { if !Task.isCancelled { feedbackDelivery = nil } }
+            do {
+                while !Task.isCancelled, homeConnected, !isAppInBackground,
+                      let item = try await feedbackQueue.next(owner: owner) {
+                    guard !Task.isCancelled, owner == accountInUse else { return }
+                    let message: String
+                    do {
+                        try await deliverFeedback(item)
+                        message = l10n.t("Feedback envoyé, merci !", "Feedback sent, thank you!")
+                    } catch {
+                        guard !Task.isCancelled, owner == accountInUse else { return }
+                        if PendingFeedback.retry(error) { retryFeedbackLater(); return }
+                        message = error.localizedDescription
+                    }
+                    guard !Task.isCancelled, owner == accountInUse else { return }
+                    try await feedbackQueue.remove(item)
+                    showToast(message)
+                }
+            } catch {
+                if !Task.isCancelled { retryFeedbackLater() }
+            }
+        }
+    }
 
     public func submitFeedback(
         text: String,
@@ -5326,21 +5378,26 @@ public final class AppModel: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveText = trimmed.isEmpty ? (videoDataURL != nil ? "Video feedback" : "Screenshot feedback") : trimmed
         let body = category.isEmpty ? effectiveText : "[\(category)] \(effectiveText)"
-        try await api.sendFeedback(
-            id: feedbackID,
-            text: body,
-            shotsDataURLs: shots,
-            videoDataURL: videoDataURL,
-            spoken: spoken,
-            viewName: currentFeedbackViewName,
-            size: currentScreenSizeLabel,
-            diagnostics: includeDiagnostics ? feedbackDiagnosticsSummary : ""
-        )
+        let item = PendingFeedback(owner: accountInUse, id: feedbackID, text: body, shots: shots,
+                                   video: videoDataURL, spoken: spoken, view: currentFeedbackViewName,
+                                   size: currentScreenSizeLabel, diagnostics: includeDiagnostics ? feedbackDiagnosticsSummary : "")
+        var queued = false
+        do {
+            if network.currentPath.status == .unsatisfied { throw URLError(.notConnectedToInternet) }
+            try await deliverFeedback(item)
+        } catch {
+            guard item.id == feedbackID, !item.owner.isEmpty, item.owner == accountInUse,
+                  PendingFeedback.retry(error) else { throw error }
+            try await feedbackQueue.save(item)
+            queued = true
+            retryFeedbackLater()
+        }
+        guard item.id == feedbackID, item.owner == accountInUse else { throw RooftopAPIError.authChanged }
         feedbackID = UUID().uuidString
         store.feedbackDraft = ""
         pendingFeedbackScreenshotData = nil
         pendingFeedbackScreenshot = nil
-        showToast(l10n.t("Feedback envoyé, merci !", "Feedback sent, thank you!"))
+        showToast(queued ? l10n.feedbackQueued : l10n.t("Feedback envoyé, merci !", "Feedback sent, thank you!"))
     }
 
     public func loadAccountDevices() async {
@@ -5991,6 +6048,7 @@ public final class AppModel: ObservableObject {
             let wasUnknown = myAccountID.isEmpty
             myAccountID = w.me
             store.accountID = w.me
+            resumeFeedback()
             if let cache = ensureLocalCache(accountID: w.me), draftByTarget.isEmpty, let cachedDrafts = cache.loadDrafts() {
                 draftByTarget = cachedDrafts
             }
