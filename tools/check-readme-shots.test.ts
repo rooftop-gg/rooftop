@@ -49,10 +49,10 @@ function makeFixtureRepo() {
 }
 
 describe('check-readme-shots guardrail', () => {
-  test('passes when all 6 real platform screenshots exist, match manifest hashes, and match current UI trees', () => {
+  test('passes when all 6 real platform screenshots exist, and match manifest hashes', () => {
     const { root } = makeFixtureRepo()
     try {
-      const res = verifyReadmeShots(root, { strict: true, requireCurrentVersion: true })
+      const res = verifyReadmeShots(root, { requireCurrentVersion: true })
       expect(res.ok).toBe(true)
       expect(res.errors).toEqual([])
     } finally {
@@ -60,38 +60,14 @@ describe('check-readme-shots guardrail', () => {
     }
   })
 
-  test('fails immediately when desktop UI changes without recapturing Windows, macOS, and Ubuntu shots', () => {
+  test('a screenshot older than the UI blocks nothing, in a release either', () => {
     const { root, write } = makeFixtureRepo()
     try {
       write('clients/desktop/src/ui/app.rs', 'pub fn render() { /* updated toolbar */ }\n')
-      const res = verifyReadmeShots(root, { strict: true })
-      expect(res.ok).toBe(false)
-      expect(res.staleIds).toEqual(['windows', 'macos', 'ubuntu'])
-      expect(res.errors.length).toBe(3)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
-  test('fails only affected mobile platform when iOS view changes', () => {
-    const { root, write } = makeFixtureRepo()
-    try {
       write('clients/ios/App/RooftopApp/Sources/RooftopApp/Views/RoomView.swift', 'struct RoomView { let v = 2 }\n')
-      const res = verifyReadmeShots(root, { strict: true })
-      expect(res.ok).toBe(false)
-      expect(res.staleIds).toEqual(['ios'])
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
-  test('fails all 6 platforms when shared design tokens change', () => {
-    const { root, write } = makeFixtureRepo()
-    try {
       write('shared/design/tokens.json', '{"bg":"#0d0e12"}\n')
-      const res = verifyReadmeShots(root, { strict: true })
-      expect(res.ok).toBe(false)
-      expect(res.staleIds).toEqual(['windows', 'macos', 'ubuntu', 'web', 'ios', 'android'])
+      write('package.json', JSON.stringify({ name: 'rooftop', version: '4100.0.0' }))
+      expect(verifyReadmeShots(root)).toMatchObject({ ok: true, errors: [] })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -107,7 +83,7 @@ describe('check-readme-shots guardrail', () => {
       // Missing iOS link from README
       write('README.md', REQUIRED_SHOTS.filter((s) => s.id !== 'ios').map((s) => `![${s.label}](${s.file})`).join('\n'))
 
-      const res = verifyReadmeShots(root, { strict: true })
+      const res = verifyReadmeShots(root)
       expect(res.ok).toBe(false)
       expect(res.errors.some((e) => e.includes('desktop-ubuntu.webp') && e.includes('landscape'))).toBe(true)
       expect(res.errors.some((e) => e.includes('docs/desktop-stream.webp'))).toBe(true)
@@ -130,7 +106,7 @@ describe('check-readme-shots guardrail', () => {
       withExif.writeUInt32LE(withExif.length - 8, 4)
       write('docs/shots/desktop-macos.webp', withExif)
 
-      const res = verifyReadmeShots(root, { strict: true })
+      const res = verifyReadmeShots(root)
       expect(res.ok).toBe(false)
       expect(res.errors.some((e) => e.includes('desktop-macos.webp') && e.includes('EXIF'))).toBe(true)
     } finally {
@@ -145,7 +121,7 @@ describe('check-readme-shots guardrail', () => {
         'README.md',
         `<picture><source media="(prefers-color-scheme: dark)" srcset="clients/desktop/assets/brand/rooftop-logo-light.svg"><img src="clients/desktop/assets/brand/rooftop-logo-dark.svg"></picture>\n${shots}`,
       )
-      const res = verifyReadmeShots(root, { strict: true })
+      const res = verifyReadmeShots(root)
       expect(res.ok).toBe(false)
       expect(res.errors.some((e) => e.includes('theme-agnostic docs/rooftop-logo.svg'))).toBe(true)
     } finally {

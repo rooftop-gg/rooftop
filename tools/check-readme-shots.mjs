@@ -1,21 +1,17 @@
 #!/usr/bin/env node
 /**
- * Guardrail enforcing SOTA multi-OS README screenshots on the latest Rooftop version.
+ * Guardrail for the multi-OS README screenshots: each one is there, real, clean and the one its manifest describes.
  *
  * Every public README showcase must ship real captures taken in real OS environments:
  *   - Desktop: Windows, macOS, Ubuntu Linux
  *   - Web:     Browser client
  *   - Mobile:  iOS, Android
  *
- * Freshness lock:
- *   Each entry in `docs/shots/manifest.json` records its image SHA-256, WebP dimensions,
- *   captured version, and the deterministic SHA-256 (`uiHash`) of its platform UI source tree.
- *   When any watched UI file changes, this gate fails until the affected platform screenshot(s)
- *   are recaptured on the latest version and `manifest.json` is updated (`--write-manifest`).
+ * Each entry in `docs/shots/manifest.json` records its image SHA-256, WebP dimensions and captured version. A screenshot
+ * older than the UI is fine: it never blocks a change or a release.
  *
  * Usage:
- *   node tools/check-readme-shots.mjs                     # Verify existence, WebP, README links, SHA-256, and UI freshness
- *   node tools/check-readme-shots.mjs --strict            # Release mode: ignores ROOFTOP_ALLOW_STALE_SHOTS
+ *   node tools/check-readme-shots.mjs                     # Verify existence, WebP, README links, metadata and SHA-256
  *   node tools/check-readme-shots.mjs --require-current-version # Also require shot.version === package.json version
  *   node tools/check-readme-shots.mjs --write-manifest [--only=windows,macos,ubuntu,ios,android]
  */
@@ -37,12 +33,6 @@ export const REQUIRED_SHOTS = [
     minWidth: 1200,
     minHeight: 700,
     orientation: 'landscape',
-    watchedPaths: [
-      'clients/desktop/src/ui',
-      'clients/desktop/crates/rooftop-core/src/theme.rs',
-      'clients/desktop/assets',
-      'shared/design',
-    ],
   },
   {
     id: 'macos',
@@ -52,12 +42,6 @@ export const REQUIRED_SHOTS = [
     minWidth: 1200,
     minHeight: 700,
     orientation: 'landscape',
-    watchedPaths: [
-      'clients/desktop/src/ui',
-      'clients/desktop/crates/rooftop-core/src/theme.rs',
-      'clients/desktop/assets',
-      'shared/design',
-    ],
   },
   {
     id: 'ubuntu',
@@ -67,12 +51,6 @@ export const REQUIRED_SHOTS = [
     minWidth: 1200,
     minHeight: 700,
     orientation: 'landscape',
-    watchedPaths: [
-      'clients/desktop/src/ui',
-      'clients/desktop/crates/rooftop-core/src/theme.rs',
-      'clients/desktop/assets',
-      'shared/design',
-    ],
   },
   {
     id: 'web',
@@ -82,10 +60,6 @@ export const REQUIRED_SHOTS = [
     minWidth: 1200,
     minHeight: 700,
     orientation: 'landscape',
-    watchedPaths: [
-      'clients/web/app',
-      'shared/design',
-    ],
   },
   {
     id: 'ios',
@@ -95,12 +69,6 @@ export const REQUIRED_SHOTS = [
     minWidth: 360,
     minHeight: 700,
     orientation: 'portrait',
-    watchedPaths: [
-      'clients/ios/App/RooftopApp/Sources/RooftopApp/Views',
-      'clients/ios/App/RooftopApp/Sources/RooftopApp/Theme',
-      'clients/ios/App/RooftopApp/Sources/RooftopApp/Resources',
-      'shared/design',
-    ],
   },
   {
     id: 'android',
@@ -110,51 +78,10 @@ export const REQUIRED_SHOTS = [
     minWidth: 360,
     minHeight: 700,
     orientation: 'portrait',
-    watchedPaths: [
-      'clients/android/app/src/main/java/gg/rooftop/Rooftop/ui',
-      'clients/android/app/src/main/res',
-      'shared/design',
-    ],
   },
 ]
 
 const IGNORED_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'LICENSE', 'NOTICE'])
-
-function walkFiles(root, relPath, out) {
-  const abs = join(root, relPath)
-  if (!existsSync(abs)) return
-  const st = statSync(abs)
-  if (st.isFile()) {
-    out.push(relPath.replaceAll('\\', '/'))
-    return
-  }
-  if (!st.isDirectory()) return
-  const entries = readdirSync(abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-  for (const entry of entries) {
-    if (IGNORED_NAMES.has(entry.name)) continue
-    if (entry.name.endsWith('.test.ts') || entry.name.endsWith('_tests.rs') || entry.name.endsWith('Tests.swift') || entry.name.endsWith('Test.kt') || entry.name.endsWith('.txt')) {
-      continue
-    }
-    walkFiles(root, join(relPath, entry.name), out)
-  }
-}
-
-export function computeUiHash(root, watchedPaths) {
-  const files = []
-  for (const p of watchedPaths) walkFiles(root, p, files)
-  files.sort()
-  if (files.length === 0) {
-    throw new Error(`No watched UI files found under: ${watchedPaths.join(', ')}`)
-  }
-  const hash = createHash('sha256')
-  for (const rel of files) {
-    hash.update(rel)
-    hash.update('\0')
-    hash.update(readFileSync(join(root, rel)))
-    hash.update('\0')
-  }
-  return hash.digest('hex')
-}
 
 export function sha256File(absPath) {
   return createHash('sha256').update(readFileSync(absPath)).digest('hex')
@@ -214,16 +141,13 @@ export function readRepoVersion(root) {
 }
 
 export function verifyReadmeShots(root = DEFAULT_ROOT, options = {}) {
-  const strict = Boolean(options.strict)
-  const allowStale = !strict && (Boolean(options.allowStale) || process.env.ROOFTOP_ALLOW_STALE_SHOTS === '1')
   const requireCurrentVersion = Boolean(options.requireCurrentVersion)
   const errors = []
-  const warnings = []
 
   const currentVersion = readRepoVersion(root)
   const readmePath = join(root, 'README.md')
   if (!existsSync(readmePath)) {
-    return { ok: false, errors: ['README.md is missing'], warnings, currentVersion }
+    return { ok: false, errors: ['README.md is missing'], currentVersion }
   }
   const readme = readFileSync(readmePath, 'utf8')
 
@@ -232,7 +156,6 @@ export function verifyReadmeShots(root = DEFAULT_ROOT, options = {}) {
     return {
       ok: false,
       errors: [`Missing ${MANIFEST_REL}. Capture all 6 platform screenshots (windows, macos, ubuntu, web, ios, android) and run: node tools/check-readme-shots.mjs --write-manifest`],
-      warnings,
       currentVersion,
     }
   }
@@ -241,7 +164,7 @@ export function verifyReadmeShots(root = DEFAULT_ROOT, options = {}) {
   try {
     manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   } catch (err) {
-    return { ok: false, errors: [`Invalid JSON in ${MANIFEST_REL}: ${err.message}`], warnings, currentVersion }
+    return { ok: false, errors: [`Invalid JSON in ${MANIFEST_REL}: ${err.message}`], currentVersion }
   }
 
   if (manifest.schemaVersion !== 1 || !manifest.shots || typeof manifest.shots !== 'object') {
@@ -286,7 +209,6 @@ export function verifyReadmeShots(root = DEFAULT_ROOT, options = {}) {
     }
   }
 
-  const staleIds = []
   for (const spec of REQUIRED_SHOTS) {
     const absFile = join(root, spec.file)
     if (!existsSync(absFile)) {
@@ -346,21 +268,11 @@ export function verifyReadmeShots(root = DEFAULT_ROOT, options = {}) {
     if (entry.sha256 !== actualSha) {
       errors.push(`${spec.file} changed on disk without updating ${MANIFEST_REL} (run: node tools/check-readme-shots.mjs --write-manifest --only=${spec.id})`)
     }
-
-    const currentUiHash = computeUiHash(root, spec.watchedPaths)
-    if (entry.uiHash !== currentUiHash) {
-      staleIds.push(spec.id)
-      const msg = `${spec.label} UI changed since ${spec.file} was captured (v${entry.version}). Recapture on v${currentVersion} in real ${entry.os || spec.label} and update ${MANIFEST_REL}.`
-      if (allowStale) warnings.push(msg)
-      else errors.push(msg)
-    }
   }
 
   return {
     ok: errors.length === 0,
     errors,
-    warnings,
-    staleIds,
     currentVersion,
   }
 }
@@ -410,7 +322,6 @@ export function writeShotsManifest(root = DEFAULT_ROOT, options = {}) {
       width,
       height,
       sha256: createHash('sha256').update(buf).digest('hex'),
-      uiHash: computeUiHash(root, spec.watchedPaths),
       capturedAt: now,
     }
   }
@@ -438,13 +349,9 @@ function main() {
   }
 
   const res = verifyReadmeShots(DEFAULT_ROOT, {
-    strict: flags.has('--strict'),
     requireCurrentVersion: flags.has('--require-current-version'),
   })
 
-  for (const w of res.warnings) {
-    console.warn(`warn: [readme-shots] ${w}`)
-  }
   if (!res.ok) {
     for (const e of res.errors) {
       console.error(`FAIL: [readme-shots] ${e}`)

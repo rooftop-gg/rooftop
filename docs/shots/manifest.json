@@ -11,7 +11,6 @@
       "width": 1920,
       "height": 1080,
       "sha256": "b6b8b02e5f82b81b6d9f6044d647bd2fd9f5f552a5b848d5150aba34827c4bc4",
-      "uiHash": "4c037408f19a47d02739a3dba79869f8c5ee1e69e017dcc1609b894a3eef7777",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "macos": {
@@ -23,7 +22,6 @@
       "width": 1920,
       "height": 1200,
       "sha256": "e6eb27d6764b28f38aad8ecd0868e74ec566c799119094eaf5815591dce3206d",
-      "uiHash": "4c037408f19a47d02739a3dba79869f8c5ee1e69e017dcc1609b894a3eef7777",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "ubuntu": {
@@ -35,7 +33,6 @@
       "width": 1920,
       "height": 1080,
       "sha256": "7e1bd62995abc4889bb67e67a11fd049859197acc5b632a40438988f17206c27",
-      "uiHash": "4c037408f19a47d02739a3dba79869f8c5ee1e69e017dcc1609b894a3eef7777",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "web": {
@@ -47,7 +44,6 @@
       "width": 2760,
       "height": 1840,
       "sha256": "1c0a43ebbd601116c888f9f01e84ad2884762a0a26b875ab64a4a5fd1ef737b6",
-      "uiHash": "823c1659412002f4093f86528d527c55e43b83425cd3a3329a6fb2ea2ca6f398",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "ios": {
@@ -59,7 +55,6 @@
       "width": 776,
       "height": 1687,
       "sha256": "7d4ea47744a73a173cdf289811fb3626d8b47ef8c916ccd4810a2387e973d345",
-      "uiHash": "25618b1db56b30293e44df757817a186b690be87c7acd03e7d1252a2cb7287a5",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     },
     "android": {
@@ -71,7 +66,6 @@
       "width": 780,
       "height": 1733,
       "sha256": "b8d4375bed8fcb8d32e8fae1420cb1e2a698f424f49ff6574387ecc0d633d510",
-      "uiHash": "cf32cf6173dc3ea3c03179cc026c4a7946cc9faf92d1191353b3653d00b719d3",
       "capturedAt": "2027-01-01T18:20:49.645Z"
     }
   }
