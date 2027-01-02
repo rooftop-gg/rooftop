@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "De retour dans un salon, le trait NOUVEAU est de nouveau là et le salon s'ouvre au premier message non lu.",
+      "en": "Back in a room, the NEW line is there again and the room opens at the first unread message.",
+      "es": "Al volver a una sala, la línea NUEVA vuelve a estar y la sala se abre en el primer mensaje sin leer.",
+      "es-419": "Al volver a una sala, la línea NUEVA vuelve a estar y la sala se abre en el primer mensaje sin leer.",
+      "pt": "De volta a uma sala, a linha NOVO reaparece e a sala abre na primeira mensagem não lida.",
+      "pt-PT": "De volta a uma sala, a linha NOVO reaparece e a sala abre na primeira mensagem não lida.",
+      "de": "Zurück in einem Raum ist die Linie NEU wieder da und er öffnet sich bei der ersten ungelesenen Nachricht.",
+      "ja": "チャンネルに戻ると「新規」の線が再び表示され、最初の未読メッセージから開きます。",
+      "zh-CN": "回到频道时，“新”分隔线会重新出现，并从第一条未读消息处打开。",
+      "zh-TW": "回到頻道時，「新」分隔線會重新出現，並從第一則未讀訊息處開啟。",
+      "ar": "عند العودة إلى قناة، يظهر خط «جديد» مجدداً وتُفتح القناة عند أول رسالة غير مقروءة."
+    }
+  ]
+}
