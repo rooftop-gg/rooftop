@@ -380,7 +380,7 @@ pub fn normalize_image_for_upload(
         let (tw, th) = compute_smart_target_dims(orig_w, orig_h);
         let resized = tw != orig_w || th != orig_h;
         let work = if resized {
-            dyn_img.resize_exact(tw, th, image::imageops::FilterType::Triangle)
+            resized_picture(dyn_img, (tw, th), image::imageops::FilterType::Triangle)
         } else {
             dyn_img
         };
@@ -413,7 +413,7 @@ pub fn normalize_image_for_upload(
     let (tw, th) = compute_smart_target_dims(dyn_img.width(), dyn_img.height());
     let resized = tw != dyn_img.width() || th != dyn_img.height();
     let work = if resized {
-        dyn_img.resize_exact(tw, th, image::imageops::FilterType::Triangle)
+        resized_picture(dyn_img, (tw, th), image::imageops::FilterType::Triangle)
     } else {
         dyn_img
     };
@@ -443,11 +443,7 @@ pub(super) fn square_avatar(dyn_img: image::DynamicImage) -> image::DynamicImage
         dyn_img
     };
     if side > AVATAR_DECODE_MAX_PX {
-        cropped.resize_exact(
-            AVATAR_DECODE_MAX_PX,
-            AVATAR_DECODE_MAX_PX,
-            image::imageops::FilterType::Triangle,
-        )
+        resized_picture(cropped, (AVATAR_DECODE_MAX_PX, AVATAR_DECODE_MAX_PX), image::imageops::FilterType::Triangle)
     } else {
         cropped
     }
@@ -532,12 +528,7 @@ pub fn decode_avatar_crop_preview(bytes: Vec<u8>) -> Option<AvatarCropPreview> {
     if src_w == 0 || src_h == 0 {
         return None;
     }
-    let preview_img = if src_w > 1024 || src_h > 1024 {
-        dyn_img.thumbnail(1024, 1024)
-    } else {
-        dyn_img
-    };
-    let mut rgba = preview_img.to_rgba8();
+    let mut rgba = within(dyn_img, (1024, 1024));
     rgba_to_bgra_in_place(&mut rgba);
     let frame = Frame::new(rgba);
     Some(AvatarCropPreview {
@@ -602,7 +593,7 @@ pub fn crop_and_encode_avatar(
         pan_y,
     );
     let cropped = dyn_img.crop_imm(x0, y0, side, side);
-    let resized = cropped.resize_exact(512, 512, image::imageops::FilterType::Lanczos3);
+    let resized = resized_picture(cropped, (512, 512), image::imageops::FilterType::Lanczos3);
     let rgba = resized.to_rgba8();
     let has_alpha = rgba.pixels().any(|p| p.0[3] < 250);
     let mut out = Vec::new();
@@ -634,7 +625,7 @@ pub fn encode_server_banner(
     };
     let (x, w) = axis(source.width(), width, left, view);
     let (y, h) = axis(source.height(), height, top, view / 3.);
-    let banner = source.crop_imm(x, y, w, h).resize_exact(1200, 400, image::imageops::FilterType::Lanczos3);
+    let banner = resized_picture(source.crop_imm(x, y, w, h), (1200, 400), image::imageops::FilterType::Lanczos3);
     let mut out = std::io::Cursor::new(Vec::new());
     banner.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())

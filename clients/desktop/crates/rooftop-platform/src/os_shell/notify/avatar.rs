@@ -11,6 +11,13 @@ pub(super) fn fnv1a64(bytes: &[u8]) -> u64 {
 
 const NOTIF_AVATAR_CACHE_MAX: usize = 64;
 
+/// How these pictures are made. Another number, and those kept by an earlier version are made again.
+const MADE: &str = "2";
+
+fn file_name(key: &str) -> String {
+    format!("{:016x}", fnv1a64(format!("{MADE}:{key}").as_bytes()))
+}
+
 fn cache_notification_avatar_in(
     dir: &std::path::Path,
     key: &str,
@@ -22,7 +29,7 @@ fn cache_notification_avatar_in(
         return None;
     }
     let _ = std::fs::create_dir_all(dir);
-    let path = dir.join(format!("{:016x}.png", fnv1a64(key.as_bytes())));
+    let path = dir.join(format!("{}.png", file_name(key)));
     if path.exists() {
         return Some(path);
     }
@@ -30,11 +37,11 @@ fn cache_notification_avatar_in(
     for px in bgra.chunks_exact(4).take((width * height) as usize) {
         rgba.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
     }
-    let mut img = image::RgbaImage::from_raw(width, height, rgba)?;
+    let mut img = image::DynamicImage::from(image::RgbaImage::from_raw(width, height, rgba)?);
     if width > 96 || height > 96 {
-        img = image::imageops::resize(&img, 96, 96, image::imageops::FilterType::Triangle);
+        img = crate::assets::resized_picture(img, (96, 96), image::imageops::FilterType::Triangle);
     }
-    let tmp = dir.join(format!("{:016x}.{}.tmp", fnv1a64(key.as_bytes()), std::process::id()));
+    let tmp = dir.join(format!("{}.{}.tmp", file_name(key), std::process::id()));
     if img.save_with_format(&tmp, image::ImageFormat::Png).is_err() {
         let _ = std::fs::remove_file(&tmp);
         return None;
@@ -104,6 +111,26 @@ mod tests {
             .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("png"))
             .count();
         assert!(count <= NOTIF_AVATAR_CACHE_MAX, "expected <= {NOTIF_AVATAR_CACHE_MAX}, got {count}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An earlier version kept this face with a dark edge: it is not the one shown after the update.
+    #[test]
+    fn a_cut_out_face_has_no_dark_edge_even_when_an_earlier_version_kept_it() {
+        let dir = std::env::temp_dir().join(format!("rooftop-notif-cut-out-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let earlier = dir.join(format!("{:016x}.png", fnv1a64(b"face")));
+        image::RgbaImage::from_pixel(96, 96, image::Rgba([0, 0, 0, 255])).save(&earlier).unwrap();
+        // BGRA: orange on the left, nothing on the right. The limit falls inside a pixel of the small one.
+        let bgra: Vec<u8> = (0..160 * 160).flat_map(|i| if i % 160 < 81 { [40, 120, 250, 255] } else { [0; 4] }).collect();
+        let made = cache_notification_avatar_in(&dir, "face", &bgra, 160, 160).expect("written");
+        let face = image::open(&made).unwrap().to_rgba8();
+        assert_eq!(face.dimensions(), (96, 96));
+        assert!(face.pixels().any(|p| (16..240).contains(&p.0[3])), "a soft edge");
+        for p in face.pixels().filter(|p| p.0[3] >= 16) {
+            assert!(p.0.iter().zip([250u8, 120, 40]).all(|(a, b)| a.abs_diff(b) <= 4), "{p:?}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

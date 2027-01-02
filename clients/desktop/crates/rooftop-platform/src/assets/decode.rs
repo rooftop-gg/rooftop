@@ -163,6 +163,59 @@ fn reduced<const N: usize>(pixels: &[u8], (w, h): (u32, u32), max: (u32, u32)) -
     image::RgbaImage::from_raw(to_w, to_h, out).unwrap_or_default()
 }
 
+/// A still picture made to fit in `max` when it is larger, with its proportions.
+pub(super) fn within(picture: image::DynamicImage, max: (u32, u32)) -> image::RgbaImage {
+    let size = (picture.width(), picture.height());
+    match picture {
+        whole if size.0 <= max.0 && size.1 <= max.1 => whole.into_rgba8(),
+        // A photo, as a camera gives it: not made four channels wide first, 20 MB for nothing.
+        image::DynamicImage::ImageRgb8(photo) => reduced::<3>(photo.as_raw(), size, max),
+        other => reduced::<4>(other.into_rgba8().as_raw(), size, max),
+    }
+}
+
+/// `DynamicImage::resize_exact`, for a picture that may have holes: it wants each colour multiplied by its alpha,
+/// which no file holds. Without it, the black an empty pixel often holds darkens the edges of a cut-out picture.
+pub(crate) fn resized_picture(picture: image::DynamicImage, (w, h): (u32, u32), filter: image::imageops::FilterType) -> image::DynamicImage {
+    if !picture.color().has_alpha() {
+        return picture.resize_exact(w, h, filter);
+    }
+    let source = picture.into_rgba8();
+    if source.as_raw().chunks_exact(4).all(|px| px[3] == 255) {
+        return image::DynamicImage::from(source).resize_exact(w, h, filter);
+    }
+    let (from_w, from_h) = source.dimensions();
+    // Half of what 16 bits hold: a sharp filter goes over at an edge, and must not be cut there.
+    const SEEN: u32 = 128;
+    let mut weighted = vec![0u16; source.as_raw().len()];
+    for (to, px) in weighted.chunks_exact_mut(4).zip(source.as_raw().chunks_exact(4)) {
+        let alpha = u32::from(px[3]) * SEEN;
+        for c in 0..3 {
+            to[c] = ((u32::from(px[c]) * alpha + 127) / 255) as u16;
+        }
+        to[3] = alpha as u16;
+    }
+    let weighted = image::ImageBuffer::<image::Rgba<u16>, _>::from_raw(from_w, from_h, weighted).unwrap_or_default();
+    let small = image::imageops::resize(&weighted, w, h, filter);
+    let nearest = |at: u32, to: u32, from: u32| ((u64::from(at) * 2 + 1) * u64::from(from) / (u64::from(to) * 2)) as u32;
+    let mut out = image::RgbaImage::new(w, h);
+    for ((x, y, to), px) in out.enumerate_pixels_mut().zip(small.as_raw().chunks_exact(4)) {
+        let seen = u32::from(px[3]);
+        let alpha = ((seen + SEEN / 2) / SEEN).min(255) as u8;
+        if alpha == 0 {
+            // Nothing to see, but the graphics card blends it with its neighbours: its own colour stays.
+            *to = *source.get_pixel(nearest(x, w, from_w), nearest(y, h, from_h));
+            to.0[3] = 0;
+            continue;
+        }
+        for c in 0..3 {
+            to.0[c] = ((u32::from(px[c]) * 255 + seen / 2) / seen).min(255) as u8;
+        }
+        to.0[3] = alpha;
+    }
+    image::DynamicImage::from(out)
+}
+
 /// Decode encoded PNG/JPEG/WebP/GIF bytes into a GPUI `RenderImage` (converting RGBA -> BGRA).
 /// Preserves multi-frame animation for GIF and animated WebP (KLIPY board + uploaded GIFs).
 pub fn decode_bytes_to_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
@@ -207,17 +260,12 @@ pub(super) fn decode_within(bytes: &[u8], max: Option<(u32, u32)>) -> Option<Dec
         dyn_img
     };
     let natural = (dyn_img.width(), dyn_img.height());
-    let smaller = max.filter(|&(w, h)| natural.0 > w || natural.1 > h);
-    let mut rgba = match (smaller, dyn_img) {
-        (None, whole) => whole.to_rgba8(),
-        // A photo, as a camera gives it: not made four channels wide first, 20 MB for nothing.
-        (Some(max), image::DynamicImage::ImageRgb8(photo)) => reduced::<3>(photo.as_raw(), natural, max),
-        (Some(max), other) => reduced::<4>(other.to_rgba8().as_raw(), natural, max),
-    };
+    let mut rgba = within(dyn_img, max.unwrap_or(natural));
+    let is_reduced = rgba.dimensions() != natural;
     // GPUI RenderImage expects premultiplied/straight BGRA byte order.
     rgba_to_bgra_in_place(&mut rgba);
     let frame = Frame::new(rgba);
-    Some(Decoded { image: Arc::new(RenderImage::new(smallvec![frame])), natural, is_reduced: smaller.is_some() })
+    Some(Decoded { image: Arc::new(RenderImage::new(smallvec![frame])), natural, is_reduced })
 }
 
 /// Decode an image into a crisp <= 256px BGRA thumbnail while returning the original `(width, height)`.
@@ -229,12 +277,7 @@ pub fn decode_thumbnail_to_render_image(bytes: &[u8]) -> Option<(Arc<RenderImage
 pub fn decode_preview_to_render_image(bytes: &[u8], max: u32) -> Option<(Arc<RenderImage>, u32, u32)> {
     let dyn_img = image::load_from_memory(bytes).ok()?;
     let (orig_w, orig_h) = (dyn_img.width(), dyn_img.height());
-    let thumb = if orig_w > max || orig_h > max {
-        dyn_img.thumbnail(max, max)
-    } else {
-        dyn_img
-    };
-    let mut rgba = thumb.to_rgba8();
+    let mut rgba = within(dyn_img, (max, max));
     rgba_to_bgra_in_place(&mut rgba);
     let frame = Frame::new(rgba);
     Some((Arc::new(RenderImage::new(smallvec![frame])), orig_w, orig_h))
