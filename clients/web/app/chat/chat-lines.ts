@@ -86,9 +86,6 @@ interface ParkedThreadDom {
   cacheSig: string
   marks: string
   lastLine: number
-  newSince: number | null | undefined
-  newBanner: typeof searchState.newBanner
-  openedAtNew: boolean
 }
 const threadDomLru = new Map<string, ParkedThreadDom>()
 let mountedMainScope = ''
@@ -104,9 +101,6 @@ function parkCurrentMainThread(scope: string): void {
     cacheSig: mainView.cacheSig,
     marks: linesBox.dataset.marks ?? '',
     lastLine: searchState.lastLine,
-    newSince: searchState.newSince,
-    newBanner: searchState.newBanner,
-    openedAtNew: messageTextState.openedAtNew,
   })
   while (threadDomLru.size > MAX_CACHED_THREADS) {
     const oldest = threadDomLru.keys().next().value
@@ -332,6 +326,10 @@ function paintMain(): void {
     searchState.atTheEnd = !entered || entered.mode === 'pinned_bottom'
     searchState.unreadBelow = 0
     cancelSmoothJump()
+    // What is new is asked again each time one comes in: the lines kept aside may have been read, or written under, since.
+    searchState.newSince = undefined
+    searchState.newBanner = null
+    messageTextState.openedAtNew = false
     const parked = canonicalScope && accountState.inside ? takeParkedMainThread(canonicalScope) : undefined
     if (parked) {
       mainView.cache.clear()
@@ -339,9 +337,6 @@ function paintMain(): void {
       mainView.cacheSig = parked.cacheSig
       linesBox.dataset.marks = parked.marks
       searchState.lastLine = parked.lastLine
-      searchState.newSince = parked.newSince
-      searchState.newBanner = parked.newBanner
-      messageTextState.openedAtNew = parked.openedAtNew
       withProgrammaticScroll(linesBox, () => {
         linesBox.replaceChildren(parked.fragment)
         if (linesBox.clientHeight > 0) {
@@ -350,13 +345,12 @@ function paintMain(): void {
           else if (res === 'pinned_bottom') searchState.atTheEnd = true
         }
       })
+      // Left while reading higher up: back to that very place, not to what is new.
+      if (!searchState.atTheEnd) messageTextState.openedAtNew = true
     } else {
       mainView.cache.clear()
       mainView.cacheSig = ''
       delete linesBox.dataset.marks
-      searchState.newSince = undefined
-      searchState.newBanner = null
-      messageTextState.openedAtNew = false
       searchState.lastLine = 0
       withProgrammaticScroll(linesBox, () => {
         linesBox.replaceChildren()
@@ -672,6 +666,7 @@ export function paintThread(view: TalkView, room?: Channel): void {
     return
   }
   const sightChanged = !!lines.dataset.marks && !lines.dataset.marks.endsWith(sight)
+  const newMoved = !(lines.dataset.marks ?? '').startsWith(`${state.newSince ?? ''}:`)
   lines.dataset.marks = marks
   // Away from the present, lines come under the ones read (the next page): the reader stays where they are.
   const wasAway = state.paintedAway
@@ -682,8 +677,9 @@ export function paintThread(view: TalkView, room?: Channel): void {
     || (!wasAway && count > 0 && lines.clientHeight > 0 && lines.scrollHeight > lines.clientHeight + 4 && lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24)
   )
   const fromBottom = lines.scrollHeight - lines.scrollTop
-  // Someone goes out of sight, or comes back: lines change above and below, the ones being read stay where they are.
-  const reading = sightChanged && !pinned ? linesInView(lines) : []
+  // Someone goes out of sight or comes back, « New » moves, words come under: the lines being read stay where they are.
+  const shifts = sightChanged || (state.lastLine > 0 && newest > state.lastLine) || newMoved
+  const reading = shifts && !pinned ? linesInView(lines) : []
   const growing = messages.length > count && newest > state.lastLine && state.lastLine > 0
   const arrived = growing ? messages.filter((m) => m.id > state.lastLine).length : 0
   const reacting: Reacting = {
@@ -735,10 +731,18 @@ export function paintThread(view: TalkView, room?: Channel): void {
       replyTextById.set(orig.id, orig.text.replace(/\s+/g, ' ').trim().slice(0, 120))
     }
   }
+  // Where we had stopped: « New » over the first line after it that is not ours nor out of sight, a pin or a call as well
+  // as words. Chosen here, once: looked for among the words alone, it was lost when anything else came first.
+  const since = state.newSince
+  const firstNewId = typeof since === 'number' && (!friend || searchState.manualUnreadChannel === `dm:${friend}`)
+    ? messages.find((one) => one.id > since && (friend || (one.author !== mine && !outOfSight.get(one.author))))?.id
+    : undefined
   for (const message of messages) {
     const day = new Date(message.at).toDateString()
     const newDay = !before || new Date(before.at).toDateString() !== day
     if (newDay) painted.push(reuse(`day:${day}`, dayName(message.at), () => make('div', 'day', dayName(message.at))))
+    const firstNew = message.id === firstNewId
+    if (firstNew) painted.push(reuse('newsince', t.newSince, () => make('div', 'newsince', t.newSince)))
     // A discreet group DM system line (member added/left/removed, renamed, ownership transferred).
     const grpSys = acrossSys?.get(message.id)
     // « X pinned a message », in a conversation or a room.
@@ -885,9 +889,6 @@ export function paintThread(view: TalkView, room?: Channel): void {
       before = message
       continue
     }
-    // Where we had stopped: « New » over the first line after it.
-    const firstNew = typeof state.newSince === 'number' && message.id > state.newSince && (friend ? searchState.manualUnreadChannel === `dm:${friend}` : message.author !== mine) && (!before || before.id <= state.newSince)
-    if (firstNew) painted.push(reuse('newsince', t.newSince, () => make('div', 'newsince', t.newSince)))
     const samePersona = (before?.persona?.id ?? '') === (message.persona?.id ?? '') && (before?.persona?.name ?? '') === (message.persona?.name ?? '') && (before?.persona?.avatar ?? '') === (message.persona?.avatar ?? '')
     const head = firstNew || !!message.reply || !before || newDay || before.author !== message.author || !samePersona || message.at - before.at > BLOCK
     const picture = head ? lineAuthor(message, pictureOf, (avatar) => resolveAvatarUrl(avatar, friend ? 'home' : 'server')).picture : undefined
