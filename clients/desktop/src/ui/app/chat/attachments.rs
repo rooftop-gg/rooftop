@@ -295,12 +295,11 @@ impl RooftopApp {
         let lang = self.store.lang;
         let adding = self.files_adding(target_key, id);
         tokio::runtime::Handle::current().spawn_blocking(move || {
-            let orig_len = bytes.len() as u64;
-            let orig_backup = if orig_len > 600_000 && orig_len <= 25 * 1024 * 1024 && mime != "image/gif" {
-                Some((Arc::new(bytes.clone()), name.clone(), mime))
-            } else {
-                None
-            };
+            // Beside the lighter one: a whole screenshot takes 0.2 s to write as a PNG, and few are sent in HD.
+            let original = (bytes.len() > 600_000 && bytes.len() <= 25 * 1024 * 1024).then(|| {
+                let (raw, name) = (bytes.clone(), name.clone());
+                std::thread::spawn(move || crate::assets::original_for_upload(raw, &name))
+            });
             let (bytes, name, mime) =
                 match crate::assets::normalize_image_for_upload(bytes, name, mime) {
                     Ok(norm) => norm,
@@ -328,7 +327,12 @@ impl RooftopApp {
                 };
             let size = bytes.len() as u64;
             let spoiler = crate::protocol::is_spoiler_filename(&name);
-            let keep_orig = orig_backup.filter(|(b, _, _)| (b.len() as u64) > size);
+            let original = original
+                .and_then(|making| making.join().ok().flatten())
+                .filter(|(original, ..)| original.len() as u64 > size);
+            let orig_size = original.as_ref().map_or(size, |(original, ..)| original.len() as u64);
+            let (orig_bytes, orig_name, orig_mime) =
+                original.map_or((None, None, None), |(original, name, mime)| (Some(Arc::new(original)), Some(name), Some(mime)));
             let item = StagedAttachment {
                 id,
                 name,
@@ -345,10 +349,10 @@ impl RooftopApp {
                 spoiler,
                 alt: None,
                 hd: false,
-                orig_bytes: keep_orig.as_ref().map(|(b, _, _)| b.clone()),
-                orig_name: keep_orig.as_ref().map(|(_, n, _)| n.clone()),
-                orig_mime: keep_orig.as_ref().map(|(_, _, m)| *m),
-                orig_size: orig_len,
+                orig_bytes,
+                orig_name,
+                orig_mime,
+                orig_size,
             };
             adding.done(StagedBatch { items: vec![item], ..Default::default() });
         });
