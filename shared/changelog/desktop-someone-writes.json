@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Quand quelqu'un écrit, l'application de bureau demande bien moins de travail au processeur.",
+      "en": "While someone is typing, the desktop app asks far less of your processor.",
+      "es": "Cuando alguien escribe, la aplicación de escritorio exige mucho menos al procesador.",
+      "es-419": "Cuando alguien escribe, la aplicación de escritorio le exige mucho menos al procesador.",
+      "pt": "Quando alguém está digitando, o aplicativo para computador exige muito menos do processador.",
+      "pt-PT": "Quando alguém está a escrever, a aplicação para computador exige muito menos do processador.",
+      "de": "Während jemand schreibt, beansprucht die Desktop-App den Prozessor deutlich weniger.",
+      "ja": "誰かが入力している間、デスクトップアプリのプロセッサーへの負荷が大幅に減りました。",
+      "zh-CN": "有人正在输入时，桌面应用占用的处理器资源大幅减少。",
+      "zh-TW": "有人正在輸入時，桌面應用程式佔用的處理器資源大幅減少。",
+      "ar": "عندما يكتب أحدهم، يستهلك تطبيق سطح المكتب قدرًا أقل بكثير من المعالج."
+    }
+  ]
+}

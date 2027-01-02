@@ -128,27 +128,28 @@ pub(in super::super) fn composer_typing_bar(
     col: gpui::Div,
     line: String,
 ) -> gpui::Div {
-    let animate_dots = app.last_window_focused;
-    let dot = |idx: usize| -> AnyElement {
-        let base = div()
+    let dot = move |opacity: f32, lift: f32| {
+        div()
             .w(px(4.5))
             .h(px(4.5))
             .rounded_full()
             .bg(t.c(t.accent_soft))
-            .relative();
-        if animate_dots {
-            base.with_animation(
-                ("typing-dot", idx as u64),
-                motion::anim_typing_loop(),
-                move |el, phase| {
-                    let (op, lift) = motion::typing_dot_state(phase, idx);
-                    el.opacity(op).top(px(-lift))
-                },
-            )
-            .into_any_element()
-        } else {
-            base.opacity(0.8).into_any_element()
-        }
+            .relative()
+            .opacity(opacity)
+            .top(px(-lift))
+    };
+    let row = div().flex().items_center().gap(px(3.));
+    // The three dots are one animation: one timer, one picture of the window for all of them.
+    let dots: AnyElement = if app.last_window_focused {
+        row.with_animation("typing-dots", motion::anim_typing_loop(), move |row, phase| {
+            row.children((0..3).map(|idx| {
+                let (opacity, lift) = motion::typing_dot_state(phase, idx);
+                dot(opacity, lift)
+            }))
+        })
+        .into_any_element()
+    } else {
+        row.children((0..3).map(|_| dot(0.8, 0.))).into_any_element()
     };
     col.child(
         div()
@@ -157,15 +158,7 @@ pub(in super::super) fn composer_typing_bar(
             .flex()
             .items_center()
             .gap(px(6.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(3.))
-                    .child(dot(0))
-                    .child(dot(1))
-                    .child(dot(2)),
-            )
+            .child(dots)
             .child(
                 div()
                     .text_size(crate::theme::fsz(12.))

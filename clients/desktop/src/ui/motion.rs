@@ -135,16 +135,27 @@ pub fn anim_dock_in() -> Animation {
     Animation::new(millis(220)).with_easing(sheet_ease)
 }
 
+/// Pictures a second of what moves for as long as it is shown. Each one draws the whole window again, so at the
+/// screen's own pace (up to 144 or 240 a second) three small dots keep a processor core busy. At 30, a typing dot
+/// moves by less than half a pixel from one picture to the next (2.6 px in 360 ms). Not for what travels far: one would see its steps.
+pub const LOOP_FPS: f32 = 30.0;
+
+/// Something that repeats while it is shown, in step with the others, at [`LOOP_FPS`]. Each element animated has a
+/// timer of its own: parts that move together are animated as one, or their timers add up.
+pub fn anim_loop(period_ms: u64) -> Animation {
+    Animation::new(millis(period_ms)).repeat_synced().with_max_fps(LOOP_FPS)
+}
+
 pub fn anim_typing_loop() -> Animation {
-    Animation::new(millis(1200)).repeat_synced()
+    anim_loop(1200)
 }
 
 pub fn anim_live_pulse() -> Animation {
-    Animation::new(millis(1600)).repeat_synced()
+    anim_loop(1600)
 }
 
 pub fn anim_ring_pulse() -> Animation {
-    Animation::new(millis(1200)).repeat_synced()
+    anim_loop(1200)
 }
 
 /// Drives the frames of a Soundbox bubble for the whole life of its cue (3.8 s, see
