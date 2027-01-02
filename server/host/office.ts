@@ -90,6 +90,13 @@ export const openOffice = (host: Host) => {
       const internal = host.internal?.ids() ?? new Set<string>()
       return host.accountService.signupOrigins().flatMap(({ account, ...origin }) => internal.has(account) ? [] : [origin])
     },
+    signupJourneys: () => {
+      if (!host.accountService || !usage) return null
+      const internal = host.internal?.ids() ?? new Set<string>()
+      const signups = host.accountService.signupOrigins().filter(({ account }) => !internal.has(account))
+      const { since, weeks } = usage.firstWeeks(signups)
+      return { since, rows: signups.map(({ account, at, source }) => ({ at, source, ...weeks.get(account)! })) }
+    },
     activeAccounts: (now) => {
       if (!home) return null
       const { dau, wau, mau, yau } = home.numbers(now)

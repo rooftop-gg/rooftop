@@ -121,6 +121,8 @@ export interface AdminHooks {
   serversSnapshot?: (platform: string, period: string) => AdminServersSnapshot | null
   /** When, from which link and from which country people signed up: internal accounts left out, no account named. */
   signupOrigins?: () => { at: number; source: string; country: string }[] | null
+  /** The same sign-ups with their first week in voice and whether they came back after it, no account named. `since`: voice is on record from there. */
+  signupJourneys?: () => { since: number | null; rows: ({ at: number; source: string } & import('../counts/usage').FirstWeek)[] } | null
   /** Live audio health, 7d frictions, and auto-audio incidents for GET /api/admin/audio. */
   audioMetrics?: () => AdminAudioPayload | null
   /** Our own internal accounts, excluded from public metrics. */

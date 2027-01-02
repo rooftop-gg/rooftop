@@ -102,6 +102,42 @@ test('North Star: groups linked by ten minutes together in the week', () => {
   expect(groupsOf([], from, to)).toEqual({ groups: 0, people: 0 })
 })
 
+test('the first week of a sign-up: voice, time with someone and coming back, nothing from after it', () => {
+  const dir = folder()
+  const usage = openUsage(dir, T)
+  // Met for 30 minutes, of which 20 in the first week of `late`.
+  const late = T - 7 * DAY + 20 * MINUTE
+  usage.enter('late', 'call:x', T)
+  usage.enter('friend', 'call:x', T)
+  usage.leave('late', 'call:x', T + 30 * MINUTE)
+  usage.leave('friend', 'call:x', T + 30 * MINUTE)
+  usage.enter('alone', 'call:y', T)
+  usage.leave('alone', 'call:y', T + MINUTE)
+  usage.enter('after', 'call:z', T + 60 * MINUTE)
+  usage.leave('after', 'call:z', T + 61 * MINUTE)
+  const db = new Database(join(dir, 'usage.db'))
+  const opened = db.query("INSERT INTO app_days VALUES (?, ?, '1', 'web')")
+  opened.run('friend', new Date(T + 7 * DAY).toISOString().slice(0, 10))
+  opened.run('alone', new Date(T + 6 * DAY).toISOString().slice(0, 10))
+  db.close()
+  const { since, weeks } = usage.firstWeeks([
+    { account: 'late', at: late }, { account: 'friend', at: T }, { account: 'alone', at: T },
+    { account: 'after', at: T - 7 * DAY }, { account: 'never', at: T },
+  ], T + 8 * DAY)
+  expect(since).toBe(T)
+  expect(Object.fromEntries(weeks)).toEqual({
+    late: { voice: true, togetherMs: 20 * MINUTE, back: false },
+    friend: { voice: true, togetherMs: 30 * MINUTE, back: true },
+    alone: { voice: true, togetherMs: 0, back: false },
+    after: { voice: false, togetherMs: 0, back: false },
+    never: { voice: false, togetherMs: 0, back: false },
+  })
+  usage.close(T + 8 * DAY)
+  const fresh = openUsage(folder(), T)
+  expect(fresh.firstWeeks([], T)).toEqual({ since: null, weeks: new Map() })
+  fresh.close(T)
+})
+
 test('the weekly report: groups, minutes, active rooms, and versions', () => {
   const usage = openUsage(folder(), T)
   const monday = weekOf(T)

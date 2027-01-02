@@ -51,6 +51,9 @@ export const weekOf = (at: number): number => {
 
 export interface Moment { started: number; ended: number; accounts: string }
 
+/** What an account did in voice in the seven days after it signed up, and whether it opened the app once they were over. */
+export interface FirstWeek { voice: boolean; togetherMs: number; back: boolean }
+
 export interface RoomVoiceStats {
   /** Total multi-user (2+) voice milliseconds in the queried window. */
   voiceMs: number
@@ -559,6 +562,28 @@ export function openUsage(folder: string, at = Date.now(), options: UsageOptions
         'SELECT started, CASE WHEN live = 1 THEN max(ended, ?1) ELSE ended END AS ended, accounts FROM together WHERE started < ?2 AND instr(accounts, ?3) > 0',
       ).all(now, cutoffMs, account) as Moment[]
       return early26VoiceTotals(rows, cutoffMs).get(account) ?? 0
+    },
+    /** The first week of each account given, and the first instant voice is still on record: before it, a first week is unknown. */
+    firstWeeks(signups: readonly { account: string; at: number }[], now = Date.now()): { since: number | null; weeks: Map<string, FirstWeek> } {
+      const since = (db.query('SELECT min(started) AS at FROM voice_spans').get() as { at: number | null }).at
+      const signedUp = new Map(signups.map(({ account, at }) => [account, at]))
+      const weeks = new Map<string, FirstWeek>(signups.map(({ account }) => [account, { voice: false, togetherMs: 0, back: false }]))
+      for (const { person, started } of db.query('SELECT person, started FROM voice_spans').iterate() as Iterable<{ person: string; started: number }>) {
+        const at = signedUp.get(person)
+        if (at !== undefined && started < at + WEEK) weeks.get(person)!.voice = true
+      }
+      const moments = db.query('SELECT started, CASE WHEN live = 1 THEN max(ended, ?1) ELSE ended END AS ended, accounts FROM together').iterate(now) as Iterable<Moment>
+      for (const { started, ended, accounts } of moments) {
+        for (const person of accounts.split(',')) {
+          const at = signedUp.get(person)
+          if (at !== undefined) weeks.get(person)!.togetherMs += Math.max(0, Math.min(ended, at + WEEK) - started)
+        }
+      }
+      for (const { account, day } of db.query('SELECT account, max(day) AS day FROM app_days GROUP BY account').iterate() as Iterable<{ account: string; day: string }>) {
+        const at = signedUp.get(account)
+        if (at !== undefined && day >= dayOf(at + WEEK)) weeks.get(account)!.back = true
+      }
+      return { since, weeks }
     },
     /** Per-room multi-user (2+) voice stats in `[from, to]`, including live active calls ticking up to `to`. */
     togetherByRoom(from = 0, to = Date.now()): Map<string, RoomVoiceStats> {
