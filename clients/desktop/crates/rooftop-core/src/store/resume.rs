@@ -193,6 +193,9 @@ pub struct SavedCustomServer {
     /// Local account handle on this self-hosted server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_name: Option<String>,
+    /// The account's photo this server was last given (its id on the account, not there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried_photo: Option<String>,
     /// Unix timestamp (ms) when added/updated.
     #[serde(default)]
     pub added_at_ms: u64,

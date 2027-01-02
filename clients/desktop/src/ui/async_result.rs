@@ -150,6 +150,12 @@ pub enum AsyncResult {
         /// The server it went to, `None` for the account.
         server_base: Option<String>,
     },
+    /// My account's `photo` sent to the self-hosted server at `base`: the `file` it became there, `None` when it failed.
+    PhotoCarried {
+        base: String,
+        photo: String,
+        file: Option<String>,
+    },
     ServerIconUploaded {
         upload_gen: u64,
         base: String,

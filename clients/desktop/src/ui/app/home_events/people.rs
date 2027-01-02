@@ -13,6 +13,7 @@ impl RooftopApp {
         self.store.mood_until = mood_until;
         if let Some(av) = avatar {
             self.my_avatar = av;
+            self.carry_photo();
         }
         let mo_val = self.store.mood.clone();
         let me_val = self.store.mood_emoji.clone();

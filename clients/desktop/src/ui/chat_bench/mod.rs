@@ -33,6 +33,7 @@ mod encrypted;
 mod feedback;
 mod folders;
 mod custom_servers;
+mod carried_photo;
 mod delete_account;
 mod leave_server;
 mod viewer;

@@ -350,6 +350,7 @@ impl RooftopApp {
     /// What an account wrote and had not sent, files being uploaded included: none of it goes under the next one.
     pub(in crate::ui) fn forget_unsent(&mut self, cx: &mut Context<Self>) {
         self.account_gen.fetch_add(1, Ordering::Relaxed);
+        self.photos_going.clear();
         self.cancel_voice_note(cx);
         self.outbox.forget_all();
         self.outbox_look = 0;

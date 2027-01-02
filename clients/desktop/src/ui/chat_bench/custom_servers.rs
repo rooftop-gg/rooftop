@@ -605,6 +605,7 @@ fn self_hosted_deep_link_opens_prefilled_modal_or_switches_saved_server() {
                     password: None,
                     account_cookie: Some("rooftop.session_token=ATELIER_LOCAL".into()),
                     account_name: Some("Alex".into()),
+                    carried_photo: None,
                     added_at_ms: 1_798_000_000_000,
                 })
                 .expect("saved");
