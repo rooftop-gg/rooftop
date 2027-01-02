@@ -80,19 +80,35 @@ class NvidiaH264EncoderImpl : public VideoEncoder {
 
   int32_t ProcessEncodedFrame(std::vector<uint8_t>& packet,
                               const PendingFrame& frame);
+  // A captured picture on its way to the GPU.
+  struct QueuedFrame {
+    scoped_refptr<I420BufferInterface> buffer;
+    PendingFrame frame;
+    bool keyframe = false;
+  };
+
+  // Uploads the queued pictures and hands them to NVENC, on `submit_thread_`.
+  void SubmitLoop();
   // Collects the encoded pictures in order, on `output_thread_`.
   void OutputLoop();
-  // Ends `output_thread_`. Pictures still on the GPU are discarded: no callback
+  // Ends both threads. Pictures not delivered yet are discarded: no callback
   // runs once this returns.
-  void StopOutput();
+  void StopThreads();
+  // Tells WebRTC that a picture it handed over will not come back.
+  void ReportDropped(const PendingFrame& frame);
 
+  std::thread submit_thread_;
   std::thread output_thread_;
-  std::mutex output_mutex_;
-  std::condition_variable output_changed_;
-  // Guarded by `output_mutex_`.
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  // Guarded by `mutex_`.
+  std::deque<QueuedFrame> queued_;
   std::deque<PendingFrame> pending_;
-  bool output_stopping_ = false;
-  bool output_failed_ = false;
+  // Frames a second and bits a second to apply before the next picture.
+  std::optional<std::pair<uint32_t, uint32_t>> new_rates_;
+  bool submitting_ = false;
+  bool stopping_ = false;
+  bool failed_ = false;
 
   const webrtc::Environment& env_;
   EncodedImageCallback* encoded_image_callback_ = nullptr;
@@ -104,7 +120,7 @@ class NvidiaH264EncoderImpl : public VideoEncoder {
   NV_ENC_BUFFER_FORMAT nv_format_;
   NV_ENC_INITIALIZE_PARAMS nv_initialize_params_;
   NV_ENC_CONFIG nv_encode_config_;
-  GUID nv_profile_guid_;
+  GUID nv_profile_guid_ = {};
   NV_ENC_LEVEL nv_enc_level_;
 
   LayerConfig configuration_;

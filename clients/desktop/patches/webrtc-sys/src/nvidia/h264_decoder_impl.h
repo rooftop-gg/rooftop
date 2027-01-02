@@ -14,6 +14,12 @@
 #include <cuda.h>
 #include <media/base/codec.h>
 
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <optional>
+#include <thread>
+
 #include "NvDecoder/NvDecoder.h"
 
 namespace webrtc {
@@ -41,6 +47,31 @@ class NvidiaH264DecoderImpl : public VideoDecoder {
   DecoderInfo GetDecoderInfo() const override;
 
  private:
+  // A decoded picture, still NV12 in the decoder's memory.
+  struct DecodedPicture {
+    const uint8_t* data = nullptr;
+    int width = 0;
+    int height = 0;
+    int pitch = 0;
+    uint32_t rtp_timestamp = 0;
+    ColorSpace color_space;
+    std::optional<int> qp;
+  };
+
+  // Converts and delivers pictures in order on `output_thread_`, while the card
+  // decodes the next one.
+  void OutputLoop();
+  void Deliver(const DecodedPicture& picture);
+  // Ends `output_thread_`: no callback runs once this returns.
+  void StopOutput();
+
+  std::thread output_thread_;
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  // Guarded by `mutex_`. A picture leaves once delivered.
+  std::deque<DecodedPicture> pictures_;
+  bool stopping_ = false;
+
   CUcontext cu_context_;
   std::unique_ptr<NvDecoder> decoder_;
 

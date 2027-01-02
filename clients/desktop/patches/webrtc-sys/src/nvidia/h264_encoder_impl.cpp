@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 
 #include "i420_buffer_cuda.h"
 #include "absl/strings/match.h"
@@ -30,6 +31,8 @@ namespace webrtc {
 // Pictures handed to NVENC before the oldest one is collected. Three keep the
 // chip busy while the next capture uploads, and bound the added delay.
 constexpr size_t kMaxFramesInFlight = 3;
+// Pictures held in all, with those still waiting for their upload.
+constexpr size_t kMaxFramesHeld = 4;
 
 // The simulcast layers finish on their own threads, and WebRTC takes encoded
 // pictures from one thread at a time.
@@ -290,6 +293,7 @@ int32_t NvidiaH264EncoderImpl::InitEncode(
       init_allocator.Allocate(VideoBitrateAllocationParameters(
           DataRate::KilobitsPerSec(codec_.startBitrate), codec_.maxFramerate));
   SetRates(RateControlParameters(allocation, codec_.maxFramerate));
+  submit_thread_ = std::thread([this] { SubmitLoop(); });
   output_thread_ = std::thread([this] { OutputLoop(); });
   return WEBRTC_VIDEO_CODEC_OK;
 }
@@ -301,7 +305,7 @@ int32_t NvidiaH264EncoderImpl::RegisterEncodeCompleteCallback(
 }
 
 int32_t NvidiaH264EncoderImpl::Release() {
-  StopOutput();
+  StopThreads();
   if (encoder_) {
     encoder_->DestroyEncoder();
     encoder_ = nullptr;
@@ -366,54 +370,109 @@ int32_t NvidiaH264EncoderImpl::Encode(
     }
   }
 
+  QueuedFrame queued;
+  queued.buffer = std::move(frame_buffer);
+  queued.keyframe = is_keyframe_needed;
+  queued.frame.rtp_timestamp = input_frame.rtp_timestamp();
+  queued.frame.ntp_time_ms = input_frame.ntp_time_ms();
+  queued.frame.render_time_ms = input_frame.render_time_ms();
+  queued.frame.rotation = input_frame.rotation();
+  queued.frame.color_space = input_frame.color_space();
   {
     // Waiting here, rather than dropping, lets WebRTC skip captures before they
-    // are encoded: every picture handed to NVENC is sent.
-    std::unique_lock<std::mutex> lock(output_mutex_);
-    output_changed_.wait(lock, [this] {
-      return output_failed_ || pending_.size() < kMaxFramesInFlight;
+    // are encoded: every picture taken is sent.
+    std::unique_lock<std::mutex> lock(mutex_);
+    changed_.wait(lock, [this] {
+      return failed_ || queued_.size() + (submitting_ ? 1 : 0) +
+                                pending_.size() <
+                            kMaxFramesHeld;
     });
-    if (output_failed_) {
+    if (failed_) {
       return WEBRTC_VIDEO_CODEC_ENCODER_FAILURE;
     }
+    queued_.push_back(std::move(queued));
   }
-
-  try {
-    const NvEncInputFrame* nv_enc_input_frame = encoder_->GetNextInputFrame();
-
-    if (cu_memory_type_ == CU_MEMORYTYPE_DEVICE) {
-      CopyI420BufferToDeviceFrame(cu_context_, *frame_buffer,
-                                  *nv_enc_input_frame);
-    }
-
-    NV_ENC_PIC_PARAMS pic_params = NV_ENC_PIC_PARAMS();
-    pic_params.version = NV_ENC_PIC_PARAMS_VER;
-    pic_params.encodePicFlags = 0;
-    if (is_keyframe_needed) {
-      pic_params.encodePicFlags = NV_ENC_PIC_FLAG_FORCEINTRA |
-                                  NV_ENC_PIC_FLAG_FORCEIDR |
-                                  NV_ENC_PIC_FLAG_OUTPUT_SPSPPS;
-      configuration_.key_frame_request = false;
-    }
-
-    encoder_->SubmitFrame(&pic_params);
-  } catch (const NVENCException& e) {
-    RTC_LOG(LS_ERROR) << "Failed EncodeFrame NvEncoder " << e.what();
-    return WEBRTC_VIDEO_CODEC_ENCODER_FAILURE;
-  }
-
-  PendingFrame pending;
-  pending.rtp_timestamp = input_frame.rtp_timestamp();
-  pending.ntp_time_ms = input_frame.ntp_time_ms();
-  pending.render_time_ms = input_frame.render_time_ms();
-  pending.rotation = input_frame.rotation();
-  pending.color_space = input_frame.color_space();
-  {
-    std::lock_guard<std::mutex> lock(output_mutex_);
-    pending_.push_back(std::move(pending));
-  }
-  output_changed_.notify_all();
+  configuration_.key_frame_request = false;
+  changed_.notify_all();
   return WEBRTC_VIDEO_CODEC_OK;
+}
+
+void NvidiaH264EncoderImpl::SubmitLoop() {
+  cuCtxSetCurrent(cu_context_);
+  while (true) {
+    QueuedFrame next;
+    std::optional<std::pair<uint32_t, uint32_t>> rates;
+    {
+      std::unique_lock<std::mutex> lock(mutex_);
+      changed_.wait(lock, [this] {
+        // New rates wait for an idle session: NVENC is not reconfigured while a
+        // picture is being collected.
+        return stopping_ ||
+               (!queued_.empty() &&
+                (new_rates_ ? pending_.empty()
+                            : pending_.size() < kMaxFramesInFlight));
+      });
+      if (stopping_) {
+        break;
+      }
+      next = std::move(queued_.front());
+      queued_.pop_front();
+      rates = std::exchange(new_rates_, std::nullopt);
+      submitting_ = true;
+    }
+
+    if (rates) {
+      try {
+        if (!encoder_->SetRates(rates->first, rates->second)) {
+          RTC_LOG(LS_WARNING) << "Failed to reconfigure NVENC rates: encoder "
+                                 "is not initialized.";
+        }
+      } catch (const NVENCException& e) {
+        RTC_LOG(LS_WARNING) << "Failed to reconfigure NVENC rates to "
+                            << rates->second << " bps @ " << rates->first
+                            << " fps: " << e.what();
+      }
+    }
+
+    bool failed = false;
+    try {
+      const NvEncInputFrame* nv_enc_input_frame = encoder_->GetNextInputFrame();
+      if (cu_memory_type_ == CU_MEMORYTYPE_DEVICE) {
+        CopyI420BufferToDeviceFrame(cu_context_, *next.buffer,
+                                    *nv_enc_input_frame);
+      }
+      next.buffer = nullptr;
+
+      NV_ENC_PIC_PARAMS pic_params = NV_ENC_PIC_PARAMS();
+      pic_params.version = NV_ENC_PIC_PARAMS_VER;
+      pic_params.encodePicFlags = 0;
+      if (next.keyframe) {
+        pic_params.encodePicFlags = NV_ENC_PIC_FLAG_FORCEINTRA |
+                                    NV_ENC_PIC_FLAG_FORCEIDR |
+                                    NV_ENC_PIC_FLAG_OUTPUT_SPSPPS;
+      }
+      encoder_->SubmitFrame(&pic_params);
+    } catch (const NVENCException& e) {
+      RTC_LOG(LS_ERROR) << "Failed EncodeFrame NvEncoder " << e.what();
+      failed = true;
+    }
+
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      submitting_ = false;
+      if (failed) {
+        failed_ = true;
+      } else {
+        pending_.push_back(next.frame);
+      }
+    }
+    changed_.notify_all();
+    if (failed) {
+      ReportDropped(next.frame);
+      break;
+    }
+  }
+  cuCtxSetCurrent(nullptr);
 }
 
 void NvidiaH264EncoderImpl::OutputLoop() {
@@ -421,12 +480,12 @@ void NvidiaH264EncoderImpl::OutputLoop() {
   while (true) {
     PendingFrame frame;
     {
-      std::unique_lock<std::mutex> lock(output_mutex_);
-      output_changed_.wait(
-          lock, [this] { return output_stopping_ || !pending_.empty(); });
+      std::unique_lock<std::mutex> lock(mutex_);
+      changed_.wait(lock, [this] {
+        return !pending_.empty() || (stopping_ && !submitting_);
+      });
       if (pending_.empty()) {
-        cuCtxSetCurrent(nullptr);
-        return;
+        break;
       }
       frame = pending_.front();
     }
@@ -442,37 +501,48 @@ void NvidiaH264EncoderImpl::OutputLoop() {
 
     bool deliver = false;
     {
-      std::lock_guard<std::mutex> lock(output_mutex_);
+      std::lock_guard<std::mutex> lock(mutex_);
       pending_.pop_front();
-      output_failed_ = output_failed_ || failed;
-      deliver = !output_stopping_ && !failed;
+      failed_ = failed_ || failed;
+      deliver = !stopping_ && !failed;
     }
-    output_changed_.notify_all();
+    changed_.notify_all();
     if (deliver) {
       std::lock_guard<std::mutex> lock(DeliveryMutex());
       ProcessEncodedFrame(packet, frame);
     } else if (failed) {
-      // SimulcastEncoderAdapter counts every picture it handed over.
-      std::lock_guard<std::mutex> lock(DeliveryMutex());
-      encoded_image_callback_->OnFrameDropped(
-          frame.rtp_timestamp, /*spatial_id=*/0,
-          /*is_end_of_temporal_unit=*/true);
+      ReportDropped(frame);
     }
   }
+  cuCtxSetCurrent(nullptr);
 }
 
-void NvidiaH264EncoderImpl::StopOutput() {
+void NvidiaH264EncoderImpl::ReportDropped(const PendingFrame& frame) {
+  // SimulcastEncoderAdapter counts every picture it handed over.
+  std::lock_guard<std::mutex> lock(DeliveryMutex());
+  encoded_image_callback_->OnFrameDropped(frame.rtp_timestamp,
+                                          /*spatial_id=*/0,
+                                          /*is_end_of_temporal_unit=*/true);
+}
+
+void NvidiaH264EncoderImpl::StopThreads() {
   {
-    std::lock_guard<std::mutex> lock(output_mutex_);
-    output_stopping_ = true;
+    std::lock_guard<std::mutex> lock(mutex_);
+    stopping_ = true;
   }
-  output_changed_.notify_all();
+  changed_.notify_all();
+  if (submit_thread_.joinable()) {
+    submit_thread_.join();
+  }
   if (output_thread_.joinable()) {
     output_thread_.join();
   }
+  queued_.clear();
   pending_.clear();
-  output_stopping_ = false;
-  output_failed_ = false;
+  new_rates_.reset();
+  submitting_ = false;
+  stopping_ = false;
+  failed_ = false;
 }
 
 int32_t NvidiaH264EncoderImpl::ProcessEncodedFrame(
@@ -561,24 +631,13 @@ void NvidiaH264EncoderImpl::SetRates(
       frame_rate == static_cast<uint32_t>(configuration_.max_frame_rate)) {
     return;
   }
-  if (output_thread_.joinable()) {
-    // Reconfigure the session only while no picture is being collected.
-    std::unique_lock<std::mutex> lock(output_mutex_);
-    output_changed_.wait(
-        lock, [this] { return output_failed_ || pending_.empty(); });
+  {
+    // The submitting thread owns the session: it applies the latest rates
+    // before its next picture.
+    std::lock_guard<std::mutex> lock(mutex_);
+    new_rates_ = {frame_rate, target_bps};
   }
-  try {
-    if (!encoder_->SetRates(frame_rate, target_bps)) {
-      RTC_LOG(LS_WARNING) << "Failed to reconfigure NVENC rates: encoder is "
-                             "not initialized.";
-      return;
-    }
-  } catch (const NVENCException& e) {
-    RTC_LOG(LS_WARNING) << "Failed to reconfigure NVENC rates to "
-                        << target_bps << " bps @ " << frame_rate
-                        << " fps: " << e.what();
-    return;
-  }
+  changed_.notify_all();
 
   codec_.maxFramerate = frame_rate;
   codec_.maxBitrate = target_bps / 1000;

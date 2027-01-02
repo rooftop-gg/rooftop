@@ -174,7 +174,7 @@ NvDecoder::~NvDecoder() {
   }
   DestroyDecoderOnly();
   FreeDeviceFrames();
-  host_frames_.clear();
+  FreeHostFrames();
   frame_meta_.clear();
   if (ctx_lock_) {
     cuvidCtxLockDestroy(ctx_lock_);
@@ -190,6 +190,19 @@ void NvDecoder::DestroyDecoderOnly() {
   ScopedCuvidLock lock(ctx_lock_);
   cuvidDestroyDecoder(decoder_);
   decoder_ = nullptr;
+}
+
+void NvDecoder::FreeHostFrames() {
+  if (host_frames_.empty()) {
+    return;
+  }
+  ScopedCudaContext ctx(cu_context_);
+  for (HostFrame& frame : host_frames_) {
+    if (frame.data) {
+      cuMemFreeHost(frame.data);
+    }
+  }
+  host_frames_.clear();
 }
 
 void NvDecoder::FreeDeviceFrames() {
@@ -484,7 +497,8 @@ int NvDecoder::HandlePictureDisplay(CUVIDPARSERDISPINFO* disp_info) {
       bpp_ <= 0 || surface_height_ < height_) {
     return 0;
   }
-  if (decoded_count_ < 0 || decoded_count_ >= kMaxBufferedFrames) {
+  if (decoded_count_ < 0 || decoded_count_ >= kMaxBufferedFrames ||
+      (host_slots_ > 0 && decoded_count_ >= host_slots_ - 1)) {
     return 0;
   }
 
@@ -528,6 +542,7 @@ int NvDecoder::HandlePictureDisplay(CUVIDPARSERDISPINFO* disp_info) {
   }
 
   const size_t frame_index = static_cast<size_t>(decoded_count_);
+  size_t host_slot = frame_index;
   size_t slot_pitch = row_bytes;
   bool copy_ok = true;
 
@@ -617,14 +632,28 @@ int NvDecoder::HandlePictureDisplay(CUVIDPARSERDISPINFO* disp_info) {
   } else {
     slot_pitch = row_bytes;
     output_pitch_ = static_cast<int>(row_bytes);
-    if (host_frames_.size() <= frame_index) {
-      host_frames_.resize(frame_index + 1);
+    if (host_slots_ > 0) {
+      host_slot = next_host_slot_;
+      next_host_slot_ = (next_host_slot_ + 1) % static_cast<size_t>(host_slots_);
     }
-    if (host_frames_[frame_index].size() < packed_bytes) {
-      host_frames_[frame_index].resize(packed_bytes);
+    if (host_frames_.size() <= host_slot) {
+      host_frames_.resize(host_slot + 1);
+    }
+    HostFrame& host_frame = host_frames_[host_slot];
+    if (host_frame.bytes < packed_bytes) {
+      if (host_frame.data) {
+        cuMemFreeHost(host_frame.data);
+        host_frame = HostFrame{};
+      }
+      void* memory = nullptr;
+      if (cuMemHostAlloc(&memory, packed_bytes, 0) != CUDA_SUCCESS) {
+        return 0;
+      }
+      host_frame.data = static_cast<uint8_t*>(memory);
+      host_frame.bytes = packed_bytes;
     }
 
-    uint8_t* dst = host_frames_[frame_index].data();
+    uint8_t* dst = host_frame.data;
     CUDA_MEMCPY2D copy = {};
     copy.srcMemoryType = CU_MEMORYTYPE_DEVICE;
     copy.srcDevice = static_cast<CUdeviceptr>(src_dev_ptr);
@@ -662,6 +691,7 @@ int NvDecoder::HandlePictureDisplay(CUVIDPARSERDISPINFO* disp_info) {
       num_chroma_planes_,
       output_format_,
       disp_info->timestamp,
+      host_slot,
   };
   ++decoded_count_;
   return 1;
@@ -727,8 +757,9 @@ uint8_t* NvDecoder::GetFrame(int64_t* timestamp) {
     }
     return reinterpret_cast<uint8_t*>(device_frames_[idx]);
   }
-  if (idx >= host_frames_.size() || host_frames_[idx].size() < needed) {
+  if (meta.host_slot >= host_frames_.size() ||
+      host_frames_[meta.host_slot].bytes < needed) {
     return nullptr;
   }
-  return host_frames_[idx].data();
+  return host_frames_[meta.host_slot].data;
 }

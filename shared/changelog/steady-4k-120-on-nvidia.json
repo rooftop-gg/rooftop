@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Avec une carte NVIDIA récente, partager et regarder un écran en 4K à 120 images par seconde est enfin fluide.",
+      "en": "With a recent NVIDIA card, sharing and watching a screen in 4K at 120 fps is finally smooth.",
+      "es": "Con una tarjeta NVIDIA reciente, compartir y ver una pantalla en 4K a 120 fps por fin es fluido.",
+      "es-419": "Con una tarjeta NVIDIA reciente, compartir y ver una pantalla en 4K a 120 fps por fin es fluido.",
+      "pt": "Com uma placa NVIDIA recente, compartilhar e assistir a uma tela em 4K a 120 fps finalmente ficou fluido.",
+      "pt-PT": "Com uma placa NVIDIA recente, partilhar e ver um ecrã em 4K a 120 fps é finalmente fluido.",
+      "de": "Mit einer aktuellen NVIDIA-Karte läuft das Teilen und Ansehen eines Bildschirms in 4K mit 120 Bildern pro Sekunde endlich flüssig.",
+      "ja": "最近のNVIDIAグラフィックボードなら、4K・120fpsの画面共有も視聴もようやく滑らかになりました。",
+      "zh-CN": "使用较新的 NVIDIA 显卡时，以 4K 120 帧共享和观看屏幕终于流畅了。",
+      "zh-TW": "使用較新的 NVIDIA 顯示卡時，以 4K 120 幀分享和觀看螢幕終於流暢了。",
+      "ar": "مع بطاقة NVIDIA حديثة، أصبحت مشاركة الشاشة ومشاهدتها بدقة 4K وبمعدل 120 إطاراً في الثانية سلسة أخيراً."
+    }
+  ]
+}
