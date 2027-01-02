@@ -605,6 +605,15 @@ function readRoomLines(id: string): void {
   }
 }
 
+/** The lines on screen and where each one is, from the top. */
+const linesInView = (lines: HTMLElement): { id: string; top: number }[] => {
+  const box = lines.getBoundingClientRect()
+  return [...lines.querySelectorAll<HTMLElement>(':scope > p[data-message]')].flatMap((line) => {
+    const { top, bottom } = line.getBoundingClientRect()
+    return bottom > box.top && top < box.bottom ? [{ id: line.dataset.message!, top }] : []
+  })
+}
+
 /** This view's lines again: only its own when it is a bubble. */
 export const paintThreadOf = (view: TalkView): void => { if (view.main) paintLines(); else paintThread(view) }
 /** The lines of a view's conversation, or of a room's text: only what changed since the last time is drawn again. */
@@ -628,7 +637,12 @@ export function paintThread(view: TalkView, room?: Channel): void {
   if (id) readRoomLines(id)
   // Its words being rewritten, when that line is of this conversation.
   const rewriting = state.editing && whereKey(state.editing.where) === whereKey(view.where()) ? state.editing : null
-  const count = lines.querySelectorAll(':scope > p:not(.pending)').length
+  // Words of someone out of sight: several in a row are one quiet line, which says how many it stands for.
+  let count = 0
+  for (const one of lines.querySelectorAll<HTMLElement>(':scope > p:not(.pending)')) count += Number(one.dataset.standsFor ?? 1)
+  const outOfSight = new Map<string, ReturnType<typeof hiddenLine>>()
+  if (!friend) for (const one of messages) if (!outOfSight.has(one.author)) outOfSight.set(one.author, hiddenLine(one))
+  const sight = `|out:${[...outOfSight].flatMap(([who, how]) => (how ? [`${who}=${how}`] : [])).join(',')}`
   const newest = messages[messages.length - 1]?.id ?? 0
   const mine = friend ? home.owner : net.me
   // Our own words not written yet, greyed under the others.
@@ -638,7 +652,7 @@ export function paintThread(view: TalkView, room?: Channel): void {
   const roomPolicy = !friend && room?.stylePolicy ? room.stylePolicy : 'full'
   const viewMode = effectiveStyleView(readerStyleView(), roomPolicy)
   const activeTrScopeForMarks = translateScopeKey(friend, id)
-  const marks = `${state.newSince ?? ''}:${messages.map((one) => `${one.edited ?? ''}${one.persona?.id ?? ''}${one.persona?.name ?? ''}${one.webhook?.avatar ?? ''}${one.reactions?.map((r) => `${r.emoji}${r.by.length}${r.by.includes(mine ?? '') ? '+' : ''}`).join('') ?? ''}`).join('|')}#${state.editing?.id ?? ''}~${waiting.map((one) => `${one.nonce}${one.state}${one.look ?? wordsWaiting(one)}`).join(',')}|${viewMode}|${document.documentElement.dataset.theme ?? 'dark'}|${document.documentElement.dataset.palette ?? ''}|bg:${customRoomBg}|tr:${translateState.translateUiRev}:${translateEnabledByUser() ? 1 : 0}:${translateTargetLang()}:${isRoomTranslateOn(activeTrScopeForMarks) ? 1 : 0}|em:${net.emojis.map((e) => e.id).join(',')}|e2ee:${e2eeUiRev()}`
+  const marks = `${state.newSince ?? ''}:${messages.map((one) => `${one.edited ?? ''}${one.persona?.id ?? ''}${one.persona?.name ?? ''}${one.webhook?.avatar ?? ''}${one.reactions?.map((r) => `${r.emoji}${r.by.length}${r.by.includes(mine ?? '') ? '+' : ''}`).join('') ?? ''}`).join('|')}#${state.editing?.id ?? ''}~${waiting.map((one) => `${one.nonce}${one.state}${one.look ?? wordsWaiting(one)}`).join(',')}|${viewMode}|${document.documentElement.dataset.theme ?? 'dark'}|${document.documentElement.dataset.palette ?? ''}|bg:${customRoomBg}|tr:${translateState.translateUiRev}:${translateEnabledByUser() ? 1 : 0}:${translateTargetLang()}:${isRoomTranslateOn(activeTrScopeForMarks) ? 1 : 0}|em:${net.emojis.map((e) => e.id).join(',')}|e2ee:${e2eeUiRev()}${sight}`
   if (view.main) paintNewBanner(messages, mine, names)
   if (count === messages.length && newest === state.lastLine && marks === (lines.dataset.marks ?? '')) {
     refreshInviteCards()
@@ -657,6 +671,7 @@ export function paintThread(view: TalkView, room?: Channel): void {
     if (!followJump(view)) syncJumpBottom(view)
     return
   }
+  const sightChanged = !!lines.dataset.marks && !lines.dataset.marks.endsWith(sight)
   lines.dataset.marks = marks
   // Away from the present, lines come under the ones read (the next page): the reader stays where they are.
   const wasAway = state.paintedAway
@@ -667,6 +682,8 @@ export function paintThread(view: TalkView, room?: Channel): void {
     || (!wasAway && count > 0 && lines.clientHeight > 0 && lines.scrollHeight > lines.clientHeight + 4 && lines.scrollHeight - lines.scrollTop - lines.clientHeight < 24)
   )
   const fromBottom = lines.scrollHeight - lines.scrollTop
+  // Someone goes out of sight, or comes back: lines change above and below, the ones being read stay where they are.
+  const reading = sightChanged && !pinned ? linesInView(lines) : []
   const growing = messages.length > count && newest > state.lastLine && state.lastLine > 0
   const arrived = growing ? messages.filter((m) => m.id > state.lastLine).length : 0
   const reacting: Reacting = {
@@ -853,16 +870,18 @@ export function paintThread(view: TalkView, room?: Channel): void {
       before = { ...message, author: '' }
       continue
     }
-    // Someone I blocked: their words stay out of my sight, one quiet line in their place.
-    const hiddenAs = friend ? null : hiddenLine(message)
-    if (hiddenAs === 'blocked') {
-      if (before?.author !== message.author || !painted.at(-1)?.classList.contains('blockedline')) painted.push(make('p', 'blockedline', t.blockedLine))
-      before = message
-      continue
-    }
-    // Someone I quietly ignore: same quiet line, without blocking them.
-    if (hiddenAs === 'ignored') {
-      if (before?.author !== message.author || !painted.at(-1)?.classList.contains('ignoredline')) painted.push(make('p', 'blockedline ignoredline', tr('Message d\'une personne ignorée', 'Message from someone you ignore')))
+    // Someone I blocked, or quietly ignore: their words stay out of my sight, one quiet line in their place.
+    const hiddenAs = outOfSight.get(message.author)
+    if (hiddenAs) {
+      const last = painted.at(-1)
+      if (before?.author === message.author && last?.classList.contains('blockedline')) last.dataset.standsFor = String(Number(last.dataset.standsFor) + 1)
+      else {
+        const line = reuse(`m:${message.id}`, `out:${hiddenAs}`, () => hiddenAs === 'blocked'
+          ? make('p', 'blockedline', t.blockedLine)
+          : make('p', 'blockedline ignoredline', tr('Message d\'une personne ignorée', 'Message from someone you ignore')))
+        line.dataset.standsFor = '1'
+        painted.push(line)
+      }
       before = message
       continue
     }
@@ -974,6 +993,12 @@ export function paintThread(view: TalkView, room?: Channel): void {
   else {
     withProgrammaticScroll(lines, () => {
       lines.scrollTop = lines.scrollHeight - fromBottom
+      for (const { id, top } of reading) {
+        const line = lines.querySelector<HTMLElement>(`:scope > p[data-message="${id}"]`)
+        if (!line) continue
+        lines.scrollTop += line.getBoundingClientRect().top - top
+        break
+      }
     })
     if (arrived > 0) state.unreadBelow += arrived
     syncJumpBottom(view)
