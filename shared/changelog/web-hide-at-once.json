@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur le web, ignorer ou bloquer quelqu'un cache ses messages tout de suite, sans attendre le message suivant.",
+      "en": "On the web, ignoring or blocking someone hides their messages at once, without waiting for the next message.",
+      "es": "En la web, ignorar o bloquear a alguien oculta sus mensajes al instante, sin esperar al siguiente mensaje.",
+      "es-419": "En la web, ignorar o bloquear a alguien oculta sus mensajes de inmediato, sin esperar el próximo mensaje.",
+      "pt": "Na web, ignorar ou bloquear alguém esconde as mensagens dessa pessoa na hora, sem esperar a próxima mensagem.",
+      "pt-PT": "Na web, ignorar ou bloquear alguém esconde logo as mensagens dessa pessoa, sem esperar pela mensagem seguinte.",
+      "de": "Im Web blendet Ignorieren oder Blockieren die Nachrichten der Person sofort aus, nicht erst bei der nächsten.",
+      "ja": "Web版で、誰かを無視またはブロックすると、次のメッセージを待たずに、その人のメッセージがすぐ隠れるようになりました。",
+      "zh-CN": "在网页版中，忽略或屏蔽某人后，其消息会立即隐藏，无需等到下一条消息。",
+      "zh-TW": "在網頁版中，忽略或封鎖某人後，其訊息會立即隱藏，無需等到下一則訊息。",
+      "ar": "على الويب، تجاهل شخص أو حظره يخفي رسائله فورًا، دون انتظار الرسالة التالية."
+    }
+  ]
+}
