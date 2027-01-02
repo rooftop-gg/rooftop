@@ -1,7 +1,8 @@
 /** Taking words back, and forgetting or anonymizing a member. */
 
 import type { Database } from 'bun:sqlite'
-import { type FileRef, isImageType } from '../../../shared/protocol'
+import type { FileRef } from '../../../shared/protocol'
+import { letGoUnshown } from '../../files/unshown'
 import { setOwner } from '../owner'
 import type { DatabasePart } from './database'
 import type { FilesPart } from './files'
@@ -58,10 +59,7 @@ export function forgettingPart(db: Database, { LEGACY_MODBOT_ID, setSetting, sho
         if (prow) byId.set(prow.id, prow)
       }
     }
-    // Check videos before images so removing a video row releases its server-generated poster in the same pass.
-    const theirs = [...byId.values()].sort((a, b) => Number(isImageType(a.type)) - Number(isImageType(b.type)))
-    const files: string[] = []
-    const removed: Pick<FileRef, 'id' | 'type'>[] = []
+    let removed: Pick<FileRef, 'id' | 'type'>[] = []
     const led = !!(db.query('SELECT admin FROM members WHERE id = ?').get(id) as { admin: number } | null)?.admin
     db.transaction(() => {
       db.query('DELETE FROM reactions WHERE member = ?1 OR message IN (SELECT id FROM messages WHERE author = ?1)').run(id)
@@ -103,14 +101,9 @@ export function forgettingPart(db: Database, { LEGACY_MODBOT_ID, setSetting, sho
       }
       // A picture is kept once for whoever posted the same bytes: it stays while another message, face, room or the
       // server's own picture shows it.
-      for (const file of theirs) {
-        if (shownFile(file.id)) continue
-        db.query('DELETE FROM files WHERE id = ?').run(file.id)
-        files.push(file.id)
-        removed.push(file)
-      }
+      removed = letGoUnshown(db, [...byId.values()], shownFile)
     })()
-    return { said, files, removed }
+    return { said, files: removed.map((one) => one.id), removed }
   }
   /**
    * An account purged by a platform Owner: removes membership, privileges, passkeys, devices, and PII,
