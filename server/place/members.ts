@@ -85,6 +85,7 @@ export const openMembers = (place: Place) => {
       }
       : undefined
     const avatar = avatarOf(row)
+    const profileBanner = row.account && given.accountAvatar?.bannerOf?.(row.account)
     const invisible = !!(row.account && given.accountInvisible?.(row.account))
     const mood = invisible && !rawVoice ? '' : moodOf(row)
     const platformOwner = isHubOwner(row)
@@ -101,7 +102,7 @@ export const openMembers = (place: Place) => {
     // The status chosen on the account (away, busy) shows here too, as beside its own name.
     const status = online && row.account ? given.accountStatus?.(row.account) : undefined
     const banNote = row.banned && row.banNote && canViewerSeeBanNotes(viewerId, viewerIsStaff, roleMap) ? row.banNote : undefined
-    return { id: row.id, name: row.name, admin: row.admin, ...(row.mod ? { mod: true } : {}), ...(platformOwner ? { platformOwner: true as const } : {}), ...(rooftopTeam ? { rooftopTeam: true as const } : {}), ...(early26 ? { early26: true as const } : {}), ...(o4b ? { o4b: true as const } : {}), ...(werewolf ? { werewolf: true as const } : {}), ...(roleIds.length ? { roleIds } : {}), ...(row.banned ? { banned: true } : {}), ...(banNote ? { banNote } : {}), online, ...(status ? { status } : {}), ...(avatar ? { avatar } : {}), ...(mood ? { mood } : {}), ...(row.color ? { color: bannerColor(row.color) } : {}), ...(row.handle && row.handle !== row.name ? { handle: row.handle } : {}), ...(row.account && row.handle ? { accountHandle: row.handle } : {}), player: Boolean(row.player), ...(row.left ? { left: true } : {}), ...(clientVersion ? { clientVersion } : {}), ...(shownVoice ? { voice: shownVoice } : {}) }
+    return { id: row.id, name: row.name, admin: row.admin, ...(row.mod ? { mod: true } : {}), ...(platformOwner ? { platformOwner: true as const } : {}), ...(rooftopTeam ? { rooftopTeam: true as const } : {}), ...(early26 ? { early26: true as const } : {}), ...(o4b ? { o4b: true as const } : {}), ...(werewolf ? { werewolf: true as const } : {}), ...(roleIds.length ? { roleIds } : {}), ...(row.banned ? { banned: true } : {}), ...(banNote ? { banNote } : {}), online, ...(status ? { status } : {}), ...(avatar ? { avatar } : {}), ...(profileBanner ? { profileBanner } : {}), ...(mood ? { mood } : {}), ...(row.color ? { color: bannerColor(row.color) } : {}), ...(row.handle && row.handle !== row.name ? { handle: row.handle } : {}), ...(row.account && row.handle ? { accountHandle: row.handle } : {}), player: Boolean(row.player), ...(row.left ? { left: true } : {}), ...(clientVersion ? { clientVersion } : {}), ...(shownVoice ? { voice: shownVoice } : {}) }
   }
   /** A whole list of members as one viewer sees it: what the host says of their accounts is read in one go. */
   const membersOf = (rows: readonly MemberRow[], viewerId: string, viewerIsStaff: boolean): Member[] => {

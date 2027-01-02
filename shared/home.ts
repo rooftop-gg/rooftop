@@ -235,6 +235,8 @@ export interface LastNotePreview {
 }
 
 export interface Person {
+  /** Optional 3:1 image in Home storage. The accent remains the fallback. */
+  profileBanner?: string
   id: string
   name: string
   avatar?: string

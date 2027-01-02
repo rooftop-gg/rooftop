@@ -645,7 +645,7 @@ impl RooftopApp {
                 }
                 // Invalidate any earlier in-flight server icon upload only once a new crop actually loads.
                 self.server_icon_upload_gen = self.server_icon_upload_gen.wrapping_add(1);
-                let of_server = target != AvatarCropTarget::Profile;
+                let of_server = !matches!(target, AvatarCropTarget::Profile | AvatarCropTarget::ProfileBanner);
                 if of_server {
                     // From the space's menu, the settings open around it; already open, what is typed there stays.
                     if !matches!(self.active_modal, Some(ModalKind::ServerOptions)) {

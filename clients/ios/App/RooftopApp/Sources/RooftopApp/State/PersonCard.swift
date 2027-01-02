@@ -168,6 +168,7 @@ struct PersonFacts: Equatable {
     var name: String
     var handle: String?
     var avatar: String?
+    var profileBanner: String?
     /// The server the picture comes from. Nil: their account's.
     var base: String?
     var memberID: String?
@@ -251,6 +252,7 @@ extension AppModel {
     private func facts(of who: Person) -> PersonFacts {
         let shown = who.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? who.name
         var facts = PersonFacts(name: shown, avatar: who.avatar, color: who.color ?? Self.bannerColor(for: shown))
+        facts.profileBanner = who.profileBanner
         facts.handle = who.name.isEmpty ? nil : who.name
         facts.status = who.effectiveStatus
         facts.room = who.online ? who.whereInfo?.room : nil
@@ -267,6 +269,7 @@ extension AppModel {
         let handle = PersonBlocks.handle(of: member, on: base, front: api.frontURL)
         let friend = PersonBlocks.find(handle, in: friends)
         var facts = PersonFacts(name: member.name, avatar: member.avatar, base: base, color: member.color ?? Self.bannerColor(for: member.name))
+        facts.profileBanner = friend?.profileBanner ?? member.profileBanner
         let said = member.accountHandle ?? member.handle ?? ""
         facts.handle = said.isEmpty ? nil : said
         // A friend's state is the one of their account.

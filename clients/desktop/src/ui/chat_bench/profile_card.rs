@@ -72,6 +72,25 @@ fn the_photo_and_the_colour_open_inside_the_card() {
 }
 
 #[test]
+fn profile_banner_has_a_wide_frame_and_cancel_keeps_the_avatar() {
+    on_big_stack(|| {
+        let mut b = profile_bench(crate::i18n::Lang::Fr, 1280., 900.);
+        let before = b.window.read(|this, _| this.my_avatar.clone());
+        let photo = b.window.read(|this, _| crate::assets::decode_avatar_crop_preview(this.images.preset_bytes(0).to_vec()).unwrap());
+        arrives(&mut b, AsyncResult::AvatarCropLoaded { target: AvatarCropTarget::ProfileBanner, res: Ok(photo) });
+        b.window.read(|this, _| {
+            assert!(this.profile_crop() && this.active_modal.is_none());
+            assert_eq!(this.avatar_crop.as_ref().unwrap().view_height(240.), 80.);
+        });
+        click_button(&mut b, "Annuler");
+        b.window.read(|this, _| {
+            assert!(!this.profile_crop());
+            assert_eq!(this.my_avatar, before);
+        });
+    });
+}
+
+#[test]
 fn a_photo_is_framed_in_the_card_and_a_replaced_one_is_let_go() {
     on_big_stack(|| {
         let mut b = profile_bench(crate::i18n::Lang::Fr, 1280., 900.);

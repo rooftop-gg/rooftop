@@ -164,6 +164,7 @@ export function openProfileCard(target: ProfileCardTarget): void {
       || (member
         ? (member.avatar ? resolveAvatarUrl(member.avatar, 'server') : undefined)
         : (isOfficial ? 'assets/rooftop-mark.svg' : resolveAvatarUrl(person?.avatar, 'home') ?? personOf(person!.id).picture))
+    const profileBanner = blocked ? undefined : selfProf?.profileBanner ?? person?.profileBanner ?? member?.profileBanner
     const accentHex = bannerColor(selfProf?.color ?? (member ? member.color : person?.color) ?? fallbackBannerHex(displayName))
     // On a server member card, badges/bio/mood come strictly from the server's member record
     // (never copied from a name-matched friend) and Team Rooftop stays strictly gated on trusted servers.
@@ -226,7 +227,7 @@ export function openProfileCard(target: ProfileCardTarget): void {
 
     // Only what changed is drawn again: a volume being dragged is not taken from under the finger.
     const now = JSON.stringify([
-      asking, rolesOpen, blocked, blockable, friend?.id, incoming?.id, outgoing?.id, heardId, displayName, rawHandle, avatarUrl, accentHex, statusClass, statusText,
+      asking, rolesOpen, blocked, blockable, friend?.id, incoming?.id, outgoing?.id, heardId, displayName, rawHandle, avatarUrl, accentHex, profileBanner, statusClass, statusText,
       moodText, isTeam, hasEarly26, hasO4b, hasWerewolf, member?.roleIds, member?.admin, member?.mod,
       assignableRoles.map((r) => r.id), net.roles.map((r) => `${r.id}:${r.position}:${r.name}:${r.color}`), isLightTheme(),
     ])
@@ -239,6 +240,12 @@ export function openProfileCard(target: ProfileCardTarget): void {
     const banner = make('div', 'pcard-banner')
     const grad = bannerGradient(accentHex)
     banner.style.background = `linear-gradient(135deg, ${grad.top}, ${grad.bottom})`
+    if (profileBanner && /^[a-f0-9]{32}$/.test(profileBanner)) {
+      const cover = make('img', 'profile-cover')
+      cover.alt = ''
+      cover.src = home.file(profileBanner)
+      banner.append(cover)
+    }
     banner.append(glyphButton('b b-quiet b-icon b-sm pcard-close', 'x', t.close, () => closeProfileCard()))
 
     const topRow = make('div', 'pcard-top')

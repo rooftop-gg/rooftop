@@ -782,6 +782,7 @@ public struct VoiceState: Codable, Equatable, Sendable {
 }
 
 public struct Member: Codable, Identifiable, Equatable, Sendable {
+    public var profileBanner: String?
     public let id: String
     public let name: String
     public let admin: Bool
@@ -819,6 +820,7 @@ public struct Member: Codable, Identifiable, Equatable, Sendable {
         banned = try? c.decodeIfPresent(Bool.self, forKey: .banned)
         online = (try? c.decode(Bool.self, forKey: .online)) ?? false
         status = try? c.decodeIfPresent(String.self, forKey: .status)
+        profileBanner = try? c.decodeIfPresent(String.self, forKey: .profileBanner)
         avatar = try? c.decodeIfPresent(String.self, forKey: .avatar)
         mood = try? c.decodeIfPresent(String.self, forKey: .mood)
         color = try? c.decodeIfPresent(String.self, forKey: .color)
@@ -1617,6 +1619,7 @@ public struct DmPref: Codable, Equatable, Sendable {
 }
 
 public struct Person: Codable, Identifiable, Equatable, Sendable {
+    public var profileBanner: String?
     public let id: String
     public var name: String
     public var avatar: String?
@@ -1638,6 +1641,7 @@ public struct Person: Codable, Identifiable, Equatable, Sendable {
     public var lastPreview: LastNotePreview?
 
     enum CodingKeys: String, CodingKey {
+        case profileBanner
         case id, name, avatar, online, afk, official, rooftopTeam, early26, o4b, werewolf, status, mood, moodEmoji, displayName, color, unread, lastAt, lastPreview
         case whereInfo = "where"
     }
@@ -1676,6 +1680,7 @@ public struct Person: Codable, Identifiable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? c.decode(String.self, forKey: .id)) ?? ""
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        profileBanner = try? c.decodeIfPresent(String.self, forKey: .profileBanner)
         avatar = try? c.decodeIfPresent(String.self, forKey: .avatar)
         online = (try? c.decode(Bool.self, forKey: .online)) ?? false
         afk = try? c.decodeIfPresent(Bool.self, forKey: .afk)
@@ -2094,6 +2099,7 @@ public struct GifItem: Codable, Identifiable, Equatable, Sendable {
 }
 
 public struct UserProfile: Codable, Equatable, Sendable {
+    public var profileBanner: String?
     public var id: String?
     public var isDefault: Bool?
     public var name: String?
@@ -2104,6 +2110,7 @@ public struct UserProfile: Codable, Equatable, Sendable {
     public var style: ChatStyle?
 
     enum CodingKeys: String, CodingKey {
+        case profileBanner
         case id
         case isDefault = "default"
         case name

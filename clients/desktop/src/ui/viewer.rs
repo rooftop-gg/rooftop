@@ -342,6 +342,7 @@ pub enum ViewerSaveState {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum AvatarCropTarget {
+    ProfileBanner,
     #[default]
     Profile,
     ServerIcon { base: String },
@@ -366,7 +367,7 @@ impl AvatarCropState {
     pub const VIEW_SIZE: f32 = 240.0;
 
     pub fn view_height(&self, width: f32) -> f32 {
-        if matches!(self.target, AvatarCropTarget::ServerBanner { .. }) { width / 3. } else { width }
+        if matches!(self.target, AvatarCropTarget::ServerBanner { .. } | AvatarCropTarget::ProfileBanner) { width / 3. } else { width }
     }
 
     pub fn clamp_pan(&mut self) {

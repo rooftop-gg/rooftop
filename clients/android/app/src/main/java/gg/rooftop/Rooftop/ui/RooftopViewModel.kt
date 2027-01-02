@@ -5836,18 +5836,19 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** A photo already framed: drawn again by the app, it carries nothing of where or when it was taken. */
-    fun uploadAvatar(jpeg: ByteArray, onDone: (Boolean) -> Unit) {
+    fun uploadAvatar(jpeg: ByteArray, banner: Boolean, onDone: (Boolean) -> Unit) {
         val token = _ui.value.homeUploadToken
         if (token.isBlank()) return onDone(false)
         viewModelScope.launch {
             val dims = probeImageSize(jpeg)
-            val sent = http.uploadFile(http.frontUrl, true, token, jpeg, "avatar.jpg", "image/jpeg", dims.first, dims.second)
+            val sent = http.uploadFile(http.frontUrl, true, token, jpeg, if (banner) "banner.jpg" else "avatar.jpg", "image/jpeg", dims.first, dims.second)
             val file = sent.getOrNull() ?: run {
                 uploadRefusal(sent.exceptionOrNull()?.message)?.said(stringsFor(prefs.language))?.let(::showToast)
                 return@launch onDone(false)
             }
-            changeProfile(ProfileChange.photo(file.id)) { saved ->
-                if (saved) showToast(stringsFor(prefs.language).avatarUpdated)
+            if (_ui.value.homeUploadToken != token) return@launch onDone(false)
+            changeProfile(if (banner) ProfileChange.banner(file.id) else ProfileChange.photo(file.id)) { saved ->
+                if (saved && !banner) showToast(stringsFor(prefs.language).avatarUpdated)
                 onDone(saved)
             }
         }

@@ -123,14 +123,15 @@ private fun decodeThenTurn(context: Context, uri: Uri): Bitmap? {
 /** The framed part, drawn on its own: nothing of the file it comes from is left in it. */
 private suspend fun framedJpeg(photo: Bitmap, frame: PhotoFrame): ByteArray = withContext(Dispatchers.Default) {
     val part = frame.square()
-    val out = Bitmap.createBitmap(SENT_SIDE, SENT_SIDE, Bitmap.Config.ARGB_8888)
+    val width = if (frame.banner) 1200 else SENT_SIDE
+    val out = Bitmap.createBitmap(width, width / frame.ratio, Bitmap.Config.ARGB_8888)
     android.graphics.Canvas(out).apply {
         // A JPEG has no transparency: what is empty would come out black.
         drawColor(android.graphics.Color.WHITE)
         drawBitmap(
             photo,
-            Rect(part.left, part.top, part.left + part.side, part.top + part.side),
-            Rect(0, 0, SENT_SIDE, SENT_SIDE),
+            Rect(part.left, part.top, part.left + part.side, part.top + (part.side / frame.ratio).coerceAtLeast(1)),
+            Rect(0, 0, out.width, out.height),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
         )
     }
@@ -160,6 +161,7 @@ private fun DrawScope.drawPhoto(image: ImageBitmap, frame: PhotoFrame, side: Flo
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PhotoCrop(
+    banner: Boolean,
     uri: Uri,
     name: String,
     words: ProfileWords,
@@ -180,14 +182,14 @@ internal fun PhotoCrop(
     LaunchedEffect(uri) {
         val read = readPhoto(context, uri)
         if (read == null) trouble = words.notRead else {
-            frame = PhotoFrame(read.width, read.height)
+            frame = PhotoFrame(read.width, read.height, banner = banner)
             photo = read
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
-            Text(words.cropTitle, color = p.t1, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (banner) words.cropBanner else words.cropTitle, color = p.t1, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(words.cropHint, color = p.t3, fontSize = 12.sp)
         }
         Box(modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(14.dp)).background(p.s0), contentAlignment = Alignment.Center) {
@@ -195,7 +197,7 @@ internal fun PhotoCrop(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .semantics { contentDescription = words.cropTitle }
+                        .semantics { contentDescription = if (banner) words.cropBanner else words.cropTitle }
                         .pointerInput(image) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 if (sending) return@detectTransformGestures
@@ -205,7 +207,10 @@ internal fun PhotoCrop(
                         },
                 ) {
                     val side = size.minDimension * FRAME_PART
-                    val ring = Path().apply { addOval(Area(center, side / 2f)) }
+                    val ring = Path().apply {
+                        if (banner) addRect(Area(center.x - side / 2, center.y - side / 6, center.x + side / 2, center.y + side / 6))
+                        else addOval(Area(center, side / 2f))
+                    }
                     drawPhoto(image, frame, side, center)
                     clipPath(ring, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.6f)) }
                     drawPath(ring, Color.White, style = Stroke(2.dp.toPx()))
@@ -216,7 +221,7 @@ internal fun PhotoCrop(
         }
 
         if (image != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!banner) Row(verticalAlignment = Alignment.CenterVertically) {
                 Canvas(modifier = Modifier.size(44.dp).clip(CircleShape)) { drawPhoto(image, frame, size.minDimension, center) }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {

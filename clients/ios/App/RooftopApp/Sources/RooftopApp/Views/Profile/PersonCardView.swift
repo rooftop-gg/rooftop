@@ -71,7 +71,7 @@ struct PersonCard: View {
                 colors: [Color(hexString: tones.mid) ?? palette.accent, Color(hexString: tones.bottom) ?? palette.bg],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
-            .frame(height: 96)
+            .profileHeader(who.blocked == nil ? who.profileBanner : nil, fallbackHeight: 96)
             .accessibilityHidden(true)
 
             avatar(who)

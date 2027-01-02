@@ -27,6 +27,15 @@ import org.junit.Test
 
 /** The profile card without its screen: the photo in its frame, what is sent, and what happens when it is refused. */
 class ProfileCardTest {
+    @Test fun bannerCropStaysInsideThePhoto() {
+        val frame = PhotoFrame(900, 1200, banner = true)
+        assertEquals(450, frame.square().top)
+        assertEquals(900, frame.moved(0f, -100f).square().top)
+        assertEquals(0, frame.moved(0f, 100f).square().top)
+        assertEquals(frame, frame.zoomedTo(2f).recentred())
+        assertEquals(600, PhotoFrame(1600, 200, banner = true).square().side)
+    }
+
     @Test
     fun aPhotoStartsInTheMiddleAndAlwaysFillsItsFrame() {
         val wide = PhotoFrame(4000, 2000)

@@ -56,6 +56,7 @@ fn discover_rooms_puts_live_rooms_first_and_excludes_afk() {
     members.insert(
         "m1".into(),
         Member {
+            profile_banner: None,
             id: "m1".into(),
             name: "Alex".into(),
             admin: false,

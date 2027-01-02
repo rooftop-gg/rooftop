@@ -37,7 +37,8 @@ pub(super) fn hero(
         .flex_col()
         .child(
             div()
-                .h(px(98.))
+                .when(editing.profile_banner.is_none(), |el| el.h(px(98.)))
+                .when(editing.profile_banner.is_some(), |el| el.aspect_ratio(3.))
                 .w_full()
                 .rounded_t(px(15.))
                 .bg(gpui::linear_gradient(
@@ -45,6 +46,11 @@ pub(super) fn hero(
                     gpui::linear_color_stop(rgb(b_start), 0.0),
                     gpui::linear_color_stop(rgb(b_end), 1.0),
                 ))
+                .relative()
+                .overflow_hidden()
+                .when_some(app.profile_banner_image(editing.profile_banner.as_deref()), |el, im| {
+                    el.child(gpui::img(im).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover))
+                })
                 .p_3()
                 .flex()
                 .justify_end()

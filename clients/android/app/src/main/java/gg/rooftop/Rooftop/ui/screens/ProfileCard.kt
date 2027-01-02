@@ -11,11 +11,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
@@ -105,7 +108,7 @@ internal fun ProfileCard(
     strings: UiStrings,
     onSetPresence: (PresenceStatus) -> Unit,
     onChange: (ProfileChange, (Boolean) -> Unit) -> Unit,
-    onUploadAvatar: (ByteArray, (Boolean) -> Unit) -> Unit,
+    onUploadAvatar: (ByteArray, Boolean, (Boolean) -> Unit) -> Unit,
     onSay: (String) -> Unit,
 ) {
     val p = LocalRooftopPalette.current
@@ -118,6 +121,7 @@ internal fun ProfileCard(
     val equipped = remember(ui.inventory) { ui.inventory?.badges.orEmpty().filter { it.equipped }.take(3) }
 
     var panel by rememberSaveable(ui.account.email) { mutableStateOf(false) }
+    var banner by rememberSaveable(ui.account.email) { mutableStateOf(false) }
     var picked by rememberSaveable(ui.account.email) { mutableStateOf<Uri?>(null) }
     var naming by rememberSaveable(ui.account.email, stateSaver = LineEdit.Saver) { mutableStateOf(LineEdit()) }
     var mood by rememberSaveable(ui.account.email, stateSaver = LineEdit.Saver) { mutableStateOf(LineEdit()) }
@@ -141,10 +145,11 @@ internal fun ProfileCard(
         modifier = Modifier.fillMaxWidth().border(1.dp, p.hairline, RoundedCornerShape(20.dp)),
     ) {
         Column {
-            Box {
-                Banner(color)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val height = if (profile.profileBanner == null) BANNER else maxWidth / 3
+                Banner(color, frontUrl, profile.profileBanner, height)
                 RoundAct(words.openPanel, openPanel, Modifier.align(Alignment.TopEnd).padding(10.dp))
-                Row(modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = BANNER - AVATAR_OVER), verticalAlignment = Alignment.Bottom) {
+                Row(modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = height - AVATAR_OVER), verticalAlignment = Alignment.Bottom) {
                     Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = words.openPanel, role = Role.Button, onClick = openPanel)) {
                         Box(modifier = Modifier.size(AVATAR).clip(CircleShape).background(p.s1).padding(4.dp)) {
                             AvatarView(name = name, imageUrl = MediaUrls.fileUrl(frontUrl, true, ui.selfAvatar), size = AVATAR - 8.dp)
@@ -209,13 +214,23 @@ internal fun ProfileCard(
                         name = name,
                         words = words,
                         cancel = strings.cancel,
-                        onSend = onUploadAvatar,
+                        banner = banner,
+                        onSend = { bytes, done -> onUploadAvatar(bytes, banner, done) },
                         onOther = { pick() },
                         onClose = { picked = null },
                     )
 
                     panel -> {
-                        Pictures(ui.selfAvatar, name, words, onImport = { pick() }, onChange = change)
+                        Pictures(ui.selfAvatar, name, words, onImport = { banner = false; pick() }, onChange = change)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CardButton(words.bannerTitle, icon = Icons.Rounded.AddPhotoAlternate, modifier = Modifier.weight(1f)) {
+                                banner = true
+                                pick()
+                            }
+                            if (profile.profileBanner != null) CardButton(words.remove, icon = Icons.Rounded.Delete) {
+                                change(ProfileChange.banner(null))
+                            }
+                        }
                         Colors(
                             color = color,
                             words = words,
@@ -264,10 +279,24 @@ private val AVATAR = 84.dp
 private val AVATAR_OVER = 34.dp
 
 @Composable
-private fun Banner(hex: String) {
+private fun Banner(hex: String, front: String, file: String?, height: Dp) {
     val (middle, bottom) = remember(hex) { RooftopChatStyleEngine.bannerGradient(hex) }
     val accent = LocalRooftopPalette.current.accent
-    Box(modifier = Modifier.fillMaxWidth().height(BANNER).background(Brush.verticalGradient(listOf(parseStyleHex(middle, accent), parseStyleHex(bottom, accent)))))
+    Box(modifier = Modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(listOf(parseStyleHex(middle, accent), parseStyleHex(bottom, accent))))) {
+        ProfileBannerImage(front, file)
+    }
+}
+
+@Composable
+internal fun ProfileBannerImage(front: String, file: String?) {
+    if (file == null || !file.matches(Regex("[a-f0-9]{32}"))) return
+    val url = MediaUrls.fileUrl(front, true, file) ?: return
+    AsyncImage(
+        model = rememberBoundedImageRequest(url, maxPx = 1200),
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop,
+    )
 }
 
 @Composable

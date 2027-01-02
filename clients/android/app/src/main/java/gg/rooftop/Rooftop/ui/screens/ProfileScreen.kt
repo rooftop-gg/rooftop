@@ -90,7 +90,7 @@ fun ProfileScreen(
     strings: UiStrings,
     onSetPresence: (PresenceStatus) -> Unit,
     onChangeProfile: (ProfileChange, (Boolean) -> Unit) -> Unit,
-    onUploadAvatar: (ByteArray, (Boolean) -> Unit) -> Unit,
+    onUploadAvatar: (ByteArray, Boolean, (Boolean) -> Unit) -> Unit,
     onSay: (String) -> Unit,
     onOpenLoot: () -> Unit,
     onOpenLook: () -> Unit,

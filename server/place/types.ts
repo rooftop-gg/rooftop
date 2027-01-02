@@ -312,6 +312,7 @@ export interface Given {
   numbersEveryMs?: number
   /** Canonical account avatars owned by the host's front desk: one avatar per account across every hosted place. */
   accountAvatar?: {
+    bannerOf?: (account: string) => string | null | undefined
     of: (account: string) => string | null | undefined
     serve: (id: string, request: Request) => Promise<Response> | Response | null
     has?: (id: string) => boolean

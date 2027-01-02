@@ -6,7 +6,7 @@ import type { Home } from './types'
 /** Everything private messages show a file in, besides a video showing its poster. */
 const HOME_SHOWS: Shows = {
   said: { table: 'notes', columns: ['files', 'sound', 'persona'] },
-  worn: ['SELECT avatar AS id FROM people', 'SELECT avatar AS id FROM profiles', 'SELECT file AS id FROM sounds'],
+  worn: ['SELECT avatar AS id FROM people', 'SELECT profile_banner AS id FROM people', 'SELECT avatar AS id FROM profiles', 'SELECT file AS id FROM sounds'],
 }
 
 /** An account that leaves for good. */

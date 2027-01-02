@@ -86,6 +86,9 @@ impl RooftopApp {
                     p.name = name.trim().to_string();
                 }
             }
+            if let Some(v) = patch.get("profileBanner") {
+                p.profile_banner = v.as_str().map(String::from);
+            }
             if let Some(v) = patch.get("avatar") {
                 p.avatar = v.as_str().map(String::from);
             }

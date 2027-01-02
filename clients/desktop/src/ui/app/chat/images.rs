@@ -85,7 +85,7 @@ impl RooftopApp {
 
     /// Whether one's own photo is being framed, in the profile card.
     pub fn profile_crop(&self) -> bool {
-        self.avatar_crop.as_ref().is_some_and(|c| c.target == AvatarCropTarget::Profile)
+        self.avatar_crop.as_ref().is_some_and(|c| matches!(c.target, AvatarCropTarget::Profile | AvatarCropTarget::ProfileBanner))
     }
 
     /// Leaves one's own photo; one already applied still goes on.
@@ -107,7 +107,7 @@ impl RooftopApp {
 
     /// Leaves the framing step of the server's settings, when it is there; one's own photo is left alone.
     pub(in crate::ui) fn leave_server_crop(&mut self) {
-        if self.avatar_crop.as_ref().is_some_and(|c| c.target != AvatarCropTarget::Profile) {
+        if self.avatar_crop.as_ref().is_some_and(|c| !matches!(c.target, AvatarCropTarget::Profile | AvatarCropTarget::ProfileBanner)) {
             self.server_icon_upload_gen = self.server_icon_upload_gen.wrapping_add(1);
             self.avatar_crop = None;
         }
@@ -146,14 +146,19 @@ impl RooftopApp {
         if uploading {
             return;
         }
-        if let AvatarCropTarget::ServerBanner { base } = target {
+        if matches!(target, AvatarCropTarget::ProfileBanner | AvatarCropTarget::ServerBanner { .. }) {
+            let profile = target == AvatarCropTarget::ProfileBanner;
+            let (base, token) = match target {
+                AvatarCropTarget::ServerBanner { base } => (base, self.server_upload_token.clone()),
+                _ => (self.http.front_url.clone(), self.home_upload_token.clone()),
+            };
             let w = Words::new(self.store.lang);
-            if !crate::store::same_server_url(&base, &self.active_server_url) || !self.place_caps().manage_server {
+            if !profile && (!crate::store::same_server_url(&base, &self.active_server_url) || !self.place_caps().manage_server) {
                 self.close_avatar_crop(cx);
                 self.push_toast(w.t("Recadrage annulé, serveur ou droits modifiés.", "Crop canceled, server or permissions changed."));
                 return;
             }
-            let Some(token) = self.server_upload_token.clone() else {
+            let Some(token) = token else {
                 self.push_toast(w.t("Upload indisponible sur ce serveur.", "Upload unavailable on this server."));
                 return;
             };
@@ -170,8 +175,9 @@ impl RooftopApp {
                     return;
                 };
                 rt.spawn(async move {
-                    let result = http.upload_file(&base, false, &token, encoded, "banner.png", "image/png", 1200, 400).await;
+                    let result = http.upload_file(&base, profile, &token, encoded, "banner.png", "image/png", 1200, 400).await;
                     let _ = tx.send(match result {
+                        Ok(file) if profile => AsyncResult::ProfileBannerUploaded(file.id),
                         Ok(file) => AsyncResult::ServerBannerUploaded { server_base: base, file_id: file.id },
                         Err(e) => AsyncResult::Toast(friendly_upload_error(&format!("{e:#}"), w).to_string()),
                     });
@@ -380,6 +386,11 @@ impl RooftopApp {
         let im = self.remote_picture(url.clone(), true)?;
         let tone = self.images.get_remote_tone(&url);
         Some((im, tone))
+    }
+
+    pub fn profile_banner_image(&self, id: Option<&str>) -> Option<Arc<gpui::RenderImage>> {
+        let id = id.filter(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))?;
+        self.remote_picture(self.home_file_url(id), false)
     }
 
     pub fn resolve_room_banner(&self, ch: &Channel) -> Option<Arc<gpui::RenderImage>> {

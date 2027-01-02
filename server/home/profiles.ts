@@ -42,8 +42,12 @@ export const openProfiles = (home: Home) => {
     ensureDefaultProfile(account)
     const rows = db.query('SELECT id, is_default, name, avatar, color, style FROM profiles WHERE account = ? AND id = ?').all(account, DEFAULT_PROFILE_ID) as RawProfile[]
     // The mood is the person's, as it shows now: one that ended is not offered again.
-    const { mood } = home.people.activeMoodOf(home.people.row(account))
-    return rows.map((one) => toProfile(one, mood))
+    const person = home.people.row(account)
+    const { mood } = home.people.activeMoodOf(person)
+    return rows.map((one) => ({
+      ...toProfile(one, mood),
+      ...(person?.profile_banner ? { profileBanner: person.profile_banner } : {}),
+    }))
   }
   const syncActiveToPeople = (account: string): { avatarChanged: boolean; displayChanged: boolean; nextAvatar: string | null; nextName: string } => {
     const prev = home.people.row(account)
@@ -93,6 +97,11 @@ export const openProfiles = (home: Home) => {
     ) {
       return tell(ws, { t: 'error', code: 'bad' })
     }
+    const image = input.profileBanner
+    const bannerChanged = image !== undefined && image !== person.profile_banner
+    if (bannerChanged && image !== null && (typeof image !== 'string' || !home.files.canWearBanner(account, image))) {
+      return tell(ws, { t: 'error', code: 'bad' })
+    }
     const avatarIn = cleanAvatarChoice(input.avatar)
     const avatar = avatarIn === undefined ? (existing?.avatar ?? null) : avatarIn
     const mood = cleanProfileMood(input.mood)
@@ -106,9 +115,12 @@ export const openProfiles = (home: Home) => {
       VALUES (?, ?, 1, ?, ?, NULL, ?, NULL, ?, ?)
       ON CONFLICT (account, id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, bio = NULL, color = excluded.color, prefix = NULL, style = excluded.style, updated = excluded.updated`)
       .run(account, DEFAULT_PROFILE_ID, name, avatar, color, style ? JSON.stringify(style) : null, Date.now())
+    if (bannerChanged) db.query('UPDATE people SET profile_banner = ? WHERE account = ?').run(image, account)
     const { avatarChanged, displayChanged, nextAvatar, nextName } = syncActiveToPeople(account)
     home.presence.tellSelf(account)
     home.presence.spread(account)
+    // Publish the updated member card to hosted rooms even when only the banner changed.
+    if (bannerChanged) home.given.onStatus?.(account)
     if (avatarChanged || displayChanged) {
       for (const gid of home.groups.groupsOf(account)) home.groups.groupChanged(gid)
     }

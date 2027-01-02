@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import gg.rooftop.Rooftop.core.model.MediaUrls
@@ -159,13 +161,14 @@ internal fun PersonSheet(
     ) {
         val personScrollState = key(shown) { rememberScrollState() }
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(personScrollState)) {
-            Box {
-                CardBanner(card)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val height = if (card.profileBanner == null) BANNER_HEIGHT else maxWidth / 3
+                CardBanner(card, frontUrl, height)
                 Box(
                     Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(width = 36.dp, height = 5.dp)
                         .clip(CircleShape).background(Color.White.copy(alpha = 0.55f)),
                 )
-                Box(modifier = Modifier.padding(start = 18.dp, top = BANNER_HEIGHT - FACE / 2).size(FACE).clip(CircleShape).background(p.s1).padding(3.dp)) {
+                Box(modifier = Modifier.padding(start = 18.dp, top = height - FACE / 2).size(FACE).clip(CircleShape).background(p.s1).padding(3.dp)) {
                     AvatarView(
                         name = card.name,
                         imageUrl = avatarUrl,
@@ -184,7 +187,7 @@ internal fun PersonSheet(
                         else -> p.t3
                     }
                     Box(
-                        Modifier.offset(x = 18.dp + FACE - 21.dp, y = BANNER_HEIGHT + FACE / 2 - 21.dp).size(18.dp)
+                        Modifier.offset(x = 18.dp + FACE - 21.dp, y = height + FACE / 2 - 21.dp).size(18.dp)
                             .clip(CircleShape).background(p.s1).padding(3.dp).clip(CircleShape).background(dot),
                     )
                 }
@@ -298,10 +301,12 @@ internal fun colorOfName(name: String): String {
 }
 
 @Composable
-private fun CardBanner(card: PersonCard) {
+private fun CardBanner(card: PersonCard, frontUrl: String, height: Dp) {
     val accent = LocalRooftopPalette.current.accent
     val (middle, bottom) = remember(card.color, card.name) { RooftopChatStyleEngine.bannerGradient(card.color ?: colorOfName(card.name)) }
-    Box(Modifier.fillMaxWidth().height(BANNER_HEIGHT).background(Brush.linearGradient(listOf(parseStyleHex(middle, accent), parseStyleHex(bottom, accent)))))
+    Box(Modifier.fillMaxWidth().height(height).background(Brush.linearGradient(listOf(parseStyleHex(middle, accent), parseStyleHex(bottom, accent))))) {
+        ProfileBannerImage(frontUrl, card.profileBanner)
+    }
 }
 
 @Composable

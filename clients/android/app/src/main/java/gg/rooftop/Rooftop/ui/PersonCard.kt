@@ -28,6 +28,7 @@ data class PersonCard(
     val avatar: String?,
     /** Whether [avatar] is the account's, or the server's. */
     val avatarHome: Boolean,
+    val profileBanner: String?,
     val color: String?,
     val official: Boolean,
     val status: String,
@@ -139,6 +140,7 @@ internal fun personCardOf(ui: RooftopUiState, voice: LiveVoiceState, target: Per
         handle = handle?.takeIf { !official },
         avatar = if (member != null) member.avatar else person?.avatar,
         avatarHome = member == null,
+        profileBanner = if (blocked) null else if (isSelf) ui.myProfile().profileBanner else person?.profileBanner ?: member?.profileBanner,
         color = member?.color ?: person?.color,
         official = official,
         status = status,

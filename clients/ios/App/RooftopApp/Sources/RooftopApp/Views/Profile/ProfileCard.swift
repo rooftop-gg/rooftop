@@ -1,6 +1,33 @@
 import PhotosUI
 import SwiftUI
 
+extension View {
+    @ViewBuilder
+    func profileHeader(_ file: String?, fallbackHeight: CGFloat) -> some View {
+        if let file {
+            self.aspectRatio(3, contentMode: .fit)
+                .overlay { ProfileCover(file: file) }
+                .clipped()
+        } else {
+            self.frame(height: fallbackHeight)
+        }
+    }
+}
+
+private struct ProfileCover: View {
+    let file: String?
+
+    var body: some View {
+        if let file, file.utf8.count == 32, file.allSatisfy({ $0.isHexDigit }),
+           let url = RooftopConfig.fileURL(fileID: file, serverBase: nil, isHome: true) {
+            CachedAsyncImage(url: url, maxPixelSize: 1200) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 /// One's card, changed where it shows: the photo and the colour, the name, the message. No window of its own.
 /// The same steps as on the web, the desktop and Android.
 struct ProfileCard: View {
@@ -11,6 +38,7 @@ struct ProfileCard: View {
 
     @State private var open = Open.nothing
     @State private var picked: PhotosPickerItem?
+    @State private var pickingBanner = false
     @State private var picture: UIImage?
     @State private var text = ""
     @State private var busy = false
@@ -33,11 +61,11 @@ struct ProfileCard: View {
                 }
             switch open {
             case .photo:
-                ProfilePhotoPanel(picked: $picked, tried: $tried, color: color) { open = .nothing }
+                ProfilePhotoPanel(picked: $picked, pickingBanner: $pickingBanner, tried: $tried, color: color) { open = .nothing }
                     .padding(.vertical, 6)
             case .crop:
                 if let picture {
-                    PhotoCropView(picture: picture, close: { open = .photo }) {
+                    PhotoCropView(picture: picture, banner: pickingBanner, close: { open = .photo }) {
                         PhotosPicker(selection: $picked, matching: .images) {
                             ProfileButton.Face(label: app.l10n.t("Autre image", "Other image"))
                         }
@@ -63,7 +91,7 @@ struct ProfileCard: View {
                 colors: [Color(hexString: tones.mid) ?? palette.accent, Color(hexString: tones.bottom) ?? palette.bg],
                 startPoint: .top, endPoint: .bottom
             )
-            .frame(height: 76)
+            .profileHeader(app.activeUserProfile().profileBanner, fallbackHeight: 76)
             .overlay(alignment: .topTrailing) {
                 Button(action: photo) {
                     Image(systemName: "paintpalette")
@@ -294,6 +322,13 @@ private struct ProfilePhotoPanel: View {
     @Environment(\.rooftopPalette) private var palette
 
     @Binding var picked: PhotosPickerItem?
+    @Binding var pickingBanner: Bool
+    private func selection(banner: Bool) -> Binding<PhotosPickerItem?> {
+        Binding(get: { picked }, set: { value in
+            if value != nil { pickingBanner = banner }
+            picked = value
+        })
+    }
     @Binding var tried: String?
     let color: String
     let close: () -> Void
@@ -306,12 +341,21 @@ private struct ProfilePhotoPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             title(app.l10n.t("Photo", "Photo"))
             HStack(spacing: 8) {
-                PhotosPicker(selection: $picked, matching: .images) {
+                PhotosPicker(selection: selection(banner: false), matching: .images) {
                     ProfileButton.Face(label: app.l10n.t("Importer une photo", "Upload photo"), symbol: "photo.badge.plus", main: true, wide: true)
                 }
                 .buttonStyle(.borderless)
                 if app.myAvatar?.isEmpty == false {
                     ProfileButton(label: app.l10n.t("Retirer", "Remove"), symbol: "trash") { app.saveProfileOrSay(.avatar(nil)) }
+                }
+            }
+            HStack(spacing: 8) {
+                PhotosPicker(selection: selection(banner: true), matching: .images) {
+                    ProfileButton.Face(label: app.l10n.t("Bannière du profil", "Profile banner"), symbol: "photo", wide: true)
+                }
+                .buttonStyle(.borderless)
+                if app.activeUserProfile().profileBanner != nil {
+                    ProfileButton(label: app.l10n.t("Retirer", "Remove"), symbol: "trash") { app.saveProfileOrSay(.banner(nil)) }
                 }
             }
             LazyVGrid(columns: six, spacing: 10) {

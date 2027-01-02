@@ -675,6 +675,8 @@ pub fn resolve_style_palette(raw_style: Option<&ChatStyle>, primary_hex: Option<
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
+    #[serde(default, rename = "profileBanner", skip_serializing_if = "Option::is_none")]
+    pub profile_banner: Option<String>,
     pub id: String,
     #[serde(default, rename = "default", skip_serializing_if = "Option::is_none")]
     pub is_default: Option<bool>,
@@ -696,6 +698,7 @@ fn default_color_hex() -> String {
 impl Profile {
     pub fn fallback_default(name: String, avatar: Option<String>, mood: Option<String>, color: String) -> Self {
         Self {
+            profile_banner: None,
             id: DEFAULT_PROFILE_ID.to_string(),
             is_default: Some(true),
             name,

@@ -1,13 +1,14 @@
 /** Framing one's own photo, inside the profile card: dragged and zoomed there, with how it will look beside. */
 import { plainGlyphButton, textButton } from '../../buttons'
 import { square } from '../../runtime/pictures'
-import { computeCropRect, CROP_MAX_ZOOM, CROP_MIN_ZOOM, CROP_STAGE_SIZE } from '../../server-settings'
+import { computeCropRect, renderCroppedBlob, CROP_MAX_ZOOM, CROP_MIN_ZOOM, CROP_STAGE_SIZE } from '../../server-settings'
 import { t } from '../../words'
 import { make } from '../core'
-import { applyMyPhoto, friendsProfileState, pickPicture, showNoticeToast, tr } from '../index'
+import { applyMyPhoto, friendsProfileState, home, pickPicture, showNoticeToast, tr } from '../index'
 
 /** The picture being framed: it outlives a redraw of the settings, which may come while it is dragged. */
 export interface PhotoCrop {
+  banner?: boolean
   file: File
   url: string
   width: number
@@ -28,19 +29,21 @@ export function dropPhotoCrop(): void {
 }
 
 /** Picks a picture and frames it in the card. A picker closed without a choice changes nothing. */
-export function pickMyPhoto(again: () => void): void {
+export function pickMyPhoto(again: () => void, banner = false): void {
+  const account = home.me
   pickPicture(async (file) => {
     const url = URL.createObjectURL(file)
     const image = new Image()
     image.src = url
     const read = await image.decode().then(() => image.naturalWidth > 0, () => false)
+    if (account !== home.me) { URL.revokeObjectURL(url); return }
     if (!read) {
       URL.revokeObjectURL(url)
       showNoticeToast(badPicture(), 'warn')
       return
     }
     dropPhotoCrop()
-    friendsProfileState.photoCrop = { file, url, width: image.naturalWidth, height: image.naturalHeight, zoom: CROP_MIN_ZOOM, panX: 0, panY: 0, busy: false }
+    friendsProfileState.photoCrop = { banner, file, url, width: image.naturalWidth, height: image.naturalHeight, zoom: CROP_MIN_ZOOM, panX: 0, panY: 0, busy: false }
     friendsProfileState.photoPanel = true
     again()
   })
@@ -49,14 +52,19 @@ export function pickMyPhoto(again: () => void): void {
 export function photoCropStep(crop: PhotoCrop, name: string, again: () => void): HTMLElement {
   const box = make('div', 'prof-panel prof-crop')
   const stage = make('div', 'prof-crop-stage')
+  const title = crop.banner ? tr('Recadrer la bannière', 'Crop banner') : tr('Recadrer ta photo', 'Crop your photo')
+  const height = crop.banner ? CROP_STAGE_SIZE / 3 : CROP_STAGE_SIZE
+  if (crop.banner) stage.style.height = `${height}px`
+  const rect = () => computeCropRect(crop.width, crop.height, crop.zoom, crop.panX, crop.panY, CROP_STAGE_SIZE, height)
   stage.tabIndex = 0
   stage.setAttribute('role', 'img')
-  stage.setAttribute('aria-label', tr('Recadrer ta photo', 'Crop your photo'))
+  stage.setAttribute('aria-label', title)
   const picture = make('img', 'prof-crop-img')
   const small = make('span', 'prof-crop-face')
   const smallPicture = make('img', 'prof-crop-img')
   for (const img of [picture, smallPicture]) { img.src = crop.url; img.alt = ''; img.draggable = false }
-  stage.append(picture, make('i', 'prof-crop-ring'))
+  stage.append(picture)
+  if (!crop.banner) stage.append(make('i', 'prof-crop-ring'))
   small.append(smallPicture)
 
   const zoom = make('input', 'prof-crop-zoom')
@@ -67,7 +75,7 @@ export function photoCropStep(crop: PhotoCrop, name: string, again: () => void):
   zoom.setAttribute('aria-label', 'Zoom')
 
   const place = (): void => {
-    const r = computeCropRect(crop.width, crop.height, crop.zoom, crop.panX, crop.panY)
+    const r = rect()
     crop.panX = r.panX
     crop.panY = r.panY
     for (const [img, side] of [[picture, CROP_STAGE_SIZE], [smallPicture, PREVIEW]] as const) {
@@ -140,21 +148,36 @@ export function photoCropStep(crop: PhotoCrop, name: string, again: () => void):
     plainGlyphButton('b b-quiet b-icon b-sm', 'minus', tr('Dézoomer', 'Zoom out'), () => zoomTo(crop.zoom - 0.25)), zoom,
     plainGlyphButton('b b-quiet b-icon b-sm', 'plus', tr('Zoomer', 'Zoom in'), () => zoomTo(crop.zoom + 0.25)), centre,
   )
-  const other = textButton('b b-soft b-sm', tr('Autre image', 'Other image'), () => pickMyPhoto(again))
+  const other = textButton('b b-soft b-sm', tr('Autre image', 'Other image'), () => pickMyPhoto(again, crop.banner))
   const cancel = textButton('b b-soft b-sm', t.cancel, () => { dropPhotoCrop(); again() })
   const apply = textButton('b b-main b-sm prof-crop-apply', tr('Appliquer', 'Apply'), () => {
     if (crop.busy) return
     crop.busy = true
     for (const b of [other, cancel, apply]) b.disabled = true
-    const r = computeCropRect(crop.width, crop.height, crop.zoom, crop.panX, crop.panY)
-    void square(crop.file, { x: r.sx, y: r.sy, side: r.side }).then(async (made) => {
+    const r = rect()
+    const owner = home.me
+    const makeCrop = async (): Promise<void> => {
+      if (crop.banner) {
+        await picture.decode()
+        const made = await renderCroppedBlob(picture, r, crop.file.type, true)
+        const current = () => friendsProfileState.photoCrop === crop && !!owner && home.me === owner
+        if (!current()) return
+        const sent = await home.upload(made.blob, made.width, made.height)
+        if (!current()) return
+        if (!home.saveProfile({ profileBanner: sent.id })) throw new Error('offline')
+        dropPhotoCrop()
+        again()
+        return
+      }
+      const made = await square(crop.file, { x: r.sx, y: r.sy, side: r.side })
       URL.revokeObjectURL(made.url)
       // Cancelled, or another picture chosen meanwhile: this one is not wanted any more.
       if (friendsProfileState.photoCrop !== crop) return
       dropPhotoCrop()
       await applyMyPhoto(made.blob)
       again()
-    }).catch(() => {
+    }
+    void makeCrop().catch(() => {
       if (friendsProfileState.photoCrop !== crop) return
       crop.busy = false
       for (const b of [other, cancel, apply]) b.disabled = false
@@ -168,8 +191,10 @@ export function photoCropStep(crop: PhotoCrop, name: string, again: () => void):
     ? tr('Glisse pour la centrer, pince pour zoomer.', 'Drag to center it, pinch to zoom.')
     : tr("Glisse l'image pour la centrer, molette pour zoomer.", 'Drag the image to center it, scroll to zoom.')
   const head = make('div', 'prof-crop-head')
-  head.append(make('b', '', tr('Recadrer ta photo', 'Crop your photo')), make('small', '', about))
-  side.append(head, who, zoomRow, acts)
+  head.append(make('b', '', title), make('small', '', about))
+  side.append(head)
+  if (!crop.banner) side.append(who)
+  side.append(zoomRow, acts)
   box.append(stage, side)
   place()
   return box

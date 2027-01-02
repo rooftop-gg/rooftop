@@ -1188,10 +1188,17 @@ pub(super) fn render_user_profile(
         body = body.child(foot);
     }
 
+    let image = if is_self {
+        self_prof.as_ref().and_then(|p| p.profile_banner.as_deref())
+    } else if blocked.is_none() {
+        friend.as_ref().and_then(|p| p.profile_banner.as_deref())
+            .or_else(|| member.as_ref().and_then(|m| m.profile_banner.as_deref()))
+    } else { None };
     let banner = div()
         .relative()
         .w_full()
-        .h(px(86.))
+        .when(image.is_none(), |el| el.h(px(86.)))
+        .when(image.is_some(), |el| el.aspect_ratio(3.))
         .flex_shrink_0()
         // Inside the card's one-pixel edge: its square corners would show past the round ones.
         .rounded_tl(px(17.))
@@ -1201,6 +1208,10 @@ pub(super) fn render_user_profile(
             gpui::linear_color_stop(rgb(accent_hex), 0.0),
             gpui::linear_color_stop(rgb(darken_rgb(accent_hex, 0.45)), 1.0),
         ))
+        .overflow_hidden()
+        .when_some(app.profile_banner_image(image), |el, im| {
+            el.child(gpui::img(im).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover))
+        })
         .child(
             icon_button("up-close", 28., icon("x", 14., rgb(0xFFFFFF)), rgba(0x00000088))
                 .role(gpui::Role::Button)

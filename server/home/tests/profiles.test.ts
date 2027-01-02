@@ -55,6 +55,21 @@ test('single source of truth for avatars: home propagates live to all devices, f
   const matHub = await placeSocket(server.port, HUB, 'mat-id', 'Mat')
   const adaMemberId = String(adaHub.welcome.me)
 
+  // A hosted room reads the account cover from Home. It need not expose the file as a room avatar.
+  const cover = await fetch(`http://localhost:${server.port}/api/home/files?w=1&h=1`, {
+    method: 'POST', headers: { host: FRONT, authorization: `Bearer ${w1.upload}` }, body: PNG_C,
+  })
+  const { id: profileBanner } = await cover.json() as { id: string }
+  ada1.send({ t: 'profile_save', profile: { profileBanner } })
+  expect((await ada2.next('profiles', m => m.profiles[0]?.profileBanner === profileBanner)).profiles[0]?.profileBanner).toBe(profileBanner)
+  const updated = await matHub.next('member', m => (m.member as { profileBanner?: string }).profileBanner === profileBanner)
+  expect((updated.member as { id: string }).id).toBe(adaMemberId)
+  ada1.send({ t: 'profile_save', profile: { profileBanner: null } })
+  await matHub.next('member', m => {
+    const member = m.member as { id: string; profileBanner?: string }
+    return member.id === adaMemberId && member.profileBanner === undefined
+  })
+
   // Upload canonical avatar to home
   const up = await fetch(`http://localhost:${server.port}/api/home/files?w=512&h=512`, {
     method: 'POST',
@@ -517,4 +532,50 @@ test('verified Rooftop team badge propagates to friends and groups live, and off
   leo.close()
   nora.close()
   await server.stop()
+})
+
+test('profile banner belongs to the uploader, follows the account and clears without changing its accent', async () => {
+  const server = start({ port: 0, data: folder(), quiet: true, places: 'places.test', main: 'hub', accountKey, accountNamed })
+  const ada = await device(server.port, 'ada-id', 'Ada')
+  const mat = await device(server.port, 'mat-id', 'Mat')
+  const upload = async (token: string) => {
+    const response = await fetch(`http://localhost:${server.port}/api/home/files?w=1&h=1`, {
+      method: 'POST', headers: { host: FRONT, authorization: `Bearer ${token}` }, body: PNG_A,
+    })
+    expect(response.status).toBe(200)
+    return (await response.json() as { id: string }).id
+  }
+  try {
+    const first = await ada.next('welcome')
+    const second = await mat.next('welcome')
+    ada.send({ t: 'add', name: 'Mat' })
+    await mat.next('person', (m) => m.as === 'ask')
+    mat.send({ t: 'accept', id: 'ada-id' })
+    await ada.next('person', (m) => m.as === 'friend')
+    await mat.next('person', (m) => m.as === 'friend')
+    const id = await upload(first.upload)
+    for (const profileBanner of [id, 'preset:1', 'https://example.org/image', '0'.repeat(32)]) {
+      mat.send({ t: 'profile_save', profile: { profileBanner } })
+      expect((await mat.next('error')).code).toBe('bad')
+    }
+    ada.send({ t: 'profile_save', profile: { profileBanner: id } })
+    expect((await ada.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+    expect((await mat.next('person', m => m.person.profileBanner === id)).person.id).toBe('ada-id')
+    ada.send({ t: 'profile_save', profile: { color: '#334455' } })
+    expect((await ada.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+    const again = await device(server.port, 'ada-id', 'Ada')
+    expect((await again.next('welcome')).profiles?.[0]?.profileBanner).toBe(id)
+    again.close()
+    ada.send({ t: 'profile_save', profile: { profileBanner: null } })
+    const cleared = (await ada.next('profiles')).profiles[0]
+    expect(cleared?.profileBanner).toBeUndefined()
+    expect(cleared?.color).toBe('#334455')
+    expect(await upload(second.upload)).toBe(id)
+    mat.send({ t: 'profile_save', profile: { profileBanner: id } })
+    expect((await mat.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+  } finally {
+    ada.close()
+    mat.close()
+    await server.stop()
+  }
 })

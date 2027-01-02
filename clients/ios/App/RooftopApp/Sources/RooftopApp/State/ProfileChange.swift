@@ -8,6 +8,7 @@ enum ProfileChange: Equatable {
     case color(String)
     /// A file of one's own, a ready-made picture (« preset:3 »), or nil for the one everybody starts with.
     case avatar(String?)
+    case banner(String?)
 
     static let nameMax = 32
     static let moodMax = 80
@@ -18,6 +19,8 @@ enum ProfileChange: Equatable {
         case .name(let name): out["name"] = name
         case .mood(let mood): out["mood"] = mood
         case .color(let color): out["color"] = color
+        case .banner(let file):
+            if let file { out["profileBanner"] = file } else { out["profileBanner"] = NSNull() }
         case .avatar(let avatar):
             if let avatar { out["avatar"] = avatar } else { out["avatar"] = NSNull() }
         }
@@ -38,6 +41,7 @@ struct ProfileWorn: Equatable {
         case .mood(let mood): self.mood = mood
         case .color(let color): self.color = color
         case .avatar(let avatar): self.avatar = avatar
+        case .banner: break // Read only from the confirmed profile.
         }
     }
 
@@ -48,6 +52,7 @@ struct ProfileWorn: Equatable {
         case .mood: mood = before.mood
         case .color: color = before.color
         case .avatar: avatar = before.avatar
+        case .banner: break
         }
     }
 }
@@ -189,17 +194,17 @@ extension AppModel {
     }
 
     /// A photo, framed. nil once it is on the card, or why it is not.
-    func saveAvatar(_ picture: Data) async -> String? {
+    func saveAvatar(_ picture: Data, banner: Bool = false) async -> String? {
         let notSent = l10n.t("Impossible d'envoyer cette image.", "Could not send this image.")
         let me = myAccountID
         guard let token = homeUploadToken else { return notSent }
         do {
             let file = try await api.uploadFile(
-                baseURL: api.frontURL, isHome: true, uploadToken: token, data: picture, filename: "avatar.jpg", mimeType: "image/jpeg",
-                width: Int(PhotoCrop.side), height: Int(PhotoCrop.side)
+                baseURL: api.frontURL, isHome: true, uploadToken: token, data: picture, filename: banner ? "banner.jpg" : "avatar.jpg", mimeType: "image/jpeg",
+                width: banner ? 1200 : Int(PhotoCrop.side), height: banner ? 400 : Int(PhotoCrop.side)
             )
             guard myAccountID == me else { return notSent }
-            return await saveProfile(.avatar(file.id))
+            return await saveProfile(banner ? .banner(file.id) : .avatar(file.id))
         } catch RooftopAPIError.upload(let why, _, _) {
             return why
         } catch {

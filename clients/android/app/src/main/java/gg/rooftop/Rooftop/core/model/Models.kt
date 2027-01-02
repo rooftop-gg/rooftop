@@ -269,6 +269,7 @@ data class Person(
     val unread: Int = 0,
     val lastAt: Long = 0L,
     val lastPreview: LastNotePreview? = null,
+    val profileBanner: String? = null,
 ) {
     val effectiveStatus: String
         get() = when {
@@ -456,6 +457,7 @@ data class UserProfile(
     val mood: String? = null,
     val color: String = RooftopChatStyleEngine.BANNER_DEFAULT,
     val style: ChatStyle? = null,
+    val profileBanner: String? = null,
 )
 
 @Serializable
@@ -720,6 +722,7 @@ data class Member(
     val werewolf: Boolean = false,
     val roleIds: List<String> = emptyList(),
     val voice: VoiceState? = null,
+    val profileBanner: String? = null,
 )
 
 @Serializable
