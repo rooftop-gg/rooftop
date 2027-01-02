@@ -33,6 +33,9 @@ const val TRANSLATE_RECENT_MAX = 4
 /** What the server reads of one message. */
 const val TRANSLATE_MAX_CHARS = 1000
 
+/** Never its beginning alone: nothing would say that the rest is missing. */
+fun tooLongToTranslate(text: String): Boolean = text.trim().length > TRANSLATE_MAX_CHARS
+
 /** How many messages are asked for together. */
 const val TRANSLATE_AT_ONCE = 4
 
@@ -75,10 +78,11 @@ fun hasWordsToTranslate(text: String): Boolean = NOT_WORDS.replace(text, " ").co
 data class ToTranslate(val id: Long, val text: String, val mine: Boolean, val encrypted: Boolean, val system: Boolean = false)
 
 /**
- * The messages to translate by themselves among [messages], the latest first: the words of others, that came in clear.
+ * The messages to translate by themselves among [messages], the latest first: the words of others, that came in clear and that the
+ * server reads whole.
  * [known] says the ones already done or on their way.
  */
 fun toTranslateAmong(messages: List<ToTranslate>, known: (Long) -> Boolean): List<ToTranslate> =
     messages.sortedByDescending { it.id }
-        .filter { !it.mine && !it.encrypted && !it.system && it.id > 0 && hasWordsToTranslate(it.text) && !known(it.id) }
+        .filter { !it.mine && !it.encrypted && !it.system && it.id > 0 && hasWordsToTranslate(it.text) && !tooLongToTranslate(it.text) && !known(it.id) }
         .take(TRANSLATE_BACKFILL_LIMIT)

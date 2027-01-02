@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Sur Android, un message trop long à traduire le dit, au lieu de n'en traduire que le début.",
+      "en": "On Android, a message too long to translate says so, instead of translating only its beginning.",
+      "es": "En Android, un mensaje demasiado largo para traducir lo indica, en vez de traducir solo el principio.",
+      "es-419": "En Android, un mensaje demasiado largo para traducir lo indica, en vez de traducir solo el principio.",
+      "pt": "No Android, uma mensagem longa demais para traduzir avisa isso, em vez de traduzir só o começo.",
+      "pt-PT": "No Android, uma mensagem longa demais para traduzir avisa disso, em vez de traduzir só o início.",
+      "de": "Auf Android meldet eine zu lange Nachricht das beim Übersetzen, statt nur ihren Anfang zu übersetzen.",
+      "ja": "Android版で、長すぎて翻訳できないメッセージは、冒頭だけを訳さずにその旨を表示するようになりました。",
+      "zh-CN": "在 Android 版中，消息过长无法翻译时会直接提示，而不再只翻译开头。",
+      "zh-TW": "在 Android 版中，訊息過長無法翻譯時會直接提示，而不再只翻譯開頭。",
+      "ar": "على Android، الرسالة الأطول من أن تُترجم تُظهر ذلك، بدلاً من ترجمة بدايتها فقط."
+    }
+  ]
+}
