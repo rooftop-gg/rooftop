@@ -17,4 +17,4 @@ const cells = await Promise.all(OFTEN.map(async (glyph, i) => {
 const { size } = await sharp({ create: { width: EMOJI_SPRITE_COLS * CELL, height: Math.ceil(OFTEN.length / EMOJI_SPRITE_COLS) * CELL, channels: 4, background: '#0000' } })
   // Finer than the sheets it copies (86): a copy of a copy at the same quality would show.
   .composite(cells).webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(file('often.webp'))
-console.log(`often.webp: ${OFTEN.length} emoji, ${Math.round(size / 1024)} KB`)
+console.log(`often.webp: ${OFTEN.length} emoji, ${Math.round(size / 1024)} KB. Raise EMOJI_SPRITE_VERSION if it was already released.`)

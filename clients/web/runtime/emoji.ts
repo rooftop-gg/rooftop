@@ -7,7 +7,8 @@ export const STARTING = ['😂', '🔥', '❤️', '👍', '🎉', '👀', '🫡
 /**
  * The emoji of `assets/emojis/often.webp`, in its order: one small sheet, so a 👍 under a line does not fetch a megabyte
  * of hands, nor the tabs of the board nine sheets. First the nine tabs, then what the app offers by itself, the ten most
- * used in the world (Unicode, 2021), usual answers, and the events beside the rooms. After a change here or in a sheet: `bun tools/emoji-often.mjs`.
+ * used in the world (Unicode, 2021), usual answers, and the events beside the rooms. After a change here or in a sheet:
+ * `bun tools/emoji-often.mjs`, and `EMOJI_SPRITE_VERSION` raised, or a browser would keep the sheet of the old order.
  */
 export const OFTEN = [
   '😀', '👋', '🐶', '🍕', '✈️', '🎮', '💡', '❤️', '🇫🇷',
