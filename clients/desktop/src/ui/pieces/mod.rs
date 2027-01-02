@@ -6,4 +6,5 @@
 pub mod badge;
 pub mod button;
 pub mod modal;
+pub mod moving;
 pub mod settings;

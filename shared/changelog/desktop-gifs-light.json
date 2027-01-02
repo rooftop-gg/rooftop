@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "better",
+      "fr": "Un GIF affiché dans une conversation demande bien moins de travail au processeur sur l'application de bureau.",
+      "en": "A GIF shown in a conversation asks far less of your processor in the desktop app.",
+      "es": "Un GIF visible en una conversación exige mucho menos al procesador en la aplicación de escritorio.",
+      "es-419": "Un GIF visible en una conversación le exige mucho menos al procesador en la aplicación de escritorio.",
+      "pt": "Um GIF exibido em uma conversa exige muito menos do processador no aplicativo para computador.",
+      "pt-PT": "Um GIF mostrado numa conversa exige muito menos do processador na aplicação para computador.",
+      "de": "Ein GIF in einer Unterhaltung beansprucht den Prozessor in der Desktop-App deutlich weniger.",
+      "ja": "デスクトップアプリで、会話に表示されたGIFによるプロセッサーへの負荷が大幅に減りました。",
+      "zh-CN": "在桌面应用中，对话里显示的 GIF 占用的处理器资源大幅减少。",
+      "zh-TW": "在桌面應用程式中，對話裡顯示的 GIF 佔用的處理器資源大幅減少。",
+      "ar": "في تطبيق سطح المكتب، تستهلك صورة GIF المعروضة في محادثة قدرًا أقل بكثير من المعالج."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 //! What was shared in a conversation, in its panel.
 use super::*;
+use crate::ui::pieces::moving::moving_img;
 
 /// The name of a section of these panels, and how many things it holds.
 pub(super) fn section_head(title: &'static str, count: usize, t: ThemeTokens) -> gpui::Div {
@@ -78,8 +79,7 @@ pub(super) fn shared_sections(
                         }))
                         .when_some(thumb, |el, im| {
                             el.child(
-                                img(im)
-                                    .id(SharedString::from(format!("dm-info-anim-{idx}-{}", item.id)))
+                                moving_img(SharedString::from(format!("dm-info-anim-{idx}-{}", item.id)), im)
                                     .size_full()
                                     .object_fit(ObjectFit::Cover),
                             )

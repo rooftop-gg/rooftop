@@ -1,5 +1,6 @@
 //! The loot page around the stage: crates and badges one has.
 use super::*;
+use crate::ui::pieces::moving::moving_img;
 
 use gpui::{RenderImage, Rgba};
 use std::sync::Arc;
@@ -410,8 +411,7 @@ fn badge_card(
                         .flex_shrink_0()
                         .when_some(card.picture, |el, im| {
                             el.child(
-                                img(im)
-                                    .id(SharedString::from(format!("loot-collection-{id}")))
+                                moving_img(SharedString::from(format!("loot-collection-{id}")), im)
                                     .w(px(48.))
                                     .h(px(48.)),
                             )

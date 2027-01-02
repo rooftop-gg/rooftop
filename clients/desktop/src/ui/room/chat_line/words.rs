@@ -1,5 +1,6 @@
 //! A line's words: the text, its translation, what is inside.
 use super::*;
+use crate::ui::pieces::moving::moving_img;
 
 /// The words of a line, rich text and mentions, with « (modifié) ».
 #[allow(clippy::too_many_arguments)]
@@ -548,8 +549,7 @@ pub(in super::super) fn add_message_text(
                         this.open_picture(lb.clone(), cx);
                     }))
                     .child(
-                        img(im)
-                            .id(SharedString::from(format!("gif-img-{mid}")))
+                        moving_img(SharedString::from(format!("gif-img-{mid}")), im)
                             .size_full()
                             .rounded(px(10.))
                             .object_fit(ObjectFit::Contain),

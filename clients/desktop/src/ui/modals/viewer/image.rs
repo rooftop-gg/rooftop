@@ -1,7 +1,8 @@
 //! A picture in the viewer.
 
-use gpui::{AnimationExt, AnyElement, Context, MouseButton, ObjectFit, div, img, prelude::*, px};
+use gpui::{AnimationExt, AnyElement, Context, MouseButton, ObjectFit, div, prelude::*, px};
 
+use crate::ui::pieces::moving::moving_img;
 use crate::{
     i18n::Words,
     ui::{RooftopApp, menu::MenuKind, motion},
@@ -40,8 +41,7 @@ pub(super) fn render(app: &RooftopApp, w: Words, cx: &mut Context<RooftopApp>) -
         }),
     )
     .child(
-        img(picture)
-            .id(("viewer-img", app.viewing.load_gen))
+        moving_img(("viewer-img", app.viewing.load_gen), picture)
             .w(px(draw_w))
             .h(px(draw_h))
             .rounded(radius)

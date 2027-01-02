@@ -1,7 +1,8 @@
 //! Someone's menu in a server: who they are, hearing them, and what one may do to them.
 
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, img, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px, rgb};
 
+use crate::ui::pieces::moving::moving_img;
 use crate::{
     assets::{
         early26_front_image, early26_spin_image, o4b_badge_front_image, o4b_badge_spin_image,
@@ -64,8 +65,7 @@ pub(super) fn member(
     if m.early26 == Some(true)
         && let Some(badge_im) = early26_spin_image().or_else(early26_front_image)
     {
-        let coin = img(badge_im)
-            .id(SharedString::from(format!("early26-card-{}", m.id)))
+        let coin = moving_img(SharedString::from(format!("early26-card-{}", m.id)), badge_im)
             .w(px(18.))
             .h(px(18.))
             .flex_shrink_0();
@@ -84,8 +84,7 @@ pub(super) fn member(
     if m.o4b == Some(true)
         && let Some(o4b_im) = o4b_badge_spin_image().or_else(o4b_badge_front_image)
     {
-        let coin = img(o4b_im)
-            .id(SharedString::from(format!("o4b-card-{}", m.id)))
+        let coin = moving_img(SharedString::from(format!("o4b-card-{}", m.id)), o4b_im)
             .w(px(18.))
             .h(px(18.))
             .flex_shrink_0();
@@ -104,8 +103,7 @@ pub(super) fn member(
     if m.werewolf == Some(true)
         && let Some(wolf_im) = werewolf_badge_spin_image().or_else(werewolf_badge_front_image)
     {
-        let coin = img(wolf_im)
-            .id(SharedString::from(format!("werewolf-card-{}", m.id)))
+        let coin = moving_img(SharedString::from(format!("werewolf-card-{}", m.id)), wolf_im)
             .w(px(18.))
             .h(px(18.))
             .flex_shrink_0();
