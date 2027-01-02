@@ -62,7 +62,8 @@ try {
       new DataView(whole.buffer).setUint32(4, whole.length - 8, true)
       parts = [whole]
     }
-    const file = new File(parts, name, { type: said })
+    // In one piece, like a file from a disk: Firefox does not open a JPEG whose first piece is its first two bytes.
+    const file = new File([await new Blob(parts).arrayBuffer()], name, { type: said })
     const held = new TextDecoder('latin1').decode(await file.arrayBuffer()).includes(place)
     const data = new DataTransfer()
     data.items.add(file)
@@ -123,8 +124,8 @@ try {
   const all = await opened(many + 1)
   check('sent during a cut, then opened again: it arrives once', all.filter((one) => one.width === late.width).length === 1, JSON.stringify(all.map(({ letters, ...rest }) => rest)))
   check('sent during a cut, then opened again: its place stays here', all.length > many && !all.some((one) => one.letters.includes(late.place)))
-  // WebKit tells of the dead end the lines were sent to during the cut.
-  const wrong = (one) => one.errors.filter((said) => !/port 9 blocked/i.test(said))
+  // WebKit and Firefox tell of the dead end the lines were sent to during the cut.
+  const wrong = (one) => one.errors.filter((said) => !/port 9 blocked|ws:\/\/127\.0\.0\.1:9\//i.test(said))
   for (const one of r.people) check(`${one.name}: no page error`, !wrong(one).length, wrong(one).join(' | '))
 } finally {
   await r.close()
