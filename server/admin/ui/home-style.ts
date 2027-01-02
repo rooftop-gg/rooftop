@@ -106,6 +106,7 @@ export const HOME_STYLE = `#tab-home { overflow: hidden; }
 .node-card.down { border-color: color-mix(in srgb, var(--red) 55%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--red) 8%, var(--s1)), var(--s1) 65%); }
 .node-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .node-card-head > div { min-width: 0; }
+.node-pills { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
 .node-card-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .node-card-title strong { font-size: 15px; font-weight: 600; }
 .node-card-title .ico { width: 16px; height: 16px; color: var(--t3); }

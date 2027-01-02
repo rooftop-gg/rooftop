@@ -331,3 +331,99 @@ test('every admin string is localized with zero bare French literals and 100% co
     expect(JSON.parse(bundle.langs[code])).toEqual(catalog)
   }
 })
+
+test('remote probe latency never triggers HIGH LOAD on hosts or media relays, and disk pressure uses a separate LOW DISK badge', () => {
+  expect(js).not.toContain('latencyMs > 500')
+
+  const makeCards = (lang: 'en' | 'fr') => {
+    const fn = new Function(`
+      const ADMIN_INTL = "${lang === 'fr' ? 'fr-FR' : 'en-US'}";
+      const tr = (fr, en, ...args) => (("${lang}" === "fr" ? fr : en)).replace(/\\{(\\d+)\\}/g, (_, i) => String(args[Number(i)] ?? ""));
+      const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const ico = (name) => "<svg data-ico=\\"" + name + "\\"></svg>";
+      const pill = (cls, icon, text) => "<span class=\\"pill " + cls + "\\">" + (icon ? ico(icon) : "") + esc(text) + "</span>";
+      const percent = (v) => Number(v).toFixed(1) + "%";
+      const num = (v) => String(v ?? 0);
+      const $ = () => null;
+      const redraw = () => {};
+      const empty = () => "";
+      const api = async () => ({});
+      const fmtAgo = () => "";
+      const setInterval = () => 0;
+      ${js.slice(js.indexOf('let nodesTurn = 0'), js.indexOf('$("#nodes-refresh").onclick'))}
+      return { hostCardHtml, mediaCardHtml };
+    `)
+    return fn() as {
+      hostCardHtml: (h: Record<string, unknown>, primaryLabel?: string) => string
+      mediaCardHtml: (m: Record<string, unknown>, multi: boolean, primaryLabel?: string) => string
+    }
+  }
+
+  const en = makeCards('en')
+  const fr = makeCards('fr')
+
+  // Idle Tokyo regional host with 855 ms cross-continent probe RTT -> UP, never HIGH LOAD
+  const idleTokyo = {
+    id: 'ap', label: 'Tokyo', domain: 'ap.rooftop.gg', role: 'regional', local: false, up: true,
+    latencyMs: 855, cpuPct: 3.1, cpuCores: 2, loadAvg: [0, 0.02, 0.05],
+    ramUsedMb: 1331, ramTotalMb: 3686, ramPct: 35.3, diskUsedGb: 9.7, diskTotalGb: 58.9, diskPct: 16.5,
+    rssMb: 91, heapMb: 26, lagMs: 0, files: 53, uptimeSec: 11640, platform: 'linux', arch: 'x64',
+    users: 0, voice: 0, streaming: 0, placesOpen: 0, placesTotal: 57, history: [],
+  }
+  const tokyoEn = en.hostCardHtml(idleTokyo, 'Europe')
+  expect(tokyoEn).toContain('pill-ok')
+  expect(tokyoEn).toContain('>UP<')
+  expect(tokyoEn).not.toContain('HIGH LOAD')
+  expect(tokyoEn).not.toContain('LOW DISK')
+  expect(tokyoEn).toContain('855 ms from Europe')
+
+  const tokyoFr = fr.hostCardHtml(idleTokyo, 'Europe')
+  expect(tokyoFr).toContain('pill-ok')
+  expect(tokyoFr).not.toContain('CHARGÉ')
+  expect(tokyoFr).toContain('855 ms depuis Europe')
+
+  // Missing primaryLabel falls back cleanly without dangling "from"
+  expect(en.hostCardHtml(idleTokyo, '')).toContain('ap.rooftop.gg · 855 ms ·')
+
+  // Disk pressure alone triggers LOW DISK, not HIGH LOAD
+  const fullDisk = en.hostCardHtml({ ...idleTokyo, diskPct: 84 }, 'Europe')
+  expect(fullDisk).toContain('LOW DISK')
+  expect(fullDisk).not.toContain('HIGH LOAD')
+  expect(fullDisk).not.toContain('pill-ok')
+  expect(fr.hostCardHtml({ ...idleTokyo, diskPct: 84 }, 'Europe')).toContain('DISQUE')
+
+  // Real load (CPU >= 80, RAM >= 82, or lag >= 120) triggers HIGH LOAD; combined with disk shows both pills
+  expect(en.hostCardHtml({ ...idleTokyo, cpuPct: 80 }, 'Europe')).toContain('HIGH LOAD')
+  expect(en.hostCardHtml({ ...idleTokyo, ramPct: 82 }, 'Europe')).toContain('HIGH LOAD')
+  expect(en.hostCardHtml({ ...idleTokyo, lagMs: 120 }, 'Europe')).toContain('HIGH LOAD')
+  const bothEn = en.hostCardHtml({ ...idleTokyo, cpuPct: 85, diskPct: 88 }, 'Europe')
+  expect(bothEn).toContain('HIGH LOAD')
+  expect(bothEn).toContain('LOW DISK')
+
+  // Down host renders DOWN only
+  const downEn = en.hostCardHtml({ ...idleTokyo, up: false }, 'Europe')
+  expect(downEn).toContain('DOWN')
+  expect(downEn).not.toContain('HIGH LOAD')
+  expect(downEn).not.toContain('LOW DISK')
+
+  // Idle remote voice relay with 900 ms RTT -> UP with origin label, never HIGH LOAD
+  const idleRelay = {
+    id: 'ap-northeast-1', label: 'Tokyo', primary: false, up: true,
+    latencyMs: 900, rooms: 0, participants: 0, publishers: 0,
+    cpuPct: 4, ramPct: 22, bwPct: 1, maxMbps: 1000, history: [],
+  }
+  const relayEn = en.mediaCardHtml(idleRelay, true, 'Europe')
+  expect(relayEn).toContain('pill-ok')
+  expect(relayEn).not.toContain('HIGH LOAD')
+  expect(relayEn).toContain('900 ms from Europe')
+
+  // Primary relay omits redundant "from Europe"
+  const primaryRelayEn = en.mediaCardHtml({ ...idleRelay, id: 'eu-central-1', label: 'Europe', primary: true, latencyMs: 2 }, true, 'Europe')
+  expect(primaryRelayEn).toContain('eu-central-1 · 2 ms · 1000 Mbps')
+  expect(primaryRelayEn).not.toContain('from Europe')
+
+  // Real relay load triggers HIGH LOAD
+  expect(en.mediaCardHtml({ ...idleRelay, cpuPct: 75 }, true, 'Europe')).toContain('HIGH LOAD')
+  expect(en.mediaCardHtml({ ...idleRelay, ramPct: 80 }, true, 'Europe')).toContain('HIGH LOAD')
+  expect(en.mediaCardHtml({ ...idleRelay, bwPct: 75 }, true, 'Europe')).toContain('HIGH LOAD')
+})

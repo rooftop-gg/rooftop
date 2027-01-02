@@ -73,12 +73,16 @@ function hostRoleLabel(role) {
   return tr("Autonome", "Standalone");
 }
 
-function hostCardHtml(h) {
-  const slow = h.up && ((h.lagMs != null && h.lagMs >= 100) || (h.cpuPct != null && h.cpuPct >= 85) || (h.ramPct != null && h.ramPct >= 85) || (h.latencyMs != null && h.latencyMs > 500));
+function hostCardHtml(h, primaryLabel = "") {
+  const highLoad = h.up && ((h.lagMs != null && h.lagMs >= 120) || (h.cpuPct != null && h.cpuPct >= 80) || (h.ramPct != null && h.ramPct >= 82));
+  const lowDisk = h.up && h.diskPct != null && h.diskPct >= 82;
   const statusPill = !h.up
     ? pill("pill-ban", "zap", tr("EN PANNE", "DOWN"))
-    : slow
-      ? pill("pill-shadow", "clock", tr("CHARGÉ", "HIGH LOAD"))
+    : (highLoad || lowDisk)
+      ? '<span class="node-pills">'
+        + (highLoad ? pill("pill-shadow", "clock", tr("CHARGÉ", "HIGH LOAD")) : "")
+        + (lowDisk ? pill("pill-shadow", "server", tr("DISQUE", "LOW DISK")) : "")
+        + "</span>"
       : pill("pill-ok", "check", "UP");
   const cpuDetail = h.cpuPct != null
     ? percent(h.cpuPct) + (h.cpuCores ? " · " + h.cpuCores + " vCPU" : "")
@@ -92,7 +96,12 @@ function hostCardHtml(h) {
   const lagTone = h.lagMs == null ? "" : h.lagMs >= 150 ? "bad" : h.lagMs >= 50 ? "warn" : "ok";
   const loadText = Array.isArray(h.loadAvg) ? h.loadAvg.map((v) => Number(v).toFixed(2)).join(" / ") : "-";
   const hist = Array.isArray(h.history) ? h.history : [];
-  const metaBits = [h.domain || h.id, h.local ? tr("local", "local") : (h.latencyMs != null ? Math.round(h.latencyMs) + " ms" : ""), h.uptimeSec != null ? tr("uptime {0}", "uptime {0}", fmtUptime(h.uptimeSec)) : "", h.platform && h.arch ? h.platform + " · " + h.arch : ""].filter(Boolean).join(" · ");
+  const rttLabel = h.local
+    ? tr("local", "local")
+    : (h.latencyMs != null
+      ? (primaryLabel ? tr("{0} ms depuis {1}", "{0} ms from {1}", Math.round(h.latencyMs), primaryLabel) : Math.round(h.latencyMs) + " ms")
+      : "");
+  const metaBits = [h.domain || h.id, rttLabel, h.uptimeSec != null ? tr("uptime {0}", "uptime {0}", fmtUptime(h.uptimeSec)) : "", h.platform && h.arch ? h.platform + " · " + h.arch : ""].filter(Boolean).join(" · ");
 
   return '<article class="node-card' + (h.up ? "" : " down") + '">'
     + '<header class="node-card-head"><div><div class="node-card-title">' + ico("server") + "<strong>" + esc(h.label) + "</strong>" + pill("", "", hostRoleLabel(h.role)) + '</div><small class="muted">' + esc(metaBits) + "</small></div>" + statusPill + "</header>"
@@ -136,8 +145,8 @@ function hostCardHtml(h) {
     + "</article>";
 }
 
-function mediaCardHtml(m, multi) {
-  const hot = m.up && ((m.latencyMs != null && m.latencyMs > 500) || (m.cpuPct != null && m.cpuPct >= 75) || (m.ramPct != null && m.ramPct >= 80) || (m.bwPct != null && m.bwPct >= 75));
+function mediaCardHtml(m, multi, primaryLabel = "") {
+  const hot = m.up && ((m.cpuPct != null && m.cpuPct >= 75) || (m.ramPct != null && m.ramPct >= 80) || (m.bwPct != null && m.bwPct >= 75));
   const statusPill = !m.up
     ? pill("pill-ban", "zap", tr("EN PANNE", "DOWN"))
     : hot
@@ -164,8 +173,12 @@ function mediaCardHtml(m, multi) {
     m.bytesOutGb != null || m.monthlyTb != null ? statCell(tr("Trafic sortant", "Egress"), egressText) : "",
   ].filter(Boolean);
 
+  const rttLabel = m.up && m.latencyMs != null
+    ? (!m.primary && primaryLabel ? tr("{0} ms depuis {1}", "{0} ms from {1}", Math.round(m.latencyMs), primaryLabel) : Math.round(m.latencyMs) + " ms")
+    : "";
+
   return '<article class="node-card' + (m.up ? "" : " down") + '">'
-    + '<header class="node-card-head"><div><div class="node-card-title">' + ico("volume-2") + "<strong>" + esc(m.label) + "</strong>" + (m.primary && multi ? pill("", "", tr("Principal", "Primary")) : "") + '</div><small class="muted">' + esc(m.id) + (m.up && m.latencyMs != null ? " · " + Math.round(m.latencyMs) + " ms" : "") + (m.maxMbps != null ? " · " + m.maxMbps + " Mbps" : "") + "</small></div>" + statusPill + "</header>"
+    + '<header class="node-card-head"><div><div class="node-card-title">' + ico("volume-2") + "<strong>" + esc(m.label) + "</strong>" + (m.primary && multi ? pill("", "", tr("Principal", "Primary")) : "") + '</div><small class="muted">' + esc(m.id) + (rttLabel ? " · " + esc(rttLabel) : "") + (m.maxMbps != null ? " · " + m.maxMbps + " Mbps" : "") + "</small></div>" + statusPill + "</header>"
     + (!m.up
       ? '<p class="kb-warn">' + esc(multi ? tr("Les nouveaux appels basculent automatiquement sur la région principale.", "New calls automatically fall back to the primary region.") : tr("Vérifie les ports UDP 7882 et TCP 7881 ou l'état du relais vocal.", "Check UDP 7882 and TCP 7881 ports or voice relay status.")) + "</p>"
       : '<div class="node-stats three">'
@@ -233,15 +246,16 @@ function drawNodes() {
     + '<div class="kpi"><div class="kpi-label">' + ico("bar-chart") + "<span>" + esc(tr("RAM et disque", "RAM & disk")) + '</span></div><div class="kpi-val ' + (primary && primary.ramPct != null && primary.ramPct >= 85 ? "danger" : primary && primary.ramPct != null && primary.ramPct >= 70 ? "warn" : "") + '">' + esc(primary && primary.ramPct != null ? percent(primary.ramPct) : "-") + '</div><small class="muted">' + esc(primary ? (fmtGb(primary.ramUsedMb) + " / " + fmtGb(primary.ramTotalMb) + (primary.diskPct != null ? " · " + tr("disque {0}", "disk {0}", percent(primary.diskPct)) : "")) : "-") + "</small></div>"
   );
 
+  const primaryLabel = primary?.label || "";
   hostsBox.classList.toggle("single", hosts.length <= 1);
   redraw(hostsBox, hosts.length
-    ? hosts.map(hostCardHtml).join("")
+    ? hosts.map((h) => hostCardHtml(h, primaryLabel)).join("")
     : empty("server", tr("Aucun serveur hôte remonté.", "No host server telemetry reported.")));
 
   mediaBox.classList.toggle("single", media.length === 1);
   const orderedMedia = [...media].sort((a, b) => Number(a.up) - Number(b.up) || Number(b.primary) - Number(a.primary));
   redraw(mediaBox, orderedMedia.length
-    ? orderedMedia.map((m) => mediaCardHtml(m, orderedMedia.length > 1)).join("")
+    ? orderedMedia.map((m) => mediaCardHtml(m, orderedMedia.length > 1, primaryLabel)).join("")
     : empty("volume-2", tr("Les appels sont désactivés sur ce serveur.", "Calls are disabled on this server.")));
 }
 

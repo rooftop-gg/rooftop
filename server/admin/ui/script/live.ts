@@ -29,8 +29,8 @@ function drawVoiceNodes() {
   $("#live-nodes-pills").innerHTML = pill(down ? "pill-ban" : "pill-ok", "server", tr("{0}/{1} UP", "{0}/{1} UP", up, nodes.length));
   const ordered = [...nodes].sort((a, b) => Number(a.up) - Number(b.up) || Number(b.primary) - Number(a.primary));
   redraw($("#live-nodes"), ordered.map((n) => {
-    const slow = n.up && n.latencyMs != null && n.latencyMs > 500;
-    const tone = !n.up ? "down" : slow ? "warn" : "up";
+    const hot = n.up && ((n.cpuPct != null && n.cpuPct >= 75) || (n.ramPct != null && n.ramPct >= 80) || (n.bwPct != null && n.bwPct >= 75));
+    const tone = !n.up ? "down" : hot ? "warn" : "up";
     const meta = n.up
       ? esc(pl(n.rooms, "{0} salon actif", "{0} salons actifs", "{0} active room", "{0} active rooms")) + " · " + esc(pl(n.participants, "{0} participant", "{0} participants", "{0} participant", "{0} participants"))
       : esc(tr("Relais injoignable depuis le serveur", "Relay unreachable from server"));
