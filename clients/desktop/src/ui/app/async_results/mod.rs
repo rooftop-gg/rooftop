@@ -208,6 +208,7 @@ impl RooftopApp {
                 AsyncResult::AvatarUploaded { pick, fid, profile_id, server_base } => {
                     self.on_avatar_uploaded(pick, fid, profile_id, server_base)
                 }
+                AsyncResult::PhotoCarried { base, photo, file } => self.on_photo_carried(base, photo, file),
                 AsyncResult::SoundUploaded { file, name } => {
                     self.pending_sound_add = Some((file.clone(), Instant::now()));
                     let _ = self.home_cmd_tx.send(HomeCommand::AddSound {

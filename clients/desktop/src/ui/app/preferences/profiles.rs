@@ -57,7 +57,7 @@ impl RooftopApp {
         self.profile_avatar_state(p).into_image()
     }
 
-    pub fn sync_active_profile_to_server(&self) {
+    pub fn sync_active_profile_to_server(&mut self) {
         if self.me.is_none() || self.home_me.is_none() {
             return;
         }
@@ -69,6 +69,7 @@ impl RooftopApp {
             mood: None,
             color: Some(Some(active.color)),
         });
+        self.carry_photo();
     }
 
     pub fn save_profile_patch(&mut self, _id: &str, mut patch: serde_json::Value) {

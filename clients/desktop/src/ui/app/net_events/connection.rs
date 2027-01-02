@@ -19,6 +19,9 @@ impl RooftopApp {
             }
             _ => self.conn_lost_at = None,
         }
+        if state == ConnStatus::Online {
+            self.carry_photo();
+        }
         if state == ConnStatus::Connecting {
             if prev != ConnStatus::Connecting || self.conn_connecting_since.is_none() {
                 self.conn_connecting_since = Some(Instant::now());

@@ -773,6 +773,8 @@ pub struct RooftopApp {
     pub profile_panel: bool,
     /// Counts the choices of a picture: a photo still on its way when another choice is made is not put on.
     pub avatar_pick: u64,
+    /// The last photo of mine sent to each self-hosted server since the app opened, by its address (`carry_photo`).
+    pub photos_going: HashMap<String, String>,
     /// Active drag on the vocal/chat divider (`start_mouse_x`, `start_chat_w`).
     pub room_split_drag: Option<(f32, f32)>,
     /// Per-tile flex weights inside the voice stage grid (keyed by tile key such as `screen:peer` or `cam:self`).

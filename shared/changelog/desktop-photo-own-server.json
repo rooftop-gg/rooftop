@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Ta photo de profil s'affiche aussi sur les serveurs auto-hébergés.",
+      "en": "Your profile photo now shows on self-hosted servers too.",
+      "es": "Tu foto de perfil también aparece en los servidores autoalojados.",
+      "es-419": "Tu foto de perfil también aparece en los servidores autoalojados.",
+      "pt": "Sua foto de perfil também aparece nos servidores auto-hospedados.",
+      "pt-PT": "A tua foto de perfil também aparece nos servidores auto-hospedados.",
+      "de": "Dein Profilbild erscheint jetzt auch auf selbst gehosteten Servern.",
+      "ja": "プロフィール写真が、セルフホストのサーバーでも表示されるようになりました。",
+      "zh-CN": "你的头像现在也会显示在自托管服务器上。",
+      "zh-TW": "你的頭像現在也會顯示在自架伺服器上。",
+      "ar": "تظهر صورة ملفك الشخصي الآن على الخوادم المستضافة ذاتيًا أيضًا."
+    }
+  ]
+}

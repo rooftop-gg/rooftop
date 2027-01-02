@@ -737,6 +737,7 @@ fn custom_servers_canonicalize_dedup_bound_and_resume() {
             password: Some("pw1".into()),
             account_cookie: Some("rooftop.session_token=local1".into()),
             account_name: Some("Paul".into()),
+            carried_photo: None,
             added_at_ms: 1000,
         })
         .expect("saved");
@@ -754,6 +755,7 @@ fn custom_servers_canonicalize_dedup_bound_and_resume() {
             password: None,
             account_cookie: None,
             account_name: None,
+            carried_photo: None,
             added_at_ms: 2000,
         })
         .expect("updated");
@@ -785,6 +787,7 @@ fn custom_servers_canonicalize_dedup_bound_and_resume() {
             password: None,
             account_cookie: None,
             account_name: None,
+            carried_photo: None,
             added_at_ms: 10_000 + i as u64,
         });
     }

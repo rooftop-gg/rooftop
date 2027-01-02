@@ -390,6 +390,7 @@ fn self_hosted_only_rail_hides_hosted_hub_until_signed_in() {
             password: None,
             account_cookie: None,
             account_name: None,
+            carried_photo: None,
             added_at_ms: 1,
         };
         let custom_slug = custom.slug();

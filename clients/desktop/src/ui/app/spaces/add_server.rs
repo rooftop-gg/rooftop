@@ -672,6 +672,7 @@ impl RooftopApp {
             password: password.clone(),
             account_cookie: account_cookie.clone(),
             account_name: account_name.clone(),
+            carried_photo: None,
             added_at_ms: unix_now_ms(),
         }) else {
             self.say_add_server_error(
