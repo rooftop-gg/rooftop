@@ -12,6 +12,11 @@
 
 namespace webrtc {
 
+namespace {
+// One picture converting, and room for what one Decode() may return.
+constexpr int kHostSlots = 4;
+}  // namespace
+
 ColorSpace ExtractH264ColorSpace(const CUVIDEOFORMAT& format) {
   return ColorSpace(
       static_cast<ColorSpace::PrimaryID>(
@@ -68,20 +73,27 @@ bool NvidiaH264DecoderImpl::Configure(const Settings& settings) {
   int maxWidth = 4096;
   int maxHeight = 4096;
 
+  StopOutput();
   // bUseDeviceFrame: allocate in memory or cuda device memory
   decoder_ = std::make_unique<NvDecoder>(
       cu_context_, false, cudaVideoCodec_H264, true, false, nullptr, nullptr,
       false, maxWidth, maxHeight);
+  decoder_->KeepHostFrames(kHostSlots);
+  output_thread_ = std::thread([this] { OutputLoop(); });
   return true;
 }
 
 int32_t NvidiaH264DecoderImpl::RegisterDecodeCompleteCallback(
     DecodedImageCallback* callback) {
+  // The output thread reads the callback only while it holds a picture.
+  std::unique_lock<std::mutex> lock(mutex_);
+  changed_.wait(lock, [this] { return pictures_.empty(); });
   this->decoded_complete_callback_ = callback;
   return WEBRTC_VIDEO_CODEC_OK;
 }
 
 int32_t NvidiaH264DecoderImpl::Release() {
+  StopOutput();
   buffer_pool_.Release();
   return WEBRTC_VIDEO_CODEC_OK;
 }
@@ -114,6 +126,11 @@ int32_t NvidiaH264DecoderImpl::Decode(const EncodedImage& input_image,
   // Rooftop: an EncodedImage is one whole picture, and the parser is told so. Without that it waits for
   // the next packet to know the picture is over: pictures came out one late, the same packet was fed
   // twice, and a share whose size changed twice in a row was written into a buffer too small for it.
+  {
+    // Never more than one picture left to convert: the others' memory is free.
+    std::unique_lock<std::mutex> lock(mutex_);
+    changed_.wait(lock, [this] { return pictures_.size() <= 1; });
+  }
   const int nFrameReturnd = decoder_->Decode(
       input_image.data(), static_cast<int>(input_image.size()),
       CUVID_PKT_TIMESTAMP | CUVID_PKT_ENDOFPICTURE, input_image.RtpTimestamp());
@@ -146,37 +163,81 @@ int32_t NvidiaH264DecoderImpl::Decode(const EncodedImage& input_image,
       continue;
     }
 
-    webrtc::scoped_refptr<webrtc::I420Buffer> i420_buffer =
-        buffer_pool_.CreateI420Buffer(frame_w, frame_h);
-
-    int result;
+    DecodedPicture picture;
+    picture.data = pFrame;
+    picture.width = frame_w;
+    picture.height = frame_h;
+    picture.pitch = frame_pitch;
+    picture.rtp_timestamp = static_cast<uint32_t>(timeStamp);
+    picture.color_space = color_space;
+    picture.qp = qp;
     {
-      result = libyuv::NV12ToI420(
-          pFrame, frame_pitch,
-          pFrame + static_cast<size_t>(frame_h) * static_cast<size_t>(frame_pitch),
-          frame_pitch, i420_buffer->MutableDataY(),
-          i420_buffer->StrideY(), i420_buffer->MutableDataU(),
-          i420_buffer->StrideU(), i420_buffer->MutableDataV(),
-          i420_buffer->StrideV(), frame_w, frame_h);
+      std::lock_guard<std::mutex> lock(mutex_);
+      pictures_.push_back(std::move(picture));
     }
-
-    if (result) {
-      RTC_LOG(LS_INFO) << "libyuv::NV12ToI420 failed. error:" << result;
-    }
-
-    VideoFrame decoded_frame =
-        VideoFrame::Builder()
-            .set_video_frame_buffer(i420_buffer)
-            .set_timestamp_rtp(static_cast<uint32_t>(timeStamp))
-            .set_color_space(color_space)
-            .build();
-
-    // todo: measurement decoding time
-    std::optional<int32_t> decodetime;
-    decoded_complete_callback_->Decoded(decoded_frame, decodetime, qp);
+    changed_.notify_all();
   }
 
   return WEBRTC_VIDEO_CODEC_OK;
+}
+
+void NvidiaH264DecoderImpl::OutputLoop() {
+  std::unique_lock<std::mutex> lock(mutex_);
+  while (true) {
+    changed_.wait(lock, [this] { return stopping_ || !pictures_.empty(); });
+    if (stopping_) {
+      return;
+    }
+    const DecodedPicture picture = pictures_.front();
+    lock.unlock();
+    Deliver(picture);
+    lock.lock();
+    pictures_.pop_front();
+    changed_.notify_all();
+  }
+}
+
+void NvidiaH264DecoderImpl::Deliver(const DecodedPicture& picture) {
+  webrtc::scoped_refptr<webrtc::I420Buffer> i420_buffer =
+      buffer_pool_.CreateI420Buffer(picture.width, picture.height);
+  if (!i420_buffer) {
+    return;
+  }
+
+  const int result = libyuv::NV12ToI420(
+      picture.data, picture.pitch,
+      picture.data + static_cast<size_t>(picture.height) *
+                         static_cast<size_t>(picture.pitch),
+      picture.pitch, i420_buffer->MutableDataY(), i420_buffer->StrideY(),
+      i420_buffer->MutableDataU(), i420_buffer->StrideU(),
+      i420_buffer->MutableDataV(), i420_buffer->StrideV(), picture.width,
+      picture.height);
+  if (result) {
+    RTC_LOG(LS_INFO) << "libyuv::NV12ToI420 failed. error:" << result;
+  }
+
+  VideoFrame decoded_frame = VideoFrame::Builder()
+                                 .set_video_frame_buffer(i420_buffer)
+                                 .set_timestamp_rtp(picture.rtp_timestamp)
+                                 .set_color_space(picture.color_space)
+                                 .build();
+
+  // todo: measurement decoding time
+  std::optional<int32_t> decodetime;
+  decoded_complete_callback_->Decoded(decoded_frame, decodetime, picture.qp);
+}
+
+void NvidiaH264DecoderImpl::StopOutput() {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    stopping_ = true;
+  }
+  changed_.notify_all();
+  if (output_thread_.joinable()) {
+    output_thread_.join();
+  }
+  pictures_.clear();
+  stopping_ = false;
 }
 
 }  // end namespace webrtc

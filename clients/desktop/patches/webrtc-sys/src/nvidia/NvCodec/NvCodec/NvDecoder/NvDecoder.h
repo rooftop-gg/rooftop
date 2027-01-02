@@ -54,6 +54,12 @@ class NvDecoder {
 
   uint8_t* GetFrame(int64_t* timestamp = nullptr);
 
+  // Pictures in ordinary memory take turns in `slots` buffers, rather than each
+  // Decode() starting again from the first. One Decode() fills at most
+  // `slots` - 1, so the last picture before it stays readable meanwhile. Call
+  // before the first Decode().
+  void KeepHostFrames(int slots) { host_slots_ = slots; }
+
   int GetWidth() const { return width_; }
   int GetHeight() const { return height_; }
   int GetDeviceFramePitch() const { return output_pitch_; }
@@ -73,6 +79,7 @@ class NvDecoder {
   int HandlePictureDisplay(CUVIDPARSERDISPINFO* disp_info);
   void DestroyDecoderOnly();
   void FreeDeviceFrames();
+  void FreeHostFrames();
 
   CUcontext cu_context_ = nullptr;
   CUvideoctxlock ctx_lock_ = nullptr;
@@ -109,15 +116,25 @@ class NvDecoder {
     int num_chroma_planes = 1;
     cudaVideoSurfaceFormat format = cudaVideoSurfaceFormat_NV12;
     int64_t timestamp = 0;
+    size_t host_slot = 0;
   };
 
   CUVIDEOFORMAT video_format_ = {};
 
-  std::vector<std::vector<uint8_t>> host_frames_;
+  // Page-locked, so the card writes a picture there directly: a 4K copy into
+  // ordinary memory goes through the driver's own buffer and takes several
+  // times longer.
+  struct HostFrame {
+    uint8_t* data = nullptr;
+    size_t bytes = 0;
+  };
+  std::vector<HostFrame> host_frames_;
   std::vector<CUdeviceptr> device_frames_;
   std::vector<size_t> device_frame_bytes_;
   std::vector<size_t> device_frame_pitches_;
   std::vector<DecodedFrameMeta> frame_meta_;
+  int host_slots_ = 0;
+  size_t next_host_slot_ = 0;
   int decoded_count_ = 0;
   int returned_count_ = 0;
 };

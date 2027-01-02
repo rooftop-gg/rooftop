@@ -1139,6 +1139,8 @@ mod tests {
                         }
                     }
                 }
+                // While measuring, a silence counts as zero images, and what comes after it still counts.
+                Err(_) if share_seconds.is_some() => continue,
                 _ => break,
             }
         }
