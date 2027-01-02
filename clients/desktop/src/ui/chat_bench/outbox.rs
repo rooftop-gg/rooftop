@@ -137,6 +137,50 @@ fn enter_never_overtakes_a_picture_just_pasted() {
     });
 }
 
+/// A phone photo lies on its side, its way up written beside it. Sent while it is still being read, it stands up in its
+/// line, and the size the others get stands up with it.
+#[test]
+fn a_photo_sent_while_it_is_read_stands_up_with_its_size() {
+    on_big_stack(|| {
+        let mut b = online();
+        let _rt = b._rt.handle().clone();
+        let _rt_guard = _rt.enter();
+        let mut photo = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut photo).encode_image(&image::RgbImage::from_pixel(400, 300, image::Rgb([90, 120, 60]))).expect("a photo");
+        photo.splice(2..2, *b"\xff\xe1\x00\x22Exif\0\0MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00");
+        let folder = std::env::temp_dir().join(format!("rooftop-upright-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("portrait.jpg");
+        std::fs::write(&path, &photo).expect("the photo");
+        b.window.update(|this, _, cx| {
+            this.active_view = ActiveView::Room { channel_id: ROOM.into(), read_only: false };
+            this.server_upload_token = Some("token".into());
+            this.stage_paths_for_chat(&At::Main, vec![path], cx);
+            this.send_chat(&At::Main, cx);
+            assert!(this.pending_of(false, ROOM)[0].files.is_empty(), "sent before it is read");
+        });
+        // Its picture is made twice: small as it is read, then larger for its line.
+        let larger = |b: &mut Bench| {
+            b.window.read(|this, _| {
+                let file = this.pending_of(false, ROOM).first()?.files.first()?.clone();
+                let size = file.thumb?.size(0);
+                (size.width.0.max(size.height.0) > 256).then_some(((file.width, file.height), (size.width.0, size.height.0)))
+            })
+        };
+        let mut seen = None;
+        for _ in 0..400 {
+            std::thread::sleep(Duration::from_millis(10));
+            b.window.update(|this, window, cx| this.drain_async_results(window, cx));
+            seen = larger(&mut b);
+            if seen.is_some() {
+                break;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(seen, Some(((300, 400), (300, 400))), "the size told, the picture shown");
+    });
+}
+
 #[test]
 fn a_refused_file_says_why_and_the_rest_leaves_without_it() {
     on_big_stack(|| {

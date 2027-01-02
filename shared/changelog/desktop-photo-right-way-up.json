@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Une photo prise en hauteur n'apparaît plus couchée pendant l'envoi, ni avec des bandes vides une fois reçue.",
+      "en": "A portrait photo no longer lies on its side while it is sent, nor shows empty bands once received.",
+      "es": "Una foto vertical ya no aparece tumbada mientras se envía, ni con franjas vacías al recibirla.",
+      "es-419": "Una foto vertical ya no aparece acostada mientras se envía, ni con franjas vacías al recibirla.",
+      "pt": "Uma foto na vertical não aparece mais deitada durante o envio, nem com faixas vazias ao ser recebida.",
+      "pt-PT": "Uma foto na vertical já não aparece deitada durante o envio, nem com faixas vazias ao ser recebida.",
+      "de": "Ein Foto im Hochformat liegt beim Senden nicht mehr auf der Seite und hat nach dem Empfang keine leeren Streifen.",
+      "ja": "縦向きの写真が、送信中に横倒しになったり、受信後に余白の帯が付いたりしなくなりました。",
+      "zh-CN": "竖拍的照片在发送时不再横躺，收到后两侧也不再有空白条。",
+      "zh-TW": "直拍的照片在傳送時不再橫躺，收到後兩側也不再有空白條。",
+      "ar": "لم تعد الصورة العمودية تظهر مائلة على جانبها أثناء الإرسال، ولا بأشرطة فارغة عند استلامها."
+    }
+  ]
+}
