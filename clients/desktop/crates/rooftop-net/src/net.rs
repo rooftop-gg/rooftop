@@ -1158,7 +1158,8 @@ async fn run_connection(
                                     admin: admin.map(str::to_string),
                                     account: account_pass.map(str::to_string),
                                     device: rooftop_core::protocol::DeviceHint::this_app(),
-                                    rejoin,
+                                    // Asked again on a line already in (the server was replaced): coming back was said once.
+                                    rejoin: rejoin && !*welcomed,
                                 };
                                 let raw = serde_json::to_string(&hello)?;
                                 sink.send(WsMessage::Text(raw.into())).await?;

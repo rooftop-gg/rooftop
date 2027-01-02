@@ -31,6 +31,8 @@ const layersOf = (raw: unknown): { layers?: string } => { const layers = cleanLa
 
 /** A call rings this long, then the one who called waits alone. */
 const RING_FOR = 45_000
+/** After a restart, for everyone to be back before a ring that ran out meanwhile ends. */
+const RING_END = 4000
 
 /** Minimum interval between manual re-rings in an active DM/group call. */
 const RING_COOLDOWN = 15_000
@@ -111,7 +113,7 @@ export const openCalls = (home: Home) => {
     const prev = ringing.get(key)
     if (prev) clearTimeout(prev.timer)
     // Whoever was ringing and is not rung again still hears it end.
-    ringing.set(key, { from, to: new Set([...(prev?.to ?? []), ...rung]), timer: setTimeout(() => stopRinging(key), RING_FOR) })
+    ringing.set(key, { from, to: new Set([...(prev?.to ?? []), ...rung]), until: Date.now() + RING_FOR, timer: setTimeout(() => stopRinging(key), RING_FOR) })
     const conv = knownAs(key, from)
     const callerRow = home.people.row(from)
     const callerName = home.people.shownName(from)
@@ -261,7 +263,7 @@ export const openCalls = (home: Home) => {
     }))
     db.query('INSERT OR REPLACE INTO home_meta (key, value) VALUES (?, ?)').run(
       CALL_SNAPSHOT_KEY,
-      JSON.stringify({ at: Date.now(), calls: entries, mls: mls.saved() }),
+      JSON.stringify({ at: Date.now(), calls: entries, rings: [...ringing].map(([key, { from, to, until }]) => ({ key, from, to: [...to], until })), mls: mls.saved() }),
     )
   }
   /** Restore active DM/group calls saved right before a recent graceful restart so reconnects never re-ring or reset timers. */
@@ -277,6 +279,7 @@ export const openCalls = (home: Home) => {
           meta?: Partial<CallMeta> | null
           seats?: { account?: unknown; state?: unknown }[]
         }[]
+        rings?: { key?: unknown; from?: unknown; to?: unknown; until?: unknown }[]
         mls?: unknown
       }
       const now = Date.now()
@@ -332,6 +335,17 @@ export const openCalls = (home: Home) => {
           restored += 1
         }
         onStream?.(roomOfCall(key), hasStreamer(key))
+      }
+      // Who was being rung still is, for what was left of it: long enough at least to be told it ended.
+      for (const rung of Array.isArray(parsed.rings) ? parsed.rings : []) {
+        const key = typeof rung?.key === 'string' ? rung.key : ''
+        const [from, left] = [String(rung?.from ?? ''), Math.min(RING_FOR, Math.max(RING_END, Number(rung?.until) - now))]
+        const members = isGroupId(key) ? home.groups.membersOf(key) : key.split('|')
+        const to = Array.isArray(rung?.to) ? rung.to.filter((one): one is string => typeof one === 'string' && members.includes(one) && !calls.get(key)?.has(one)) : []
+        if (!calls.get(key)?.has(from) || !to.length || !(left > 0)) continue
+        const timer = setTimeout(() => stopRinging(key), left)
+        timer.unref?.()
+        ringing.set(key, { from, to: new Set(to), until: now + left, timer })
       }
       mls.restoreGroups(parsed.mls)
       return restored

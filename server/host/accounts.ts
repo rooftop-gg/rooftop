@@ -232,6 +232,7 @@ export const openAccounts = (host: Host) => {
   }
   const isSidRevoked = (account: string, sid?: string): boolean =>
     (host.home?.isSidRevoked(account, sid) ?? false) || (host.accountService?.isSidRevoked(account, sid) ?? false)
+  const stands = (account: string, sid?: string): boolean => !host.authoritativeAccounts || (host.accountService?.stands(account, sid) ?? true)
   const translateEnabled = (): boolean => host.translator?.enabled() ?? false
   const safety: NonNullable<Given['safety']> = {
     engine: host.safety,
@@ -246,7 +247,7 @@ export const openAccounts = (host: Host) => {
 
   return {
     report, isNewReporter, reportMuted, reportWaitSeconds, reportSame, barred, accountAvatar, accountMoodHub, accountMoodRead, accountDisplayName, accountsTogether, accountOnline, accountInvisible, accountStatus, accountClient, ownSound, roomBanned, hiddenFrom, seatIn, metricSeatIn,
-    syncEarly26, onSignal, onProfile, onArrived, isStaff, isPlatformOwner, hasEarly26, hasO4bBadge, hasWerewolfBadge, inspectMember, rating, isSidRevoked,
+    syncEarly26, onSignal, onProfile, onArrived, isStaff, isPlatformOwner, hasEarly26, hasO4bBadge, hasWerewolfBadge, inspectMember, rating, isSidRevoked, stands,
     translateEnabled, safety,
   }
 }

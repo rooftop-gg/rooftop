@@ -268,6 +268,8 @@ export interface Options {
   reportSame?: (given: ReportInput) => boolean
   /** An account whoever runs the server turned away from all of it. */
   barred?: (account: string) => boolean
+  /** True while this account exists and this session is open, where accounts are kept here. Elsewhere nobody can say. */
+  stands?: (account: string, sid?: string) => boolean
   /** True when `author` must be invisible to `viewer` (shadowban or mutual isolation). */
   hiddenFrom?: (author: string, viewer: string) => boolean
   /** Records a hashed anti-evasion signal (IP/device) for an account on connect. */

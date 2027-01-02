@@ -134,6 +134,7 @@ export const openSpaces = (host: Host) => {
     hasO4bBadge: host.accounts.hasO4bBadge,
     hasWerewolfBadge: host.accounts.hasWerewolfBadge,
     isSidRevoked: host.accounts.isSidRevoked,
+    stands: host.accounts.stands,
     inspectMember: host.accounts.inspectMember,
     tagged: (account, what) => host.home?.tagged(account, what),
     roomMessage: (accounts, what) => host.home?.roomMessage(accounts, what),

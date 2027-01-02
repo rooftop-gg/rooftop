@@ -185,6 +185,8 @@ export interface AccountService {
   isUploadTrusted(id: string, minAgeMs?: number, now?: number): boolean
   totalUserCount(): number
   isSidRevoked(account: string, sid?: string): boolean
+  /** The account is there, and so is this session of it. */
+  stands(account: string, sid?: string): boolean
   authMethods(): AuthMethodsInfo
   readonly proof: AccountProof
   flushPendingDeletes(): void
@@ -2895,6 +2897,7 @@ function parseStoredPrefs(raw: string | null | undefined): CleanAccountPrefs {
     isUploadTrusted,
     totalUserCount,
     isSidRevoked,
+    stands: (account, sid) => hasUser(account) && !isSidRevoked(account, sid),
     authMethods,
     proof,
     flushPendingDeletes,

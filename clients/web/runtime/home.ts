@@ -22,7 +22,7 @@ import { askedAgain, fileUrl, refusalOf, sendEncryptedFile, sendFile } from './u
 const BLOCK_NONCE = 'block-'
 const fileRefused = (status: number): string => `the file was refused: ${status}`
 
-export interface Talk { notes: Note[]; more: boolean; newer?: boolean; asking: boolean; around?: { id: number; found: boolean }; askingAround?: number }
+export interface Talk { notes: Note[]; more: boolean; newer?: boolean; asking: boolean; around?: { id: number; found: boolean }; askingAround?: number; kept?: true }
 
 export function createHome(front: string, getPass: () => Promise<string | null>, getDevice?: () => DeviceHint | undefined) {
   const friends = new Map<string, Person>()
@@ -352,6 +352,8 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     if (message.t === 'pong') { pongSupported = true; return }
     switch (message.t) {
       case 'welcome': {
+        // Welcomed again on a line that never closed: the server was replaced, and nothing was missed.
+        const same = welcomed && me === message.me
         welcomed = true
         lastAddAt = 0
         me = message.me
@@ -401,9 +403,11 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
         clearWriters()
         wroteAt.clear()
         // Back after a cut: what was missed comes with the page asked again.
+        const reading = same && opened ? talks.get(opened) : undefined
         talks.clear()
         syncedTalks.clear()
         notesQueue.clear()
+        if (reading && opened) talks.set(opened, { notes: reading.notes, more: reading.more, ...(reading.newer ? { newer: true } : {}), asking: false, kept: true })
         selfStatus = message.status ?? 'online'
         selfManual = message.manual ?? 'online'
         selfMood = message.mood ?? ''
@@ -699,8 +703,13 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
           } else if (found.askingAround && message.notes.some((n) => n.id === found.askingAround)) {
             found.askingAround = undefined
           }
-          found.notes = message.notes.map(shown).sort((one, other) => one.id - other.id)
-          found.more = message.more
+          const page = message.notes.map(shown).sort((one, other) => one.id - other.id)
+          const kept = found.kept
+          // Reading further up when the server was replaced: the page joins what is on screen, which stays where it is.
+          if (kept && found.newer) { syncedTalks.add(message.with); break }
+          const from = page[0]?.id
+          if (kept && from !== undefined && found.notes.some((note) => note.id === from)) found.notes = [...found.notes.filter((note) => note.id < from), ...page]
+          else { found.notes = page; found.more = message.more }
           found.newer = false
           found.around = undefined
           syncedTalks.add(message.with)
@@ -1212,7 +1221,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
         : send({ t: 'edit', with: other, note, text })
     },
     unsay(other: string, note: number): boolean { return send({ t: 'unsay', with: other, note }) },
-    open(id: string): void { opened = id; talk(id).askingAround = undefined; sendOpen(id) },
+    open(id: string): void { opened = id; const found = talk(id); found.askingAround = undefined; found.kept = undefined; sendOpen(id) },
     /** The page around a note; `shown` false from a small window, which is not the conversation open in Messages. */
     around(id: string, noteId: number, shown = true): void {
       if (shown) opened = id

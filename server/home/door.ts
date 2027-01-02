@@ -40,7 +40,7 @@ export const openDoor = (home: Home) => {
     return false
   }
   async function hello(ws: ServerWebSocket<HomeSession>, pass: unknown, deviceHint?: DeviceHint, silent = false): Promise<void> {
-    const claim = await readHeldPass(pass, accountKey, address || ws.data.audience || '', ws.data.line)
+    const claim = await readHeldPass(pass, accountKey, address || ws.data.audience || '', ws.data.line, home.given.stands)
     // Gone while its pass was read: nothing would ever say it left. Already in by another pass: that one is who it is.
     if (ws.readyState !== WebSocket.OPEN || home.shutDown) return
     if (ws.data.account) return refreshHello(ws, pass)
