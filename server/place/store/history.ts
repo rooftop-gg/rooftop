@@ -54,6 +54,17 @@ export function historyPart(db: Database, { LEGACY_MODBOT_ID, message, read, toM
     ).all(...channelIds) as { id: string; parent: string; name: string }[]
   }
   /**
+   * Whether a search reads the messages one after the other, rather than channel by channel. By channel, SQLite fetches
+   * every message of theirs and sorts them before it gives the first; one after the other, it stops at a full page. A
+   * message fetched by channel costs about five times one read in passing (measured on 400 000), so channels that hold
+   * less than a fifth of what was written are still read by channel.
+   */
+  const readsInPassing = (channels: readonly string[]): boolean => {
+    const fifth = Math.ceil(((db.query('SELECT MAX(id) AS id FROM messages').get() as { id: number | null }).id ?? 0) / 5)
+    const held = db.query(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE channel IN (${channels.map(() => '?').join(', ')}) LIMIT ?)`).get(...channels, fifth) as { n: number }
+    return held.n >= fifth
+  }
+  /**
    * Messages of these channels (and optional child threads) that match a search, newest or oldest first, paginated by
    * `before`. Unquoted words prefix-match text, attachment filenames, alt text, and embeds; quoted words match exact
    * whole words or phrases. Sound lines, wizzes, and E2EE messages are left out on the server.
@@ -76,9 +87,9 @@ export function historyPart(db: Database, { LEGACY_MODBOT_ID, message, read, toM
     if (!channels.length || (query.authors && !query.authors.length)) return { messages: [], more: false }
     const asc = sort === 'oldest'
     const order = asc ? 'ASC' : 'DESC'
-    const where: string[] = [`m.channel IN (${channels.map(() => '?').join(', ')})`, 'm.kind IS NULL', 'm.e2ee IS NULL', asc ? 'm.id > ?' : 'm.id < ?']
-    const args: (string | number)[] = [...channels, asc ? (before ?? 0) : (before ?? Number.MAX_SAFE_INTEGER)]
-    const cursorArgIdx = channels.length
+    const where: string[] = [asc ? 'm.id > ?' : 'm.id < ?', 'm.kind IS NULL', 'm.e2ee IS NULL']
+    const args: (string | number)[] = [asc ? (before ?? 0) : (before ?? Number.MAX_SAFE_INTEGER)]
+    const cursorArgIdx = 0
     if (query.words.length) {
       const expr = ftsMatch(query.words, query.exact)
       if (!expr) return { messages: [], more: false }
@@ -96,16 +107,23 @@ export function historyPart(db: Database, { LEGACY_MODBOT_ID, message, read, toM
         args.push(mentionExpr)
       }
     }
-    if (query.pinned === true) where.push('EXISTS (SELECT 1 FROM room_pins rp WHERE rp.message = m.id)')
-    if (query.pinned === false) where.push('NOT EXISTS (SELECT 1 FROM room_pins rp WHERE rp.message = m.id)')
+    if (query.pinned === true) where.push('m.id IN (SELECT message FROM room_pins)')
+    if (query.pinned === false) where.push('m.id NOT IN (SELECT message FROM room_pins)')
     if (query.has === 'file') where.push("m.files IS NOT NULL AND m.files != '' AND m.files != '[]'")
     if (query.has === 'image') where.push(`m.files LIKE '%"type":"image/%'`)
     if (query.has === 'video') where.push(`m.files LIKE '%"type":"video/%'`)
     if (query.has === 'audio') where.push(`m.files LIKE '%"type":"audio/%'`)
-    if (query.has === 'link') where.push(`(instr(m.text, 'http://') > 0 OR instr(m.text, 'https://') > 0 OR instr(lower(m.text), 'www.') > 0)`)
     if (query.has === 'embed') where.push(`(m.embeds IS NOT NULL AND length(m.embeds) > 2)`)
     if (query.since !== undefined) { where.push('m.at >= ?'); args.push(query.since) }
     if (query.until !== undefined && Number.isFinite(query.until)) { where.push('m.at < ?'); args.push(query.until) }
+    // Words, a name or pins already say which messages to fetch. The « + » keeps SQLite from going by channel: with words
+    // it would look for every message that has them once per channel.
+    const chosen = query.words.length > 0 || !!mentionNeedle || query.pinned === true
+    const inPassing = channels.length > 1 && (chosen || readsInPassing(channels))
+    // After the others, since a list is long to compare, except the links: looking for them reads the whole text.
+    where.push(`${inPassing ? '+' : ''}m.channel IN (${channels.map(() => '?').join(', ')})`)
+    args.push(...channels)
+    if (query.has === 'link') where.push(`(instr(m.text, 'http://') > 0 OR instr(m.text, 'https://') > 0 OR m.text LIKE '%www.%')`)
     try {
       if (!mentionNeedle) {
         const rows = db.query(`${read} WHERE ${where.join(' AND ')} ORDER BY m.id ${order} LIMIT ?`).all(...args, SEARCH_PAGE + 1) as RawMessage[]
