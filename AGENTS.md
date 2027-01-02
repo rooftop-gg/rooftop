@@ -53,7 +53,7 @@ Maintainers build and publish releases directly from `main` (no GitHub Actions).
 ### Single-Integer Versioning & 3-Ring Lifecycle
 
 - **Single integer everywhere (`Rooftop N`, tag `vN`)**: users see one whole integer (`Rooftop 2845`), manifests stay locked to `N.0.0` (`package.json`, `package-lock.json`, `clients/desktop/Cargo.toml`, `clients/desktop/Cargo.lock`), Android derives `versionCode = N + 1000` and `versionName = "N"` from `package.json`, and iOS stamps `MARKETING_VERSION = N` at archive time. Verified mechanically by `node tools/version.mjs --check` (inside `tools/check-web-gate.mjs`).
-- **Ring 1 (Continuous `main`)**: regular feature/fix commits and PRs merge to `main` after passing `npm run verify`, **without** hand-bumping versions or editing frozen `shared/notes.ts`. Every user-visible app commit includes its own 11-locale fragment under `shared/changelog/<slug>.json` (or a per-commit `Changelog: none (<reason>)` trailer if truly internal). Every build compiles `main` with all commits since the last live version (newer queued builds supersede older ones cleanly).
+- **Ring 1 (Continuous `main`)**: every change reaches `main` through a pull request and GitHub's merge queue, which runs the checks on the change together with those ahead of it (status `checks/merge-queue`); a direct push is refused for everyone. Regular feature/fix changes go in after passing `npm run verify`, **without** hand-bumping versions or editing frozen `shared/notes.ts`. Every user-visible app commit includes its own 11-locale fragment under `shared/changelog/<slug>.json` (or a per-commit `Changelog: none (<reason>)` trailer if truly internal). Every build compiles `main` with all commits since the last live version (newer queued builds supersede older ones cleanly).
 - **Ring 2 (Internal Preview / Canary)**: maintainer desktop preview, iOS internal TestFlight, and Android internal testing validate real end-user journeys before broad stable rollout.
 - **Ring 3 (Tagged Stable Releases `vN` + GitHub Release)**: calm stable cadence (1 to 2x/week, plus immediate hotfixes) cut by maintainers via `node tools/version.mjs --next` (never editing frozen `shared/notes.ts`; notes come from `shared/changelog/*.json`), immutable Git tag `vN` (enforced by `.githooks/pre-push`), GitHub Release with SHA-256 checksums / reproducible build check (`node tools/verify-reproducible.mjs`), and server packages/containers tagged `vN` + `latest`.
 
@@ -87,11 +87,12 @@ npm run verify
 node tools/verify-reproducible.mjs
 cd clients/desktop && cargo test && cd ../..
 
-# 4. Commit version bump, tag v<N>, and push immediately (do NOT edit frozen shared/notes.ts)
+# 4. Commit the version bump, send it through the merge queue, then tag what came out on main (do NOT edit frozen shared/notes.ts)
 git add package.json package-lock.json clients/desktop/Cargo.toml clients/desktop/Cargo.lock
 git commit -m "<N>: release Rooftop <N>"
-git tag -a v<N> -m "Rooftop <N>"
-git push origin main v<N>
+# open a pull request with this commit, put it in the queue, and once it is merged:
+git fetch origin && git tag -a v<N> -m "Rooftop <N>" origin/main
+git push origin v<N>
 ```
 
 ### Store & Live-Version Guardrail Before Replying to Users
