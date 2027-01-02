@@ -14,7 +14,7 @@ import { prepare, replaceFileExtensionForMime } from '../../runtime/pictures'
 import {
   changesIn, type Course, leavesAlone, type Look, lookOf, tapped, type Trouble, troubled, verdictOf, waitBefore,
 } from '../../runtime/send-state'
-import { dropSending, heldSending, keepSending, readSending } from '../../runtime/send-store'
+import { dropSending, halfKept, heldSending, keepSending, readSending } from '../../runtime/send-store'
 import { isUnchecked } from '../../runtime/upload'
 import { t } from '../../words'
 import { make, net, probeVideoMeta, spacePool, type StagedFile } from '../core'
@@ -128,7 +128,7 @@ const keep = (one: Outgoing, withFiles = false): void => {
   }
   const files = withFiles ? one.files.map((file) => file.file) : undefined
   one.keeping = one.keeping
-    .then(() => over.has(nonce) ? undefined : keepSending(nonce, whoOf(base, me), kept, files))
+    .then(() => over.has(nonce) ? undefined : keepSending(nonce, whoOf(base, me), kept, files, () => !over.has(nonce)))
     .then(() => { if (withFiles) tabs?.postMessage('kept') })
     // Full, or a private window: it is still in memory, and goes from there.
     .catch((error: unknown) => { console.warn('[send] not kept on this device', error) })
@@ -149,6 +149,16 @@ function standBehind(nonce: string): void {
   if (behind.has(nonce)) return
   behind.add(nonce)
   void navigator.locks.request(`rooftop.sending:${nonce}`, () => undefined).catch(() => undefined).then(() => { behind.delete(nonce); wake() })
+}
+/** What a page closed too early left half written. One being written is its tab's: it holds the lock. */
+async function sweep(): Promise<void> {
+  if (!navigator.locks) return
+  for (const nonce of await halfKept()) {
+    await navigator.locks.request(`rooftop.sending:${nonce}`, { ifAvailable: true }, async (lock) => {
+      // Asked again with the lock in hand: its tab may have finished meanwhile.
+      if (lock && (await halfKept()).includes(nonce)) await dropSending(nonce)
+    })
+  }
 }
 const reading = new Set<string>()
 /** Asked again while it was reading: what changed since may not have been read. */
@@ -178,6 +188,7 @@ async function takeUp(base: string, me: string): Promise<void> {
     }
     all.sort((a, b) => a.at - b.at)
     draw()
+    void sweep().catch(() => undefined)
   } catch { /* nothing kept here */ } finally {
     reading.delete(who)
     if (rereads.delete(who)) void takeUp(base, me)
