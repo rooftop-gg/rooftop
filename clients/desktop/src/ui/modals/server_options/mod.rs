@@ -532,7 +532,7 @@ pub(super) fn render_server_options(
         );
 
     // Framing the logo or the banner takes the place of the tab, « Rôles » has its own two columns.
-    let content = if runs && app.avatar_crop.as_ref().is_some_and(|c| c.target != crate::ui::AvatarCropTarget::Profile) {
+    let content = if runs && app.avatar_crop.as_ref().is_some_and(|c| !matches!(c.target, crate::ui::AvatarCropTarget::Profile | crate::ui::AvatarCropTarget::ProfileBanner)) {
         div().flex_1().min_h_0().flex().flex_col().child(super::avatar_crop::render_server_crop(app, narrow, t, cx))
     } else {
         let col = div().flex_1().min_h_0().flex().flex_col().child(right_header);

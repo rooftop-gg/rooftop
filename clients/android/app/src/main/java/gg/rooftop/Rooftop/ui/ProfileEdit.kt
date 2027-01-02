@@ -51,6 +51,7 @@ class ProfileChange private constructor(name: String, value: String?) {
         fun mood(mood: String) = ProfileChange("mood", mood.trim().take(ProfileEdit.MOOD_MAX).ifEmpty { null })
         fun color(hex: String) = ProfileChange("color", RooftopChatStyleEngine.bannerColor(hex))
         fun readyAvatar(slot: Int) = ProfileChange("avatar", "preset:$slot")
+        fun banner(fileId: String?) = ProfileChange("profileBanner", fileId)
         fun photo(fileId: String) = ProfileChange("avatar", fileId)
         fun noAvatar() = ProfileChange("avatar", null)
     }
@@ -99,16 +100,18 @@ data class LineEdit(val text: String = "", val open: Boolean = false, val sendin
  * How a photo sits in its round frame. Everything is counted in frames: 1 is the side of the frame, whatever its size on
  * screen. The photo always covers it (`AvatarCropState`, on the desktop).
  */
-data class PhotoFrame(val photoWidth: Int, val photoHeight: Int, val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
+data class PhotoFrame(val photoWidth: Int, val photoHeight: Int, val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f, val banner: Boolean = false) {
     data class Square(val left: Int, val top: Int, val side: Int)
 
-    private val short = minOf(photoWidth, photoHeight).coerceAtLeast(1)
+    // Offsets are measured in frame widths, even for the short banner.
+    val ratio get() = if (banner) 3 else 1
+    private val short = minOf(photoWidth, photoHeight * ratio).coerceAtLeast(1)
     val width: Float get() = photoWidth.toFloat() / short * zoom
     val height: Float get() = photoHeight.toFloat() / short * zoom
 
     private fun held(): PhotoFrame {
         val farX = ((width - 1f) / 2f).coerceAtLeast(0f)
-        val farY = ((height - 1f) / 2f).coerceAtLeast(0f)
+        val farY = ((height - 1f / ratio) / 2f).coerceAtLeast(0f)
         return copy(x = x.coerceIn(-farX, farX), y = y.coerceIn(-farY, farY))
     }
 
@@ -120,14 +123,14 @@ data class PhotoFrame(val photoWidth: Int, val photoHeight: Int, val zoom: Float
         return copy(zoom = to, x = x * to / zoom, y = y * to / zoom).held()
     }
 
-    fun recentred(): PhotoFrame = PhotoFrame(photoWidth, photoHeight)
+    fun recentred(): PhotoFrame = PhotoFrame(photoWidth, photoHeight, banner = banner)
 
     /** The part of the photo to keep, in its own pixels. */
     fun square(): Square {
         val exact = short / zoom
         val side = exact.toInt().coerceAtLeast(1)
         val left = ((photoWidth - exact) / 2f - x * exact).toInt().coerceIn(0, photoWidth - side)
-        val top = ((photoHeight - exact) / 2f - y * exact).toInt().coerceIn(0, photoHeight - side)
+        val top = ((photoHeight - exact / ratio) / 2f - y * exact).toInt().coerceIn(0, photoHeight - (side / ratio).coerceAtLeast(1))
         return Square(left, top, side)
     }
 

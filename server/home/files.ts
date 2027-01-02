@@ -48,6 +48,12 @@ export const openFiles = (home: Home) => {
     if (isImageType(found.type) || (found.type === 'audio/wav' && !found.name)) return { id: found.id, type: found.type, width: found.width, height: found.height, ...(found.size && isImageType(found.type) ? { size: found.size } : {}), ...(spoiler ? { spoiler: true } : {}) }
     return { id: found.id, type: found.type, width: isVideoType(found.type) ? found.width : 0, height: isVideoType(found.type) ? found.height : 0, ...(found.name ? { name: found.name } : {}), ...(found.size ? { size: found.size } : {}), ...(isVideoType(found.type) && found.poster ? { poster: found.poster } : {}), ...(spoiler ? { spoiler: true } : {}) }
   }
+  // Identical uploads share a file row. Remember recent duplicate uploads for a later
+  // profile save without changing ownership or trusting an arbitrary attachment ID.
+  const duplicates = new Set<string>()
+  const duplicateKey = (account: string, id: string) => `${account}\0${id}`
+  const canWearBanner = (account: string, id: string): boolean =>
+    isPicture(id) && (duplicates.has(duplicateKey(account, id)) || !!db.query('SELECT 1 FROM files WHERE id = ? AND author = ?').get(id, account))
   const isPicture = (id: string): boolean => /^[a-f0-9]{32}$/.test(id) && !!fileRow(id)?.type.startsWith('image/')
   const isAttachment = (id: string): boolean => {
     if (!/^[a-f0-9]{32}$/.test(id)) return false
@@ -233,6 +239,12 @@ export const openFiles = (home: Home) => {
       if (video && ref.width > 0 && ref.height > 0) {
         db.query('UPDATE files SET width = ?, height = ? WHERE id = ? AND (width = 0 OR height = 0)').run(ref.width, ref.height, ref.id)
       }
+      if (picture && !db.query('SELECT 1 FROM files WHERE id = ? AND author = ?').get(ref.id, member)) {
+        const key = duplicateKey(member, ref.id)
+        duplicates.delete(key)
+        if (duplicates.size >= 4096) duplicates.delete(duplicates.keys().next().value!)
+        duplicates.add(key)
+      }
       lease.commit(storedBytes.length)
       return answer(200, fileRow(ref.id) ?? ref)
     } finally {
@@ -241,7 +253,7 @@ export const openFiles = (home: Home) => {
     }
   }
 
-  return { fileRow, isPicture, isAttachment, isEncryptedAttachment, upload }
+  return { fileRow, canWearBanner, isPicture, isAttachment, isEncryptedAttachment, upload }
 }
 
 /** And what the rest of the server asks of it. */
@@ -268,11 +280,11 @@ export const filesOf = (home: Home) => {
     hasAvatar(id: string): boolean {
       return /^[a-f0-9]{32}$/.test(id) && !!db.query('SELECT 1 FROM people WHERE avatar = ? UNION ALL SELECT 1 FROM profiles WHERE avatar = ? LIMIT 1').get(id, id)
     },
-    /** Read raw avatar bytes directly (local disk or R2) so /api/admin/avatar/:id serves 200 OK same-origin without CSP-blocked 302 redirects. */
+    /** Read active avatar or banner bytes directly (local disk or R2) so /api/admin/avatar/:id serves 200 OK same-origin without CSP-blocked 302 redirects. */
     async avatarBytes(id: string): Promise<{ bytes: Uint8Array; type: string } | null> {
       const found = /^[a-f0-9]{32}$/.test(id) ? home.files.fileRow(id) : null
       if (!found || !isImageType(found.type)) return null
-      if (!db.query('SELECT 1 FROM people WHERE avatar = ? UNION ALL SELECT 1 FROM profiles WHERE avatar = ? LIMIT 1').get(id, id)) return null
+      if (!db.query('SELECT 1 FROM people WHERE avatar = ? OR profile_banner = ? UNION ALL SELECT 1 FROM profiles WHERE avatar = ? LIMIT 1').get(id, id, id)) return null
       const bytes = await blob.readBytes('home', found, join(filesDir, found.id))
       return bytes ? { bytes, type: found.type } : null
     },

@@ -216,6 +216,7 @@ export const openOffice = (host: Host) => {
       return account
     },
     serveFeedback: (name, asJson) => serveFeedback(name, dataDir, asJson),
+    profileBannerOf: account => home?.profileBannerOf(account),
     serveAvatar: async (id) => {
       let hit = await home?.avatarBytes(id)
       if (!hit) {

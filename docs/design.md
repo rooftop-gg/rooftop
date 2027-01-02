@@ -21,6 +21,12 @@ Canonical product, navigation, and interaction invariants for Rooftop across Des
 - **Short personal status**: optional custom message (up to 80 characters) displayed under your display name and synchronized across devices.
 - **Sign-out means exit**: signing out closes the active session cleanly without leaving a passive ghost presence.
 
+### Profile banners
+
+The profile palette opens the image picker. Drag and zoom to frame a 3:1 banner, then apply to upload only the cropped 1200 × 400 image. Removing it restores the original gradient. The accent, avatar and message style stay independent.
+
+Home stores the optional `profileBanner` file ID on the account and shares it with the profile, friends and hosted member cards. Omitting the field preserves the image, while an explicit null removes it. Older clients keep displaying the accent. Banners are never stamped onto messages.
+
 ## 3. Navigation & Unified Layout
 
 - **One layout across wide screens**: Desktop and Web share one unified navigation model regardless of account state.

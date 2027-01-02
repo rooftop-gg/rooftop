@@ -139,6 +139,17 @@ pub(super) fn photo_and_colour(
                     )
                 }),
         )
+        .child(div().flex().flex_wrap().gap_2()
+            .child(sign_button("prof-upload-banner", Kind::Soft, icon("image-plus", 14., t.c(t.t2)), w.t("Bannière du profil", "Profile banner"), t)
+                .gap_2()
+                .on_click(cx.listener(|this, _, _, _| this.start_image_crop_picker(crate::ui::AvatarCropTarget::ProfileBanner))))
+            .when(editing.profile_banner.is_some(), |row| row.child(
+                sign_button("prof-remove-banner", Kind::Soft, icon("trash-2", 14., t.c(t.t2)), w.t("Retirer", "Remove"), t)
+                    .gap_2().on_click(cx.listener(|this, _, _, cx| {
+                        this.save_profile_patch(crate::profiles::DEFAULT_PROFILE_ID, serde_json::json!({ "profileBanner": null }));
+                        cx.notify();
+                    }))
+            )))
         .child(choices(app, editing, shown_amb, t, cx))
         .child(
             div()

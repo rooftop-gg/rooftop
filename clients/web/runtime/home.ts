@@ -33,7 +33,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
   const syncedTalks = new Set<string>()
   const NO_NOTES: readonly Note[] = []
   const dmPinsCache = new Map<string, Note[]>()
-  const mutualsCache = new Map<string, { friends: MutualFriend[]; servers: MutualServer[] }>()
+  const mutualsCache = new Map<string, { friends: MutualFriend[]; servers: MutualServer[]; profileBanner?: string }>()
   const dmReadUpTo = new Map<string, number>()
   const groups = new Map<string, Group>()
   const drafts = new Map<string, AgentDraft>()
@@ -782,7 +782,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
         for (const handler of handlers.dmPins) handler({ with: message.with, notes: dmPinsCache.get(message.with)! })
         break
       case 'mutuals':
-        mutualsCache.set(message.person, { friends: message.friends, servers: message.servers })
+        mutualsCache.set(message.person, { profileBanner: message.profileBanner, friends: message.friends, servers: message.servers })
         for (const handler of handlers.mutuals) handler({ person: message.person, friends: message.friends, servers: message.servers })
         break
       case 'group':
@@ -1086,7 +1086,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     start(): void { clearPassRefresh(); wanted = true; revokedSignalled = false; void connect() },
     /** Re-send a freshly minted ES256 pass on the open socket (e.g. after changing @handle) without dropping calls. */
     refreshPass: runPassRefresh,
-    stop(): void { wanted = false; welcomed = false; lastAddAt = 0; pendingPassRefresh = false; clearHeartbeat(); clearPassRefresh(); stopWaiting(); const closing = socket; socket = null; me = ''; owner = ''; isStaff = false; onboardedAt = undefined; spaces = []; hubLeft = false; calls.clear(); callStartedAt.clear(); rings.clear(); blocked.clear(); roomPrefs.clear(); dmPrefs.clear(); dmE2ee.clear(); profiles = []; dmPrivacy = DEFAULT_DM_PRIVACY; friendPrivacy = 'everyone'; dmRequests = []; inventory = { crates: [], badges: [], early26VoiceMs: 0 }; selfStatus = 'online'; selfManual = 'online'; desiredManual = 'online'; desiredAutoAway = false; selfMood = ''; selfMoodEmoji = ''; selfMoodUntil = undefined; selfAvatar = undefined; selfDeviceId = ''; liveDevices = []; pendingMood = null; closing?.close() },
+    stop(): void { wanted = false; welcomed = false; lastAddAt = 0; pendingPassRefresh = false; clearHeartbeat(); clearPassRefresh(); stopWaiting(); const closing = socket; socket = null; me = ''; owner = ''; isStaff = false; onboardedAt = undefined; spaces = []; hubLeft = false; calls.clear(); callStartedAt.clear(); rings.clear(); blocked.clear(); mutualsCache.clear(); roomPrefs.clear(); dmPrefs.clear(); dmE2ee.clear(); profiles = []; dmPrivacy = DEFAULT_DM_PRIVACY; friendPrivacy = 'everyone'; dmRequests = []; inventory = { crates: [], badges: [], early26VoiceMs: 0 }; selfStatus = 'online'; selfManual = 'online'; desiredManual = 'online'; desiredAutoAway = false; selfMood = ''; selfMoodEmoji = ''; selfMoodUntil = undefined; selfAvatar = undefined; selfDeviceId = ''; liveDevices = []; pendingMood = null; closing?.close() },
     add(name: string): void { const message: HomeClient = { t: 'add', name }; if (send(message)) lastAddAt = Date.now(); else waiting.push(message) },
     /** True shortly after `add(...)` was sent, so unrelated Home `slow` errors never surface as friend-request limits. */
     get hasPendingAdd(): boolean { return lastAddAt > 0 && Date.now() - lastAddAt < 15_000 },
@@ -1289,8 +1289,8 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     pinDm(with_: string, id: number, on: boolean): boolean { return send({ t: 'pin_dm', with: with_, id, on }) },
     dmPins(with_: string, shown = false): boolean { return send({ t: 'dm_pins', with: with_, ...(shown ? { shown: true } : {}) }) },
     pinnedNotes(with_: string): readonly Note[] { return dmPinsCache.get(with_) ?? NO_NOTES },
-    mutuals(person: string): boolean { return send({ t: 'mutuals', person }) },
-    mutualsOf(person: string): { friends: MutualFriend[]; servers: MutualServer[] } | undefined { return mutualsCache.get(person) },
+    mutuals(person: string): boolean { mutualsCache.delete(person); return send({ t: 'mutuals', person }) },
+    mutualsOf(person: string): { friends: MutualFriend[]; servers: MutualServer[]; profileBanner?: string } | undefined { return mutualsCache.get(person) },
     draft(id: string): AgentDraft | undefined { return drafts.get(id) },
     clearDraft(id: string): void { drafts.delete(id); send({ t: 'cleardraft', with: id }) },
     get dmPrefs(): ReadonlyMap<string, DmPref> { return dmPrefs },
@@ -1445,8 +1445,8 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
         return await response.json() as FileRef
       })
     },
-    upload: (picture: Blob, width: number, height: number): Promise<FileRef> => askedAgain(async () => {
-      const response = await fetch(`${front}/api/home/files?w=${Math.round(width)}&h=${Math.round(height)}`, { method: 'POST', body: picture, headers: { authorization: `Bearer ${upload}` } })
+    upload: (picture: Blob, width: number, height: number, signal?: AbortSignal): Promise<FileRef> => askedAgain(async () => {
+      const response = await fetch(`${front}/api/home/files?w=${Math.round(width)}&h=${Math.round(height)}`, { method: 'POST', body: picture, signal, headers: { authorization: `Bearer ${upload}` } })
       if (!response.ok) throw await refusalOf(response, `the picture was refused: ${response.status}`)
       return await response.json() as FileRef
     }),

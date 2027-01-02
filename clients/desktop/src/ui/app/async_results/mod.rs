@@ -249,6 +249,11 @@ impl RooftopApp {
                         }
                     }
                 }
+                AsyncResult::ProfileBannerUploaded { pick, id } => {
+                    if pick == self.profile_banner_pick {
+                        self.save_profile_patch(crate::profiles::DEFAULT_PROFILE_ID, serde_json::json!({ "profileBanner": id }));
+                    }
+                }
                 AsyncResult::ServerBannerUploaded { server_base, file_id } => {
                     let w = Words::new(self.store.lang);
                     if !crate::store::same_server_url(&self.active_server_url, &server_base) || !self.place_caps().manage_server {

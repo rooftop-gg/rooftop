@@ -19,17 +19,21 @@ struct PhotoCropView<Repick: View>: View {
     private static var frame: CGFloat { 208 }
     private static var small: CGFloat { 44 }
 
-    init(picture: UIImage, close: @escaping () -> Void, @ViewBuilder repick: @escaping () -> Repick) {
+    init(picture: UIImage, banner: Bool = false, close: @escaping () -> Void, @ViewBuilder repick: @escaping () -> Repick) {
         self.picture = picture
         self.close = close
         self.repick = repick
-        _crop = State(initialValue: PhotoCrop(photo: picture.size))
+        _crop = State(initialValue: PhotoCrop(photo: picture.size, banner: banner))
+    }
+
+    private var cropTitle: String {
+        crop.banner ? app.l10n.t("Recadrer la bannière", "Crop banner") : app.l10n.t("Recadrer ta photo", "Crop your photo")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.l10n.t("Recadrer ta photo", "Crop your photo"))
+                Text(cropTitle)
                     .font(.ui(.headline, .bold))
                     .foregroundColor(palette.textPrimary)
                 Text(app.l10n.t("Glisse pour la centrer, pince pour zoomer.", "Drag to center it, pinch to zoom."))
@@ -37,18 +41,20 @@ struct PhotoCropView<Repick: View>: View {
                     .foregroundColor(palette.textMuted)
             }
             stage
-            HStack(spacing: 12) {
-                photo(Self.small)
-                    .frame(width: Self.small, height: Self.small)
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(app.myShownName)
-                        .font(.ui(.subheadline, .bold))
-                        .foregroundColor(palette.textPrimary)
-                        .lineLimit(1)
-                    Text(app.l10n.t("Aperçu en vocal et dans le chat", "Preview in voice and chat"))
-                        .font(.ui(.caption))
-                        .foregroundColor(palette.textMuted)
+            if !crop.banner {
+                HStack(spacing: 12) {
+                    photo(Self.small)
+                        .frame(width: Self.small, height: Self.small)
+                        .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(app.myShownName)
+                            .font(.ui(.subheadline, .bold))
+                            .foregroundColor(palette.textPrimary)
+                            .lineLimit(1)
+                        Text(app.l10n.t("Aperçu en vocal et dans le chat", "Preview in voice and chat"))
+                            .font(.ui(.caption))
+                            .foregroundColor(palette.textMuted)
+                    }
                 }
             }
             HStack(spacing: 10) {
@@ -78,8 +84,13 @@ struct PhotoCropView<Repick: View>: View {
     private var stage: some View {
         ZStack {
             photo(Self.frame).opacity(0.35)
-            photo(Self.frame).mask(Circle().frame(width: Self.frame, height: Self.frame))
-            Circle().stroke(Color.white, lineWidth: 2).frame(width: Self.frame, height: Self.frame)
+            if crop.banner {
+                photo(Self.frame).clipped()
+                    .overlay { Rectangle().stroke(Color.white, lineWidth: 2) }
+            } else {
+                photo(Self.frame).mask(Circle().frame(width: Self.frame, height: Self.frame))
+                Circle().stroke(Color.white, lineWidth: 2).frame(width: Self.frame, height: Self.frame)
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: Self.frame + 12)
@@ -90,7 +101,7 @@ struct PhotoCropView<Repick: View>: View {
         // Before the page scrolls: a finger here moves the photo.
         .highPriorityGesture(drag.simultaneously(with: pinch))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(app.l10n.t("Recadrer ta photo", "Crop your photo"))
+        .accessibilityLabel(cropTitle)
         .accessibilityIdentifier("profile-crop")
     }
 
@@ -100,8 +111,8 @@ struct PhotoCropView<Repick: View>: View {
         return Image(uiImage: picture)
             .resizable()
             .frame(width: at.width, height: at.height)
-            .offset(x: at.midX - side / 2, y: at.midY - side / 2)
-            .frame(width: side, height: side)
+            .offset(x: at.midX - side / 2, y: at.midY - side / crop.ratio / 2)
+            .frame(width: side, height: side / crop.ratio)
             // A photo is never the other way round, whatever the language.
             .environment(\.layoutDirection, .leftToRight)
     }
@@ -149,7 +160,7 @@ struct PhotoCropView<Repick: View>: View {
         let whole = picture
         Task {
             let square = await Task.detached { framed.cut(whole) }.value
-            error = await app.saveAvatar(square)
+            error = await app.saveAvatar(square, banner: framed.banner)
             busy = false
             if error == nil { close() }
         }

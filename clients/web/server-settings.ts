@@ -73,7 +73,7 @@ function decodeImageElement(src: string): Promise<HTMLImageElement> {
   })
 }
 
-async function renderCroppedBlob(
+export async function renderCroppedBlob(
   img: HTMLImageElement,
   rect: CropRect,
   sourceType: string,

@@ -622,6 +622,7 @@ impl RooftopApp {
             avatars_expanded: false,
             profile_panel: false,
             avatar_pick: 0,
+            profile_banner_pick: 0,
             room_split_drag: None,
             stage_tile_weights: HashMap::new(),
             stage_row_weights: Vec::new(),

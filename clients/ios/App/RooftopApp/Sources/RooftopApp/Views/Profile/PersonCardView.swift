@@ -53,6 +53,11 @@ struct PersonCard: View {
         .presentationDetents([.height(min(height, UIScreen.main.bounds.height * 0.9))])
         .presentationDragIndicator(.visible)
         .fullScreenCover(item: $photo) { MediaViewer(album: $0, app: app, serverBase: who.base, isHome: who.base == nil) }
+        .task(id: who.blockID) {
+            if who.blocked == nil, let key = who.blockID, key.hasPrefix("name:") {
+                app.homeSocket.askMutuals(with: key)
+            }
+        }
         .onChange(of: who.blocked?.id) { _ in
             // The server's word.
             waiting = nil
@@ -71,7 +76,7 @@ struct PersonCard: View {
                 colors: [Color(hexString: tones.mid) ?? palette.accent, Color(hexString: tones.bottom) ?? palette.bg],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
-            .frame(height: 96)
+            .profileHeader(who.blocked == nil ? who.profileBanner : nil, fallbackHeight: 96)
             .accessibilityHidden(true)
 
             avatar(who)

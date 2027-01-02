@@ -41,6 +41,13 @@ export function profileCard(card: ProfileCard): HTMLElement {
   const hero = make('div', 'sbox prof-hero')
   const bannerEl = make('div', 'prof-banner')
   paintBanner(bannerEl, card.banner)
+  const image = card.profile.profileBanner
+  if (image && /^[a-f0-9]{32}$/.test(image)) {
+    const cover = make('img', 'profile-cover')
+    cover.alt = ''
+    cover.src = home.file(image)
+    bannerEl.append(cover)
+  }
   const crop = friendsProfileState.photoCrop
   const open = friendsProfileState.photoPanel || !!crop
   const toggle = (): void => {
@@ -185,6 +192,10 @@ function photoPanel(card: ProfileCard, bannerEl: HTMLElement): HTMLElement {
 
   const right = make('div', 'prof-panel-part')
   right.append(make('b', '', tr('Couleur de ta carte et de ton nom', 'Color of your card and name')), ...colours(card, bannerEl))
+  const banners = make('div', 'prof-panel-acts')
+  banners.append(iconTextButton('b b-soft b-sm prof-banner-pick', 'image-plus', tr('Bannière du profil', 'Profile banner'), () => pickMyPhoto(card.again, true)))
+  if (card.profile.profileBanner) banners.append(iconTextButton('b b-soft b-sm prof-banner-out', 'trash-2', tr('Retirer', 'Remove'), () => card.save({ profileBanner: null })))
+  right.append(banners)
   const done = make('div', 'prof-panel-end')
   done.append(textButton('b b-soft b-sm prof-panel-done', tr('Terminé', 'Done'), () => { friendsProfileState.photoPanel = false; card.again() }))
   right.append(done)

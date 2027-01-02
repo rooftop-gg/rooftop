@@ -27,6 +27,7 @@ pub(super) fn dm_friend_of(app: &RooftopApp, is_dm: bool, target_id: &String) ->
     if is_dm && !crate::home::is_group_id(&target_id) {
         app.friends.iter().find(|f| f.id == *target_id).cloned().or_else(|| {
             app.dm_requests.iter().find(|r| r.from == *target_id).map(|r| crate::home::FriendPerson {
+                profile_banner: None,
                 id: r.from.clone(),
                 name: r.name.clone(),
                 display_name: None,

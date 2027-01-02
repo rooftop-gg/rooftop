@@ -18,6 +18,7 @@ use crate::ui::pieces::button::{Kind, icon_button, on_fill, text_button};
 pub(in crate::ui) fn render_profile_crop(app: &RooftopApp, t: ThemeTokens, cx: &mut Context<RooftopApp>) -> AnyElement {
     let w = Words::new(app.store.lang);
     let Some(crop) = app.avatar_crop.clone() else { return div().into_any_element() };
+    let banner = crop.target == AvatarCropTarget::ProfileBanner;
     follow_drag(step("profile-crop", t), 1., cx)
         .flex()
         .flex_wrap()
@@ -35,13 +36,13 @@ pub(in crate::ui) fn render_profile_crop(app: &RooftopApp, t: ThemeTokens, cx: &
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .child(div().text_sm().font_weight(FontWeight::BOLD).text_color(t.c(t.t1)).child(w.t("Recadrer ta photo", "Crop your photo")))
+                        .child(div().text_sm().font_weight(FontWeight::BOLD).text_color(t.c(t.t1)).child(if banner { w.t("Recadrer la bannière", "Crop banner") } else { w.t("Recadrer ta photo", "Crop your photo") }))
                         .child(div().text_xs().text_color(t.c(t.t3)).child(w.t(
                             "Glisse l'image pour la centrer, molette pour zoomer.",
                             "Drag the image to center it, scroll to zoom.",
                         ))),
                 )
-                .child(mini(&crop, app.display_name(), w, t))
+                .when(!banner, |el| el.child(mini(&crop, app.display_name(), w, t)))
                 .child(zoom_row(&crop, w, t, cx))
                 .child(actions(&crop, w.t("Autre image", "Other image"), w, t, cx)),
         )
@@ -182,6 +183,7 @@ fn actions(crop: &AvatarCropState, other: &'static str, w: Words, t: ThemeTokens
                 .on_click(cx.listener(move |this, _, _, cx| match target {
                     AvatarCropTarget::ServerBanner { .. } => this.upload_server_banner(),
                     AvatarCropTarget::ServerIcon { .. } => this.upload_server_icon(cx),
+                    AvatarCropTarget::ProfileBanner => this.start_image_crop_picker(AvatarCropTarget::ProfileBanner),
                     AvatarCropTarget::Profile => this.upload_avatar_photo(cx),
                 })),
         )

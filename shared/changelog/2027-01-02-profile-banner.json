@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "all",
+      "kind": "better",
+      "fr": "Choisis une image pour la bannière de ton profil, déplace-la et zoome pour la recadrer.",
+      "en": "Choose a profile banner image, drag and zoom to frame it, or remove it to restore your color.",
+      "es": "Elige una imagen para el banner del perfil, arrástrala y ajusta el zoom para encuadrarla.",
+      "es-419": "Elige una imagen para el banner del perfil, arrástrala y ajusta el zoom para encuadrarla.",
+      "pt": "Escolha uma imagem para o banner do perfil, arraste e ajuste o zoom para enquadrá-la.",
+      "pt-PT": "Escolhe uma imagem para a faixa do perfil, arrasta e ajusta o zoom para a enquadrar.",
+      "de": "Wähle ein Bild für dein Profilbanner und passe den Ausschnitt durch Ziehen und Zoomen an.",
+      "ja": "プロフィールのバナー画像を選び、ドラッグやズームで表示範囲を調整できます。",
+      "zh-CN": "选择个人资料横幅图片，拖动和缩放以调整构图。",
+      "zh-TW": "選擇個人檔案橫幅圖片，拖曳和縮放以調整構圖。",
+      "ar": "اختر صورة للافتة ملفك الشخصي واسحبها وكبّرها لضبط الإطار."
+    }
+  ]
+}

@@ -5,6 +5,14 @@ import XCTest
 /// One's card, changed where it shows: what is sent, what is taken back, and how a photo is framed.
 @MainActor
 final class ProfileCardTests: XCTestCase {
+    func testBannerCropAndClear() {
+        var crop = PhotoCrop(photo: CGSize(width: 900, height: 1200), banner: true)
+        XCTAssertEqual(crop.place(on: 900).minY, -450, accuracy: 0.001)
+        crop.move(to: CGSize(width: 0, height: -100))
+        XCTAssertEqual(crop.place(on: 900).maxY, 300, accuracy: 0.001)
+        XCTAssertTrue(ProfileChange.banner(nil).patch["profileBanner"] is NSNull)
+    }
+
     private func model() -> AppModel {
         let suite = "gg.rooftop.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

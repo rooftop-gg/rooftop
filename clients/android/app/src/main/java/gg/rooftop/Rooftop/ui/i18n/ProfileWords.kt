@@ -2,6 +2,8 @@ package gg.rooftop.Rooftop.ui.i18n
 
 /** The words of the profile card, the same as on the web, the desktop and the iPhone. */
 data class ProfileWords(
+    val bannerTitle: String,
+    val cropBanner: String,
     val photo: String,
     val upload: String,
     val remove: String,
@@ -37,6 +39,8 @@ data class ProfileWords(
 )
 
 private val FrProfile = ProfileWords(
+    bannerTitle = "Bannière du profil",
+    cropBanner = "Recadrer la bannière",
     photo = "Photo",
     upload = "Importer une photo",
     remove = "Retirer",
@@ -72,6 +76,8 @@ private val FrProfile = ProfileWords(
 )
 
 private val EnProfile = ProfileWords(
+    bannerTitle = "Profile banner",
+    cropBanner = "Crop banner",
     photo = "Photo",
     upload = "Upload photo",
     remove = "Remove",
@@ -107,6 +113,8 @@ private val EnProfile = ProfileWords(
 )
 
 private val EsProfile = ProfileWords(
+    bannerTitle = "Banner del perfil",
+    cropBanner = "Recortar banner",
     photo = "Foto",
     upload = "Subir foto",
     remove = "Quitar",
@@ -146,6 +154,8 @@ private val Es419Profile = EsProfile.copy(
 )
 
 private val PtBrProfile = ProfileWords(
+    bannerTitle = "Banner do perfil",
+    cropBanner = "Recortar banner",
     photo = "Foto",
     upload = "Enviar foto",
     remove = "Remover",
@@ -181,6 +191,8 @@ private val PtBrProfile = ProfileWords(
 )
 
 private val PtPtProfile = ProfileWords(
+    bannerTitle = "Faixa de perfil",
+    cropBanner = "Recortar faixa",
     photo = "Foto",
     upload = "Enviar foto",
     remove = "Remover",
@@ -216,6 +228,8 @@ private val PtPtProfile = ProfileWords(
 )
 
 private val DeProfile = ProfileWords(
+    bannerTitle = "Profilbanner",
+    cropBanner = "Banner zuschneiden",
     photo = "Foto",
     upload = "Foto hochladen",
     remove = "Entfernen",
@@ -251,6 +265,8 @@ private val DeProfile = ProfileWords(
 )
 
 private val JaProfile = ProfileWords(
+    bannerTitle = "プロフィールバナー",
+    cropBanner = "バナーを切り抜く",
     photo = "写真",
     upload = "写真をアップロード",
     remove = "削除",
@@ -286,6 +302,8 @@ private val JaProfile = ProfileWords(
 )
 
 private val ZhCnProfile = ProfileWords(
+    bannerTitle = "个人资料横幅",
+    cropBanner = "裁剪横幅",
     photo = "照片",
     upload = "上传照片",
     remove = "移除",
@@ -321,6 +339,8 @@ private val ZhCnProfile = ProfileWords(
 )
 
 private val ZhTwProfile = ProfileWords(
+    bannerTitle = "個人檔案橫幅",
+    cropBanner = "裁切橫幅",
     photo = "照片",
     upload = "上傳照片",
     remove = "移除",
@@ -356,6 +376,8 @@ private val ZhTwProfile = ProfileWords(
 )
 
 private val ArProfile = ProfileWords(
+    bannerTitle = "لافتة الملف الشخصي",
+    cropBanner = "اقتصاص اللافتة",
     photo = "صورة",
     upload = "رفع صورة",
     remove = "إزالة",

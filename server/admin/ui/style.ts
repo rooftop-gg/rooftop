@@ -412,6 +412,7 @@ tbody tr:hover td { background: rgb(255 255 255 / .022); }
 .im-empty p { margin: 0; max-width: 40ch; color: var(--t2); }
 .perm-list { display: grid; gap: 6px; margin: 10px 0; }
 .perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 8px; background: var(--s2); }
+.im-profile-banner { display: block; width: 100%; aspect-ratio: 3 / 1; max-height: 180px; object-fit: contain; margin-bottom: 12px; }
 .info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .info-box { min-width: 0; padding: 9px 12px; border-radius: 8px; background: var(--s2); }
 .info-box .k { margin-bottom: 2px; font-size: 12px; color: var(--t3); }

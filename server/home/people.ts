@@ -17,8 +17,8 @@ export const openPeople = (home: Home) => {
     if (home.given.internal?.(account)) return
     db.query('INSERT OR IGNORE INTO activity_days (account, day) VALUES (?, ?)').run(account, utcDay(at))
   }
-  interface Row { account: string; name: string; avatar: string | null; mood: string | null; mood_emoji: string | null; mood_until: number | null; status: string | null; color: string | null; bio: string | null; display_name: string | null; handle_exp: number | null; active_profile: string | null; onboarded_at: number; dm_privacy: string | null; friend_privacy: string | null; created_at: number }
-  const ROW_COLS = 'account, name, avatar, mood, mood_emoji, mood_until, status, color, bio, display_name, handle_exp, active_profile, onboarded_at, dm_privacy, friend_privacy, created_at'
+  interface Row { profile_banner: string | null; account: string; name: string; avatar: string | null; mood: string | null; mood_emoji: string | null; mood_until: number | null; status: string | null; color: string | null; bio: string | null; display_name: string | null; handle_exp: number | null; active_profile: string | null; onboarded_at: number; dm_privacy: string | null; friend_privacy: string | null; created_at: number }
+  const ROW_COLS = 'account, profile_banner, name, avatar, mood, mood_emoji, mood_until, status, color, bio, display_name, handle_exp, active_profile, onboarded_at, dm_privacy, friend_privacy, created_at'
   /** The rows read ahead while `together` runs; null the rest of the time. */
   let ahead: Map<string, Row> | null = null
   let asked: ReadonlySet<string> = new Set()
@@ -88,6 +88,7 @@ export const openPeople = (home: Home) => {
       id: account,
       name: found.name,
       ...(found.avatar ? { avatar: found.avatar } : {}),
+      ...(found.profile_banner ? { profileBanner: found.profile_banner } : {}),
       online,
       ...(rooftopTeam ? { rooftopTeam: true as const } : {}),
       ...(early26 ? { early26: true as const } : {}),
@@ -196,6 +197,9 @@ export const peopleOf = (home: Home) => {
   return {
     /** Many accounts looked at in one go: see `together` in `openPeople`. */
     peopleTogether: home.people.together,
+    profileBannerOf(account: string): string | null | undefined {
+      return home.people.row(account)?.profile_banner
+    },
     /** Canonical avatar hash for an account known to home; undefined when the account has never opened home yet. */
     avatarOf(account: string): string | null | undefined {
       const found = home.people.row(account)

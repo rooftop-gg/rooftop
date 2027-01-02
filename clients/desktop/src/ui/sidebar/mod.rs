@@ -1065,6 +1065,7 @@ mod tests {
 
     fn friend(name: &str, online: bool, room: Option<&str>, unread: u32) -> FriendPerson {
         FriendPerson {
+            profile_banner: None,
             id: name.to_lowercase(),
             name: name.into(),
             display_name: None,

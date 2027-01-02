@@ -377,6 +377,7 @@ impl RooftopApp {
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        self.next_banner_pick();
         self.settle_delete();
         // Saved for the account that made it, while the names of the call are still here.
         self.end_recording_with_call();
@@ -467,6 +468,7 @@ impl RooftopApp {
         self.last_catchup_at = None;
         self.home_feed_server_filter = None;
         self.friends.clear();
+        self.dm_mutuals.clear();
         self.friend_asks.clear();
         self.friend_asked.clear();
         self.dm_requests.clear();

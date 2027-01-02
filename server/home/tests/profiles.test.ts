@@ -55,6 +55,21 @@ test('single source of truth for avatars: home propagates live to all devices, f
   const matHub = await placeSocket(server.port, HUB, 'mat-id', 'Mat')
   const adaMemberId = String(adaHub.welcome.me)
 
+  // A hosted room reads the account cover from Home. It need not expose the file as a room avatar.
+  const cover = await fetch(`http://localhost:${server.port}/api/home/files?w=1&h=1`, {
+    method: 'POST', headers: { host: FRONT, authorization: `Bearer ${w1.upload}` }, body: PNG_C,
+  })
+  const { id: profileBanner } = await cover.json() as { id: string }
+  ada1.send({ t: 'profile_save', profile: { profileBanner } })
+  expect((await ada2.next('profiles', m => m.profiles[0]?.profileBanner === profileBanner)).profiles[0]?.profileBanner).toBe(profileBanner)
+  const updated = await matHub.next('member', m => (m.member as { profileBanner?: string }).profileBanner === profileBanner)
+  expect((updated.member as { id: string }).id).toBe(adaMemberId)
+  ada1.send({ t: 'profile_save', profile: { profileBanner: null } })
+  await matHub.next('member', m => {
+    const member = m.member as { id: string; profileBanner?: string }
+    return member.id === adaMemberId && member.profileBanner === undefined
+  })
+
   // Upload canonical avatar to home
   const up = await fetch(`http://localhost:${server.port}/api/home/files?w=512&h=512`, {
     method: 'POST',
@@ -517,4 +532,101 @@ test('verified Rooftop team badge propagates to friends and groups live, and off
   leo.close()
   nora.close()
   await server.stop()
+})
+
+test('profile banner belongs to the uploader, follows the account and clears without changing its accent', async () => {
+  const server = start({ port: 0, data: folder(), quiet: true, places: 'places.test', main: 'hub', accountKey, accountNamed })
+  const ada = await device(server.port, 'ada-id', 'Ada')
+  const mat = await device(server.port, 'mat-id', 'Mat')
+  const upload = async (token: string, body = PNG_A) => {
+    const response = await fetch(`http://localhost:${server.port}/api/home/files?w=1&h=1`, {
+      method: 'POST', headers: { host: FRONT, authorization: `Bearer ${token}` }, body,
+    })
+    expect(response.status).toBe(200)
+    return (await response.json() as { id: string }).id
+  }
+  try {
+    const first = await ada.next('welcome')
+    const second = await mat.next('welcome')
+    ada.send({ t: 'add', name: 'Mat' })
+    await mat.next('person', (m) => m.as === 'ask')
+    mat.send({ t: 'accept', id: 'ada-id' })
+    await ada.next('person', (m) => m.as === 'friend')
+    await mat.next('person', (m) => m.as === 'friend')
+    const id = await upload(first.upload)
+    for (const profileBanner of [id, 'preset:1', 'https://example.org/image', '0'.repeat(32)]) {
+      mat.send({ t: 'profile_save', profile: { profileBanner } })
+      expect((await mat.next('error')).code).toBe('bad')
+    }
+    ada.send({ t: 'profile_save', profile: { profileBanner: id } })
+    expect((await ada.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+    expect((await mat.next('person', m => m.person.profileBanner === id)).person.id).toBe('ada-id')
+    ada.send({ t: 'profile_save', profile: { color: '#334455' } })
+    expect((await ada.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+    const again = await device(server.port, 'ada-id', 'Ada')
+    expect((await again.next('welcome')).profiles?.[0]?.profileBanner).toBe(id)
+    again.close()
+    ada.send({ t: 'profile_save', profile: { profileBanner: null } })
+    const cleared = (await ada.next('profiles')).profiles[0]
+    expect(cleared?.profileBanner).toBeUndefined()
+    expect(cleared?.color).toBe('#334455')
+    expect(await upload(second.upload)).toBe(id)
+    const other = await upload(first.upload, PNG_B)
+    expect(other).not.toBe(id)
+    expect(await upload(second.upload, PNG_B)).toBe(other)
+    mat.send({ t: 'profile_save', profile: { profileBanner: id } })
+    expect((await mat.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+  } finally {
+    ada.close()
+    mat.close()
+    await server.stop()
+  }
+})
+
+test('non-friends on a regional host see a banner through Home only after sharing a server', async () => {
+  const secret = 'regional-profile-test-secret-123456'
+  const regional = hosting(folder(), { places: 'ap.places.test', placeHostSecret: secret, accountService: false })
+  const central = hosting(folder(), {
+    accountService: false,
+    placePrimaryRegion: { id: 'eu-west', label: 'Europe' },
+    placeHosts: [{ id: 'ap-tokyo', label: 'Tokyo', domain: 'ap.places.test', apiUrl: `http://127.0.0.1:${regional.port}`, secret }],
+  })
+  const ada = await device(central.port, 'ada-id', 'Ada')
+  const mat = await device(central.port, 'mat-id', 'Mat')
+  try {
+    const { upload } = await ada.next('welcome')
+    await mat.next('welcome')
+    const root = `http://localhost:${central.port}`
+    const photo = await fetch(root + '/api/home/files?w=1&h=1', {
+      method: 'POST', headers: { host: FRONT, authorization: `Bearer ${upload}` }, body: PNG_A,
+    })
+    expect(photo.status).toBe(200)
+    const { id } = await photo.json() as { id: string }
+    ada.send({ t: 'profile_save', profile: { profileBanner: id } })
+    expect((await ada.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+    const lookup = async () => {
+      mat.send({ t: 'mutuals', person: 'name:Ada' })
+      return (await mat.next('mutuals')).profileBanner
+    }
+    expect(await lookup()).toBeUndefined()
+    const created = await fetch(root + '/api/places', {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${await pass('ada-id', 'Ada')}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Tokyo Raid', access: 'public', region: 'ap-tokyo' }),
+    })
+    expect(created.status).toBe(200)
+    expect(await created.json()).toMatchObject({ region: 'ap-tokyo' })
+    for (const client of [ada, mat]) {
+      client.send({ t: 'space_join', slug: 'tokyo-raid.ap' })
+      await client.next('spaces', m => m.list.some(s => s.slug === 'tokyo-raid.ap'))
+    }
+    expect(await lookup()).toBe(id)
+    mat.send({ t: 'space_drop', slug: 'tokyo-raid.ap' })
+    expect(await lookup()).toBeUndefined()
+  } finally {
+    ada.close()
+    mat.close()
+    await central.stop()
+    await regional.stop()
+  }
 })

@@ -58,6 +58,7 @@ export const openSchema = (folder: string) => {
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'mood_emoji'").get()) db.exec('ALTER TABLE people ADD COLUMN mood_emoji TEXT')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'mood_until'").get()) db.exec('ALTER TABLE people ADD COLUMN mood_until INTEGER')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'status'").get()) db.exec('ALTER TABLE people ADD COLUMN status TEXT')
+  if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'profile_banner'").get()) db.exec('ALTER TABLE people ADD COLUMN profile_banner TEXT')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'color'").get()) db.exec('ALTER TABLE people ADD COLUMN color TEXT')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'bg'").get()) db.exec('ALTER TABLE people ADD COLUMN bg TEXT')
   if (!db.query("SELECT 1 FROM pragma_table_info('people') WHERE name = 'bio'").get()) db.exec('ALTER TABLE people ADD COLUMN bio TEXT')

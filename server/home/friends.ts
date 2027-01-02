@@ -200,7 +200,10 @@ export const openFriends = (home: Home) => {
       })
     }
     mutualServers.sort((a, b) => a.name.localeCompare(b.name))
-    tell(ws, { t: 'mutuals', person: raw, friends: mutualFriends, servers: mutualServers })
+    // A regional place has no copy of Home's profile database. A verified handle
+    // has passed the shared-space/link and blocking checks above.
+    const profileBanner = raw.startsWith('name:') ? home.people.row(target)?.profile_banner : undefined
+    tell(ws, { t: 'mutuals', person: raw, friends: mutualFriends, servers: mutualServers, ...(profileBanner ? { profileBanner } : {}) })
   }
 
   /**

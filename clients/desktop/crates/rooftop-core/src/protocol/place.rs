@@ -626,6 +626,8 @@ pub struct RoomReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Member {
+    #[serde(default, rename = "profileBanner", skip_serializing_if = "Option::is_none")]
+    pub profile_banner: Option<String>,
     pub id: String,
     pub name: String,
     #[serde(default)]

@@ -215,6 +215,7 @@ export const userAnswers = (office: Office, extActiveFor: (url: URL) => boolean 
   function inspectPayload(actor: string, target: string, includeExt: boolean) {
     return {
       ...inspectAccount(target, inspectExtras(actor)),
+      profileBanner: hooks.profileBannerOf?.(target) ?? null,
       ...(includeExt ? (office.extension?.inspectUserExtra?.(actor, target) ?? {}) : {}),
     }
   }

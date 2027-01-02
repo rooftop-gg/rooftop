@@ -76,6 +76,10 @@ impl RooftopApp {
         if let Some(obj) = patch.as_object_mut() {
             obj.insert("id".into(), serde_json::Value::String(id.to_string()));
         }
+        // A removal or a direct replacement supersedes every outstanding upload.
+        if patch.get("profileBanner").is_some() {
+            self.next_banner_pick();
+        }
         // Optimistic local update so toggles & swatches respond immediately before server echo.
         if self.profiles.is_empty() {
             self.profiles = vec![self.active_profile_for(false)];
@@ -85,6 +89,9 @@ impl RooftopApp {
                 if !name.trim().is_empty() {
                     p.name = name.trim().to_string();
                 }
+            }
+            if let Some(v) = patch.get("profileBanner") {
+                p.profile_banner = v.as_str().map(String::from);
             }
             if let Some(v) = patch.get("avatar") {
                 p.avatar = v.as_str().map(String::from);

@@ -3,6 +3,8 @@
 import type { VoiceState } from './voice'
 
 export interface Member {
+  /** Optional 3:1 image in Home storage. The accent remains the fallback. */
+  profileBanner?: string
   id: string
   name: string
   admin: boolean

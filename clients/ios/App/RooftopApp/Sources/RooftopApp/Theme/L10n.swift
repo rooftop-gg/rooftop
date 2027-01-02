@@ -383,6 +383,8 @@ public struct L10n: Sendable {
         "Show fewer": .init(es: "Ver menos", de: "Weniger anzeigen", pt: "Ver menos", ja: "表示を減らす", zh: "收起部分", zhTw: "顯示較少", ar: "عرض أقل"),
         "Color of your card and name": .init(es: "Color de tu tarjeta y de tu nombre", de: "Farbe deiner Karte und deines Namens", pt: "Cor do seu cartão e do seu nome", ja: "カードと名前の色", zh: "资料卡和名字的颜色", zhTw: "個人檔案卡和名稱的顏色", ar: "لون بطاقتك واسمك"),
         "Custom color": .init(es: "Color personalizado", de: "Eigene Farbe", pt: "Cor personalizada", ja: "カスタムカラー", zh: "自定义颜色", zhTw: "自訂顏色", ar: "لون مخصص"),
+        "Profile banner": .init(es: "Banner del perfil", de: "Profilbanner", pt: "Banner do perfil", ja: "プロフィールバナー", zh: "个人资料横幅", zhTw: "個人檔案橫幅", ar: "لافتة الملف الشخصي"),
+        "Crop banner": .init(es: "Recortar banner", de: "Banner zuschneiden", pt: "Recortar banner", ja: "バナーを切り抜く", zh: "裁剪横幅", zhTw: "裁切橫幅", ar: "اقتصاص اللافتة"),
         "Crop your photo": .init(es: "Recortar tu foto", de: "Foto zuschneiden", pt: "Enquadrar sua foto", ja: "写真をトリミング", zh: "裁剪你的照片", zhTw: "裁切你的照片", ar: "ضبط إطار صورتك"),
         "Drag to center it, pinch to zoom.": .init(es: "Arrastra para centrarla, pellizca para hacer zoom.", de: "Zum Zentrieren ziehen, zum Zoomen zwei Finger spreizen.", pt: "Arraste para centralizar, use dois dedos para dar zoom.", ja: "ドラッグで位置を調整、ピンチで拡大・縮小します。", zh: "拖动以居中，双指捏合以缩放。", zhTw: "拖曳以置中，雙指縮放以調整大小。", ar: "اسحبها لتوسيطها، وباعد بين إصبعيك للتكبير."),
         "Preview in voice and chat": .init(es: "Vista previa en voz y en el chat", de: "Vorschau in Voice und Chat", pt: "Prévia na voz e no chat", ja: "ボイスとチャットでのプレビュー", zh: "语音与聊天中的预览", zhTw: "語音與聊天中的預覽", ar: "معاينة في الصوت والدردشة"),

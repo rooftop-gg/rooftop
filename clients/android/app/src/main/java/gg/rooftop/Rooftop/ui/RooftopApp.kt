@@ -1218,6 +1218,11 @@ private fun RooftopAppContent(viewModel: RooftopViewModel) {
                 if (card == null || ui.authStep != AuthStep.READY) person = null
             }
             if (card != null) {
+                LaunchedEffect(card.blockId, ui.homeConnected) {
+                    if (ui.homeConnected && !card.blocked) {
+                        card.blockId?.takeIf { it.startsWith("name:") }?.let { viewModel.askMutuals(it) }
+                    }
+                }
                 PersonSheet(
                     card = card,
                     openAt = target.step,

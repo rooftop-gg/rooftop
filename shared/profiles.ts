@@ -170,6 +170,8 @@ export interface ChatStyle {
 }
 
 export interface Profile {
+  /** Optional 3:1 image in Home storage. The accent remains the fallback. */
+  profileBanner?: string
   id: string
   default?: true
   name: string
@@ -184,6 +186,7 @@ export interface Profile {
 }
 
 export interface ProfileInput {
+  profileBanner?: string | null
   id?: string
   name?: string
   avatar?: string | null

@@ -192,6 +192,7 @@ function renderInspectDossier(d, { focusBack = false } = {}) {
   $("#im-body").innerHTML =
     liveBanner
     + shadowBanner
+    + (/^[a-f0-9]{32}$/.test(d.profileBanner || "") ? '<img class="im-profile-banner" src="/api/admin/avatar/' + esc(d.profileBanner) + '" alt="' + esc(tr("Bannière du profil", "Profile banner")) + '">' : "")
     + '<div class="info-grid">'
     + '<div class="info-box"><div class="k">' + esc(tr("Adresse e-mail", "Email address")) + '</div><div class="v">' + (d.email ? '<span class="copyable" data-copy="' + esc(d.email) + '">' + esc(d.email) + "</span>" : '<span class="muted">' + esc(canPii ? tr("Inconnue", "Unknown") : tr("Réservé aux propriétaires", "Owners only")) + "</span>") + "</div></div>"
     + '<div class="info-box"><div class="k">' + esc(tr("Compte créé", "Account created")) + '</div><div class="v">' + (d.createdAt ? esc(fmtDate(d.createdAt)) + ' <span class="muted">(' + esc(fmtAgo(d.createdAt)) + ")</span>" : '<span class="muted">' + esc(tr("Inconnu", "Unknown")) + "</span>") + "</div></div>"

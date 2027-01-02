@@ -129,6 +129,7 @@ export const openAccounts = (host: Host) => {
   }
   const barred = (account: string): boolean => host.reports.barred(account)
   const accountAvatar: NonNullable<Given['accountAvatar']> = {
+    bannerOf: (account) => host.home?.profileBannerOf(account),
     of: (account: string): string | null | undefined => host.home?.avatarOf(account),
     serve: (id: string, request: Request): Promise<Response> | Response | null => host.home?.avatarFile(id, request) ?? null,
     has: (id: string): boolean => host.home?.hasAvatar(id) ?? false,
