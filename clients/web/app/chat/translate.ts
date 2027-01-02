@@ -60,6 +60,8 @@ export const translatedMsgs = new Map<string, TranslatedMsgEntry>(
         const [k, v] = item as [unknown, Partial<TranslatedMsgEntry> | null]
         const normLang = typeof v?.targetLang === 'string' ? normalizeTranslateLang(v.targetLang) : null
         if (typeof k !== 'string' || !k || !normLang || typeof v?.sourceText !== 'string' || typeof v?.text !== 'string') continue
+        // Kept by an earlier version, which translated the beginning alone.
+        if (v.sourceText.length > TRANSLATE_MAX_CHARS) continue
         out.push([k, {
           sourceText: v.sourceText,
           text: v.text,
@@ -179,6 +181,10 @@ function sayEncryptedStays(): void {
   ))
 }
 
+function sayTooLong(): void {
+  showNoticeToast(tr('Message trop long pour la traduction (1 000 caractères max).', 'Message too long to translate (1,000 chars max).'), 'warn')
+}
+
 export function setDraftTranslateLang(scope: string, next: TranslateLang | null): void {
   if (!scope) return
   if (next) {
@@ -211,7 +217,7 @@ async function requestTranslateDraft(where: Where, targetOverride?: TranslateLan
   if (!trimmed) return
   if (draftPlaceNow(where).encrypted) { sayEncryptedStays(); return }
   if (trimmed.length > TRANSLATE_MAX_CHARS) {
-    showNoticeToast(tr('Message trop long pour la traduction (1 000 caractères max).', 'Message too long to translate (1,000 chars max).'), 'warn')
+    sayTooLong()
     return
   }
   const base = (addresses.front || net.base || '').replace(/\/$/, '')
@@ -456,6 +462,11 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
   if (!manual && Date.now() < translateState.translateAutoPausedUntil) return
   const clean = extractInvites(rawText, inviteScope()).text.trim()
   if (!clean || gifIn(rawText) || onlyEmoji(rawText) || (!manual && shouldSkipAutoTranslate(clean))) return
+  // Never its beginning alone: nothing would say that the rest is missing.
+  if (clean.length > TRANSLATE_MAX_CHARS) {
+    if (manual) sayTooLong()
+    return
+  }
   const targetLang = translateTargetLang()
   const key = msgTranslateKey(scope, messageId, targetLang)
   const failKey = `${key}|${clean}`
@@ -493,7 +504,7 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
     const res = await fetch(`${base}/api/translate`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text: clean.slice(0, 1000), targetLang }),
+      body: JSON.stringify({ text: clean, targetLang }),
     })
     const data = (await res.json().catch(() => ({}))) as { text?: string; sameLanguage?: boolean; error?: string; reason?: string; retryAfter?: number }
     if (session !== translationSession || !translateAvailable()) return
