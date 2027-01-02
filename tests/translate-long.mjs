@@ -81,6 +81,40 @@ try {
   await wait(700)
   check('and its new words are too long', (await notices()) === 1 && (await shown(grows)) === '' && asked.length === 1)
 
+  // The whole room translated, by itself: what is too long keeps its language, and its line says why.
+  await noticesGone()
+  asked = []
+  const note = (id) => page.evaluate((at) => document.querySelector(`${at} .msg-tr-note`)?.textContent ?? '', line(id))
+  const told = async (id) => (await note(id)).includes('trop long')
+  const own = await page.evaluate((text) => { const { net } = window.__rooftop; net.say(net.channels.find((c) => c.kind === 'text').id, text); return text }, words('mio', 1500))
+  const ownId = await until(() => page.evaluate((text) => { const { net } = window.__rooftop; return net.log(net.channels.find((c) => c.kind === 'text').id).messages.find((m) => m.id > 0 && m.text === text)?.id }, own))
+  check('before the room is translated, no line says anything', !(await told(long)) && !(await told(over)))
+  await page.click('#roomtranslate')
+  await until(() => told(long), 4000)
+  check('room translated: each message too long says so under its words', (await told(long)) && (await told(over)) && (await told(grows)), [await note(long), await note(over), await note(grows)].join(' | '))
+  check('not under 1,000 characters, nor under one\'s own words', !(await told(last)) && !(await told(ownId)), [await note(last), await note(ownId)].join(' | '))
+  check('no notice over the page, and nothing too long is asked', (await notices()) === 0 && asked.every((one) => one.length <= MAX), `${await notices()} notices, asked ${asked.map((one) => one.length).join()}`)
+  const comes = await says(words('llega', 1200))
+  await until(() => told(comes), 4000)
+  check('one that comes while the room is translated says so too', await told(comes))
+
+  // Bad timing: made longer while the room waits for its translation, then short again.
+  asked = []; hold = true
+  const edit = (id, text) => bob.page.evaluate(([message, words]) => { window.__rooftop.net.send({ t: 'edit', message, text: words }) }, [id, text])
+  const moves = await says('hola amigos, esto cambia')
+  await until(async () => asked.length === 1, 4000)
+  await edit(moves, words('larguisimo', 1700))
+  hold = false
+  for (const go of holding.splice(0)) go()
+  await until(() => told(moves), 4000)
+  check('made longer while it was translated: its line says so, without the old answer', (await told(moves)) && (await shown(moves)) === '', `${await note(moves)} ${(await shown(moves)).slice(0, 40)}`)
+  await edit(moves, 'hola amigos, corto otra vez')
+  await until(async () => (await shown(moves)).includes('corto'), 4000)
+  check('made short again: translated, and no longer said too long', (await shown(moves)).includes('corto') && !(await told(moves)), await note(moves))
+  await page.click('#roomtranslate')
+  await until(async () => !(await told(long)), 4000)
+  check('room no longer translated: the lines say nothing more', !(await told(long)) && !(await told(comes)))
+
   // Rare case: a beginning kept by an earlier version of the page.
   await page.evaluate(([id, text, small, smallText]) => {
     const channel = window.__rooftop.net.channels.find((c) => c.kind === 'text').id

@@ -32,7 +32,7 @@ import { make, net, norm } from '../core'
 import '../shell'
 import type { TalkView, Where } from './talk-view'
 import {
-  conversation, createAvatar, e2eeUnreadableReasonFor, editBox, editedMark, expandedLongMsgs, face, fileCard, fold, getMsgTranslationState, gifImage,
+  conversation, createAvatar, e2eeUnreadableReasonFor, editBox, editedMark, expandedLongMsgs, face, fileCard, fold, leftTooLong, tooLongWords, getMsgTranslationState, gifImage,
   guestTag, home, inviteCard, inviteScope, isLightTheme, isTrustedRooftopServer, JUMP_BOTTOM_PX, linesBox, linkCard, longMsgKey,
   dropFiles, filesState, filesWaiting, mediaCard, messagePingsMe, myMentionAliases, openDm, openRoomChat, paint, paintLines, type PendingLine, ranked, rankIn, retryFiles, sendingFile, wordsWaiting,
   reactionRow, readerStyleView, readTags, roomIsNew, rooms, searchState, showNoticeToast, shownRoomId, stamp,
@@ -1066,6 +1066,8 @@ export function lineOf(message: Message, look: LineLook): HTMLElement {
           }
           note.append(toggleBtn)
           said.append(note)
+        } else if (leftTooLong(trScope, message, (dmConv ? home.owner : net.me) ?? '')) {
+          said.append(make('span', 'msg-tr-note', tooLongWords()))
         }
       }
       for (const hint of parsed.links) {

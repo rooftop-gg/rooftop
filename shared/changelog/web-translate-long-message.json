@@ -14,6 +14,21 @@
       "zh-CN": "在网页版中，消息过长无法翻译时会直接提示，而不再只翻译开头。",
       "zh-TW": "在網頁版中，訊息過長無法翻譯時會直接提示，而不再只翻譯開頭。",
       "ar": "على الويب، الرسالة الأطول من أن تُترجم تُظهر ذلك، بدلاً من ترجمة بدايتها فقط."
+    },
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Dans un salon traduit, un message trop long pour être traduit le dit juste en dessous.",
+      "en": "In a translated room, a message too long to be translated says so right below it.",
+      "es": "En una sala traducida, un mensaje demasiado largo para traducirse lo indica justo debajo.",
+      "es-419": "En una sala traducida, un mensaje demasiado largo para traducirse lo indica justo debajo.",
+      "pt": "Em uma sala traduzida, uma mensagem longa demais para ser traduzida avisa isso logo abaixo.",
+      "pt-PT": "Numa sala traduzida, uma mensagem longa demais para ser traduzida avisa disso logo abaixo.",
+      "de": "In einem übersetzten Raum steht direkt unter einer Nachricht, wenn sie zum Übersetzen zu lang ist.",
+      "ja": "翻訳中のルームで、長すぎて翻訳できないメッセージには、すぐ下にその旨が表示されます。",
+      "zh-CN": "在已翻译的房间中，过长而无法翻译的消息会在下方直接说明。",
+      "zh-TW": "在已翻譯的房間中，過長而無法翻譯的訊息會在下方直接說明。",
+      "ar": "في الغرفة المترجمة، الرسالة الأطول من أن تُترجم تُظهر ذلك أسفلها مباشرة."
     }
   ]
 }

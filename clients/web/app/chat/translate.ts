@@ -181,8 +181,10 @@ function sayEncryptedStays(): void {
   ))
 }
 
+export const tooLongWords = (): string => tr('Message trop long pour la traduction (1 000 caractères max).', 'Message too long to translate (1,000 chars max).')
+
 function sayTooLong(): void {
-  showNoticeToast(tr('Message trop long pour la traduction (1 000 caractères max).', 'Message too long to translate (1,000 chars max).'), 'warn')
+  showNoticeToast(tooLongWords(), 'warn')
 }
 
 export function setDraftTranslateLang(scope: string, next: TranslateLang | null): void {
@@ -567,15 +569,25 @@ export async function requestTranslateMessage(scope: string, messageId: number, 
   }
 }
 
+const wordsOf = (m: Message): string => extractInvites(m.text, inviteScope()).text.trim()
+
+/** The words of someone else, that a conversation translated as a whole translates by itself. */
+function translatedByItself(m: Message, myId: string): boolean {
+  if (m.id <= 0 || m.wizz || m.sound || m.event || m.author === myId) return false
+  const clean = wordsOf(m)
+  return !!clean && !gifIn(m.text) && !onlyEmoji(m.text) && !shouldSkipAutoTranslate(clean)
+}
+
+/** Left in its own language in a conversation translated as a whole, because it is too long: its line says so. */
+export function leftTooLong(scope: string, m: Message, myId: string): boolean {
+  if (m.text.length <= TRANSLATE_MAX_CHARS || m.e2ee || !isRoomTranslateOn(scope) || !translateAvailable()) return false
+  return wordsOf(m).length > TRANSLATE_MAX_CHARS && translatedByItself(m, myId)
+}
+
 export function autoTranslateVisible(scope: string, list: readonly Message[], myId: string): void {
   if (!translateAvailable() || !scope || !isRoomTranslateOn(scope)) return
   const targetLang = translateTargetLang()
-  const wordsOf = (m: Message): string => extractInvites(m.text, inviteScope()).text.trim()
-  const candidates = latestToTranslate(list, (m) => {
-    if (m.id <= 0 || m.wizz || m.sound || m.event || m.author === myId) return false
-    const clean = wordsOf(m)
-    return !!clean && !gifIn(m.text) && !onlyEmoji(m.text) && !shouldSkipAutoTranslate(clean)
-  }, (m) => {
+  const candidates = latestToTranslate(list, (m) => translatedByItself(m, myId), (m) => {
     const key = msgTranslateKey(scope, m.id, targetLang)
     return translatingKeys.has(key) || translatedMsgs.get(key)?.sourceText === wordsOf(m)
   })
