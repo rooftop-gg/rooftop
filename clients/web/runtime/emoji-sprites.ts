@@ -4,7 +4,8 @@
  * Mirrors the exact order of `shared/emoji-catalog.json` (`EMOJI_CATEGORIES`), where each of the
  * 9 Apple categories compiles into one compact WebP sprite sheet (`assets/emojis/cat-0.webp` ..
  * `cat-8.webp`) laid out in a 16-column grid (`EMOJI_SPRITE_COLS`), plus 5 lazy-loaded Fitzpatrick
- * skin-tone sheets (`assets/emojis/skin-0.webp` .. `skin-4.webp`) sharing `cat-1` coordinates.
+ * skin-tone sheets (`assets/emojis/skin-0.webp` .. `skin-4.webp`) sharing `cat-1` coordinates. The
+ * emoji one meets all the time are drawn from `often.webp`, a small copy of theirs (`OFTEN`).
  *
  * Uses `<img class="rt-emoji" alt="😂" src="1x1-transparent-gif">` with percentage CSS sprite
  * positioning so:
@@ -15,7 +16,7 @@
  * - Preserves real Fitzpatrick 5-tone skin variants (and leaves unsupported multi-tone sequences
  *   untouched rather than silently downgrading them to yellow)
  */
-import { EMOJI_CATEGORIES } from './emoji'
+import { EMOJI_CATEGORIES, OFTEN } from './emoji'
 
 export const EMOJI_SPRITE_COLS = 16
 /** Bump whenever compiled WebP sprite sheets change so immutable browser caches bust immediately. */
@@ -24,11 +25,14 @@ export const EMOJI_SPRITE_VERSION = 3
 /** 1x1 transparent GIF so <img> draws only the CSS background sprite while keeping native alt copy-paste. */
 const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
-export interface EmojiSpriteSlot {
-  readonly cat: number
+/** A cell of a sheet, and how many rows that sheet has. */
+export interface SpritePlace {
   readonly col: number
   readonly row: number
   readonly rows: number
+}
+export interface EmojiSpriteSlot extends SpritePlace {
+  readonly cat: number
   /** Fitzpatrick skin-tone sheet index (`0` = U+1F3FB Light .. `4` = U+1F3FF Dark), omitted for yellow base. */
   readonly skin?: number
 }
@@ -102,6 +106,12 @@ for (let catIdx = 0; catIdx < EMOJI_CATEGORIES.length; catIdx += 1) {
   }
 }
 
+/** Where the emoji met all the time are in the small sheet, by their place in the big ones. */
+const OFTEN_ROWS = Math.ceil(OFTEN.length / EMOJI_SPRITE_COLS)
+const OFTEN_PLACES = new Map(OFTEN.map((glyph, idx) => [SLOT_BY_GLYPH.get(glyph), { col: idx % EMOJI_SPRITE_COLS, row: Math.floor(idx / EMOJI_SPRITE_COLS), rows: OFTEN_ROWS }]))
+/** Its place in `often.webp`, when it has one. A skin tone never does: its slot is its own. */
+export const oftenPlace = (slot: EmojiSpriteSlot): SpritePlace | undefined => OFTEN_PLACES.get(slot)
+
 let sheetsInitialized = false
 const boundSkinSheets = new Set<number>()
 
@@ -131,6 +141,7 @@ export function ensureEmojiSheetsBound(): void {
   for (let i = 0; i < EMOJI_CATEGORIES.length; i += 1) {
     style.setProperty(`--rt-es-${i}`, `url("${resolveEmojiSheetUrl(i)}")`)
   }
+  style.setProperty('--rt-es-often', `url("${resolveAssetPath(`assets/emojis/often.webp?v=${EMOJI_SPRITE_VERSION}`)}")`)
 }
 
 /** Lazily bind `--rt-sk-<toneIdx>` on `<html>` the first time a toned emoji of that tone renders. */
@@ -206,7 +217,7 @@ export function rooftopSkinToneBaseCount(): number {
 }
 
 /** Compute scale-independent CSS background-size and background-position percentages for a sprite cell. */
-export function spriteBackgroundStyle(slot: EmojiSpriteSlot): { size: string; pos: string } {
+export function spriteBackgroundStyle(slot: SpritePlace): { size: string; pos: string } {
   const xPct = (slot.col / (EMOJI_SPRITE_COLS - 1)) * 100
   const yPct = slot.rows > 1 ? (slot.row / (slot.rows - 1)) * 100 : 0
   return {
@@ -228,7 +239,10 @@ export function rooftopEmojiImg(glyph: string, extraCls = ''): HTMLImageElement 
   img.alt = glyph
   img.draggable = false
   img.decoding = 'async'
-  const bg = spriteBackgroundStyle(slot)
+  const often = oftenPlace(slot)
+  // In place of the sheet its class names, which the browser then has no reason to fetch.
+  if (often) img.style.backgroundImage = 'var(--rt-es-often)'
+  const bg = spriteBackgroundStyle(often ?? slot)
   img.style.backgroundSize = bg.size
   img.style.backgroundPosition = bg.pos
   return img

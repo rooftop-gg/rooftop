@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Sur le web, les emojis s'affichent bien plus vite la première fois, avec beaucoup moins de données téléchargées.",
+      "en": "On the web, emojis show up much faster the first time, with far less data downloaded.",
+      "es": "En la web, los emojis aparecen mucho más rápido la primera vez, con muchos menos datos descargados.",
+      "es-419": "En la web, los emojis aparecen mucho más rápido la primera vez y se descargan muchos menos datos.",
+      "pt": "Na web, os emojis aparecem bem mais rápido na primeira vez, com muito menos dados baixados.",
+      "pt-PT": "Na web, os emojis aparecem muito mais depressa da primeira vez, com muito menos dados transferidos.",
+      "de": "Im Web erscheinen Emojis beim ersten Mal viel schneller und mit deutlich weniger Datenverbrauch.",
+      "ja": "Web版で、絵文字が初回からずっと速く表示され、ダウンロードするデータ量も大幅に減りました。",
+      "zh-CN": "在网页版中，表情符号首次显示快得多，下载的数据也大大减少。",
+      "zh-TW": "在網頁版中，表情符號首次顯示快得多，下載的資料也大幅減少。",
+      "ar": "على الويب، تظهر الرموز التعبيرية أسرع بكثير في المرة الأولى، مع تنزيل بيانات أقل بكثير."
+    }
+  ]
+}

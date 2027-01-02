@@ -39,7 +39,7 @@ try {
       text: line?.querySelector('.msgtext')?.textContent ?? '',
       allBgBound: imgs.every((i) => {
         const bg = getComputedStyle(i).backgroundImage
-        return bg.includes('cat-') || bg.includes('skin-')
+        return bg.includes('cat-') || bg.includes('skin-') || bg.includes('often')
       }),
     }
   })

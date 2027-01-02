@@ -1,6 +1,6 @@
 /** The emoji and GIF board. */
 import { type CustomEmoji, type Gif, gifIn, customEmojiTokenName, gifText } from '../../../../shared/protocol'
-import { QUICK, EMOJI_CATEGORIES, type EmojiEntry, matchesCustomEmojiQuery, searchUnicodeEmojis } from '../../runtime/emoji'
+import { QUICK, STARTING, EMOJI_CATEGORIES, type EmojiEntry, matchesCustomEmojiQuery, searchUnicodeEmojis } from '../../runtime/emoji'
 import { icon } from '../../icons'
 import { rooftopEmojiNode } from '../../runtime/emoji-sprites'
 import { frecent } from '../../runtime/frecency'
@@ -26,8 +26,6 @@ const emojiUsed = frecent<string>(kept, 'rooftop.emoji.used', (emoji) => emoji, 
 // The list kept before (the last sixteen, newest first) is where the ranking starts.
 try { const before: unknown = JSON.parse(kept.get('rooftop.emoji') || '[]'); if (Array.isArray(before)) emojiUsed.seed(before.filter((one): one is string => typeof one === 'string')) } catch { /* nothing kept */ }
 const keepEmoji = (emoji: string): void => emojiUsed.use(emoji)
-/** Until one has used others, the board starts on these, as the desktop app does (rooftop-core's store). */
-const STARTING = ['😂', '🔥', '❤️', '👍', '🎉', '👀', '🫡', '💀']
 /** The emoji offered first: one's most used, and the usual six until there are enough of them. */
 export const quickEmoji = (count: number): string[] => [...new Set([...emojiUsed.top(count), ...QUICK])].slice(0, count)
 const gifsUsed = frecent<Gif>(kept, 'rooftop.gifs.used', (gif) => gif.url, 48, (item): item is Gif => !!item && typeof item === 'object' && typeof (item as Gif).url === 'string' && !!gifIn((item as Gif).url) && typeof (item as Gif).preview === 'string')
