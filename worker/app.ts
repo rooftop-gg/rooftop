@@ -268,8 +268,11 @@ function withSecurityHeaders(res: Response): Response {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const res = await handleRequest(request, env)
-    return withSecurityHeaders(res)
+    const res = withSecurityHeaders(await handleRequest(request, env))
+    // The rules of tools/web-headers.mjs go by the address, so they also say "keep it for a year" about a file that is not
+    // there. While a version goes out, a file may be missing for a moment: that answer must never be kept.
+    if (res.status >= 400 && new URL(request.url).pathname.startsWith('/app/assets/')) res.headers.set('cache-control', 'no-store')
+    return res
   },
 }
 

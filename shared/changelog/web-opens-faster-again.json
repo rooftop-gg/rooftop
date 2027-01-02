@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Rooftop dans le navigateur s'ouvre plus vite dès la deuxième fois, surtout sur un réseau lent.",
+      "en": "Rooftop in the browser opens faster from the second time on, above all on a slow network.",
+      "es": "Rooftop en el navegador se abre más rápido desde la segunda vez, sobre todo con una red lenta.",
+      "es-419": "Rooftop en el navegador se abre más rápido desde la segunda vez, sobre todo con una red lenta.",
+      "pt": "O Rooftop no navegador abre mais rápido a partir da segunda vez, principalmente em redes lentas.",
+      "pt-PT": "O Rooftop no navegador abre mais depressa a partir da segunda vez, sobretudo em redes lentas.",
+      "de": "Rooftop im Browser öffnet sich ab dem zweiten Mal schneller, vor allem in einem langsamen Netz.",
+      "ja": "ブラウザ版 Rooftop は 2 回目から、特に遅い回線でより速く開くようになりました。",
+      "zh-CN": "浏览器版 Rooftop 从第二次打开起会更快，网络较慢时尤其明显。",
+      "zh-TW": "瀏覽器版 Rooftop 從第二次開啟起會更快，網路較慢時尤其明顯。",
+      "ar": "يفتح Rooftop في المتصفح أسرع ابتداءً من المرة الثانية، خصوصًا على شبكة بطيئة."
+    }
+  ]
+}
