@@ -492,6 +492,8 @@ class PlaceSocketPool(
 
     fun react(messageId: Long, emoji: String): Boolean = activeSocket()?.react(messageId, emoji) ?: false
 
+    fun setAvatar(fileId: String?): Boolean = activeSocket()?.setAvatar(fileId) ?: false
+
     fun sendTyping(channelId: String): Boolean = activeSocket()?.sendTyping(channelId) ?: false
 
     fun markRead(channelId: String, upTo: Long): Boolean = activeSocket()?.markRead(channelId, upTo) ?: false

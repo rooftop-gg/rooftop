@@ -674,6 +674,12 @@ class PlaceSocket(
 
     fun voiceActivity() = send(buildJsonObject { put("t", "voice_activity") })
 
+    /** My photo on this server: a file it was given, or none. */
+    fun setAvatar(fileId: String?): Boolean = send(buildJsonObject {
+        put("t", "avatar")
+        put("file", fileId)
+    })
+
     fun sendWizz(channelId: String): Boolean = send(buildJsonObject {
         put("t", "wizz")
         put("channel", channelId)

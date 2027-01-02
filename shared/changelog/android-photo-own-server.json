@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "android",
+      "kind": "fixed",
+      "fr": "Sur Android, ta photo de profil s'affiche aussi sur les serveurs auto-hébergés.",
+      "en": "On Android, your profile photo now shows on self-hosted servers too.",
+      "es": "En Android, tu foto de perfil también aparece en los servidores autoalojados.",
+      "es-419": "En Android, tu foto de perfil también aparece en los servidores autoalojados.",
+      "pt": "No Android, sua foto de perfil também aparece nos servidores auto-hospedados.",
+      "pt-PT": "No Android, a tua foto de perfil também aparece nos servidores auto-hospedados.",
+      "de": "Auf Android erscheint dein Profilbild jetzt auch auf selbst gehosteten Servern.",
+      "ja": "Android版で、プロフィール写真がセルフホストのサーバーでも表示されるようになりました。",
+      "zh-CN": "在 Android 版中，你的头像现在也会显示在自托管服务器上。",
+      "zh-TW": "在 Android 版中，你的頭像現在也會顯示在自架伺服器上。",
+      "ar": "على Android، تظهر صورة ملفك الشخصي الآن على الخوادم المستضافة ذاتيًا أيضًا."
+    }
+  ]
+}
