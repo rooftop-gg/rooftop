@@ -176,10 +176,12 @@ export const openRooms = (place: Place) => {
   }
   const toWhoMay = (channelId: string, message: ServerMessage, fromMember?: string): void => {
     const text = JSON.stringify(message)
-    const room = place.rights.roomOf(channelId) ?? store.channel(channelId)
+    const mayRead = place.rights.readersOf(channelId)
+    const fromAccount = fromMember && given.hiddenFrom ? store.accountOfMember(fromMember) : null
     for (const [member, theirs] of sockets) {
-      if (room && !place.rights.enters(room, store.member(member))) continue
-      if (fromMember && place.members.isHiddenMember(fromMember, member)) continue
+      const row = store.member(member)
+      if (!mayRead(row)) continue
+      if (fromAccount && member !== fromMember && given.hiddenFrom?.(fromAccount, row?.account ?? null)) continue
       for (const socket of theirs) socket.send(text)
     }
   }
