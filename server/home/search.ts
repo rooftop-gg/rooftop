@@ -8,6 +8,9 @@ import {
 import { spaceBase } from '../../shared/spaces'
 import type { Home, HomeSession } from './types'
 
+/** How long a search may hold the server before letting everyone else's messages through (ms). */
+const SLICE_MS = 8
+
 const VALID_HAS = new Set<SearchHas>(['file', 'image', 'video', 'audio', 'link', 'embed'])
 
 /** Searching one's private messages, groups, and (when asked) every joined server. */
@@ -15,6 +18,66 @@ export const openSearch = (home: Home) => {
   const { db, tell } = home
 
   type RawNoteRow = Parameters<typeof home.notes.noteOf>[0]
+  /** A message found, by its place only: it is read again when the answer leaves. */
+  type Found = { target: string; id: number; at: number }
+  type Breath = () => Promise<boolean> | null
+
+  /** Searches take turns: one slice at a time for the whole server, however many people search. */
+  let line: Promise<void> = Promise.resolve()
+  const nextTurn = (): Promise<void> => {
+    line = line.then(() => new Promise((resolve) => setImmediate(resolve)))
+    return line
+  }
+  /**
+   * What a search calls between two messages. Null while its slice lasts; then a promise of its next turn, false when
+   * nobody waits for the answer any more.
+   */
+  const breathing = (wanted: () => boolean): Breath => {
+    let until = performance.now() + SLICE_MS
+    return () => performance.now() < until ? null : nextTurn().then(() => {
+      until = performance.now() + SLICE_MS
+      return wanted()
+    })
+  }
+
+  /** The last search of each connection: typing on replaces the one before, which stops there. */
+  const latest = new WeakMap<HomeSession, object>()
+  const begin = (ws: ServerWebSocket<HomeSession>, me: string): { wanted: () => boolean; breathe: Breath } => {
+    const mine = {}
+    latest.set(ws.data, mine)
+    const wanted = (): boolean => !home.shutDown && latest.get(ws.data) === mine && ws.readyState === 1 && ws.data.account === me
+    return { wanted, breathe: breathing(wanted) }
+  }
+
+  /** Newest (or oldest) first, whatever the conversation. */
+  const inOrder = (sort: SearchSort) => (a: { at: number; id: number }, b: { at: number; id: number }): number =>
+    sort === 'oldest' ? (a.at - b.at || a.id - b.id) : (b.at - a.at || b.id - a.id)
+
+  /**
+   * The messages found, as they are now: what was taken back, hidden or left while the search ran is not in them.
+   * In the order of `found`.
+   */
+  function readFound(me: string, found: readonly Found[]): { target: string; note: Note }[] {
+    const ids = new Map<string, number[]>()
+    for (const one of found) {
+      const there = ids.get(one.target)
+      if (there) there.push(one.id)
+      else ids.set(one.target, [one.id])
+    }
+    const notes = new Map<number, Note>()
+    for (const [target, wanted] of ids) {
+      if (!home.rights.mayRead(me, target)) continue
+      const [one, two] = home.notes.keyOf(me, target)
+      const rows = (db.query(
+        `SELECT ${home.notes.NOTE_COLS} FROM notes WHERE one = ? AND other = ? AND id IN (SELECT value FROM json_each(?))`,
+      ).all(one, two, JSON.stringify(wanted)) as RawNoteRow[]).filter((raw) => !home.rights.isHidden(raw.author, me))
+      for (const note of home.notes.hydrateNotes(one, two, rows)) notes.set(note.id, note)
+    }
+    return found.flatMap(({ target, id }) => {
+      const note = notes.get(id)
+      return note ? [{ target, note }] : []
+    })
+  }
 
   const resolveHas = (optHas: unknown, parsedHas?: SearchHas): SearchHas | undefined =>
     typeof optHas === 'string' && VALID_HAS.has(optHas as SearchHas) ? (optHas as SearchHas) : parsedHas
@@ -48,7 +111,7 @@ export const openSearch = (home: Home) => {
   }
 
   /** Scan one DM or group conversation using the full shared search semantics (text + filenames + filters). */
-  function scanConversation(
+  async function scanConversation(
     me: string,
     other: string,
     opts: {
@@ -65,7 +128,8 @@ export const openSearch = (home: Home) => {
       maxBatches?: number
       authorMatches: (authorId: string) => boolean
     },
-  ): Note[] {
+    breathe: Breath,
+  ): Promise<Found[] | null> {
     const [one, two] = home.notes.keyOf(me, other)
     const asc = opts.sort === 'oldest'
     const sqlWhere: string[] = ['one = ?', 'other = ?', asc ? 'id > ?' : 'id < ?']
@@ -91,12 +155,14 @@ export const openSearch = (home: Home) => {
     const mentionNeedle = mentionRaw ? foldWord(mentionRaw) : ''
     const maxBatches = opts.maxBatches ?? 40
 
-    const matched: RawNoteRow[] = []
+    const matched: Found[] = []
     let cursor = asc ? 0 : Number.MAX_SAFE_INTEGER
     for (let batch = 0; batch < maxBatches; batch += 1) {
       const candidates = batchStmt.all(one, two, cursor, ...baseArgs.slice(2)) as RawNoteRow[]
       if (!candidates.length) break
       for (const raw of candidates) {
+        const pause = breathe()
+        if (pause && !(await pause)) return null
         cursor = raw.id
         if (home.rights.isHidden(raw.author, me)) continue
         if (!opts.authorMatches(raw.author)) continue
@@ -153,12 +219,12 @@ export const openSearch = (home: Home) => {
           if (loadFiles().length === 0) continue
         }
 
-        matched.push(raw)
+        matched.push({ target: other, id: raw.id, at: raw.at })
         if (matched.length >= opts.limit) break
       }
       if (matched.length >= opts.limit || candidates.length < batchSize) break
     }
-    return home.notes.hydrateNotes(one, two, matched)
+    return matched
   }
 
   function makeAuthorMatcher(fromRaw?: string): (authorId: string) => boolean {
@@ -180,13 +246,14 @@ export const openSearch = (home: Home) => {
   }
 
   /** Full-text search inside a DM/group conversation (`other === '*'` searches all readable DMs and groups). */
-  function searchDm(
+  async function searchDm(
     ws: ServerWebSocket<HomeSession>,
     me: string,
     other: string,
     rawQ: string,
     opts: { from?: unknown; has?: unknown; pinned?: unknown; sort?: unknown; limit?: unknown },
-  ): void {
+  ): Promise<void> {
+    const { wanted, breathe } = begin(ws, me)
     const allDms = other === '*'
     if (!allDms && !home.rights.mayRead(me, other)) return tell(ws, { t: 'error', code: 'friends' })
     const q = rawQ.trim().slice(0, 200)
@@ -211,7 +278,7 @@ export const openSearch = (home: Home) => {
 
     const authorMatches = makeAuthorMatcher(fromRaw)
     if (!allDms) {
-      const results = scanConversation(me, other, {
+      const found = await scanConversation(me, other, {
         words: parsed.words,
         exact,
         fromRaw,
@@ -223,15 +290,16 @@ export const openSearch = (home: Home) => {
         sort,
         limit,
         authorMatches,
-      })
-      return tell(ws, { t: 'dm_search_results', with: other, q, results })
+      }, breathe)
+      if (!found || !wanted()) return
+      return tell(ws, { t: 'dm_search_results', with: other, q, results: readFound(me, found).map((one) => one.note) })
     }
 
     const targets = readableDmTargets(me)
     const perLimit = Math.min(limit, 25)
-    const combined: Note[] = []
+    const combined: Found[] = []
     for (const target of targets) {
-      const hits = scanConversation(me, target.id, {
+      const found = await scanConversation(me, target.id, {
         words: parsed.words,
         exact,
         fromRaw,
@@ -244,20 +312,23 @@ export const openSearch = (home: Home) => {
         limit: perLimit,
         maxBatches: 12,
         authorMatches,
-      })
-      for (const note of hits) combined.push({ ...note, with: target.id })
+      }, breathe)
+      if (!found) return
+      combined.push(...found)
     }
-    combined.sort((a, b) => (sort === 'oldest' ? (a.at - b.at || a.id - b.id) : (b.at - a.at || b.id - a.id)))
-    tell(ws, { t: 'dm_search_results', with: '*', q, results: combined.slice(0, limit) })
+    if (!wanted()) return
+    const results = readFound(me, combined.sort(inOrder(sort)).slice(0, limit)).map(({ target, note }) => ({ ...note, with: target }))
+    tell(ws, { t: 'dm_search_results', with: '*', q, results })
   }
 
   /** Unified search across all readable DMs, groups, and servers for the connected user. */
-  function searchAll(
+  async function searchAll(
     ws: ServerWebSocket<HomeSession>,
     me: string,
     rawQ: string,
     opts: { scope?: unknown; sort?: unknown; limit?: unknown },
-  ): void {
+  ): Promise<void> {
+    const { wanted, breathe } = begin(ws, me)
     const q = rawQ.trim().slice(0, 200)
     const scope = resolveScope(opts.scope)
     const sort = resolveSort(opts.sort)
@@ -271,8 +342,10 @@ export const openSearch = (home: Home) => {
     if (scope !== 'servers' && !parsed.in) {
       const authorMatches = makeAuthorMatcher(parsed.from)
       const perLimit = Math.min(limit, 20)
-      for (const target of readableDmTargets(me)) {
-        const notes = scanConversation(me, target.id, {
+      const chats = new Map(readableDmTargets(me).map((target) => [target.id, target]))
+      const all: Found[] = []
+      for (const id of chats.keys()) {
+        const found = await scanConversation(me, id, {
           words: parsed.words,
           exact,
           fromRaw: parsed.from,
@@ -285,22 +358,25 @@ export const openSearch = (home: Home) => {
           limit: perLimit,
           maxBatches: 12,
           authorMatches,
+        }, breathe)
+        if (!found) return
+        all.push(...found)
+      }
+      if (!wanted()) return
+      for (const { target, note: n } of readFound(me, all.sort(inOrder(sort)).slice(0, limit))) {
+        const chat = chats.get(target)!
+        hits.push({
+          kind: chat.kind,
+          with: target,
+          chatName: chat.chatName,
+          id: n.id,
+          from: n.from,
+          name: n.persona?.name?.trim() || home.people.shownName(n.from) || n.from,
+          text: n.text,
+          at: n.at,
+          ...(n.files?.length ? { files: n.files } : {}),
+          ...(n.pinned ? { pinned: true } : {}),
         })
-        for (const n of notes) {
-          const authorName = n.persona?.name?.trim() || home.people.shownName(n.from) || n.from
-          hits.push({
-            kind: target.kind,
-            with: target.id,
-            chatName: target.chatName,
-            id: n.id,
-            from: n.from,
-            name: authorName,
-            text: n.text,
-            at: n.at,
-            ...(n.files?.length ? { files: n.files } : {}),
-            ...(n.pinned ? { pinned: true } : {}),
-          })
-        }
       }
     }
 
@@ -328,12 +404,12 @@ export const openSearch = (home: Home) => {
       }
     }
 
-    hits.sort((a, b) => (sort === 'oldest' ? (a.at - b.at || a.id - b.id) : (b.at - a.at || b.id - a.id)))
+    hits.sort(inOrder(sort))
     tell(ws, { t: 'search_all_results', q, scope, sort, words: parsed.words, results: hits.slice(0, limit) })
   }
 
   /** Shared DM/group search helper for the authenticated AI agent HTTP `/search` endpoint. */
-  function searchDmsForAgent(me: string, rawQ: string, limit: number): Array<{
+  async function searchDmsForAgent(me: string, rawQ: string, limit: number): Promise<Array<{
     with: string
     kind: 'dm' | 'group'
     chatName: string
@@ -342,14 +418,15 @@ export const openSearch = (home: Home) => {
     authorName: string
     text: string
     at: number
-  }> {
+  }>> {
     const q = rawQ.trim().slice(0, 200)
     const { query: parsed, exact } = parseSearchTerms(q)
     if (!searchAsks(parsed) || parsed.in) return []
     const authorMatches = makeAuthorMatcher(parsed.from)
+    const breathe = breathing(() => !home.shutDown)
     const out: Array<{ with: string; kind: 'dm' | 'group'; chatName: string; id: number; from: string; authorName: string; text: string; at: number }> = []
     for (const target of readableDmTargets(me)) {
-      const notes = scanConversation(me, target.id, {
+      const found = await scanConversation(me, target.id, {
         words: parsed.words,
         exact,
         fromRaw: parsed.from,
@@ -362,8 +439,9 @@ export const openSearch = (home: Home) => {
         limit: Math.min(limit, 20),
         maxBatches: 12,
         authorMatches,
-      })
-      for (const n of notes) {
+      }, breathe)
+      if (!found) return []
+      for (const { note: n } of readFound(me, found)) {
         const text = n.text || (n.files?.length ? n.files.map((f) => f.name ?? '').filter(Boolean).join(' ') : '')
         out.push({
           with: target.id,
