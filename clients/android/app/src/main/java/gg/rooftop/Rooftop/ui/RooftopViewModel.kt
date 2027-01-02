@@ -188,7 +188,6 @@ import gg.rooftop.Rooftop.core.model.pinsAfter
 import gg.rooftop.Rooftop.core.model.placeVoiceRefusal
 import gg.rooftop.Rooftop.core.model.isOurRoomCall
 import gg.rooftop.Rooftop.core.model.TRANSLATE_AT_ONCE
-import gg.rooftop.Rooftop.core.model.TRANSLATE_MAX_CHARS
 import gg.rooftop.Rooftop.core.model.ToTranslate
 import gg.rooftop.Rooftop.core.model.autoTranslateKey
 import gg.rooftop.Rooftop.core.model.mayLeaveInClear
@@ -200,6 +199,7 @@ import gg.rooftop.Rooftop.core.model.isAway
 import gg.rooftop.Rooftop.core.model.roomRadioUrl
 import gg.rooftop.Rooftop.core.model.sendRoute
 import gg.rooftop.Rooftop.core.model.tooLongToSend
+import gg.rooftop.Rooftop.core.model.tooLongToTranslate
 import gg.rooftop.Rooftop.core.model.isLocalTestAddress
 import gg.rooftop.Rooftop.core.model.rulesReadKey
 import gg.rooftop.Rooftop.core.model.rulesStamp
@@ -5129,7 +5129,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         if (!mayTranslate(key)) return false
         val turn = translationTurn
         val st = _ui.value
-        val res = http.translateText(text.take(TRANSLATE_MAX_CHARS), translateTargetOf(st.translateLang, st.language), prefs.language)
+        val res = http.translateText(text, translateTargetOf(st.translateLang, st.language), prefs.language)
         if (turn != translationTurn) return false
         val reply = res.getOrNull()
         if (reply == null) {
@@ -5155,6 +5155,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             )
             return
         }
+        if (tooLongToTranslate(text)) return showToast(dmWordsFor(stringsFor(prefs.language)).tooLong)
         if (_ui.value.translations.containsKey(key) || key in _ui.value.translatingKeys) return
         leftAsWritten -= key
         _ui.update { it.copy(translatingKeys = it.translatingKeys + key) }
@@ -5259,7 +5260,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         val asked = drafts.of(conversation).value
         if (!_ui.value.translateOn || asked.isBlank()) return
         val w = dmWordsFor(stringsFor(prefs.language))
-        if (asked.trim().length > TRANSLATE_MAX_CHARS) return showToast(w.tooLong)
+        if (tooLongToTranslate(asked)) return showToast(w.tooLong)
         stopDraftTranslation()
         _ui.update { it.copy(draftTranslating = conversation) }
         draftJob = viewModelScope.launch {
