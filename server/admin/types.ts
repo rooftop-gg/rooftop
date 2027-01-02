@@ -58,6 +58,7 @@ export interface AdminHooks {
   /** The accounts that go by a pseudo, read by that pseudo (never every account): for seeded owners/team at start. */
   accountsNamed?: (name: string) => string[]
   nameOf: (account: string) => string
+  profileBannerOf?: (account: string) => string | null | undefined
   serveAvatar?: (id: string, request: Request) => Response | Promise<Response | null> | null
   /** Optional stored attachment viewer exposed to admin extensions. */
   serveFeedback?: (name: string, asJson: boolean) => Response

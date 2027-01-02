@@ -247,7 +247,7 @@ pub struct RooftopApp {
     /// Where the pin of the head shown is (a room's or a conversation's): its panel opens under it.
     pub pins_btn_rect: menu::AnchorBoundsSlot,
     /// Cached mutual friends & mutual servers per person.
-    pub dm_mutuals: HashMap<String, (Vec<crate::home::MutualFriend>, Vec<crate::home::MutualServer>)>,
+    pub dm_mutuals: HashMap<String, (Vec<crate::home::MutualFriend>, Vec<crate::home::MutualServer>, Option<String>)>,
     pub dm_mutuals_asked: Option<String>,
     /// Manual unread divider target message id per DM.
     pub dm_fresh_id: HashMap<String, u64>,
@@ -773,6 +773,7 @@ pub struct RooftopApp {
     pub profile_panel: bool,
     /// Counts the choices of a picture: a photo still on its way when another choice is made is not put on.
     pub avatar_pick: u64,
+    pub profile_banner_pick: u64,
     /// Active drag on the vocal/chat divider (`start_mouse_x`, `start_chat_w`).
     pub room_split_drag: Option<(f32, f32)>,
     /// Per-tile flex weights inside the voice stage grid (keyed by tile key such as `screen:peer` or `cam:self`).

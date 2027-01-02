@@ -105,6 +105,7 @@ impl RooftopApp {
         if let Some(mkey) =
             profile_mutual_key(is_self, is_official, is_bot, trusted, friend, member)
         {
+            self.dm_mutuals.remove(&mkey);
             let _ = self.home_cmd_tx.send(HomeCommand::Mutuals(mkey));
         }
         let shown_person = friend.filter(|_| member.is_none()).cloned();
@@ -956,7 +957,7 @@ pub(super) fn render_user_profile(
             friend.as_ref(),
             member.as_ref(),
         );
-        if let Some((mut_friends, mut_servers)) = mkey.as_deref().and_then(|k| app.dm_mutuals.get(k)).cloned() {
+        if let Some((mut_friends, mut_servers, _)) = mkey.as_deref().and_then(|k| app.dm_mutuals.get(k)).cloned() {
             if !mut_servers.is_empty() {
                 let mut chips = div().flex().flex_wrap().gap(px(6.));
                 for (idx, ms) in mut_servers.iter().take(6).enumerate() {
@@ -1193,6 +1194,10 @@ pub(super) fn render_user_profile(
     } else if blocked.is_none() {
         friend.as_ref().and_then(|p| p.profile_banner.as_deref())
             .or_else(|| member.as_ref().and_then(|m| m.profile_banner.as_deref()))
+            .or_else(|| {
+                let key = profile_mutual_key(is_self, is_official, is_bot, trusted_server, friend.as_ref(), member.as_ref())?;
+                app.dm_mutuals.get(&key)?.2.as_deref()
+            })
     } else { None };
     let banner = div()
         .relative()

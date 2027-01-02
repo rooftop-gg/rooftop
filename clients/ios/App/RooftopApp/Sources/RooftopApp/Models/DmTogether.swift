@@ -22,6 +22,7 @@ public struct Mutuals: Codable, Equatable, Sendable {
 
     var friends: [Friend] = []
     var servers: [Server] = []
+    var profileBanner: String?
 }
 
 /// What one writes for oneself about a friend: on this phone only, never sent (`src/app/friends/friend-notes.ts`).

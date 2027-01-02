@@ -170,6 +170,7 @@ pub enum HomeEvent {
     },
     Mutuals {
         person: String,
+        profile_banner: Option<String>,
         friends: Vec<MutualFriend>,
         servers: Vec<MutualServer>,
     },

@@ -590,6 +590,7 @@ async fn run_home_ws(
                                 let friends = parse_vec_lossy(&v["friends"], "mutual_friend");
                                 let servers = parse_vec_lossy(&v["servers"], "mutual_server");
                                 let _ = evt_tx.send(HomeEvent::Mutuals {
+                                    profile_banner: v["profileBanner"].as_str().map(str::to_owned),
                                     person,
                                     friends,
                                     servers,

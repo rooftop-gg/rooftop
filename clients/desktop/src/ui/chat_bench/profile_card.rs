@@ -91,6 +91,27 @@ fn profile_banner_has_a_wide_frame_and_cancel_keeps_the_avatar() {
 }
 
 #[test]
+fn older_banner_uploads_cannot_replace_a_newer_choice_or_undo_removal() {
+    on_big_stack(|| {
+        let mut b = profile_bench(crate::i18n::Lang::Fr, 1280., 900.);
+        let upload = |pick, id: &str| AsyncResult::ProfileBannerUploaded { pick, id: id.into() };
+        b.frame(|this| { this.next_banner_pick(); });
+        let first = b.window.read(|this, _| this.profile_banner_pick);
+        b.frame(|this| { this.next_banner_pick(); });
+        let second = b.window.read(|this, _| this.profile_banner_pick);
+        arrives(&mut b, upload(second, "new"));
+        arrives(&mut b, upload(first, "old"));
+        b.window.read(|this, _| assert_eq!(this.editing_profile().profile_banner.as_deref(), Some("new")));
+
+        b.frame(|this| { this.next_banner_pick(); });
+        let pending = b.window.read(|this, _| this.profile_banner_pick);
+        b.frame(|this| this.save_profile_patch(crate::profiles::DEFAULT_PROFILE_ID, serde_json::json!({ "profileBanner": null })));
+        arrives(&mut b, upload(pending, "removed"));
+        b.window.read(|this, _| assert!(this.editing_profile().profile_banner.is_none()));
+    });
+}
+
+#[test]
 fn a_photo_is_framed_in_the_card_and_a_replaced_one_is_let_go() {
     on_big_stack(|| {
         let mut b = profile_bench(crate::i18n::Lang::Fr, 1280., 900.);

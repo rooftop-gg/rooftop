@@ -221,7 +221,7 @@ data class WhereInfo(
 
 /** The friends and the servers one has in common with someone, as the account server tells them (`shared/home.ts`). */
 @Serializable
-data class Mutuals(val friends: List<MutualFriend> = emptyList(), val servers: List<MutualServer> = emptyList())
+data class Mutuals(val friends: List<MutualFriend> = emptyList(), val servers: List<MutualServer> = emptyList(), val profileBanner: String? = null)
 
 @Serializable
 data class MutualFriend(val id: String, val name: String, val avatar: String? = null)

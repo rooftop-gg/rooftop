@@ -538,9 +538,9 @@ test('profile banner belongs to the uploader, follows the account and clears wit
   const server = start({ port: 0, data: folder(), quiet: true, places: 'places.test', main: 'hub', accountKey, accountNamed })
   const ada = await device(server.port, 'ada-id', 'Ada')
   const mat = await device(server.port, 'mat-id', 'Mat')
-  const upload = async (token: string) => {
+  const upload = async (token: string, body = PNG_A) => {
     const response = await fetch(`http://localhost:${server.port}/api/home/files?w=1&h=1`, {
-      method: 'POST', headers: { host: FRONT, authorization: `Bearer ${token}` }, body: PNG_A,
+      method: 'POST', headers: { host: FRONT, authorization: `Bearer ${token}` }, body,
     })
     expect(response.status).toBe(200)
     return (await response.json() as { id: string }).id
@@ -571,11 +571,62 @@ test('profile banner belongs to the uploader, follows the account and clears wit
     expect(cleared?.profileBanner).toBeUndefined()
     expect(cleared?.color).toBe('#334455')
     expect(await upload(second.upload)).toBe(id)
+    const other = await upload(first.upload, PNG_B)
+    expect(other).not.toBe(id)
+    expect(await upload(second.upload, PNG_B)).toBe(other)
     mat.send({ t: 'profile_save', profile: { profileBanner: id } })
     expect((await mat.next('profiles')).profiles[0]?.profileBanner).toBe(id)
   } finally {
     ada.close()
     mat.close()
     await server.stop()
+  }
+})
+
+test('non-friends on a regional host see a banner through Home only after sharing a server', async () => {
+  const secret = 'regional-profile-test-secret-123456'
+  const regional = hosting(folder(), { places: 'ap.places.test', placeHostSecret: secret, accountService: false })
+  const central = hosting(folder(), {
+    accountService: false,
+    placePrimaryRegion: { id: 'eu-west', label: 'Europe' },
+    placeHosts: [{ id: 'ap-tokyo', label: 'Tokyo', domain: 'ap.places.test', apiUrl: `http://127.0.0.1:${regional.port}`, secret }],
+  })
+  const ada = await device(central.port, 'ada-id', 'Ada')
+  const mat = await device(central.port, 'mat-id', 'Mat')
+  try {
+    const { upload } = await ada.next('welcome')
+    await mat.next('welcome')
+    const root = `http://localhost:${central.port}`
+    const photo = await fetch(root + '/api/home/files?w=1&h=1', {
+      method: 'POST', headers: { host: FRONT, authorization: `Bearer ${upload}` }, body: PNG_A,
+    })
+    expect(photo.status).toBe(200)
+    const { id } = await photo.json() as { id: string }
+    ada.send({ t: 'profile_save', profile: { profileBanner: id } })
+    expect((await ada.next('profiles')).profiles[0]?.profileBanner).toBe(id)
+    const lookup = async () => {
+      mat.send({ t: 'mutuals', person: 'name:Ada' })
+      return (await mat.next('mutuals')).profileBanner
+    }
+    expect(await lookup()).toBeUndefined()
+    const created = await fetch(root + '/api/places', {
+      method: 'POST',
+      headers: { host: FRONT, authorization: `Bearer ${await pass('ada-id', 'Ada')}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Tokyo Raid', access: 'public', region: 'ap-tokyo' }),
+    })
+    expect(created.status).toBe(200)
+    expect(await created.json()).toMatchObject({ region: 'ap-tokyo' })
+    for (const client of [ada, mat]) {
+      client.send({ t: 'space_join', slug: 'tokyo-raid.ap' })
+      await client.next('spaces', m => m.list.some(s => s.slug === 'tokyo-raid.ap'))
+    }
+    expect(await lookup()).toBe(id)
+    mat.send({ t: 'space_drop', slug: 'tokyo-raid.ap' })
+    expect(await lookup()).toBeUndefined()
+  } finally {
+    ada.close()
+    mat.close()
+    await central.stop()
+    await regional.stop()
   }
 })

@@ -254,7 +254,7 @@ fn friend_content(
         content = content.child(e2ee_card);
     }
 
-    if let Some((mut_friends, mut_servers)) = mutuals {
+    if let Some((mut_friends, mut_servers, _)) = mutuals {
         if !mut_friends.is_empty() {
             let mut mf_sec = div().w_full().flex().flex_col().gap(px(6.)).child(
                 section_head(w.t("Amis en commun", "Mutual friends"), mut_friends.len(), t),

@@ -270,6 +270,7 @@ extension AppModel {
         let friend = PersonBlocks.find(handle, in: friends)
         var facts = PersonFacts(name: member.name, avatar: member.avatar, base: base, color: member.color ?? Self.bannerColor(for: member.name))
         facts.profileBanner = friend?.profileBanner ?? member.profileBanner
+            ?? handle.flatMap { dmMutuals[PersonBlocks.target(handle: $0)]?.profileBanner }
         let said = member.accountHandle ?? member.handle ?? ""
         facts.handle = said.isEmpty ? nil : said
         // A friend's state is the one of their account.

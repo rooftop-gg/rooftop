@@ -106,6 +106,14 @@ try {
     await card.locator('.prof-crop-row button').nth(1).click()
     await frame.press('ArrowRight')
     await shot('4-banner-crop')
+    const uploads = '**/api/home/files?**'
+    let interrupted = false
+    await page.route(uploads, route => { interrupted = true; return route.abort('internetdisconnected') })
+    await card.locator('.prof-crop-apply').click()
+    const warning = page.getByText(/Échec de l.envoi, réessaie|Upload failed, try again/).first()
+    await warning.waitFor()
+    check(`${at}: interrupted upload unlocks the crop`, interrupted && await card.locator('.prof-crop-row button:disabled').count() === 0)
+    await page.unroute(uploads)
     await card.locator('.prof-crop-apply').click()
     const cover = card.locator('.prof-banner .profile-cover')
     await cover.waitFor()
@@ -115,6 +123,7 @@ try {
       await img.decode()
       return img.naturalWidth === 1200 && img.naturalHeight === 400
     }))
+    if (process.env.SHOTS) await warning.waitFor({ state: 'hidden' })
     await shot('5-banner')
     await card.locator('.prof-banner-out').click()
     await cover.waitFor({ state: 'detached' })

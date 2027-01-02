@@ -140,7 +140,7 @@ internal fun personCardOf(ui: RooftopUiState, voice: LiveVoiceState, target: Per
         handle = handle?.takeIf { !official },
         avatar = if (member != null) member.avatar else person?.avatar,
         avatarHome = member == null,
-        profileBanner = if (blocked) null else if (isSelf) ui.myProfile().profileBanner else person?.profileBanner ?: member?.profileBanner,
+        profileBanner = if (blocked) null else if (isSelf) ui.myProfile().profileBanner else person?.profileBanner ?: member?.profileBanner ?: handle?.let { ui.dmMutuals["name:$it"]?.profileBanner },
         color = member?.color ?: person?.color,
         official = official,
         status = status,

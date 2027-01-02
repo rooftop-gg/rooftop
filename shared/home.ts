@@ -619,7 +619,7 @@ export type HomeServer =
   /** All pinned notes in a DM/group conversation. */
   | { t: 'dm_pins'; with: string; notes: Note[] }
   /** Mutual friends and mutual servers shared with `person`. */
-  | { t: 'mutuals'; person: string; friends: MutualFriend[]; servers: MutualServer[] }
+  | { t: 'mutuals'; person: string; profileBanner?: string; friends: MutualFriend[]; servers: MutualServer[] }
   /** `nonce`: the `say` or `report` refused, when it carried one; `wait`: seconds left on `slow_down`; `about`: the kind of request a `bad` answers; `gone`: the note it was for, no longer in that conversation. */
   | { t: 'error'; code: HomeError; nonce?: string; wait?: number; about?: HomeClient['t']; gone?: { with: string; id: number } }
   | { t: 'refused' }

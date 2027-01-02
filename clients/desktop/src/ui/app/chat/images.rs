@@ -139,6 +139,11 @@ impl RooftopApp {
         cx.notify();
     }
 
+    pub(in crate::ui) fn next_banner_pick(&mut self) -> u64 {
+        self.profile_banner_pick = self.profile_banner_pick.wrapping_add(1);
+        self.profile_banner_pick
+    }
+
     pub fn confirm_avatar_crop(&mut self, cx: &mut Context<Self>) {
         let Some((uploading, target)) = self.avatar_crop.as_ref().map(|c| (c.uploading, c.target.clone())) else {
             return;
@@ -165,6 +170,7 @@ impl RooftopApp {
             let Some(crop) = self.avatar_crop.as_ref() else { return };
             let bytes = crop.source_bytes.clone();
             let frame = crop.layout(AvatarCropState::VIEW_SIZE);
+            let pick = if profile { self.next_banner_pick() } else { 0 };
             let http = self.http.clone();
             let tx = self.account_tx();
             let rt = self.rt_handle.clone();
@@ -177,7 +183,7 @@ impl RooftopApp {
                 rt.spawn(async move {
                     let result = http.upload_file(&base, profile, &token, encoded, "banner.png", "image/png", 1200, 400).await;
                     let _ = tx.send(match result {
-                        Ok(file) if profile => AsyncResult::ProfileBannerUploaded(file.id),
+                        Ok(file) if profile => AsyncResult::ProfileBannerUploaded { pick, id: file.id },
                         Ok(file) => AsyncResult::ServerBannerUploaded { server_base: base, file_id: file.id },
                         Err(e) => AsyncResult::Toast(friendly_upload_error(&format!("{e:#}"), w).to_string()),
                     });

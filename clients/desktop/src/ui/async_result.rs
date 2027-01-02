@@ -76,7 +76,7 @@ pub enum AsyncResult {
         hook_id: String,
         file_id: String,
     },
-    ProfileBannerUploaded(String),
+    ProfileBannerUploaded { pick: u64, id: String },
     ServerBannerUploaded {
         server_base: String,
         file_id: String,

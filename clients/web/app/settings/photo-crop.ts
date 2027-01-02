@@ -161,9 +161,9 @@ export function photoCropStep(crop: PhotoCrop, name: string, again: () => void):
         await picture.decode()
         const made = await renderCroppedBlob(picture, r, crop.file.type, true)
         const current = () => friendsProfileState.photoCrop === crop && !!owner && home.me === owner
-        if (!current()) return
-        const sent = await home.upload(made.blob, made.width, made.height)
-        if (!current()) return
+        if (!current()) throw new Error('offline')
+        const sent = await home.upload(made.blob, made.width, made.height, AbortSignal.timeout(45_000))
+        if (!current()) throw new Error('offline')
         if (!home.saveProfile({ profileBanner: sent.id })) throw new Error('offline')
         dropPhotoCrop()
         again()
@@ -180,8 +180,8 @@ export function photoCropStep(crop: PhotoCrop, name: string, again: () => void):
     void makeCrop().catch(() => {
       if (friendsProfileState.photoCrop !== crop) return
       crop.busy = false
-      for (const b of [other, cancel, apply]) b.disabled = false
-      showNoticeToast(badPicture(), 'warn')
+      again()
+      showNoticeToast(crop.banner ? tr('Échec de l’envoi, réessaie.', 'Upload failed, try again.') : badPicture(), 'warn')
     })
   })
   for (const b of [other, cancel, apply]) b.disabled = crop.busy

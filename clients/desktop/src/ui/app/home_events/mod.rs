@@ -193,11 +193,12 @@ impl RooftopApp {
                     self.dm_pins.insert(with, notes);
                 }
                 HomeEvent::Mutuals {
+                    profile_banner,
                     person,
                     friends,
                     servers,
                 } => {
-                    self.dm_mutuals.insert(person, (friends, servers));
+                    self.dm_mutuals.insert(person, (friends, servers, profile_banner));
                 }
                 HomeEvent::Reactions {
                     with,

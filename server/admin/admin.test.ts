@@ -203,6 +203,7 @@ test('hydrates signed emails & createdAt, tracks rotating HMAC IP/subnet fingerp
     address: FRONT,
     listAccounts: () => accounts,
     nameOf: (acc) => accounts.find((a) => a.account === acc)?.name ?? acc,
+    profileBannerOf: account => account === 'acc-alex' ? 'b'.repeat(32) : null,
     serveAvatar: async (id) => id === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       ? new Response(Buffer.from(pngBytes), { status: 200, headers: { 'content-type': 'image/png' } })
       : null,
@@ -263,6 +264,8 @@ test('hydrates signed emails & createdAt, tracks rotating HMAC IP/subnet fingerp
   expect((await syncRes?.json()) as { synced: number }).toMatchObject({ synced: 5 })
 
   // 2. Direct 200 OK avatar response (no 302 redirect blocked by CSP).
+  const inspect = await call('/api/admin/users/acc-alex', { token: alexTok })
+  expect(await inspect?.json()).toMatchObject({ user: { profileBanner: 'b'.repeat(32) } })
   const avaRes = await call('/api/admin/avatar/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', { token: alexTok })
   expect(avaRes?.status).toBe(200)
   expect(avaRes?.headers.get('content-type')).toBe('image/png')
