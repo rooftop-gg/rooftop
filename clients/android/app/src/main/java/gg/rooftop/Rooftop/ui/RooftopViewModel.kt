@@ -3380,6 +3380,24 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun changeRoomBanner(base: String, room: String, png: ByteArray, done: (String?) -> Unit) {
+        val words = serverWordsFor(stringsFor(prefs.language))
+        fun allowed(): Boolean {
+            val space = _ui.value.activeSpace
+            return space.baseUrl == base && space.connected && space.channels.any {
+                it.id == room && it.caps?.edit == true && !it.isAway(space.info)
+            }
+        }
+        val token = _ui.value.activeSpace.uploadToken
+        if (!allowed() || token == null) return done(words.noAnswer)
+        viewModelScope.launch {
+            val sent = http.uploadFile(base, false, token, png, "banner.png", "image/png", BANNER_WIDTH, BANNER_HEIGHT)
+            val file = sent.getOrNull() ?: return@launch done(words.notSent)
+            if (!allowed()) return@launch done(words.noAnswer)
+            changeServer(ServerChange.Banner(room, file.id), done)
+        }
+    }
+
     // --- Messaging (Channels & DMs) & Persistent Optimistic Outbox ---
 
     /** False, and nothing leaves, when it is too long: the composer keeps the words. The same for the three below. */

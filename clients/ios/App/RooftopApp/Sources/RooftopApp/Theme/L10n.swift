@@ -1206,6 +1206,18 @@ public struct L10n: Sendable {
     public var deleteAccount: String {
         pick(fr: "Supprimer mon compte", en: "Delete account", es: "Eliminar cuenta", de: "Konto löschen", pt: "Excluir conta", ja: "アカウントを削除", zh: "删除账号", zhTw: "刪除帳號", ar: "حذف الحساب")
     }
+    public var roomBannerTitle: String {
+        pick(fr: "Bannière du salon", en: "Room banner", es: "Banner de la sala", de: "Raumbanner", pt: "Banner da sala", ja: "ルームバナー", zh: "房间横幅", zhTw: "房間橫幅", ar: "لافتة الغرفة")
+    }
+
+    public var bannerDesktop: String {
+        pick(fr: "Ordinateur", en: "Desktop", es: "Ordenador", de: "Computer", pt: "Computador", ja: "パソコン", zh: "电脑", zhTw: "電腦", ar: "الكمبيوتر")
+    }
+
+    public var bannerMobile: String {
+        pick(fr: "Mobile", en: "Mobile", es: "Móvil", de: "Mobilgerät", pt: "Celular", ja: "モバイル", zh: "手机", zhTw: "手機", ar: "الهاتف")
+    }
+
     public var cancel: String {
         pick(fr: "Annuler", en: "Cancel", es: "Cancelar", de: "Abbrechen", pt: "Cancelar", ja: "キャンセル", zh: "取消", zhTw: "取消", ar: "إلغاء")
     }

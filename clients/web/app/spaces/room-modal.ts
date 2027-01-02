@@ -1,5 +1,6 @@
 /** A room's settings window. */
-import { prepare, square } from '../../runtime/pictures'
+import { textButton } from '../../buttons'
+import { prepare, roomBanner, square } from '../../runtime/pictures'
 import type { SpaceRef } from '../../../../shared/space-folders'
 import type { Channel, FileRef } from '../../../../shared/protocol'
 import { icon } from '../../icons'
@@ -63,6 +64,17 @@ export function removeRoomPicture(roomId: string): void {
   showNoticeToast(t.roomImageRemoved, 'info')
 }
 
+// Keep the preview in the settings page across live room updates.
+let bannerPreview: { node: HTMLElement; url: string; valid: () => boolean } | undefined
+let bannerGeneration = 0
+function discardBanner(): void {
+  bannerGeneration++
+  if (!bannerPreview) return
+  bannerPreview.node.remove()
+  URL.revokeObjectURL(bannerPreview.url)
+  bannerPreview = undefined
+}
+
 export function changeRoomBanner(roomId: string): void {
   const room = rooms().find((r) => r.id === roomId)
   if (!room || !channelCaps(room).edit || isAfk(room)) return
@@ -72,25 +84,48 @@ export function changeRoomBanner(roomId: string): void {
     const cur = rooms().find((r) => r.id === roomId)
     return Boolean(cur && channelCaps(cur).edit && !isAfk(cur))
   }
+  discardBanner()
+  const generation = bannerGeneration
+  const valid = (): boolean => generation === bannerGeneration && joiningState.roomModalId === roomId && canStillEdit()
   pickPicture(async (file) => {
-    const made = await prepare(file).catch(() => null)
-    if (made) URL.revokeObjectURL(made.url)
-    if (!made) { showNoticeToast(t.badPicture, 'warn'); return }
-    if (!canStillEdit()) return
-    const sent = await sendPicture(made.blob, made.width, made.height)
-    if (!sent) return
-    if (!canStillEdit()) {
-      showNoticeToast(tr("Impossible d'appliquer la bannière sur ce salon.", 'Could not apply banner to this room.'), 'warn')
-      return
+    const blob = await roomBanner(file).catch(() => null)
+    if (!valid()) return
+    if (!blob) { showNoticeToast(t.badPicture, 'warn'); return }
+    const url = URL.createObjectURL(blob)
+    const preview = make('div', 'room-banner-preview')
+    bannerPreview = { node: preview, url, valid }
+    for (const label of [tr('Ordinateur', 'Desktop'), tr('Mobile', 'Mobile')]) {
+      const row = make('figure')
+      const image = make('img')
+      image.alt = ''
+      image.src = url
+      row.append(make('figcaption', '', label), image)
+      preview.append(row)
     }
-    net.send({ t: 'roomcfg', channel: roomId, banner: sent.id })
-    showNoticeToast(tr('Bannière du salon mise à jour', 'Room banner updated'), 'info')
+    const foot = make('div', 'small-foot')
+    const cancel = textButton('b b-soft', t.cancel, discardBanner)
+    foot.append(cancel, textButton('b b-main', tr('Appliquer', 'Apply'), async () => {
+      if (!valid()) return
+      discardBanner()
+      const sent = await sendPicture(blob, 1600, 200)
+      if (!sent) return
+      if (!canStillEdit()) {
+        showNoticeToast(tr("Impossible d'appliquer la bannière sur ce salon.", 'Could not apply banner to this room.'), 'warn')
+        return
+      }
+      net.send({ t: 'roomcfg', channel: roomId, banner: sent.id })
+      showNoticeToast(tr('Bannière du salon mise à jour', 'Room banner updated'), 'info')
+    }))
+    preview.append(foot)
+    renderRoomModal()
+    cancel.focus()
   })
 }
 
 export function removeRoomBanner(roomId: string): void {
   const room = rooms().find((r) => r.id === roomId)
   if (!room || !channelCaps(room).edit || isAfk(room) || !room.banner) return
+  discardBanner()
   net.send({ t: 'roomcfg', channel: roomId, banner: null })
   showNoticeToast(tr('Bannière du salon retirée', 'Room banner removed'), 'info')
 }
@@ -132,6 +167,7 @@ export function removeWebhookAvatar(roomId: string, hookId: string): void {
 
 /** Opens a room's settings, all on one page; `at` brings one part of it into view. */
 export function openRoomModal(roomId: string, at?: 'moderation'): void {
+  discardBanner()
   joiningState.roomModalId = roomId
   joiningState.roomArmed = null
   joiningState.roomUnfolded.clear()
@@ -151,6 +187,7 @@ export function openRoomModal(roomId: string, at?: 'moderation'): void {
 }
 
 export function closeRoomModal(): void {
+  discardBanner()
   joiningState.roomModalId = null
   joiningState.roomArmed = null
   joiningState.roomUnfolded.clear()
@@ -189,6 +226,10 @@ export function renderRoomModal(): void {
 
   const body = make('div', 'rm-body')
   body.append(...roomSettingsParts(room, renderRoomModal))
+  if (bannerPreview) {
+    if (bannerPreview.valid()) body.querySelector('.rm-look')?.after(bannerPreview.node)
+    else discardBanner()
+  }
   card.append(head, body)
 
   // The server's news redraws the page: what is being typed and how far one has read stay as they are.

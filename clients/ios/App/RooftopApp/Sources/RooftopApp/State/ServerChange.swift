@@ -92,6 +92,7 @@ enum ServerChange: Equatable {
     case delete
     case renameRoom(id: String, name: String)
     case topic(id: String, String)
+    case roomBanner(id: String, String?)
     case roomWho(id: String, RoomWho)
     /// One box of a role, or of the guests.
     case roomBox(id: String, line: String, RoomBox, on: Bool)
@@ -105,7 +106,7 @@ enum ServerChange: Equatable {
     /// The room it is about, if it is not about the whole server.
     var room: String? {
         switch self {
-        case .renameRoom(let id, _), .topic(let id, _), .roomWho(let id, _), .roomBox(let id, _, _, _), .roomKey(let id, _, _),
+        case .renameRoom(let id, _), .topic(let id, _), .roomBanner(let id, _), .roomWho(let id, _), .roomBox(let id, _, _, _), .roomKey(let id, _, _),
              .newRoomLink(let id, _), .unbanFromRoom(let id, _), .deleteRoom(let id): return id
         default: return nil
         }
@@ -134,6 +135,7 @@ enum ServerChange: Equatable {
         case .unban(let member): return ["t": "moderate", "op": "unban", "member": member]
         case .delete: return ["t": "server", "remove": true]
         case .renameRoom(let id, let name): return ["t": "channel", "op": "rename", "id": id, "name": name]
+        case .roomBanner(let id, let file): return ["t": "roomcfg", "channel": id, "banner": file ?? NSNull()]
         case .topic(let id, let topic): return ["t": "topic", "channel": id, "topic": topic]
         case .roomWho(let id, let who): return ["t": "role", "op": "access", "channel": id, "who": who.rawValue]
         case .roomBox(let id, let line, let box, let on): return ["t": "role", "op": "cell", "channel": id, "targetId": line, "perm": box.rawValue, "on": on]
@@ -165,6 +167,7 @@ enum ServerChange: Equatable {
         case .unban(let member): return now.members.contains { $0.id == member && $0.banned != true }
         case .delete: return false
         case .renameRoom(_, let name): return room?.name == name
+        case .roomBanner(_, let file): return room.map { $0.banner == file } ?? false
         case .topic(_, let topic): return room.map { ($0.topic ?? "") == topic } ?? false
         case .roomWho(_, let who): return room?.who == who
         case .roomBox(_, let line, let box, let on): return room.map { RoomAccess(room: $0, roles: now.roles, me: nil).holds(line, box) == on } ?? false
@@ -223,18 +226,22 @@ extension ServerInfo {
     var isPrivate: Bool { access.map { $0.lowercased() == "private" } ?? (invitation == true) }
 }
 
-/// The middle of a picture, as a square, drawn anew: nothing of the original file goes with it.
+/// The middle of a picture, as a square or a banner, drawn anew: nothing of the original file goes with it.
 enum ServerLogo {
     static let side: CGFloat = 512
 
     static func square(_ data: Data) -> Data? {
+        centered(data, width: side, height: side)
+    }
+
+    static func centered(_ data: Data, width: CGFloat, height: CGFloat) -> Data? {
         guard let photo = UIImage(data: data), photo.size.width > 0, photo.size.height > 0 else { return nil }
-        let scale = side / min(photo.size.width, photo.size.height)
+        let scale = max(width / photo.size.width, height / photo.size.height)
         let size = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
-            photo.draw(in: CGRect(origin: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2), size: size))
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).pngData { _ in
+            photo.draw(in: CGRect(origin: CGPoint(x: (width - size.width) / 2, y: (height - size.height) / 2), size: size))
         }
     }
 }
@@ -317,6 +324,22 @@ extension AppModel {
             api.reportError(whereTag: "server_settings", error: error, context: "logo_upload_failed")
             return notSent
         }
+    }
+
+    func changeRoomBanner(_ png: Data, roomID: String, base: String) async -> String? {
+        func allowed() -> Bool {
+            base == activeServerURL && channels.contains {
+                $0.id == roomID && $0.caps?.edit == true && !$0.isAway(serverInfo)
+            }
+        }
+        let failed = l10n.t("Impossible d'envoyer cette image.", "Could not send this image.")
+        guard allowed(), let token = serverUploadToken else { return failed }
+        do {
+            let file = try await api.uploadFile(baseURL: base, isHome: false, uploadToken: token,
+                data: png, filename: "banner.png", mimeType: "image/png", width: 1600, height: 200)
+            guard allowed() else { return failed }
+            return await changeServer(.roomBanner(id: roomID, file.id))
+        } catch { return failed }
     }
 
     func serverToldAnew() {

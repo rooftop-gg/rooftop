@@ -25,13 +25,18 @@ internal fun uprightOf(orientation: Int): Pair<Float, Boolean> = when (orientati
 }
 
 /** The middle of a picture, as a square of [LOGO_SIDE], drawn anew: nothing of the original file goes with it. */
-internal fun squareLogo(resolver: ContentResolver, uri: Uri): ByteArray? = runCatching {
+internal fun squareLogo(resolver: ContentResolver, uri: Uri): ByteArray? = centeredPicture(resolver, uri, LOGO_SIDE, LOGO_SIDE)
+
+internal const val BANNER_WIDTH = 1600
+internal const val BANNER_HEIGHT = 200
+
+internal fun centeredPicture(resolver: ContentResolver, uri: Uri, width: Int, height: Int): ByteArray? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     val short = minOf(bounds.outWidth, bounds.outHeight)
     if (short <= 0) return null
     var sample = 1
-    while (short / (sample * 2) >= LOGO_SIDE) sample *= 2
+    while (short / (sample * 2) >= width || maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
     val photo = resolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
     } ?: return null
@@ -39,14 +44,16 @@ internal fun squareLogo(resolver: ContentResolver, uri: Uri): ByteArray? = runCa
         resolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }
     }.getOrNull() ?: 0
     val (turn, mirror) = uprightOf(orientation)
-    val square = Bitmap.createBitmap(LOGO_SIDE, LOGO_SIDE, Bitmap.Config.ARGB_8888)
-    val scale = LOGO_SIDE.toFloat() / minOf(photo.width, photo.height)
+    val square = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val sideways = turn == 90f || turn == 270f
+    val scale = maxOf(width.toFloat() / (if (sideways) photo.height else photo.width),
+        height.toFloat() / (if (sideways) photo.width else photo.height))
     val place = Matrix().apply {
         postTranslate(-photo.width / 2f, -photo.height / 2f)
         postScale(scale, scale)
         postRotate(turn)
         if (mirror) postScale(-1f, 1f)
-        postTranslate(LOGO_SIDE / 2f, LOGO_SIDE / 2f)
+        postTranslate(width / 2f, height / 2f)
     }
     Canvas(square).drawBitmap(photo, place, Paint(Paint.FILTER_BITMAP_FLAG))
     photo.recycle()

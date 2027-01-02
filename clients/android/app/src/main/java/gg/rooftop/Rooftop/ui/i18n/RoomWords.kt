@@ -3,6 +3,9 @@ package gg.rooftop.Rooftop.ui.i18n
 /** The words of the « Room settings » page, the same as on the web, the desktop and the iPhone. */
 data class RoomWords(
     val title: String,
+    val banner: String,
+    val desktop: String,
+    val mobile: String,
     val room: String,
     val topic: String,
     val noTopic: String,
@@ -54,6 +57,7 @@ data class RoomWords(
 
 private val FrRoom = RoomWords(
     title = "Réglages du salon",
+    banner = "Bannière du salon", desktop = "Ordinateur", mobile = "Mobile",
     room = "Salon",
     topic = "Sujet",
     noTopic = "Aucun",
@@ -104,6 +108,7 @@ private val FrRoom = RoomWords(
 
 private val EnRoom = RoomWords(
     title = "Room settings",
+    banner = "Room banner", desktop = "Desktop", mobile = "Mobile",
     room = "Room",
     topic = "Topic",
     noTopic = "None",
@@ -154,6 +159,7 @@ private val EnRoom = RoomWords(
 
 private val EsRoom = RoomWords(
     title = "Ajustes de la sala",
+    banner = "Banner de la sala", desktop = "Ordenador", mobile = "Móvil",
     room = "Sala",
     topic = "Tema",
     noTopic = "Ninguno",
@@ -204,6 +210,7 @@ private val EsRoom = RoomWords(
 
 private val Es419Room = RoomWords(
     title = "Configuración de la sala",
+    banner = "Banner de la sala", desktop = "Computadora", mobile = "Celular",
     room = "Sala",
     topic = "Tema",
     noTopic = "Ninguno",
@@ -254,6 +261,7 @@ private val Es419Room = RoomWords(
 
 private val PtBrRoom = RoomWords(
     title = "Configurações da sala",
+    banner = "Banner da sala", desktop = "Computador", mobile = "Celular",
     room = "Sala",
     topic = "Assunto",
     noTopic = "Nenhum",
@@ -304,6 +312,7 @@ private val PtBrRoom = RoomWords(
 
 private val PtPtRoom = RoomWords(
     title = "Definições da sala",
+    banner = "Faixa da sala", desktop = "Computador", mobile = "Telemóvel",
     room = "Sala",
     topic = "Assunto",
     noTopic = "Nenhum",
@@ -354,6 +363,7 @@ private val PtPtRoom = RoomWords(
 
 private val DeRoom = RoomWords(
     title = "Raumeinstellungen",
+    banner = "Raumbanner", desktop = "Computer", mobile = "Mobilgerät",
     room = "Raum",
     topic = "Thema",
     noTopic = "Keiner",
@@ -404,6 +414,7 @@ private val DeRoom = RoomWords(
 
 private val JaRoom = RoomWords(
     title = "ルーム設定",
+    banner = "ルームバナー", desktop = "パソコン", mobile = "モバイル",
     room = "ルーム",
     topic = "トピック",
     noTopic = "なし",
@@ -454,6 +465,7 @@ private val JaRoom = RoomWords(
 
 private val ZhCnRoom = RoomWords(
     title = "房间设置",
+    banner = "房间横幅", desktop = "电脑", mobile = "手机",
     room = "房间",
     topic = "主题",
     noTopic = "无",
@@ -504,6 +516,7 @@ private val ZhCnRoom = RoomWords(
 
 private val ZhTwRoom = RoomWords(
     title = "頻道設定",
+    banner = "房間橫幅", desktop = "電腦", mobile = "手機",
     room = "頻道",
     topic = "主題",
     noTopic = "無",
@@ -554,6 +567,7 @@ private val ZhTwRoom = RoomWords(
 
 private val ArRoom = RoomWords(
     title = "إعدادات الغرفة",
+    banner = "لافتة الغرفة", desktop = "الكمبيوتر", mobile = "الهاتف",
     room = "الغرفة",
     topic = "الموضوع",
     noTopic = "بلا",

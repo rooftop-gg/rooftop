@@ -228,6 +228,14 @@ sealed interface ServerChange {
         override fun madeIn(now: ServerShown) = roomIn(now)?.name == name
     }
 
+    data class Banner(override val room: String, val file: String?) : OfRoom {
+        override val message get() = message("roomcfg") {
+            put("channel", room)
+            put("banner", file?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        override fun madeIn(now: ServerShown) = roomIn(now)?.let { it.banner == file } == true
+    }
+
     data class Topic(override val room: String, val topic: String) : OfRoom {
         override val message get() = message("topic") {
             put("channel", room)

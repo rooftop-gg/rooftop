@@ -1717,6 +1717,8 @@ fn a_cut_out_picture_has_no_dark_edge_wherever_it_is_made_smaller_or_larger() {
         ("small avatar sent", worst_from_orange(&avatar(200))),
         ("banner sent", worst_from_orange(&banner(3000, 1000))),
         ("small banner sent", worst_from_orange(&banner(600, 200))),
+        ("room banner sent", worst_from_orange(&saved(&encode_room_banner(&cut_out(3200, 400)).unwrap()))),
+        ("small room banner sent", worst_from_orange(&saved(&encode_room_banner(&cut_out(800, 100)).unwrap()))),
         ("picture sent", worst_from_orange(&saved(&upload.0))),
     ];
     println!("{worst:?}");

@@ -320,11 +320,10 @@ public struct ChatView: View {
                 if let voiceSession = app.voice.session {
                     inlineVoiceReturnBar(voiceSession)
                 }
-                if let roomBannerURL {
+                if let roomBannerURL, showRoomBanner {
                     palette.surfaceElevated
+                        .aspectRatio(8, contentMode: .fit)
                         .overlay { CachedAsyncImage(url: roomBannerURL, maxPixelSize: 1280) { $0.resizable().scaledToFill() } placeholder: { Color.clear } }
-                        .frame(height: showRoomBanner ? 56 : 0)
-                        .opacity(showRoomBanner ? 1 : 0)
                         .clipped()
                         .animation(.easeOut(duration: 0.2), value: showRoomBanner)
                         .accessibilityHidden(true)

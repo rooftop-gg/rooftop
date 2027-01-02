@@ -275,5 +275,25 @@ export async function square(file: Blob, framed?: { x: number; y: number; side: 
   }
 }
 
+/** Render once so both previews and the upload use exactly the same pixels. */
+export async function roomBanner(file: Blob): Promise<Blob> {
+  const { source, width, height, close } = await decodeImage(file)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 200
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('canvas unavailable')
+    const w = Math.min(width, height * 8)
+    const h = Math.min(height, width / 8)
+    context.drawImage(source, (width - w) / 2, (height - h) / 2, w, h, 0, 0, 1600, 200)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('banner encoding failed')), 'image/png')
+    })
+  } finally {
+    close()
+  }
+}
+
 /** Every file in what was pasted or dropped (images, PDFs, documents). */
 export const filesIn = (data: DataTransfer | null): File[] => [...(data?.files ?? [])]

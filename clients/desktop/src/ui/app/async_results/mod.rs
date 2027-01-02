@@ -285,6 +285,11 @@ impl RooftopApp {
                         self.push_toast(done);
                     }
                 }
+                AsyncResult::RoomBannerPicked(draft) => {
+                    if self.accepts_room_banner(&draft) {
+                        self.room_banner_draft = Some(draft);
+                    }
+                }
                 AsyncResult::RoomBannerUploaded {
                     server_base,
                     channel_id,
@@ -294,7 +299,7 @@ impl RooftopApp {
                     let valid = self.active_server_url == server_base
                         && self.channels.iter().any(|c| {
                             c.id == channel_id
-                                && self.can_manage_room(c)
+                                && self.may_edit_room(c)
                                 && !self.is_afk_channel(c)
                         });
                     if !valid {

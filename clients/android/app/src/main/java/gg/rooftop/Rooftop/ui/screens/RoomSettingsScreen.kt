@@ -59,6 +59,7 @@ import gg.rooftop.Rooftop.core.model.RoomNotify
 import gg.rooftop.Rooftop.core.model.RoomWho
 import gg.rooftop.Rooftop.core.model.SERVER_NAME_MAX
 import gg.rooftop.Rooftop.core.model.ServerChange
+import gg.rooftop.Rooftop.core.model.isAway
 import gg.rooftop.Rooftop.core.model.buildServerInviteUrl
 import gg.rooftop.Rooftop.core.model.cutUntil
 import gg.rooftop.Rooftop.core.model.isCustomSpaceSlug
@@ -83,6 +84,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun RoomSettingsScreen(
+    onBanner: (String, String, ByteArray, (String?) -> Unit) -> Unit,
     roomId: String,
     ui: RooftopUiState,
     strings: UiStrings,
@@ -148,6 +150,23 @@ fun RoomSettingsScreen(
                         }
                     }
                 })
+            }
+
+            if (rights.topic && !room.isAway(space.info) && opened == space.baseUrl) {
+                androidx.compose.runtime.key(opened, room.id) {
+                    Part(words.banner) {
+                        RoomBannerPicker(strings, busy, onSay) { bytes ->
+                            busy = true
+                            onBanner(opened, room.id, bytes) { why ->
+                                busy = false
+                                if (why != null) onSay(why)
+                            }
+                        }
+                        if (!room.banner.isNullOrBlank()) {
+                            Act(server.remove, !busy) { ask(ServerChange.Banner(room.id, null)) }
+                        }
+                    }
+                }
             }
 
             Part(words.notifications) {

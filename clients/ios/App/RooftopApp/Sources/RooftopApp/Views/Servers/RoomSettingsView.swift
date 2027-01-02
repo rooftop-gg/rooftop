@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -12,6 +13,8 @@ struct RoomSettingsView: View {
     /// The conversation it was opened from goes with the room.
     var onDeleted: () -> Void = {}
 
+    @State private var picture: PhotosPickerItem?
+    @State private var preview: Data?
     @State private var opened: String?
     @State private var writing: Writing?
     @State private var busy = false
@@ -26,6 +29,9 @@ struct RoomSettingsView: View {
             if let room {
                 let rights = RoomRights(room: room, info: app.serverInfo)
                 if rights.rename || rights.topic { general(room, rights) }
+                if rights.topic && !room.isAway(app.serverInfo) && !gone {
+                    banner(room)
+                }
                 notifications
                 if rights.link { link(room) }
                 if rights.access {
@@ -74,6 +80,48 @@ struct RoomSettingsView: View {
     }
 
     // MARK: - Parts
+
+    private func banner(_ room: Channel) -> some View {
+        Section(app.l10n.roomBannerTitle) {
+            PhotosPicker(selection: $picture, matching: .images) {
+                Label(app.l10n.t("Changer", "Change"), systemImage: "photo")
+            }
+            .task(id: picture) {
+                guard let picture else { return }
+                preview = nil
+                let data = try? await picture.loadTransferable(type: Data.self)
+                let png = await Task.detached {
+                    data.flatMap { ServerLogo.centered($0, width: 1600, height: 200) }
+                }.value
+                guard !Task.isCancelled, !gone else { return }
+                self.picture = nil
+                preview = png
+                if png == nil { app.showToast(app.l10n.t("Impossible de lire cette image", "Could not read this image")) }
+            }
+            if let preview, let image = UIImage(data: preview) {
+                VStack(spacing: 8) {
+                    Text(app.l10n.bannerDesktop)
+                    Image(uiImage: image).resizable().aspectRatio(8, contentMode: .fit)
+                    Text(app.l10n.bannerMobile)
+                    Image(uiImage: image).resizable().aspectRatio(8, contentMode: .fit).frame(maxWidth: 180)
+                    Text("1600 × 200 · 8:1")
+                }.font(.ui(.caption)).frame(maxWidth: .infinity)
+                Button(app.l10n.cancel) { self.preview = nil }
+                Button(app.l10n.save) {
+                    guard !busy, let opened, opened == app.activeServerURL else { return }
+                    busy = true
+                    Task {
+                        if let why = await app.changeRoomBanner(preview, roomID: roomID, base: opened) {
+                            app.showToast(why)
+                        } else { self.preview = nil }
+                        busy = false
+                    }
+                }
+            } else if room.banner != nil {
+                Button(app.l10n.t("Retirer", "Remove"), role: .destructive) { ask(.roomBanner(id: roomID, nil)) }
+            }
+        }.disabled(busy)
+    }
 
     private func general(_ room: Channel, _ rights: RoomRights) -> some View {
         Section(app.l10n.t("Salon", "Room")) {

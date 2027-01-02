@@ -332,14 +332,15 @@ pub(super) fn render_room_head(app: &mut RooftopApp, rc: &RoomCtx, cx: &mut Cont
 }
 
 /// A room's banner, a strip across the top of its stage or of its text.
-/// Reserves the exact 88 px strip height even while the banner image is downloading so the
+/// Reserves the same 8:1 strip up to 88 px even while the banner image is downloading so the
 /// chat viewport below never shifts when the image arrives.
 pub(super) fn room_banner_strip(id: &'static str, im: Option<Arc<RenderImage>>, t: ThemeTokens) -> AnyElement {
     div()
         .id(id)
         .flex_shrink_0()
         .w_full()
-        .h(px(88.))
+        .aspect_ratio(8.)
+        .max_h(px(88.))
         .overflow_hidden()
         .border_b_1()
         .border_color(t.hairline())

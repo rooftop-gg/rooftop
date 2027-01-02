@@ -135,7 +135,7 @@ pub(super) fn render_identity(
         look = look.child(
             soft_btn("rs-banner-set", t)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.upload_room_banner(set.clone());
+                    this.pick_room_banner(set.clone());
                     cx.notify();
                 }))
                 .child(mark)
@@ -177,6 +177,23 @@ pub(super) fn render_identity(
         look = look.child(tints);
     }
     sec = sec.child(look);
+    if let Some(draft) = app.room_banner_draft.as_ref().filter(|d| app.accepts_room_banner(d)) {
+        for (label, width) in [(w.t("Ordinateur", "Desktop"), 1.), (w.t("Mobile", "Mobile"), 0.55)] {
+            sec = sec.child(div().text_sm().child(label)).child(
+                div().w(gpui::relative(width)).aspect_ratio(8.).flex_shrink_0().overflow_hidden()
+                    .child(gpui::img(draft.preview.clone()).size_full().object_fit(gpui::ObjectFit::Cover))
+            );
+        }
+        sec = sec.child(div().flex().gap(px(8.))
+            .child(soft_btn("rs-banner-cancel", t).on_click(cx.listener(|this, _, _, cx| {
+                this.clear_room_banner_preview();
+                cx.notify();
+            })).child(w.t("Annuler", "Cancel")))
+            .child(soft_btn("rs-banner-apply", t).on_click(cx.listener(|this, _, _, cx| {
+                this.apply_room_banner();
+                cx.notify();
+            })).child(w.t("Appliquer", "Apply"))));
+    }
 
     let legacy = if caps.edit && !afk { legacy_modes(ch) } else { Vec::new() };
     if !legacy.is_empty() {
