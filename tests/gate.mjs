@@ -1,12 +1,18 @@
 // An update of the server, with the doorkeeper in front: nobody is cut, nobody is seen leaving, and what is done meanwhile arrives.
 // `--without` runs it with no doorkeeper, to see it fail.
+import { createServer } from 'node:http'
 import { startRooftop, until, wait } from './harness.mjs'
 import { allHear, caller, checks, enter, longestSilence } from './calls.mjs'
 
 const { check, finish } = checks()
 // People have been there for hours when an update comes: the pass they came in by ran out long ago.
 const PASS_SECONDS = 15
-const r = await startRooftop({ apart: true, passSeconds: PASS_SECONDS, gate: !process.argv.includes('--without') })
+// What whoever runs the server would be told.
+const told = []
+const channel = createServer((request, response) => { let body = ''; request.on('data', (part) => { body += part }); request.on('end', () => { try { told.push(JSON.parse(body).title) } catch {} response.end('ok') }) })
+await new Promise((done) => channel.listen(0, '127.0.0.1', done))
+const outages = () => told.filter((title) => title?.endsWith('outage'))
+const r = await startRooftop({ serverEnv: { ZENHOOK_ERRORS_URL: `http://127.0.0.1:${channel.address().port}/` }, apart: true, passSeconds: PASS_SECONDS, gate: !process.argv.includes('--without') })
 try {
   const [ana, bob, cleo] = [await caller(r, 'Ana'), await caller(r, 'Bob'), await caller(r, 'Cleo')]
   const all = [ana, bob, cleo]
@@ -65,6 +71,9 @@ try {
   const health = await (await fetch(`http://127.0.0.1:${r.gatePort}/gate/health`)).json()
   check('every line was held, none was dropped', health.dropped === 0 && health.waiting === 0 && health.resumed >= 18, JSON.stringify(health))
   }
+  check('nobody is told of an update that cut no one', outages().length === 0, outages().join('; '))
+  await r.restartServer({ down: 500, signal: 'SIGKILL' })
+  check('a server that dies is said', await until(async () => outages().join() === 'Rooftop · Server outage', 10_000), outages().join('; '))
   for (const one of all) check(`no page error for ${one.name}`, one.errors.length === 0, one.errors.join('; '))
-} catch (error) { check('ran to the end', false, String(error?.stack ?? error)) } finally { await r.close() }
+} catch (error) { check('ran to the end', false, String(error?.stack ?? error)) } finally { await r.close(); channel.close() }
 finish()

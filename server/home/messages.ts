@@ -1,3 +1,4 @@
+import { messageRefused } from '../host/cut-watch'
 import { join } from 'node:path'
 import type { ServerWebSocket } from 'bun'
 import { isDeskState } from '../../shared/desk'
@@ -32,7 +33,7 @@ export const messagesOf = (home: Home) => {
       const now = performance.now()
       session.tokens = Math.min(60, session.tokens + (now - session.stamp) / 1000 * 10)
       session.stamp = now
-      if (session.tokens < 1) return tell(ws, { t: 'error', code: 'slow' })
+      if (session.tokens < 1) { messageRefused(session.account); return tell(ws, { t: 'error', code: 'slow' }) }
       session.tokens -= 1
       if (message.t === 'ping') { tell(ws, { t: 'pong' }); return }
       if (message.t === 'hello') { if (!session.account) void home.door.hello(ws, message.pass, message.device, message.silent === true); else void home.door.refreshHello(ws, message.pass); return }

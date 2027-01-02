@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun'
 import { readPass } from '../../shared/account'
+import { deviceIn } from '../host/cut-watch'
 import { readHeldPass } from '../gate/held-pass'
 import { platformOf, platformFromUA } from '../counts/usage-metrics'
 import { isPresenceStatus, SUPPORT_BOT_ID, type DeviceHint, type Person } from '../../shared/home'
@@ -56,6 +57,7 @@ export const openDoor = (home: Home) => {
     ws.data.account = account
     ws.data.sid = claim.sid ?? crypto.randomUUID().replaceAll('-', '').slice(0, 16)
     ws.data.silent = Boolean(silent)
+    if (!ws.data.silent) deviceIn({ account, sid: ws.data.sid, ip: ws.data.ip, kind: deviceHint?.kind })
     const prevClient = home.devices.clientOf(account)
     ws.data.device = home.devices.cleanDeviceHint(deviceHint, now, ws.data.ua)
     ws.data.metricPlatform = deviceHint?.kind ? platformOf(deviceHint.kind) : platformFromUA(ws.data.ua ?? '')
