@@ -11,6 +11,17 @@ struct PendingFeedback: Codable, Equatable, Sendable {
     let size: String
     let diagnostics: String
 
+    static func retrySeconds(_ attempt: Int) -> UInt64 {
+        min(3600, 60 << max(0, min(6, attempt)))
+    }
+
+    static func pass(_ value: String?) throws -> String {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw URLError(.userAuthenticationRequired)
+        }
+        return value
+    }
+
     static func retry(_ error: Error) -> Bool {
         if let api = error as? RooftopAPIError {
             switch api {
@@ -39,8 +50,8 @@ actor FeedbackQueue {
         return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .creationDateKey])
             .filter { $0.pathExtension == "queued" }
             .sorted { a, b in
-                let first = try a.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
-                let second = try b.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
+                let first = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+                let second = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
                 return first < second
             }
     }
@@ -66,8 +77,15 @@ actor FeedbackQueue {
     func next(owner: String) throws -> PendingFeedback? {
         guard !owner.isEmpty else { return nil }
         for file in try files() {
-            let item = try JSONDecoder().decode(PendingFeedback.self, from: Data(contentsOf: file))
-            if item.owner == owner && item.id == file.deletingPathExtension().lastPathComponent { return item }
+            // Protected files may be temporarily unavailable while the device is locked.
+            guard let data = try? Data(contentsOf: file) else { continue }
+            guard let item = try? JSONDecoder().decode(PendingFeedback.self, from: data),
+                  !item.owner.isEmpty, UUID(uuidString: item.id) != nil,
+                  item.id == file.deletingPathExtension().lastPathComponent else {
+                try? FileManager.default.moveItem(at: file, to: file.deletingPathExtension().appendingPathExtension("invalid"))
+                continue
+            }
+            if item.owner == owner { return item }
         }
         return nil
     }

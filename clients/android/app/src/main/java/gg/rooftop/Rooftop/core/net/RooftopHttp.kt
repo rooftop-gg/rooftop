@@ -54,6 +54,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
 import java.io.File
+import gg.rooftop.Rooftop.core.storage.feedbackPass
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
@@ -1346,7 +1347,7 @@ class RooftopHttp(
         lang: String = prefs.language,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val pass = getPass(frontAudience(), lang)
+            val pass = feedbackPass(getPass(frontAudience(), lang))
             val payload = buildJsonObject {
                 put("id", id)
                 put("text", text.trim())
@@ -1366,7 +1367,7 @@ class RooftopHttp(
             }.toString()
             val req = Request.Builder()
                 .url("$frontUrl/api/feedback")
-                .apply { pass?.let { header("Authorization", "Bearer $it") } }
+                .header("Authorization", "Bearer $pass")
                 .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
             transferClient.newCall(req).execute().use { res ->

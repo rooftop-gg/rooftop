@@ -21,6 +21,12 @@ internal fun retryFeedback(error: Throwable): Boolean {
     return code == 408 || code == 429 || code in 500..599
 }
 
+internal fun feedbackRetryMs(attempt: Int): Long =
+    (60_000L shl attempt.coerceIn(0, 6)).coerceAtMost(3_600_000L)
+
+internal fun feedbackPass(pass: String?): String =
+    pass?.takeIf { it.isNotBlank() } ?: throw IOException("feedback_pass_unavailable")
+
 /** One sealed file per report. Refuse overflow instead of silently evicting an older submission. */
 internal class FeedbackQueue(
     private val dir: File,
@@ -53,8 +59,19 @@ internal class FeedbackQueue(
     @Synchronized fun next(owner: String): PendingFeedback? {
         if (owner.isBlank()) return null
         for (file in files()) {
-            val item = Json.decodeFromString<PendingFeedback>(cipher.open(file.readBytes()).decodeToString())
-            if (item.owner == owner && item.id == file.nameWithoutExtension) return item
+            val item = try {
+                Json.decodeFromString<PendingFeedback>(cipher.open(file.readBytes()).decodeToString())
+            } catch (_: IOException) {
+                // Storage may be temporarily inaccessible. Try it again on a later pass.
+                continue
+            } catch (_: Exception) {
+                null
+            }
+            if (item == null || item.id != file.nameWithoutExtension || item.owner.isBlank()) {
+                file.renameTo(File(dir, "${file.nameWithoutExtension}.invalid"))
+                continue
+            }
+            if (item.owner == owner) return item
         }
         return null
     }

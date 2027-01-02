@@ -38,6 +38,26 @@ class FeedbackQueueTest {
         assertNull(queue.next("a"))
     }
 
+    @Test fun damagedReportDoesNotBlockLaterReports() {
+        val queue = FeedbackQueue(folder.root, cipher)
+        val damaged = folder.newFile("${UUID.randomUUID()}.queued")
+        damaged.writeText("not sealed")
+        damaged.setLastModified(1L)
+        val next = report()
+        queue.save(next)
+        assertEquals(next, queue.next("a"))
+        assertFalse(damaged.exists())
+        assertEquals(1, folder.root.listFiles()!!.count { it.extension == "invalid" })
+    }
+
+    @Test fun missingPassRetriesBeforeSendingAndBackoffHasACeiling() {
+        for (pass in listOf(null, " ")) {
+            assertTrue(retryFeedback(assertThrows(IOException::class.java) { feedbackPass(pass) }))
+        }
+        assertEquals("valid", feedbackPass("valid"))
+        assertEquals(listOf(60_000L, 120_000L, 240_000L, 3_600_000L), listOf(0, 1, 2, 100).map(::feedbackRetryMs))
+    }
+
     @Test fun onlyTransientFailuresRetry() {
         assertTrue(retryFeedback(IOException("offline")))
         assertTrue(retryFeedback(IOException("feedback_http_503")))

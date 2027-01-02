@@ -1992,6 +1992,7 @@ public final class AppModel: ObservableObject {
         feedbackDelivery?.cancel()
         feedbackDelivery = nil
         feedbackRetry?.cancel()
+        feedbackAttempt = 0
         Task { [feedbackQueue] in await feedbackQueue.clear() }
         store.accountID = nil
         myAccountID = ""
@@ -5321,6 +5322,7 @@ public final class AppModel: ObservableObject {
     private let feedbackQueue = FeedbackQueue()
     private var feedbackDelivery: Task<Void, Never>?
     private var feedbackRetry: Task<Void, Never>?
+    private var feedbackAttempt = 0
     private var feedbackID = UUID().uuidString
 
     private func deliverFeedback(_ item: PendingFeedback) async throws {
@@ -5331,8 +5333,10 @@ public final class AppModel: ObservableObject {
 
     private func retryFeedbackLater() {
         feedbackRetry?.cancel()
+        let seconds = PendingFeedback.retrySeconds(feedbackAttempt)
+        feedbackAttempt = min(feedbackAttempt + 1, 6)
         feedbackRetry = Task { [weak self] in
-            do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
+            do { try await Task.sleep(nanoseconds: seconds * 1_000_000_000) } catch { return }
             self?.resumeFeedback()
         }
     }
@@ -5345,7 +5349,8 @@ public final class AppModel: ObservableObject {
             defer { if !Task.isCancelled { feedbackDelivery = nil } }
             do {
                 while !Task.isCancelled, homeConnected, !isAppInBackground,
-                      let item = try await feedbackQueue.next(owner: owner) {
+                      owner == accountInUse {
+                    guard let item = try await feedbackQueue.next(owner: owner) else { feedbackAttempt = 0; return }
                     guard !Task.isCancelled, owner == accountInUse else { return }
                     let message: String
                     do {
@@ -5358,6 +5363,7 @@ public final class AppModel: ObservableObject {
                     }
                     guard !Task.isCancelled, owner == accountInUse else { return }
                     try await feedbackQueue.remove(item)
+                    feedbackAttempt = 0
                     showToast(message)
                 }
             } catch {

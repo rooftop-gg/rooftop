@@ -113,6 +113,7 @@ import gg.rooftop.Rooftop.core.storage.OutboxStore
 import gg.rooftop.Rooftop.core.storage.FeedbackQueue
 import gg.rooftop.Rooftop.core.storage.PendingFeedback
 import gg.rooftop.Rooftop.core.storage.retryFeedback
+import gg.rooftop.Rooftop.core.storage.feedbackRetryMs
 import gg.rooftop.Rooftop.core.model.Person
 import gg.rooftop.Rooftop.core.model.LinkPreview
 import gg.rooftop.Rooftop.core.model.LinkPreviews
@@ -2134,6 +2135,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         feedbackDelivery?.cancel()
         feedbackDelivery = null
         feedbackRetry?.cancel()
+        feedbackAttempt = 0
         feedbackQueue.clear()
         prefs.feedbackDraft = ""
         prefs.forgetFriendNotes()
@@ -6087,6 +6089,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     private val feedbackQueue = FeedbackQueue(File(application.noBackupFilesDir, "feedback-pending"))
     private var feedbackDelivery: Job? = null
     private var feedbackRetry: Job? = null
+    private var feedbackAttempt = 0
 
     private suspend fun deliverFeedback(item: PendingFeedback) = http.sendFeedback(
         id = item.id, text = item.text, shotsDataUrls = item.shots, videoDataUrl = item.video,
@@ -6102,7 +6105,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                 val item = runCatching { withContext(Dispatchers.IO) { feedbackQueue.next(owner) } }.getOrElse {
                     retryFeedbackLater()
                     return@launch
-                } ?: break
+                } ?: run { feedbackAttempt = 0; return@launch }
                 if (!isActive || owner != _ui.value.meAccountId) break
                 val result = deliverFeedback(item)
                 if (!isActive || owner != _ui.value.meAccountId) break
@@ -6110,7 +6113,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     retryFeedbackLater()
                     break
                 }
-                if (runCatching { withContext(Dispatchers.IO) { feedbackQueue.remove(item) } }.isFailure) break
+                if (runCatching { withContext(Dispatchers.IO) { feedbackQueue.remove(item) } }.isFailure) {
+                    retryFeedbackLater()
+                    break
+                }
+                feedbackAttempt = 0
                 val words = stringsFor(prefs.language)
                 showToast(if (result.isSuccess) words.feedbackSent else words.feedbackSendFailed)
             }
@@ -6119,7 +6126,9 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
 
     private fun retryFeedbackLater() {
         feedbackRetry?.cancel()
-        feedbackRetry = viewModelScope.launch { delay(60_000); resumeFeedback() }
+        val wait = feedbackRetryMs(feedbackAttempt)
+        feedbackAttempt = (feedbackAttempt + 1).coerceAtMost(6)
+        feedbackRetry = viewModelScope.launch { delay(wait); resumeFeedback() }
     }
 
     private var feedbackId = newFeedbackId()
