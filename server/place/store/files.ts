@@ -2,6 +2,22 @@
 
 import type { Database } from 'bun:sqlite'
 import { type FileRef, isImageType, isVideoType } from '../../../shared/protocol'
+import { type Shows, stillShown } from '../../files/unshown'
+
+/** Everything a place shows a file in, besides a video showing its poster. */
+const PLACE_SHOWS: Shows = {
+  said: { table: 'messages', columns: ['files', 'persona', 'embeds'] },
+  worn: [
+    'SELECT hook_avatar AS id FROM messages WHERE hook_avatar IS NOT NULL',
+    'SELECT avatar AS id FROM members',
+    'SELECT persona_avatar AS id FROM members',
+    'SELECT image AS id FROM channels',
+    'SELECT banner AS id FROM channels',
+    "SELECT value AS id FROM settings WHERE key IN ('icon', 'banner')",
+    'SELECT file_id AS id FROM custom_emojis',
+    'SELECT avatar AS id FROM webhooks',
+  ],
+}
 
 export function filesPart(db: Database) {
   /** A file as the server knows it: what it is and how large, never its bytes. */
@@ -23,15 +39,15 @@ export function filesPart(db: Database) {
     if (ref.width > 0 && ref.height > 0) db.query('UPDATE files SET width = ?, height = ? WHERE id = ? AND (width = 0 OR height = 0)').run(ref.width, ref.height, ref.id)
   }
 
+  /** Which of these files something shows, besides a video showing its poster. */
+  const shownFile = (ids: readonly string[]): Set<string> => stillShown(db, ids, PLACE_SHOWS)
   /**
    * A picture nothing shows any more is let go: no message, face, room, the server's own picture or its banner. Says whether it went,
    * for the disk; the same bytes are kept once for everyone, so one still shown elsewhere stays.
    */
-  const shownFile = (id: string): boolean =>
-    !!db.query("SELECT 1 FROM messages WHERE instr(files, ?) > 0 OR instr(COALESCE(persona, ''), ?) > 0 OR instr(COALESCE(embeds, ''), ?) > 0 OR hook_avatar = ? UNION ALL SELECT 1 FROM members WHERE avatar = ? OR persona_avatar = ? UNION ALL SELECT 1 FROM channels WHERE image = ? OR banner = ? UNION ALL SELECT 1 FROM settings WHERE key IN ('icon', 'banner') AND value = ? UNION ALL SELECT 1 FROM custom_emojis WHERE file_id = ? UNION ALL SELECT 1 FROM webhooks WHERE avatar = ? UNION ALL SELECT 1 FROM files WHERE poster = ? LIMIT 1").get(`"${id}"`, `"${id}"`, `"${id}"`, id, id, id, id, id, id, id, id, id)
   const letGoFile = (id: string): boolean => {
     if (!db.query('SELECT 1 FROM files WHERE id = ?').get(id)) return false
-    if (shownFile(id)) return false
+    if (db.query('SELECT 1 FROM files WHERE poster = ? LIMIT 1').get(id) || shownFile([id]).has(id)) return false
     db.query('DELETE FROM files WHERE id = ?').run(id)
     return true
   }

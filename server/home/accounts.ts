@@ -1,6 +1,13 @@
 import { join } from 'node:path'
-import { isImageType, type FileRef } from '../../shared/protocol'
+import type { FileRef } from '../../shared/protocol'
+import { letGoUnshown, type Shows, stillShown } from '../files/unshown'
 import type { Home } from './types'
+
+/** Everything private messages show a file in, besides a video showing its poster. */
+const HOME_SHOWS: Shows = {
+  said: { table: 'notes', columns: ['files', 'sound', 'persona'] },
+  worn: ['SELECT avatar AS id FROM people', 'SELECT avatar AS id FROM profiles', 'SELECT file AS id FROM sounds'],
+}
 
 /** An account that leaves for good. */
 export const accountsOf = (home: Home) => {
@@ -21,15 +28,8 @@ export const accountsOf = (home: Home) => {
       const poster = home.files.fileRow(file)?.poster
       if (poster) candidates.add(poster)
     }
-    // Check videos before images so deleting a video row frees its server-generated poster in the same pass.
-    const ordered = [...candidates]
-      .map((file) => ({ file, kept: home.files.fileRow(file) }))
-      .sort((a, b) => Number(a.kept ? isImageType(a.kept.type) : false) - Number(b.kept ? isImageType(b.kept.type) : false))
-    for (const { file, kept } of ordered) {
-      if (db.query('SELECT 1 FROM notes WHERE instr(files, ?) > 0 OR instr(sound, ?) > 0 OR instr(COALESCE(persona, \'\'), ?) > 0 UNION ALL SELECT 1 FROM people WHERE avatar = ? UNION ALL SELECT 1 FROM profiles WHERE avatar = ? UNION ALL SELECT 1 FROM sounds WHERE file = ? UNION ALL SELECT 1 FROM files WHERE poster = ? LIMIT 1').get(`"${file}"`, `"${file}"`, `"${file}"`, file, file, file, file)) continue
-      db.query('DELETE FROM files WHERE id = ?').run(file)
-      if (kept) removed.push({ id: kept.id, type: kept.type })
-    }
+    const kept = [...candidates].map((file) => home.files.fileRow(file)).filter((file) => file !== null)
+    for (const { id, type } of letGoUnshown(db, kept, (ids) => stillShown(db, ids, HOME_SHOWS))) removed.push({ id, type })
   }
 
   return {
