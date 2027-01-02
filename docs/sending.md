@@ -35,3 +35,9 @@ The state is announced when it changes, politely, once: `aria-live="polite"` on 
 The small window uses the same conversation, composer and delivery state as Messages. Closing the window keeps the avatar near the corner. Use the cross on the avatar to dismiss the shortcut. On a narrow web screen, swipe down to keep the conversation or use the cross in the panel to dismiss it.
 
 On Android and iOS, up to five recent conversations are available during the current account session. Tap an avatar to reopen Messages in a panel. Long press to remove the shortcut on Android or choose Close on iOS. Removing a shortcut leaves the history intact.
+
+## Feedback without a connection
+
+On Android and iOS, a submitted report that cannot reach the server stays in app-private storage, excluded from backups. This includes the selected attachments and only the diagnostics approved at submission. The limit is five reports and 32 MiB in total, including encoded attachments. A full queue leaves the form open.
+
+The app retries for the same signed-in account on reconnect or when reopened. Retries reuse the report ID. A permanent rejection ends retries and shows an error. Signing out clears pending feedback.

@@ -1452,13 +1452,12 @@ public final class RooftopAPI: @unchecked Sendable {
         size: String = "",
         diagnostics: String? = nil
     ) async throws {
-        let pass = try? await getPass(for: frontURL)
+        let pass = try PendingFeedback.pass(try? await getPass(for: frontURL))
+        try Task.checkCancellation()
         var req = URLRequest(url: URL(string: "\(frontURL)/api/feedback")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let pass {
-            req.setValue("Bearer \(pass)", forHTTPHeaderField: "Authorization")
-        }
+        req.setValue("Bearer \(pass)", forHTTPHeaderField: "Authorization")
         let sysVer = await MainActor.run { UIDevice.current.systemVersion }
         let model = await MainActor.run { UIDevice.current.model }
         let diag = diagnostics ?? "app=rooftop-ios-native version=\(RooftopConfig.appVersionString)\nos=iOS \(sysVer) device=\(model)"

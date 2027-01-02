@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "phones",
+      "kind": "better",
+      "fr": "Hors ligne, tes avis sont gardés sur ton téléphone puis envoyés au retour de la connexion.",
+      "en": "Offline feedback stays on your phone and is sent when you reconnect.",
+      "es": "Sin conexión, los comentarios se guardan en el teléfono y se envían al recuperar la conexión.",
+      "es-419": "Sin conexión, los comentarios se guardan en el teléfono y se envían al recuperar la conexión.",
+      "pt": "Sem conexão, o feedback fica no celular e é enviado quando a conexão volta.",
+      "pt-PT": "Sem ligação, a opinião fica no telemóvel e é enviada quando a ligação regressa.",
+      "de": "Offline bleibt Feedback auf deinem Handy und wird gesendet, sobald du wieder online bist.",
+      "ja": "オフライン時のフィードバックは端末に保存され、再接続時に送信されます。",
+      "zh-CN": "离线时反馈会保存在手机上，重新联网后自动发送。",
+      "zh-TW": "離線時意見會儲存在手機上，重新連線後自動傳送。",
+      "ar": "عند انقطاع الاتصال تُحفظ الملاحظات على هاتفك وتُرسل عند عودة الاتصال."
+    }
+  ]
+}

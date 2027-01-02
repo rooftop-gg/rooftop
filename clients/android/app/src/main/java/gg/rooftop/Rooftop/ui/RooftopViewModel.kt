@@ -110,6 +110,10 @@ import gg.rooftop.Rooftop.core.model.reconcileForAccount
 import gg.rooftop.Rooftop.core.model.shouldTransmitReadySend
 import gg.rooftop.Rooftop.core.model.shownFor
 import gg.rooftop.Rooftop.core.storage.OutboxStore
+import gg.rooftop.Rooftop.core.storage.FeedbackQueue
+import gg.rooftop.Rooftop.core.storage.PendingFeedback
+import gg.rooftop.Rooftop.core.storage.retryFeedback
+import gg.rooftop.Rooftop.core.storage.feedbackRetryMs
 import gg.rooftop.Rooftop.core.model.Person
 import gg.rooftop.Rooftop.core.model.LinkPreview
 import gg.rooftop.Rooftop.core.model.LinkPreviews
@@ -1013,6 +1017,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             _ui.update { it.copy(isNetworkAvailable = online) }
             voiceEngine.network(online)
             if (online) {
+                resumeFeedback()
                 val step = _ui.value.authStep
                 if (step == AuthStep.READY) {
                     // Never wake background-parked sockets on background network path flips.
@@ -2127,6 +2132,11 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         drafts.clear()
         drafts = Drafts { scheduleDraftsSave(it) }
         // A feedback begun is not the next person's, nor are the conversations translated for this one.
+        feedbackDelivery?.cancel()
+        feedbackDelivery = null
+        feedbackRetry?.cancel()
+        feedbackAttempt = 0
+        feedbackQueue.clear()
         prefs.feedbackDraft = ""
         prefs.forgetFriendNotes()
         prefs.forgetDraftTranslateLangs()
@@ -6076,6 +6086,51 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun transcribeFeedbackAudio(wav: ByteArray, live: Boolean) = http.transcribeFeedbackAudio(wav, live)
 
+    private val feedbackQueue = FeedbackQueue(File(application.noBackupFilesDir, "feedback-pending"))
+    private var feedbackDelivery: Job? = null
+    private var feedbackRetry: Job? = null
+    private var feedbackAttempt = 0
+
+    private suspend fun deliverFeedback(item: PendingFeedback) = http.sendFeedback(
+        id = item.id, text = item.text, shotsDataUrls = item.shots, videoDataUrl = item.video,
+        spoken = item.spoken, view = item.view, size = item.size, diagnostics = item.diagnostics, lang = item.language,
+    )
+
+    private fun resumeFeedback() {
+        val owner = _ui.value.meAccountId
+        if (owner.isBlank() || !appInForeground || !network.online || !_ui.value.homeConnected || feedbackDelivery?.isActive == true) return
+        feedbackRetry?.cancel()
+        feedbackDelivery = viewModelScope.launch {
+            while (isActive && appInForeground && network.online && _ui.value.homeConnected) {
+                val item = runCatching { withContext(Dispatchers.IO) { feedbackQueue.next(owner) } }.getOrElse {
+                    retryFeedbackLater()
+                    return@launch
+                } ?: run { feedbackAttempt = 0; return@launch }
+                if (!isActive || owner != _ui.value.meAccountId) break
+                val result = deliverFeedback(item)
+                if (!isActive || owner != _ui.value.meAccountId) break
+                if (result.exceptionOrNull()?.let(::retryFeedback) == true) {
+                    retryFeedbackLater()
+                    break
+                }
+                if (runCatching { withContext(Dispatchers.IO) { feedbackQueue.remove(item) } }.isFailure) {
+                    retryFeedbackLater()
+                    break
+                }
+                feedbackAttempt = 0
+                val words = stringsFor(prefs.language)
+                showToast(if (result.isSuccess) words.feedbackSent else words.feedbackSendFailed)
+            }
+        }
+    }
+
+    private fun retryFeedbackLater() {
+        feedbackRetry?.cancel()
+        val wait = feedbackRetryMs(feedbackAttempt)
+        feedbackAttempt = (feedbackAttempt + 1).coerceAtMost(6)
+        feedbackRetry = viewModelScope.launch { delay(wait); resumeFeedback() }
+    }
+
     private var feedbackId = newFeedbackId()
     private fun newFeedbackId() = java.util.UUID.randomUUID().toString()
 
@@ -6100,8 +6155,18 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         val screenSize = "${metrics.widthPixels}x${metrics.heightPixels}"
         val vs = voiceEngine.state.value
         val st = _ui.value
+        if (st.feedbackSending) return
+        val id = feedbackId
+        val session = feedbackQueue.generation
+        fun stillCurrent(): Boolean {
+            if (id != feedbackId) return false
+            if (st.meAccountId == _ui.value.meAccountId) return true
+            _ui.update { it.copy(feedbackSending = false) }
+            onDone(false)
+            return false
+        }
+        _ui.update { it.copy(feedbackSending = true) }
         viewModelScope.launch {
-            _ui.update { it.copy(feedbackSending = true) }
             val shots = withContext(Dispatchers.IO) {
                 imageUris.take(6).mapNotNull { uri -> encodeThumbnailDataUrl(app, uri) }
             }
@@ -6118,26 +6183,29 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     append("e2ee_vault=${st.e2eeVaultState}")
                 }
             } else ""
-            val res = http.sendFeedback(
-                id = feedbackId,
-                text = text,
-                shotsDataUrls = shots,
-                videoDataUrl = videoDataUrl,
-                spoken = spoken,
-                view = viewName,
-                size = screenSize,
-                diagnostics = diag,
-                lang = prefs.language,
-            )
+            if (!stillCurrent()) return@launch
+            val words = stringsFor(prefs.language)
+            val item = PendingFeedback(st.meAccountId, id, text, shots, videoDataUrl, spoken, viewName, screenSize, diag, prefs.language)
+            val missing = shots.size != imageUris.take(6).size || (videoUri != null && videoDataUrl == null)
+            val result = when {
+                missing -> Result.failure(IllegalArgumentException("feedback_media"))
+                !network.online -> Result.failure(IOException("offline"))
+                else -> deliverFeedback(item)
+            }
+            if (!stillCurrent()) return@launch
+            val queued = result.exceptionOrNull()?.let(::retryFeedback) == true && item.owner.isNotBlank() &&
+                runCatching { withContext(Dispatchers.IO) { feedbackQueue.save(item, session) } }.isSuccess
+            if (!stillCurrent()) return@launch
             _ui.update { it.copy(feedbackSending = false) }
-            res.onSuccess {
+            if (result.isSuccess || queued) {
                 feedbackId = newFeedbackId()
                 prefs.feedbackDraft = ""
                 _ui.update { it.copy(feedbackDraft = "") }
-                showToast(gg.rooftop.Rooftop.ui.i18n.stringsFor(prefs.language).feedbackSent)
+                showToast(if (queued) words.feedbackQueued else words.feedbackSent)
+                if (queued) retryFeedbackLater()
                 onDone(true)
-            }.onFailure {
-                showToast(stringsFor(prefs.language).feedbackSendFailed)
+            } else {
+                showToast(words.feedbackSendFailed)
                 onDone(false)
             }
         }
@@ -6583,6 +6651,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             homeSocket.setLooking(foreground)
         }
         if (foreground && _ui.value.authStep == AuthStep.READY) {
+            resumeFeedback()
             homeSocket.onForegroundResume()
             viewPlaceSocket.onForegroundResume()
             voicePlaceSocket.onForegroundResume()
@@ -6663,6 +6732,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 profiles = evt.profiles,
                             )
                         }
+                        resumeFeedback()
                         val mergedDmE2ee = _ui.value.dmE2eeTargets
                         prefs.setDmE2eePins(evt.me, mergedDmE2ee)
                         homeSocket.syncVerifiedEncryptedDms(mergedDmE2ee)
