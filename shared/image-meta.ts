@@ -107,46 +107,88 @@ function buildOrientationApp1(orientation: number): Uint8Array {
   return buf
 }
 
+/**
+ * Where the pixels that start at `from` end: at the next marker that is not part of them. A zero after FF, and the
+ * restart marks, belong to the pixels; so does a marker no JPEG uses, which only a damaged photo holds.
+ */
+function endOfPixels(bytes: Uint8Array, from: number): number {
+  let at = bytes.indexOf(0xff, from)
+  while (at !== -1) {
+    let next = at + 1
+    while (bytes[next] === 0xff) next += 1
+    const marker = bytes[next] ?? 0
+    if (marker === 0xfe || (marker >= 0xc0 && marker < 0xf0 && !(marker >= 0xd0 && marker <= 0xd7))) return at
+    at = bytes.indexOf(0xff, next + 1)
+  }
+  return bytes.byteLength
+}
+
+/**
+ * Walks the whole file as a decoder does: bytes lost between two blocks are passed over, blocks after the pixels are
+ * read like those before, and the photo stops at its end. What some phones write behind it (a second picture, a video)
+ * says its own place and date, and nobody sees it.
+ */
 function stripJpeg(bytes: Uint8Array): Uint8Array {
   if (bytes.byteLength < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes
   const kept: Uint8Array[] = [bytes.subarray(0, 2)]
   let orientation: number | null = null
   let strippedAny = false
+  let sawPixels = false
   let pos = 2
 
   while (pos < bytes.byteLength) {
-    if (bytes[pos] !== 0xff) return bytes
-    while (pos < bytes.byteLength && bytes[pos] === 0xff) pos += 1
-    if (pos >= bytes.byteLength) return bytes
+    const start = bytes.indexOf(0xff, pos)
+    if (start !== pos) strippedAny = true
+    if (start === -1) break
+    pos = start
+    while (bytes[pos] === 0xff) pos += 1
+    if (pos >= bytes.byteLength) break
     const marker = bytes[pos]!
     pos += 1
-
-    // Standalone markers without length (RST0..RST7, SOI, EOI, TEM)
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) {
-      kept.push(new Uint8Array([0xff, marker]))
-      if (marker === 0xd9) break
+    if (marker === 0x00) {
+      // Lost bytes too: outside the pixels, FF 00 starts nothing.
+      strippedAny = true
       continue
     }
 
-    // Start of Scan: copy marker + remaining entropy-coded data verbatim.
-    if (marker === 0xda) {
-      if (orientation && orientation >= 2 && orientation <= 8) {
-        kept.splice(1, 0, buildOrientationApp1(orientation))
-      }
-      kept.push(bytes.subarray(pos - 2))
-      return strippedAny ? concatChunks(kept) : bytes
+    // The end, or the beginning of another picture when the end of this one is missing.
+    if (marker === 0xd9 || (marker === 0xd8 && sawPixels)) {
+      kept.push(new Uint8Array([0xff, 0xd9]))
+      if (marker === 0xd8 || pos < bytes.byteLength) strippedAny = true
+      break
     }
 
-    if (pos + 2 > bytes.byteLength) return bytes
-    const segLen = (bytes[pos]! << 8) | bytes[pos + 1]!
-    if (segLen < 2 || pos + segLen > bytes.byteLength) return bytes
+    // Standalone markers without length (RST0..RST7, SOI, TEM)
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      kept.push(new Uint8Array([0xff, marker]))
+      continue
+    }
+
+    const segLen = pos + 2 <= bytes.byteLength ? (bytes[pos]! << 8) | bytes[pos + 1]! : 0
+    const whole = segLen >= 2 && pos + segLen <= bytes.byteLength
+
+    // Start of Scan: its header, then the pixels, verbatim.
+    if (marker === 0xda) {
+      const end = endOfPixels(bytes, whole ? pos + segLen : pos)
+      kept.push(bytes.subarray(pos - 2, end))
+      sawPixels = true
+      pos = end
+      continue
+    }
+
+    if (!whole) {
+      // Cut short before its pixels, it is no picture. After them, the rest of this block shows nothing.
+      if (!sawPixels) return bytes
+      strippedAny = true
+      break
+    }
     const payload = bytes.subarray(pos + 2, pos + segLen)
     const fullSeg = bytes.subarray(pos - 2, pos + segLen)
     pos += segLen
 
     if (marker === 0xe1) {
       // APP1: EXIF or XMP — always strip; preserve only non-default orientation tag.
-      if (orientation === null) orientation = readExifOrientation(payload)
+      if (orientation === null && !sawPixels) orientation = readExifOrientation(payload)
       strippedAny = true
       continue
     }
@@ -172,22 +214,24 @@ function stripJpeg(bytes: Uint8Array): Uint8Array {
     kept.push(fullSeg)
   }
 
-  return strippedAny ? concatChunks(kept) : bytes
+  if (!strippedAny || !sawPixels) return bytes
+  if (orientation && orientation >= 2 && orientation <= 8) kept.splice(1, 0, buildOrientationApp1(orientation))
+  return concatChunks(kept)
 }
 
 function stripPng(bytes: Uint8Array): Uint8Array {
   if (bytes.byteLength < 8) return bytes
   for (let i = 0; i < 8; i += 1) if (bytes[i] !== PNG_SIG[i]) return bytes
+  if (bytes.byteLength < 16 || asciiAt(bytes, 12, 4) !== 'IHDR') return bytes
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const kept: Uint8Array[] = [bytes.subarray(0, 8)]
   let pos = 8
   let strippedAny = false
-  let sawIend = false
 
   while (pos + 12 <= bytes.byteLength) {
     const len = view.getUint32(pos, false)
-    const total = 12 + len
-    if (len > 0x7fffffff || pos + total > bytes.byteLength) return bytes
+    // Cut short, its last chunk is what is left of it.
+    const total = Math.min(12 + len, bytes.byteLength - pos)
     const type = asciiAt(bytes, pos + 4, 4)
     const isCritical = (bytes[pos + 4]! & 0x20) === 0
     if (isCritical || SAFE_PNG_ANCILLARY.has(type)) {
@@ -196,14 +240,11 @@ function stripPng(bytes: Uint8Array): Uint8Array {
       strippedAny = true
     }
     pos += total
-    if (type === 'IEND') {
-      sawIend = true
-      if (pos < bytes.byteLength) kept.push(bytes.subarray(pos))
-      break
-    }
+    if (type === 'IEND') break
   }
 
-  if (!sawIend) return bytes
+  // What follows the end is no part of the picture.
+  if (pos < bytes.byteLength) strippedAny = true
   return strippedAny ? concatChunks(kept) : bytes
 }
 
@@ -213,13 +254,16 @@ function stripWebp(bytes: Uint8Array): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const kept: Uint8Array[] = []
   let pos = 12
-  let strippedAny = false
+  // The file says where it ends: what follows is no part of the picture.
+  const said = 8 + view.getUint32(4, true)
+  const end = said >= 20 ? Math.min(bytes.byteLength, said) : bytes.byteLength
+  let strippedAny = end < bytes.byteLength
 
-  while (pos + 8 <= bytes.byteLength) {
+  while (pos + 8 <= end) {
     const fourCC = asciiAt(bytes, pos, 4)
     const size = view.getUint32(pos + 4, true)
-    const padded = size + (size & 1)
-    if (pos + 8 + padded > bytes.byteLength) return bytes
+    // Cut short, its last chunk is what is left of it.
+    const padded = Math.min(size + (size & 1), end - pos - 8)
     if (fourCC === 'EXIF' || fourCC === 'XMP ') {
       strippedAny = true
     } else if (fourCC === 'VP8X' && size >= 10) {
@@ -248,17 +292,14 @@ function stripWebp(bytes: Uint8Array): Uint8Array {
 /**
  * Strip privacy-sensitive metadata (EXIF/GPS, XMP, IPTC, comments, PNG text/time chunks) losslessly from
  * JPEG, PNG, and WebP buffers. Non-image or unsupported formats are returned untouched.
+ *
+ * What the bytes are decides, never the type they are announced with: a browser takes it from the file's name, so a
+ * photo named `.png` kept the place it was taken at.
  */
-export function stripImageMetadata(bytes: Uint8Array, mime?: string): Uint8Array {
+export function stripImageMetadata(bytes: Uint8Array, _announced?: string): Uint8Array {
   if (bytes.byteLength < 8) return bytes
-  if ((mime === 'image/jpeg' || !mime) && bytes[0] === 0xff && bytes[1] === 0xd8) {
-    return stripJpeg(bytes)
-  }
-  if ((mime === 'image/png' || !mime) && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return stripPng(bytes)
-  }
-  if ((mime === 'image/webp' || !mime) && bytes.byteLength >= 12 && asciiAt(bytes, 0, 4) === 'RIFF' && asciiAt(bytes, 8, 4) === 'WEBP') {
-    return stripWebp(bytes)
-  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return stripJpeg(bytes)
+  if (bytes[0] === 0x89 && asciiAt(bytes, 1, 3) === 'PNG') return stripPng(bytes)
+  if (bytes.byteLength >= 12 && asciiAt(bytes, 0, 4) === 'RIFF' && asciiAt(bytes, 8, 4) === 'WEBP') return stripWebp(bytes)
   return bytes
 }

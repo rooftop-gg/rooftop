@@ -344,7 +344,9 @@ test('a room\'s picture: whoever leads it puts, changes or takes it away, a pict
   const e = await eve.next('welcome')
   const squad = await giveRoom(ada, ben, b.me, 'Squad')
   const first = (await (await upload(b.upload!, DOT)).json()) as { id: string }
-  const second = (await (await upload(b.upload!, new Uint8Array([...DOT, 0]))).json()) as { id: string }
+  // The same picture with a gamma of its own, inside it: what follows its end is taken off on arrival.
+  const withGamma = (gamma: number) => new Uint8Array([...DOT.slice(0, 33), 0, 0, 0, 4, 0x67, 0x41, 0x4d, 0x41, 0, 0, 0, gamma, 0, 0, 0, 0, ...DOT.slice(33)])
+  const second = (await (await upload(b.upload!, withGamma(1))).json()) as { id: string }
   const pdf = (await (await upload(b.upload!, new TextEncoder().encode('%PDF-1.7\n1 0 obj <<>> endobj\n%%EOF\n'), '?name=guide.pdf')).json()) as { id: string; type: string }
   expect(pdf.type).toBe('application/pdf')
   // Someone who does not lead it: refused.
@@ -374,7 +376,7 @@ test('a room\'s picture: whoever leads it puts, changes or takes it away, a pict
   expect((await served(second.id)).status).toBe(200)
   expect(existsSync(join(data, 'places', 'hub', 'files', second.id))).toBe(true)
   // The room deleted: its picture goes with it.
-  const third = (await (await upload(b.upload!, new Uint8Array([...DOT, 1]))).json()) as { id: string }
+  const third = (await (await upload(b.upload!, withGamma(2))).json()) as { id: string }
   ben.send({ t: 'roomcfg', channel: squad.id, image: third.id })
   await eve.next('channels', (m) => m.channels.find((c) => c.id === squad.id)?.image === third.id)
   ben.send({ t: 'channel', op: 'delete', id: squad.id })
