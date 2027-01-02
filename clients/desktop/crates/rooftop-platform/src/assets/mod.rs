@@ -11,12 +11,14 @@ use rooftop_core::assets_gen::{AVATAR_ASSETS, FONT_ASSETS, SVG_ASSETS};
 mod avatar_cache;
 mod bundled;
 mod decode;
+mod original;
 mod uploads;
 mod remote;
 pub use self::{
     avatar_cache::*,
     bundled::*,
     decode::*,
+    original::*,
     uploads::*,
     remote::*,
 };

@@ -133,53 +133,6 @@ fn read_mp4_duration_sec(path: &std::path::Path) -> Option<u32> {
     None
 }
 
-/// True when a JPEG carries an EXIF Orientation tag != 1 (rotated/mirrored phone photo).
-fn jpeg_has_rotated_exif(bytes: &[u8]) -> bool {
-    if bytes.len() < 16 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
-        return false;
-    }
-    let mut i = 2usize;
-    while i + 4 <= bytes.len() && bytes[i] == 0xFF {
-        let marker = bytes[i + 1];
-        if marker == 0xDA || marker == 0xD9 {
-            break;
-        }
-        let seg_len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
-        if seg_len < 2 || i + 2 + seg_len > bytes.len() {
-            break;
-        }
-        if marker == 0xE1 && seg_len >= 16 && &bytes[i + 4..i + 10] == b"Exif\0\0" {
-            let tiff = &bytes[i + 10..i + 2 + seg_len];
-            if tiff.len() >= 8 {
-                let le = &tiff[0..2] == b"II";
-                let be = &tiff[0..2] == b"MM";
-                if le || be {
-                    let u16_at = |o: usize| -> Option<u16> {
-                        let s = tiff.get(o..o + 2)?;
-                        Some(if le { u16::from_le_bytes([s[0], s[1]]) } else { u16::from_be_bytes([s[0], s[1]]) })
-                    };
-                    let u32_at = |o: usize| -> Option<u32> {
-                        let s = tiff.get(o..o + 4)?;
-                        Some(if le { u32::from_le_bytes([s[0], s[1], s[2], s[3]]) } else { u32::from_be_bytes([s[0], s[1], s[2], s[3]]) })
-                    };
-                    if let Some(ifd) = u32_at(4).map(|v| v as usize) {
-                        if let Some(count) = u16_at(ifd) {
-                            for idx in 0..usize::from(count).min(64) {
-                                let entry = ifd + 2 + idx * 12;
-                                if u16_at(entry) == Some(0x0112) {
-                                    return u16_at(entry + 8).is_some_and(|v| v >= 2 && v <= 8);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        i += 2 + seg_len;
-    }
-    false
-}
-
 /// Safe 0-click local video metadata probe (pure Rust header inspection; never spawns external decoders).
 /// Server-side sandboxed poster extraction generates the video thumbnail on upload.
 fn probe_local_video_thumb(path: &std::path::Path) -> (Option<Arc<RenderImage>>, u32, u32, Option<u32>) {
@@ -282,20 +235,15 @@ pub fn prepare_staged_attachments_from_paths_with_limit(
         }
         let orig_len = raw_bytes.len() as u64;
         // Strip EXIF/GPS/camera metadata on the HD original copy too so toggling HD never leaks location.
-        // Skip raw-strip HD when a JPEG has rotated EXIF orientation (so portrait photos are never sent sideways),
-        // and bound total in-memory HD original backups to 64 MiB per batch.
-        let hd_safe_mime = matches!(raw_mime, "image/png" | "image/jpeg" | "image/webp");
-        let rotated_jpeg = raw_mime == "image/jpeg" && jpeg_has_rotated_exif(&raw_bytes);
-        let orig_clone = if is_compressible_image
-            && hd_safe_mime
-            && !rotated_jpeg
+        // Bound total in-memory HD original backups to 64 MiB per batch.
+        let original = if is_compressible_image
             && orig_len > 600_000
             && orig_len <= MAX_HD_ORIG_SINGLE_BYTES
             && hd_orig_budget_used.saturating_add(orig_len) <= MAX_HD_ORIG_BATCH_BYTES
         {
-            let cleaned_orig = crate::assets::strip_image_metadata(raw_bytes.clone(), raw_mime);
-            hd_orig_budget_used = hd_orig_budget_used.saturating_add(cleaned_orig.len() as u64);
-            Some(Arc::new(cleaned_orig))
+            let original = crate::assets::original_for_upload(raw_bytes.clone(), &raw_name);
+            hd_orig_budget_used += original.as_ref().map_or(0, |(original, ..)| original.len() as u64);
+            original
         } else {
             None
         };
@@ -332,8 +280,10 @@ pub fn prepare_staged_attachments_from_paths_with_limit(
             (None, 0, 0, None)
         };
         let size = bytes.len() as u64;
-        let keep_orig = orig_clone.filter(|orig| (orig.len() as u64) > size);
-        let kept_orig_len = keep_orig.as_ref().map(|o| o.len() as u64).unwrap_or(size);
+        let original = original.filter(|(original, ..)| original.len() as u64 > size);
+        let orig_size = original.as_ref().map_or(size, |(original, ..)| original.len() as u64);
+        let (orig_bytes, orig_name, orig_mime) =
+            original.map_or((None, None, None), |(original, name, mime)| (Some(Arc::new(original)), Some(name), Some(mime)));
         batch.items.push(StagedAttachment {
             id: next_id,
             name,
@@ -350,10 +300,10 @@ pub fn prepare_staged_attachments_from_paths_with_limit(
             spoiler,
             alt: None,
             hd: false,
-            orig_bytes: keep_orig.clone(),
-            orig_name: keep_orig.as_ref().map(|_| raw_name),
-            orig_mime: keep_orig.as_ref().map(|_| raw_mime),
-            orig_size: kept_orig_len,
+            orig_bytes,
+            orig_name,
+            orig_mime,
+            orig_size,
         });
         next_id = next_id.wrapping_add(1);
     }

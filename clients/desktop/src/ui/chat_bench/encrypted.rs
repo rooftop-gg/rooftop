@@ -593,3 +593,164 @@ fn the_languages_of_a_reply_do_not_open_in_an_encrypted_conversation() {
         }
     });
 }
+
+/// A picture nothing makes lighter: over the 600 KB from which the original is offered (HD).
+fn heavy_picture(seed: u32) -> image::DynamicImage {
+    let mut at = seed;
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(700, 500, |_, _| {
+        at = at.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [a, b, c, _] = at.to_be_bytes();
+        image::Rgb([a, b, c])
+    }))
+}
+
+fn encoded(picture: &image::DynamicImage, format: image::ImageFormat) -> Vec<u8> {
+    let mut out = Vec::new();
+    if format == image::ImageFormat::Jpeg {
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 100).encode_image(picture).expect("a JPEG");
+    } else {
+        picture.write_to(&mut std::io::Cursor::new(&mut out), format).expect("a picture");
+    }
+    assert!(out.len() > 600_000, "too light to have an original: {}", out.len());
+    out
+}
+
+const PLACE: &[u8] = b"GPS:48.8058,2.4375";
+
+/// A photo that says where it was taken.
+fn photo_with_its_place(seed: u32) -> Vec<u8> {
+    let photo = encoded(&heavy_picture(seed), image::ImageFormat::Jpeg);
+    let note = [b"Exif\0\0".as_slice(), PLACE].concat();
+    let mut out = photo[..2].to_vec();
+    out.extend([0xff, 0xe1]);
+    out.extend((note.len() as u16 + 2).to_be_bytes());
+    out.extend(note);
+    out.extend(&photo[2..]);
+    out
+}
+
+fn says_its_place(bytes: &[u8]) -> bool {
+    bytes.windows(PLACE.len()).any(|at| at == PLACE)
+}
+
+/// The encrypted conversation on screen, ready to take files.
+fn writing_to_f0() -> (tempfile::TempDir, Bench) {
+    let (store, mut b) = dm_bench_with_store();
+    welcome(&mut b, &["f0"]);
+    b.window.update(|this, _, _| {
+        this.active_view = ActiveView::Dm { with: "f0".into() };
+        assert!(this.is_dm_e2ee_enabled("f0"));
+    });
+    (store, b)
+}
+
+fn paste(b: &mut Bench, bytes: Vec<u8>, name: &str, mime: &'static str) {
+    b.window.update(|this, _, cx| this.stage_pasted_image(&At::Main, bytes, name.into(), mime, cx));
+}
+
+fn files_read(b: &mut Bench) {
+    for _ in 0..2_000 {
+        std::thread::sleep(Duration::from_millis(10));
+        b.window.update(|this, window, cx| this.drain_async_results(window, cx));
+        if b.window.read(|this, _| this.files_adding.is_empty()) {
+            return;
+        }
+    }
+    panic!("the files are still being read");
+}
+
+/// Presses HD for every file, then Enter: what leaves, as (name, type, bytes).
+fn sent_in_hd(b: &mut Bench) -> Vec<(String, String, Arc<Vec<u8>>)> {
+    b.window.update(|this, _, cx| {
+        this.toggle_all_staged_hd(&At::Main, cx);
+        assert!(this.writing.staged_files.iter().all(|file| file.hd), "HD is offered");
+        for file in &this.writing.staged_files {
+            assert_eq!(file.active_size(), file.orig_bytes.as_ref().unwrap().len() as u64, "the size said is the size sent");
+        }
+        this.send_chat(&At::Main, cx);
+        this.pending_of(true, "f0").pop().expect("on screen at once").files.into_iter().map(|f| (f.name, f.mime, f.bytes)).collect()
+    })
+}
+
+/// Windows pastes a screenshot as a BMP, macOS can paste a TIFF, and the server takes neither. In HD it leaves as
+/// a PNG, every pixel as it was.
+#[test]
+fn a_screenshot_pasted_in_hd_leaves_as_a_real_png() {
+    on_big_stack(|| {
+        for format in [image::ImageFormat::Bmp, image::ImageFormat::Tiff] {
+            let (_store, mut b) = writing_to_f0();
+            let _rt = b._rt.handle().clone();
+            let _rt_guard = _rt.enter();
+            let shot = heavy_picture(1);
+            paste(&mut b, encoded(&shot, format), "clipboard.png", "image/png");
+            files_read(&mut b);
+            let sent = sent_in_hd(&mut b);
+            let (name, mime, bytes) = &sent[0];
+            assert_eq!((name.as_str(), mime.as_str()), ("clipboard.png", "image/png"));
+            assert_eq!(image::guess_format(bytes).ok(), Some(image::ImageFormat::Png), "{format:?}");
+            assert!(image::load_from_memory(bytes).expect("a picture").to_rgb8() == shot.to_rgb8(), "{format:?}: same pixels");
+        }
+    });
+}
+
+/// The server cannot clean what it cannot read: in an encrypted conversation, a photo sent in HD leaves this computer
+/// without the place it was taken, pasted or picked, whatever its name says it is.
+#[test]
+fn a_photo_sent_in_hd_never_says_where_it_was_taken() {
+    on_big_stack(|| {
+        let folder = tempfile::tempdir().expect("temporary folder");
+        let photo = photo_with_its_place(2);
+        assert!(says_its_place(&photo));
+        for (pasted, name, mime) in [(true, "clipboard.jpg", "image/jpeg"), (true, "clipboard.png", "image/png"), (false, "photo.jpg", ""), (false, "photo.png", "")] {
+            let (_store, mut b) = writing_to_f0();
+            let _rt = b._rt.handle().clone();
+            let _rt_guard = _rt.enter();
+            if pasted {
+                paste(&mut b, photo.clone(), name, mime);
+            } else {
+                let path = folder.path().join(name);
+                std::fs::write(&path, &photo).expect("a photo on the disk");
+                b.window.update(|this, _, cx| this.stage_paths_for_chat(&At::Main, vec![path], cx));
+            }
+            files_read(&mut b);
+            let sent = sent_in_hd(&mut b);
+            let (sent_name, sent_mime, bytes) = &sent[0];
+            assert!(!says_its_place(bytes), "{name}, pasted: {pasted}");
+            assert!(sent_name.ends_with(".jpg") && sent_mime == "image/jpeg", "named for what it is: {sent_name}, {sent_mime}");
+        }
+    });
+}
+
+/// Two pictures pasted one on the other, and Enter before either is read: each leaves once, clean, in its place. Two
+/// more then wait for HD: each keeps its own original.
+#[test]
+fn pictures_pasted_together_keep_each_its_own_original() {
+    on_big_stack(|| {
+        let (_store, mut b) = writing_to_f0();
+        let _rt = b._rt.handle().clone();
+        let _rt_guard = _rt.enter();
+        let shot = heavy_picture(3);
+        let both = |b: &mut Bench| {
+            paste(b, encoded(&shot, image::ImageFormat::Bmp), "clipboard.png", "image/png");
+            paste(b, photo_with_its_place(4), "clipboard.jpg", "image/jpeg");
+        };
+        both(&mut b);
+        b.window.update(|this, _, cx| {
+            assert!(this.writing.staged_files.is_empty(), "still being read");
+            this.send_chat(&At::Main, cx);
+        });
+        files_read(&mut b);
+        let early = b.window.read(|this, _| this.pending_of(true, "f0").pop().expect("one message").files);
+        assert_eq!(early.len(), 2);
+        assert!(early.iter().all(|file| image::guess_format(&file.bytes).ok() == Some(image::ImageFormat::Jpeg) && !says_its_place(&file.bytes)));
+        b.window.update(|this, _, _| this.outbox.forget_all());
+
+        both(&mut b);
+        files_read(&mut b);
+        let mut sent = sent_in_hd(&mut b);
+        sent.sort_by(|a, b| a.1.cmp(&b.1));
+        assert_eq!(sent.iter().map(|one| one.1.as_str()).collect::<Vec<_>>(), ["image/jpeg", "image/png"]);
+        assert!(!says_its_place(&sent[0].2));
+        assert!(image::load_from_memory(&sent[1].2).expect("a picture").to_rgb8() == shot.to_rgb8());
+    });
+}

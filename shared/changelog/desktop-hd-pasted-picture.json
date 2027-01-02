@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Une capture d'écran collée puis envoyée en HD n'est plus refusée : elle part en taille réelle.",
+      "en": "A pasted screenshot sent in HD is no longer refused: it leaves at its full size.",
+      "es": "Una captura de pantalla pegada y enviada en HD ya no se rechaza: sale a tamaño completo.",
+      "es-419": "Una captura de pantalla pegada y enviada en HD ya no se rechaza: sale en tamaño completo.",
+      "pt": "Uma captura de tela colada e enviada em HD não é mais recusada: ela vai em tamanho real.",
+      "pt-PT": "Uma captura de ecrã colada e enviada em HD já não é recusada: segue em tamanho real.",
+      "de": "Ein eingefügter Screenshot wird in HD nicht mehr abgelehnt: Er geht in voller Größe raus.",
+      "ja": "貼り付けたスクリーンショットをHDで送っても拒否されず、元のサイズのまま送信されます。",
+      "zh-CN": "粘贴的截图以高清发送时不再被拒绝，会以原始尺寸发出。",
+      "zh-TW": "貼上的截圖以高畫質傳送時不再被拒絕，會以原始尺寸送出。",
+      "ar": "لم تعد لقطة الشاشة الملصقة تُرفض عند إرسالها بجودة HD، بل تُرسل بحجمها الكامل."
+    },
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Une photo collée et envoyée en HD dans une conversation chiffrée ne dit plus où elle a été prise.",
+      "en": "A photo pasted and sent in HD in an encrypted conversation no longer says where it was taken.",
+      "es": "Una foto pegada y enviada en HD en una conversación cifrada ya no dice dónde se tomó.",
+      "es-419": "Una foto pegada y enviada en HD en una conversación cifrada ya no dice dónde se tomó.",
+      "pt": "Uma foto colada e enviada em HD em uma conversa criptografada não diz mais onde foi tirada.",
+      "pt-PT": "Uma foto colada e enviada em HD numa conversa encriptada já não diz onde foi tirada.",
+      "de": "Ein eingefügtes Foto verrät in HD in einer verschlüsselten Unterhaltung nicht mehr, wo es aufgenommen wurde.",
+      "ja": "暗号化された会話に貼り付けてHDで送った写真から、撮影場所がわからなくなりました。",
+      "zh-CN": "在加密对话中粘贴并以高清发送的照片不再透露拍摄地点。",
+      "zh-TW": "在加密對話中貼上並以高畫質傳送的照片不再透露拍攝地點。",
+      "ar": "لم تعد الصورة الملصقة والمرسلة بجودة HD في محادثة مشفّرة تكشف مكان التقاطها."
+    }
+  ]
+}
