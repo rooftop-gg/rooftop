@@ -248,17 +248,14 @@ function stripWebp(bytes: Uint8Array): Uint8Array {
 /**
  * Strip privacy-sensitive metadata (EXIF/GPS, XMP, IPTC, comments, PNG text/time chunks) losslessly from
  * JPEG, PNG, and WebP buffers. Non-image or unsupported formats are returned untouched.
+ *
+ * What the bytes are decides, never the type they are announced with: a browser takes it from the file's name, so a
+ * photo named `.png` kept the place it was taken at.
  */
-export function stripImageMetadata(bytes: Uint8Array, mime?: string): Uint8Array {
+export function stripImageMetadata(bytes: Uint8Array, _announced?: string): Uint8Array {
   if (bytes.byteLength < 8) return bytes
-  if ((mime === 'image/jpeg' || !mime) && bytes[0] === 0xff && bytes[1] === 0xd8) {
-    return stripJpeg(bytes)
-  }
-  if ((mime === 'image/png' || !mime) && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return stripPng(bytes)
-  }
-  if ((mime === 'image/webp' || !mime) && bytes.byteLength >= 12 && asciiAt(bytes, 0, 4) === 'RIFF' && asciiAt(bytes, 8, 4) === 'WEBP') {
-    return stripWebp(bytes)
-  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return stripJpeg(bytes)
+  if (bytes[0] === 0x89 && asciiAt(bytes, 1, 3) === 'PNG') return stripPng(bytes)
+  if (bytes.byteLength >= 12 && asciiAt(bytes, 0, 4) === 'RIFF' && asciiAt(bytes, 8, 4) === 'WEBP') return stripWebp(bytes)
   return bytes
 }

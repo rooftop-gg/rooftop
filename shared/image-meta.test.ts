@@ -142,4 +142,25 @@ describe('stripImageMetadata', () => {
     // VP8X flag keeps ICC (0x20) and clears EXIF (0x08) + XMP (0x04)
     expect(clean[20]).toBe(0x20)
   })
+
+  test('cleans a picture by what it is, whatever type it is announced with', () => {
+    const jpeg = buildJpeg([jpegSeg(0xfe, enc('SECRET_PLACE'))])
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...pngChunk('IHDR', new Uint8Array(13)), ...pngChunk('tEXt', enc('SECRET_PLACE')), ...pngChunk('IEND', new Uint8Array(0))])
+    const chunks = [...webpChunk('VP8L', new Uint8Array(4)), ...webpChunk('EXIF', enc('SECRET_PLACE'))]
+    const webp = new Uint8Array([...enc('RIFF'), 4 + chunks.length, 0, 0, 0, ...enc('WEBP'), ...chunks])
+    for (const raw of [jpeg, png, webp]) {
+      for (const announced of [undefined, '', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'IMAGE/PNG', 'application/octet-stream']) {
+        const clean = stripImageMetadata(raw, announced)
+        expect(new TextDecoder('latin1').decode(clean)).not.toContain('SECRET_PLACE')
+        expect(clean.subarray(0, 2)).toEqual(raw.subarray(0, 2))
+      }
+    }
+  })
+
+  test('what is no picture comes back as it was, even announced as one', () => {
+    for (const raw of [new Uint8Array(0), new Uint8Array([0xff, 0xd8]), enc('RIFF....WAVEfmt SECRET'), enc('GIF89a.....'), enc('just some words')]) {
+      expect(stripImageMetadata(raw, 'image/jpeg')).toBe(raw)
+      expect(stripImageMetadata(raw, 'image/webp')).toBe(raw)
+    }
+  })
 })
