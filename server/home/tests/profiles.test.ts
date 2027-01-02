@@ -21,8 +21,10 @@ const PNG_A = Uint8Array.from([
   0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
   0x44, 0xae, 0x42, 0x60, 0x82,
 ])
-const PNG_B = Uint8Array.from([...PNG_A, 0x00])
-const PNG_C = Uint8Array.from([...PNG_A, 0x01])
+/** The same with a gamma of its own, inside the picture: what follows its end is taken off on arrival. */
+const withGamma = (gamma: number): Uint8Array => Uint8Array.from([...PNG_A.slice(0, 33), 0, 0, 0, 4, 0x67, 0x41, 0x4d, 0x41, 0, 0, 0, gamma, 0, 0, 0, 0, ...PNG_A.slice(33)])
+const PNG_B = withGamma(1)
+const PNG_C = withGamma(2)
 
 test('single source of truth for avatars: home propagates live to all devices, friends, groups, and hosted rooms while blocking stale pushes and DM leaks', async () => {
   const HUB = 'hub.places.test'

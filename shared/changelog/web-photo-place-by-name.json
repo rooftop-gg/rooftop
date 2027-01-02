@@ -3,17 +3,17 @@
     {
       "on": "web",
       "kind": "fixed",
-      "fr": "Une photo au nom trompeur ne garde plus le lieu où elle a été prise dans un échange chiffré.",
-      "en": "A photo with a misleading file name no longer keeps where it was taken in an encrypted chat.",
-      "es": "Una foto con un nombre engañoso ya no conserva el lugar donde se hizo en un chat cifrado.",
-      "es-419": "Una foto con un nombre engañoso ya no conserva el lugar donde se tomó en un chat cifrado.",
-      "pt": "Uma foto com nome enganoso não guarda mais o lugar onde foi tirada em uma conversa criptografada.",
-      "pt-PT": "Uma foto com nome enganador já não guarda o local onde foi tirada numa conversa encriptada.",
-      "de": "Ein Foto mit irreführendem Dateinamen verrät im verschlüsselten Chat nicht mehr den Aufnahmeort.",
-      "ja": "拡張子が実際と違う写真でも、暗号化チャットで撮影場所の情報が残らなくなりました。",
-      "zh-CN": "在加密聊天中，文件名与实际格式不符的照片不再保留拍摄地点。",
-      "zh-TW": "在加密聊天中，檔名與實際格式不符的照片不再保留拍攝地點。",
-      "ar": "الصورة ذات الاسم المضلل لم تعد تحتفظ بمكان التقاطها في المحادثة المشفرة."
+      "fr": "Dans un échange chiffré, une photo ne garde plus le lieu où elle a été prise, quel que soit son fichier.",
+      "en": "In an encrypted chat, a photo no longer keeps where it was taken, whatever its file looks like.",
+      "es": "En un chat cifrado, una foto ya no conserva el lugar donde se hizo, sea como sea su archivo.",
+      "es-419": "En un chat cifrado, una foto ya no conserva el lugar donde se tomó, sea como sea su archivo.",
+      "pt": "Em uma conversa criptografada, uma foto não guarda mais o lugar onde foi tirada, seja qual for o arquivo.",
+      "pt-PT": "Numa conversa encriptada, uma foto já não guarda o local onde foi tirada, seja qual for o ficheiro.",
+      "de": "Im verschlüsselten Chat verrät ein Foto nicht mehr den Aufnahmeort, egal wie seine Datei aussieht.",
+      "ja": "暗号化チャットで送った写真に、どんなファイルでも撮影場所の情報が残らなくなりました。",
+      "zh-CN": "在加密聊天中，无论照片文件是什么样，都不再保留拍摄地点。",
+      "zh-TW": "在加密聊天中，無論照片檔案是什麼樣子，都不再保留拍攝地點。",
+      "ar": "في المحادثة المشفرة، لم تعد الصورة تحتفظ بمكان التقاطها مهما كان ملفها."
     }
   ]
 }

@@ -157,8 +157,84 @@ describe('stripImageMetadata', () => {
     }
   })
 
+  const SECRET = enc('SECRET_PLACE')
+  const join = (...parts: ArrayLike<number>[]): Uint8Array => new Uint8Array(parts.flatMap((one) => Array.from(one)))
+  const letters = (bytes: Uint8Array): string => new TextDecoder('latin1').decode(bytes)
+  const SOI = [0xff, 0xd8], EOI = [0xff, 0xd9]
+  const exif = (orientation: number): Uint8Array => jpegSeg(0xe1, join(enc('Exif\0\0MM'), [0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0], SECRET))
+  const tables = jpegSeg(0xdb, new Uint8Array([0, 16, 11, 10]))
+  // Pixels with all that looks like a marker and is none: a stuffed FF, restart marks, fill bytes, and the letters of no block.
+  const scan = join(jpegSeg(0xda, new Uint8Array([1, 1, 0, 0, 63, 0])), [0x12, 0xff, 0x00, 0xe1, 0xff, 0xd0, 0x34, 0xff, 0xff, 0xd7, 0x56, 0xff, 0xff, 0x00, 0x78])
+
+  test('a JPEG with stray bytes between its blocks is cleaned, and turned the right way', () => {
+    for (const stray of [[0], [1, 2, 3], [0xff, 0x00], [0x00, 0xff, 0xff, 0x00, 0xe1], Array.from(SECRET)]) {
+      const wanted = join(SOI, tables, scan, EOI)
+      expect(stripImageMetadata(join(SOI, stray, jpegSeg(0xfe, SECRET), stray, tables, stray, scan, EOI))).toEqual(wanted)
+      const turned = stripImageMetadata(join(SOI, tables, stray, exif(6), stray, scan, EOI))
+      expect(letters(turned)).not.toContain('SECRET_PLACE')
+      expect(turned.byteLength).toBe(wanted.byteLength + 36)
+    }
+  })
+
+  test('a JPEG with a block after its pixels is cleaned, and every scan of a progressive one stays', () => {
+    const wanted = join(SOI, tables, scan, tables, scan, EOI)
+    for (const said of [jpegSeg(0xfe, SECRET), exif(6), jpegSeg(0xed, SECRET), jpegSeg(0xe2, join(enc('MPF\0'), SECRET))]) {
+      // Which way up it lies is read before the pixels only, as a decoder does: nothing turns it here.
+      expect(stripImageMetadata(join(SOI, tables, scan, said, tables, said, scan, said, EOI))).toEqual(wanted)
+    }
+  })
+
+  test('what a phone writes behind a JPEG goes: a second picture, a video, words', () => {
+    const wanted = join(SOI, tables, scan, EOI)
+    const second = join(SOI, exif(3), tables, scan, EOI)
+    for (const behind of [second, join([0, 0, 0], second, second), join(enc('....ftypmp42'), SECRET), SECRET, new Uint8Array([0])]) {
+      expect(stripImageMetadata(join(SOI, tables, scan, EOI, behind))).toEqual(wanted)
+    }
+    // The end of the first is missing: it stops where the second begins.
+    expect(stripImageMetadata(join(SOI, tables, scan, second))).toEqual(wanted)
+  })
+
+  test('a clean picture comes back as it was, and a cut one loses only what it says', () => {
+    const png = join([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', new Uint8Array(13)), pngChunk('IDAT', new Uint8Array(20)))
+    const end = pngChunk('IEND', new Uint8Array(0))
+    for (const clean of [join(SOI, tables, scan, EOI), join(SOI, tables, scan), join(png, end), png, png.subarray(0, -9)]) expect(stripImageMetadata(clean)).toBe(clean)
+    // Arrived in part: shown in part all the same.
+    expect(stripImageMetadata(join(SOI, exif(1), tables, scan))).toEqual(join(SOI, tables, scan))
+    expect(stripImageMetadata(join(SOI, tables, scan, exif(1).subarray(0, -4)))).toEqual(join(SOI, tables, scan))
+    expect(stripImageMetadata(join(png, pngChunk('tEXt', SECRET).subarray(0, -6)))).toEqual(png)
+    expect(stripImageMetadata(join(png, pngChunk('tEXt', SECRET)))).toEqual(png)
+    // A damaged photo: a mark no JPEG uses stays among the pixels.
+    const damaged = join(SOI, tables, scan, [0xff, 0x05, 0x11, 0xff, 0xf7, 0x22], EOI)
+    expect(stripImageMetadata(damaged)).toBe(damaged)
+  })
+
+  test('words after the end of a PNG or of a WebP go', () => {
+    const png = join([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', new Uint8Array(13)), pngChunk('IDAT', new Uint8Array(20)), pngChunk('IEND', new Uint8Array(0)))
+    const pixels = webpChunk('VP8L', new Uint8Array(4))
+    const webp = (...chunks: Uint8Array[]): Uint8Array => { const body = join(...chunks); return join(enc('RIFF'), [4 + body.length, 0, 0, 0], enc('WEBP'), body) }
+    for (const behind of [SECRET, pngChunk('tEXt', SECRET), webpChunk('EXIF', SECRET), new Uint8Array([0])]) {
+      expect(stripImageMetadata(join(png, behind))).toEqual(png)
+      expect(stripImageMetadata(join(webp(pixels), behind))).toEqual(webp(pixels))
+    }
+    // The last block of a WebP, cut short.
+    expect(stripImageMetadata(webp(pixels, webpChunk('EXIF', SECRET)).subarray(0, -3))).toEqual(webp(pixels))
+  })
+
+  test('a large photo is cleaned in a moment', () => {
+    // 12 MB of pixels at their worst: a stuffed FF every other byte.
+    const pixels = new Uint8Array(12_000_000)
+    for (let i = 0; i < pixels.length; i += 2) pixels[i] = 0xff
+    const photo = new Uint8Array(pixels.length + 200)
+    const head = join(SOI, exif(1), jpegSeg(0xda, new Uint8Array(6)))
+    photo.set(head); photo.set(pixels, head.length); photo.set(EOI, head.length + pixels.length)
+    const began = performance.now()
+    const clean = stripImageMetadata(photo.subarray(0, head.length + pixels.length + 2))
+    expect(performance.now() - began).toBeLessThan(2000)
+    expect(clean.byteLength).toBe(2 + 10 + pixels.length + 2)
+  })
+
   test('what is no picture comes back as it was, even announced as one', () => {
-    for (const raw of [new Uint8Array(0), new Uint8Array([0xff, 0xd8]), enc('RIFF....WAVEfmt SECRET'), enc('GIF89a.....'), enc('just some words')]) {
+    for (const raw of [new Uint8Array(0), new Uint8Array([0xff, 0xd8]), enc('RIFF....WAVEfmt SECRET'), join([0x89], enc('PNG\r\n\x1a\n and some words')), enc('GIF89a.....'), enc('just some words')]) {
       expect(stripImageMetadata(raw, 'image/jpeg')).toBe(raw)
       expect(stripImageMetadata(raw, 'image/webp')).toBe(raw)
     }

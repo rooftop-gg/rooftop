@@ -27,8 +27,8 @@ try {
   await page.evaluate((id) => window.__rooftop.home.setDmE2ee(id, true), ben.id)
   check('the conversation is encrypted', !!(await until(() => ben.page.evaluate((id) => window.__rooftop.home.isDmE2eeEnabled(id), ada.id), 15_000)))
 
-  /** Puts a picture in the bar: what it really is, what its name says, and the place written in it. */
-  const put = (one) => page.evaluate(async ({ real, name, said, width, height, place, turned }) => {
+  /** Puts a picture in the bar: what it really is, what its name says, the place written in it, and where in the file. */
+  const put = (one) => page.evaluate(async ({ real, name, said, width, height, place, turned, where }) => {
     const canvas = Object.assign(document.createElement('canvas'), { width, height })
     const pen = canvas.getContext('2d')
     const dots = pen.createImageData(width, height)
@@ -43,7 +43,14 @@ try {
       // An Exif block as a phone writes it: which way up, then the words.
       const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 2, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turned ? 6 : 1, 0, 0, 0x01, 0x0e, 0, 2, 0, 0, 0, letters.length, 0, 0, 0, 38, 0, 0, 0, 0]
       const size = 2 + 6 + tiff.length + letters.length
-      parts = [plain.subarray(0, 2), new Uint8Array([0xff, 0xe1, size >> 8, size & 255, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff]), letters, plain.subarray(2)]
+      const block = new Uint8Array([0xff, 0xe1, size >> 8, size & 255, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff, ...letters])
+      // The first block, JFIF, as every browser draws it.
+      const first = 4 + plain[4] * 256 + plain[5]
+      const lost = new Uint8Array([0, 1, 2])
+      parts = where === 'stray' ? [plain.subarray(0, first), lost, block, lost, plain.subarray(first)]
+        : where === 'after the pixels' ? [plain.subarray(0, -2), block, plain.subarray(-2)]
+          : where === 'behind' ? [plain, plain.subarray(0, 2), block, plain.subarray(2)]
+            : [plain.subarray(0, 2), block, plain.subarray(2)]
     } else if (real === 'image/png') {
       const text = new Uint8Array([...new TextEncoder().encode('Comment\0'), ...letters])
       const chunk = new Uint8Array(12 + text.length)
@@ -52,7 +59,7 @@ try {
       let crc = -1
       for (const byte of chunk.subarray(4, 8 + text.length)) { crc ^= byte; for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0) }
       new DataView(chunk.buffer).setInt32(8 + text.length, ~crc)
-      parts = [plain.subarray(0, 33), chunk, plain.subarray(33)]
+      parts = where === 'behind' ? [plain, chunk] : [plain.subarray(0, 33), chunk, plain.subarray(33)]
     } else {
       const odd = letters.length & 1
       const chunk = new Uint8Array(8 + letters.length + odd)
@@ -81,16 +88,16 @@ try {
   }
   /** The pictures Ben can open, once there are `many`: their bytes as he would save them, read as letters. */
   const opened = async (many) => {
-    const ready = () => ben.page.evaluate(() => [...document.querySelectorAll('#lines img')].filter((one) => one.src.startsWith('blob:') && one.naturalWidth > 100).length)
-    await until(async () => (await ready()) >= many, 30_000)
-    return ben.page.evaluate(async () => {
-      const out = []
-      for (const one of [...document.querySelectorAll('#lines img')].filter((img) => img.src.startsWith('blob:') && img.naturalWidth > 100)) {
-        const bytes = await (await fetch(one.src)).arrayBuffer()
-        out.push({ letters: new TextDecoder('latin1').decode(bytes), size: bytes.byteLength, width: one.naturalWidth, height: one.naturalHeight })
-      }
-      return out
-    })
+    // Counted and read in one look: between two, the page may be drawing its lines again.
+    const read = (least) => ben.page.evaluate(async (wanted) => {
+      const shown = [...document.querySelectorAll('#lines img')].filter((one) => one.src.startsWith('blob:') && one.naturalWidth > 100)
+        .map((one) => ({ width: one.naturalWidth, height: one.naturalHeight, bytes: fetch(one.src).then((got) => got.arrayBuffer()) }))
+      if (shown.length < wanted) return null
+      return Promise.all(shown.map(async ({ bytes, ...size }) => { const all = await bytes; return { letters: new TextDecoder('latin1').decode(all), size: all.byteLength, ...size } }))
+    }, least)
+    let found = null
+    await until(async () => (found = await read(many)), 30_000)
+    return found ?? read(0)
   }
   const small = { width: 400, height: 300 }
   const sent = [
@@ -99,6 +106,10 @@ try {
     { what: 'a photo named .webp', real: 'image/jpeg', name: 'photo.webp', said: 'image/webp', place: 'PLACE-WEBP-48.85N', ...small },
     { what: 'a PNG named .jpg', real: 'image/png', name: 'capture.jpg', said: 'image/jpeg', place: 'PLACE-JPG-48.85N', ...small },
     { what: 'a WebP named .png', real: 'image/webp', name: 'image.png', said: 'image/png', place: 'PLACE-RIFF-48.85N', ...small },
+    { what: 'a photo with stray bytes between its blocks', real: 'image/jpeg', name: 'perdus.jpg', said: 'image/jpeg', place: 'PLACE-STRAY-48.85N', ...small, where: 'stray', turned: true },
+    { what: 'a photo with a block after its pixels', real: 'image/jpeg', name: 'apres.jpg', said: 'image/jpeg', place: 'PLACE-AFTER-48.85N', ...small, where: 'after the pixels' },
+    { what: 'a photo with a second one behind it', real: 'image/jpeg', name: 'double.jpg', said: 'image/jpeg', place: 'PLACE-SECOND-48.85N', ...small, where: 'behind' },
+    { what: 'a PNG with words after its end', real: 'image/png', name: 'fin.png', said: 'image/png', place: 'PLACE-END-48.85N', ...small, where: 'behind' },
     { what: 'a photo named .png, in HD', real: 'image/jpeg', name: 'grande.png', said: 'image/png', place: 'PLACE-HD-48.85N', width: 1600, height: 1200, hd: true },
   ]
   let many = 0
