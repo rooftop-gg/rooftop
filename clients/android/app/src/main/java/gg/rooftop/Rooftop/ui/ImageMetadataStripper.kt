@@ -238,16 +238,16 @@ private val SAFE_PNG_ANCILLARY = setOf(
  * strips JPEG EXIF/GPS/XMP/IPTC/COM while preserving ICC_PROFILE and non-default orientation
  * (re-emitted as a minimal 36-byte orientation-only APP1 with zero GPS/camera/timestamp fields),
  * strips PNG metadata chunks (eXIf/tEXt/zTXt/iTXt/tIME), and strips WebP EXIF/XMP chunks.
+ *
+ * What the bytes are decides, never the type they are announced with: Android takes it from the file's name, so a
+ * photo named `.png` kept the place it was taken at, and the server cannot clean what it cannot read (encrypted chats).
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun stripImageMetadataBytes(bytes: ByteArray, mime: String): ByteArray {
-    val lower = mime.trim().lowercase()
-    val genericMime = lower.isEmpty() || lower == "application/octet-stream" || lower == "image/*"
-    if ((lower == "image/jpeg" || lower == "image/jpg" || genericMime) && bytes.size >= 4 &&
-        (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xFF) == 0xD8
-    ) {
+    if (bytes.size >= 4 && (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xFF) == 0xD8) {
         return stripJpegMetadataBytes(bytes)
     }
-    if ((lower == "image/png" || genericMime) && bytes.size >= 8 &&
+    if (bytes.size >= 8 &&
         (bytes[0].toInt() and 0xFF) == 0x89 && bytes[1] == 0x50.toByte() &&
         bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() &&
         bytes[4] == 0x0D.toByte() && bytes[5] == 0x0A.toByte() &&
@@ -255,7 +255,7 @@ internal fun stripImageMetadataBytes(bytes: ByteArray, mime: String): ByteArray 
     ) {
         return stripPngMetadataBytes(bytes)
     }
-    if ((lower == "image/webp" || genericMime) && bytes.size >= 12 &&
+    if (bytes.size >= 12 &&
         String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
         String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
     ) {
