@@ -26,7 +26,7 @@ import type { TalkView } from './talk-view'
 import {
   accountState, autoTranslateVisible, awayFromPresent, BLOCK, boardMode, boardView, callIn, cancelSmoothJump,
   canEditRoomImage as mayEditRoomImage, changeRoomPicture, closeBoard, closeDm, closeMenu, conversation, dayName, decryptChannelMessageForUi, discoverPanel, distFromBottom, dmInfoOpenNow,
-  e2eeUiRev, e2eeUnreadableReasonFor, followJump, friendState, friendWhat, getMsgTranslationState, groupAvatarEl, groupDisplayName,
+  e2eeUiRev, e2eeUnreadableReasonFor, followJump, friendState, friendWhat, leftTooLong, getMsgTranslationState, groupAvatarEl, groupDisplayName,
   home, iconButton, inboxState, inviteScope, isAfk, isBlocked, isEncryptedChannel, isEncryptedDmTarget, isLightTheme, isRoomTranslateOn, isTrustedRooftopServer,
   lineOf, linesBox, localFileUrl, lootPanel, marksOn, me, messageTextState, myName, myPhoto, myRoom,
   jumpInView, mainView, navigationState, noteAsMessage, paintBubbles, whereKey, online, openChannelE2eePopover, openGroupModal, paint, paintCallStrip, paintDmInfo,
@@ -894,7 +894,7 @@ export function paintThread(view: TalkView, room?: Channel): void {
     // Only a line whose words, reactions, place in its block, style view, theme, translation or author's rank changed is drawn again.
     const trScope = translateScopeKey(friend, id)
     const trSt = getMsgTranslationState(trScope, message.id, message.text)
-    const trSig = trSt ? `${trSt.loading ? 'L' : 'D'}:${trSt.entry?.showOriginal ? 'O' : 'T'}:${trSt.entry?.sameLanguage ? 'S' : ''}:${trSt.entry?.targetLang ?? ''}:${trSt.entry?.text ?? ''}` : ''
+    const trSig = trSt ? `${trSt.loading ? 'L' : 'D'}:${trSt.entry?.showOriginal ? 'O' : 'T'}:${trSt.entry?.sameLanguage ? 'S' : ''}:${trSt.entry?.targetLang ?? ''}:${trSt.entry?.text ?? ''}` : leftTooLong(trScope, message, mine ?? '') ? 'X' : ''
     const dmSide: 'mine' | 'theirs' | undefined = friend ? (message.author === mine ? 'mine' : 'theirs') : undefined
     const verifiedSig = friend
       ? (home.friends.get(message.author)?.official ? 'o' : ((home.friends.get(message.author)?.rooftopTeam || activeGroup?.people.find((p) => p.id === message.author)?.rooftopTeam || (message.author === home.owner && home.staff)) ? 't' : ''))
