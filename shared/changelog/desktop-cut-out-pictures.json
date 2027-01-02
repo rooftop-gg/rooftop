@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "Un avatar, une bannière ou une image à fond transparent n'a plus de contour sombre.",
+      "en": "An avatar, a banner or a picture with a transparent background no longer has a dark outline.",
+      "es": "Un avatar, un banner o una imagen con fondo transparente ya no tiene un contorno oscuro.",
+      "es-419": "Un avatar, un banner o una imagen con fondo transparente ya no tiene un contorno oscuro.",
+      "pt": "Um avatar, um banner ou uma imagem com fundo transparente não tem mais um contorno escuro.",
+      "pt-PT": "Um avatar, um banner ou uma imagem com fundo transparente já não tem um contorno escuro.",
+      "de": "Avatare, Banner und Bilder mit transparentem Hintergrund haben keinen dunklen Rand mehr.",
+      "ja": "背景が透明なアバター、バナー、画像の縁が黒ずまなくなりました。",
+      "zh-CN": "背景透明的头像、横幅和图片不再出现深色边缘。",
+      "zh-TW": "背景透明的頭像、橫幅和圖片不再出現深色邊緣。",
+      "ar": "لم يعد يظهر إطار داكن حول الصورة الرمزية أو اللافتة أو الصورة ذات الخلفية الشفافة."
+    }
+  ]
+}

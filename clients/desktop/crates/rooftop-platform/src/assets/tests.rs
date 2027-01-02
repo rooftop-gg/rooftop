@@ -1676,3 +1676,81 @@ fn a_picture_made_smaller_looks_the_same() {
         assert!(far <= 1100, "{far} pixels differ");
     }
 }
+
+/// An orange disc cut out of nothing, as an editing tool saves it: what is not seen is black.
+fn cut_out(w: u32, h: u32) -> Vec<u8> {
+    let (cx, cy, r) = (w as f32 / 2., h as f32 / 2., w.min(h) as f32 * 0.4);
+    let disc = image::RgbaImage::from_fn(w, h, |x, y| {
+        let seen = (x as f32 - cx).hypot(y as f32 - cy) < r;
+        image::Rgba(if seen { [250, 120, 40, 255] } else { [0, 0, 0, 0] })
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    disc.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+/// How far from orange the worst pixel that can be seen is.
+fn worst_from_orange(rgba: &image::RgbaImage) -> u8 {
+    assert!(rgba.pixels().any(|p| p.0[3] == 255) && rgba.pixels().any(|p| p.0[3] == 0), "a disc, and nothing around");
+    let far = |p: &image::Rgba<u8>| p.0.iter().zip([250u8, 120, 40]).map(|(a, b)| a.abs_diff(b)).max();
+    rgba.pixels().filter(|p| p.0[3] >= 16).filter_map(far).max().unwrap_or(0)
+}
+
+fn shown(image: &RenderImage) -> image::RgbaImage {
+    let size = image.size(0);
+    let mut rgba = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, image.as_bytes(0).unwrap().to_vec()).unwrap();
+    rgba_to_bgra_in_place(&mut rgba);
+    rgba
+}
+
+#[test]
+fn a_cut_out_picture_has_no_dark_edge_wherever_it_is_made_smaller_or_larger() {
+    let saved = |png: &[u8]| image::load_from_memory(png).unwrap().to_rgba8();
+    let avatar = |side| saved(&crop_and_encode_avatar(&cut_out(side, side), 240., 1., 0., 0.).unwrap().0);
+    let banner = |w, h| saved(&encode_server_banner(&cut_out(w, h), (240., 80., 0., 0.), 240.).unwrap());
+    let upload = normalize_image_for_upload(cut_out(3000, 1500), "logo.png".into(), "image/png").unwrap();
+    let worst = [
+        ("face", worst_from_orange(&shown(&decode_avatar_to_render_image(&cut_out(1023, 700)).unwrap()))),
+        ("preview", worst_from_orange(&shown(&decode_thumbnail_to_render_image(&cut_out(1023, 700)).unwrap().0))),
+        ("crop", worst_from_orange(&shown(&decode_avatar_crop_preview(cut_out(1500, 1500)).unwrap().preview))),
+        ("avatar sent", worst_from_orange(&avatar(1023))),
+        ("small avatar sent", worst_from_orange(&avatar(200))),
+        ("banner sent", worst_from_orange(&banner(3000, 1000))),
+        ("small banner sent", worst_from_orange(&banner(600, 200))),
+        ("picture sent", worst_from_orange(&saved(&upload.0))),
+    ];
+    println!("{worst:?}");
+    assert!(worst.iter().all(|(_, far)| *far <= 4), "{worst:?}");
+}
+
+/// What has no hole goes through the library alone, and comes out as it did.
+#[test]
+fn a_picture_without_holes_is_resized_as_before() {
+    use image::imageops::FilterType::{Lanczos3, Triangle};
+    let photo = image::RgbaImage::from_fn(301, 203, |x, y| image::Rgba([(x * 7) as u8, (y * 5) as u8, (x ^ y) as u8, 255]));
+    let photo = image::DynamicImage::from(photo);
+    for picture in [image::DynamicImage::from(photo.to_rgb8()), image::DynamicImage::from(photo.to_luma8()), photo] {
+        for (size, filter) in [((96, 64), Triangle), ((512, 400), Lanczos3)] {
+            let before = picture.resize_exact(size.0, size.1, filter);
+            assert!(resized_picture(picture.clone(), size, filter) == before);
+        }
+    }
+}
+
+/// Nothing to see at all, hardly anything, a single pixel, grey with holes, sixteen bits.
+#[test]
+fn rare_pictures_with_holes_are_resized_too() {
+    use image::{DynamicImage, ImageBuffer, LumaA, Rgba, imageops::FilterType::Lanczos3};
+    let all = |picture: DynamicImage, size, wanted: [u8; 4]| {
+        let made = resized_picture(picture, size, Lanczos3).to_rgba8();
+        assert_eq!(made.dimensions(), size);
+        assert!(made.pixels().all(|p| p.0.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 1)), "{:?}, not {wanted:?}", made.get_pixel(0, 0));
+    };
+    let plain = |w, h, px| DynamicImage::from(image::RgbaImage::from_pixel(w, h, Rgba(px)));
+    all(plain(300, 300, [240, 230, 220, 0]), (64, 64), [240, 230, 220, 0]);
+    all(plain(300, 300, [255, 0, 255, 1]), (64, 64), [255, 0, 255, 1]);
+    all(plain(1, 1, [200, 100, 50, 128]), (512, 512), [200, 100, 50, 128]);
+    all(plain(1, 4000, [200, 100, 50, 128]), (160, 1), [200, 100, 50, 128]);
+    all(ImageBuffer::from_pixel(300, 200, LumaA([180u8, 90])).into(), (64, 64), [180, 180, 180, 90]);
+    all(ImageBuffer::from_pixel(300, 200, Rgba([51400u16, 25700, 12850, 32896])).into(), (64, 64), [200, 100, 50, 128]);
+}
