@@ -366,8 +366,9 @@ try {
   // Now press Enter with popup closed -> saves edit and updates the message for Ben!
   await ada.page.keyboard.press('Enter')
   const webEditSaved = await until(() => ben.page.evaluate(() => {
-    const txt = document.body.innerText
-    return txt.includes('message a editer pour tagger @Ben @Zoe 🔥')
+    // The emoji is a picture: its `alt` is what it stands for.
+    const line = [...document.querySelectorAll('#lines .msgtext')].find((one) => one.textContent.includes('message a editer pour tagger @Ben @Zoe'))
+    return line?.querySelector('img.rt-emoji')?.alt === '🔥'
   }), 8000)
   check('web inline edit saves with @Ben @Zoe 🔥 and delivers to peer', !!webEditSaved)
 

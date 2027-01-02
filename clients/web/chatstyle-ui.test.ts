@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { appendStyledText, decorateMsgBody } from './chatstyle-ui'
-import type { MessagePersona } from '../../shared/profiles'
+import { appendStyledText, colorizeAround, decorateMsgBody } from './chatstyle-ui'
+import { colorizeRun, type ChatColorMode, type MessagePersona } from '../../shared/profiles'
 
 /** Minimal DOM mock to exercise `appendStyledText` and `decorateMsgBody` under bun test. */
 class FakeNode {
@@ -99,5 +99,41 @@ describe('Web chatstyle-ui matches canonical resolveStyleForView contract', () =
       expect(body.classList.set.size).toBe(0)
       expect(body.children).toEqual(['Hello'])
     })
+  })
+})
+
+describe('colours around an emoji drawn as a picture', () => {
+  const emoji = (alt: string) => ({ alt })
+  const colours = (mode: ChatColorMode) => (words: string) => colorizeRun(words, mode, '#F472B6', '#38BDF8', false)
+  const around = (pieces: (string | { alt: string })[], mode: ChatColorMode) => colorizeAround(pieces, (one) => one.alt !== '@Ana', colours(mode))
+  const shown = (runs: ReturnType<typeof around>) => runs.map((run) => 'text' in run ? run.text : `[${run.node.alt}]`).join('')
+  const letters = (runs: ReturnType<typeof around>) => runs.flatMap((run) => 'text' in run && run.color ? [run.color] : [])
+
+  test('a gradient goes on across the emoji, as one letter of it', () => {
+    const runs = around(['abc ', emoji('🔥'), ' def'], 'gradient')
+    expect(shown(runs)).toBe('abc [🔥] def')
+    const whole = colorizeRun('abc x def', 'gradient', '#F472B6', '#38BDF8', false).flatMap((run) => run.color ? [run.color] : [])
+    expect(letters(runs)).toEqual([...whole.slice(0, 3), ...whole.slice(4)])
+  })
+
+  test('words keep their turn, and an emoji stuck to a word leaves it one colour', () => {
+    const runs = around(['one', emoji('🔥'), 'two three'], 'alt_word')
+    expect(shown(runs)).toBe('one[🔥]two three')
+    const [one, two, three] = letters(runs)
+    expect(one).toBe(two!)
+    expect(three).not.toBe(two!)
+  })
+
+  test('a mention still ends the run', () => {
+    const runs = around(['abc', emoji('@Ana'), 'abc'], 'gradient')
+    expect(letters(runs).slice(0, 3)).toEqual(letters(runs).slice(3))
+  })
+
+  test('the stand-in sign written by someone stays theirs, and emoji alone or at the ends are all there', () => {
+    expect(shown(around(['a\uFFFCb', emoji('🔥'), '\uFFFC'], 'gradient'))).toBe('a\uFFFCb[🔥]\uFFFC')
+    expect(shown(around(['a\uFFFCb', emoji('🔥'), '\uFFFC'], 'solid'))).toBe('a\uFFFCb[🔥]\uFFFC')
+    expect(shown(around([emoji('🔥'), emoji('👑')], 'alt_char'))).toBe('[🔥][👑]')
+    expect(around([], 'gradient')).toEqual([])
+    expect(around([''], 'solid')).toEqual([])
   })
 })

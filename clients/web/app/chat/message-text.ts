@@ -9,7 +9,7 @@ import { embedColorHex, cleanWebhookIcon, WEBHOOK_COLORS } from '../../../../sha
 import { memberDisplayRole } from '../../../../shared/roles'
 import { botBadgeEl, officialBadgeEl, teamBadgeEl } from '../../roles-ui'
 import { onlyEmoji } from '../../runtime/emoji'
-import { replaceEmojisInText, setEmojiText } from '../../runtime/emoji-sprites'
+import { replaceEmojisInText, setEmojiText, UNICODE_EMOJI_RE } from '../../runtime/emoji-sprites'
 import { isGroupId, SUPPORT_BOT_ID } from '../../../../shared/home'
 import { longMessageStats } from '../../../../shared/dm-ui'
 import { tagsIn } from '../../../../shared/mentions'
@@ -400,12 +400,24 @@ export function customEmojiImg(ce: CustomEmoji, extraCls = ''): HTMLImageElement
   return img
 }
 
+/**
+ * A message with more emoji than this keeps the system's: each picture is one more thing on the page, and a few
+ * messages of thousands of them would hold it for seconds (half a second each, without a graphics card).
+ */
+const EMOJI_PICTURES_MAX = 100
+/** What draws the emoji of a whole message: as pictures, or as they are when there are too many. */
+function emojiDrawer(text: string): (chunk: string) => (string | HTMLElement)[] {
+  // An emoji is one character or more: a shorter message needs no count.
+  const many = text.length > EMOJI_PICTURES_MAX && (text.match(UNICODE_EMOJI_RE)?.length ?? 0) > EMOJI_PICTURES_MAX
+  return many ? (chunk) => [chunk] : replaceEmojisInText
+}
+
 /** A server's channels and emojis are drawn in its rooms only, never in a private conversation. */
-const withTimestampsAndChannels = (inDm: boolean) => (chunk: string): (string | HTMLElement)[] => {
+const withTimestampsAndChannels = (inDm: boolean, withEmoji: ReturnType<typeof emojiDrawer>) => (chunk: string): (string | HTMLElement)[] => {
   const hasTs = hasTimestamp(chunk)
   const hasCh = !inDm && chunk.includes('#')
   const hasCustomEmoji = !inDm && net.emojis.length > 0 && chunk.includes(':')
-  if (!hasTs && !hasCh && !hasCustomEmoji) return [chunk]
+  if (!hasTs && !hasCh && !hasCustomEmoji) return withEmoji(chunk)
   type Token = { start: number; end: number; node: HTMLElement }
   const tokens: Token[] = []
   if (hasTs) {
@@ -464,17 +476,17 @@ const withTimestampsAndChannels = (inDm: boolean) => (chunk: string): (string | 
       tokens.push({ start, end, node: customEmojiImg(ce) })
     }
   }
-  if (!tokens.length) return replaceEmojisInText(chunk)
+  if (!tokens.length) return withEmoji(chunk)
   tokens.sort((a, b) => a.start - b.start)
   const out: (string | HTMLElement)[] = []
   let at = 0
   for (const tok of tokens) {
     if (tok.start < at) continue
-    if (tok.start > at) out.push(...replaceEmojisInText(chunk.slice(at, tok.start)))
+    if (tok.start > at) out.push(...withEmoji(chunk.slice(at, tok.start)))
     out.push(tok.node)
     at = tok.end
   }
-  if (at < chunk.length) out.push(...replaceEmojisInText(chunk.slice(at)))
+  if (at < chunk.length) out.push(...withEmoji(chunk.slice(at)))
   return out
 }
 
@@ -519,7 +531,7 @@ export function formatted(
   const resolved = styleCtx
     ? resolveStyleForView(styleCtx.persona?.style, styleCtx.persona?.color, styleCtx.view, styleCtx.isLight, styleCtx.surfaces)
     : undefined
-  const between = withTimestampsAndChannels(inDm)
+  const between = withTimestampsAndChannels(inDm, emojiDrawer(text))
   const words = (plain: string): (string | Node)[] => {
     const segs = parseMessageLinks(plain, scope).segments
     if (!resolved?.expressive || !styleCtx) {
@@ -665,7 +677,8 @@ export function renderMessageBody(
     if (styleCtx) decorateMsgBody(host, styleCtx.persona, styleCtx.view, styleCtx.isLight, styleCtx.surfaces, false, resolved)
   } else {
     const segments = opts.parsedSegments ?? parseMessageLinks(text, opts.scope).segments
-    const mentionFn = opts.skipMentions ? (chunk: string) => [chunk] : (chunk: string) => withTags(chunk, opts.names, withTimestampsAndChannels(inDm))
+    const between = withTimestampsAndChannels(inDm, emojiDrawer(text))
+    const mentionFn = opts.skipMentions ? (chunk: string) => [chunk] : (chunk: string) => withTags(chunk, opts.names, between)
     for (const seg of segments) {
       if (seg.type === 'link' && seg.href) {
         host.append(makeSmartLink(seg.href, seg.display || seg.text))
@@ -1037,7 +1050,7 @@ export function lineOf(message: Message, look: LineLook): HTMLElement {
           if (showingTranslated) {
             const trBox = make('div', 'msg-tr-box')
             applyJapaneseLangIfKana(trBox, trState.entry.text)
-            trBox.textContent = trState.entry.text
+            trBox.append(...emojiDrawer(trState.entry.text)(trState.entry.text))
             said.append(trBox)
           }
           const note = make('span', 'msg-tr-note')

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Un emoji au milieu d'une phrase a le même dessin que partout ailleurs dans Rooftop.",
+      "en": "An emoji in the middle of a sentence looks the same as everywhere else in Rooftop.",
+      "es": "Un emoji en medio de una frase se ve igual que en el resto de Rooftop.",
+      "es-419": "Un emoji en medio de una frase se ve igual que en el resto de Rooftop.",
+      "pt": "Um emoji no meio de uma frase tem o mesmo desenho que no resto do Rooftop.",
+      "pt-PT": "Um emoji no meio de uma frase tem o mesmo desenho que no resto do Rooftop.",
+      "de": "Ein Emoji mitten im Satz sieht jetzt so aus wie überall sonst in Rooftop.",
+      "ja": "文の途中の絵文字も、Rooftop のほかの場所と同じ絵柄で表示されます。",
+      "zh-CN": "句子中间的表情现在与 Rooftop 其他地方的样式一致。",
+      "zh-TW": "句子中間的表情現在與 Rooftop 其他地方的樣式一致。",
+      "ar": "الرمز التعبيري وسط الجملة يظهر بالشكل نفسه كما في بقية Rooftop."
+    }
+  ]
+}
