@@ -1,6 +1,7 @@
 //! Files in messages, and the overlay when files are dragged over the chat.
 use super::*;
 use crate::ui::pieces::button::icon_button;
+use crate::ui::pieces::moving::moving_img;
 
 pub(in crate::ui) fn render_chat_drop_overlay(drag_count: usize, w: Words, t: ThemeTokens) -> gpui::Div {
     let subtitle = if drag_count > 1 {
@@ -258,8 +259,7 @@ pub(in crate::ui) fn render_file_attachments(
                         }),
                     )
                     .child(
-                        img(im)
-                            .id(SharedString::from(format!("att-img-{}", f.id)))
+                        moving_img(SharedString::from(format!("att-img-{}", f.id)), im)
                             .size_full()
                             .rounded(px(9.))
                             .object_fit(ObjectFit::Contain),

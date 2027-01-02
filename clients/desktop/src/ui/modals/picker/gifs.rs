@@ -1,7 +1,8 @@
 //! The picker's GIFs: the search and its results in an aspect-preserving two-column waterfall.
 
-use gpui::{AnyElement, Context, ObjectFit, SharedString, div, img, prelude::*, px};
+use gpui::{AnyElement, Context, ObjectFit, SharedString, div, prelude::*, px};
 
+use crate::ui::pieces::moving::moving_img;
 use crate::{
     i18n::Words,
     theme::ThemeTokens,
@@ -104,8 +105,7 @@ pub(super) fn gifs_tab(
                 .on_click(cx.listener(move |this, _, _, cx| this.pick_gif(&gif_text, cx)))
                 .when_some(preview_img, |el, im| {
                     el.child(
-                        img(im)
-                            .id(SharedString::from(format!("gif-pick-img-{i}")))
+                        moving_img(SharedString::from(format!("gif-pick-img-{i}")), im)
                             .size_full()
                             .rounded(px(7.))
                             .object_fit(ObjectFit::Contain),

@@ -7,6 +7,7 @@ use gpui::{
     AnyElement, Context, FontWeight, ObjectFit, SharedString, div, img, prelude::*, px, rgb, rgba,
 };
 
+use crate::ui::pieces::moving::moving_img;
 use crate::{
     assets::{
         early26_front_image, early26_spin_image, icon, lootbox_closed_image,
@@ -185,8 +186,7 @@ fn render_loot_reveal_stage(reward_id: &str, t: ThemeTokens) -> gpui::Div {
                     .items_center()
                     .justify_center()
                     .child(
-                        img(badge_im)
-                            .id(SharedString::from(format!("loot-stage-badge-{reward_id}")))
+                        moving_img(SharedString::from(format!("loot-stage-badge-{reward_id}")), badge_im)
                             .w(px(58.))
                             .h(px(58.))
                             .object_fit(ObjectFit::Contain),
