@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Après une coupure ou un changement de réseau, la page ne reste plus bloquée sur « Connexion… ».",
+      "en": "After a cut or a change of network, the page no longer stays stuck on “Connecting…”.",
+      "es": "Tras un corte o un cambio de red, la página ya no se queda bloqueada en la conexión.",
+      "es-419": "Después de un corte o un cambio de red, la página ya no se queda trabada en la conexión.",
+      "pt": "Depois de uma queda ou troca de rede, a página não fica mais travada na conexão.",
+      "pt-PT": "Depois de um corte ou de uma mudança de rede, a página já não fica presa na ligação.",
+      "de": "Nach einer Unterbrechung oder einem Netzwechsel bleibt die Seite nicht mehr beim Verbinden hängen.",
+      "ja": "切断やネットワークの切り替えのあと、ページが接続中のまま止まらなくなりました。",
+      "zh-CN": "断线或切换网络后，页面不再一直停在“正在连接”。",
+      "zh-TW": "斷線或切換網路後，頁面不再一直停在「正在連線」。",
+      "ar": "بعد انقطاع أو تغيير الشبكة، لم تعد الصفحة تبقى عالقة عند الاتصال."
+    }
+  ]
+}

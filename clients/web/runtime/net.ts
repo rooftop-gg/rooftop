@@ -1,4 +1,4 @@
-import { whenBack } from './comeback'
+import { opensInTime, whenBack } from './comeback'
 import { createHeldActions, SHORT_CUT } from './held-actions'
 import {
   PROTOCOL, replySnippet,
@@ -750,6 +750,7 @@ export function createNet(identity: Identity): Net {
       if (seq !== openSeq || !base) return
       const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws`)
       socket = ws
+      opensInTime(ws, () => { if (socket === ws) abandon(ws) })
       let queue = Promise.resolve()
       ws.onmessage = (event) => {
         if (socket !== ws) return

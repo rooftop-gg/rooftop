@@ -2,7 +2,7 @@
  * The person's friends and what they write, from the front desk: one connection as long as the app
  * is open and signed in, whatever server they are on. Rooms and voices stay on the places (net.ts).
  */
-import { whenBack } from './comeback'
+import { opensInTime, whenBack } from './comeback'
 import type { InventorySnapshot, LootCrate } from '../../../shared/badges'
 import type { DeskState } from '../../../shared/desk'
 import type { MlsClientOp, MlsServerOp } from '../../../shared/mls'
@@ -902,6 +902,7 @@ export function createHome(front: string, getPass: () => Promise<string | null>,
     if (!pass) return again()
     const made = new WebSocket(`${front.replace(/^http/, 'ws')}/api/home`)
     socket = made
+    opensInTime(made, () => { if (socket === made) abandon(made) })
     welcomed = false
     made.onopen = () => {
       const device = getDevice?.()
