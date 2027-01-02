@@ -131,7 +131,7 @@
   html.sober.fluid #win:not(.login) .bar { top: env(safe-area-inset-top, 0px) }
   html.sober #mic:has(span) { width: auto; padding: 0 12px; gap: 6px }
   html.sober #mic:has(span) .ico { flex: none }
-  html.sober #mic:has(span) span { min-width: 0 }
+  html.sober #mic span { min-width: 0 }
   html.sober #talklabel:not(.person) { gap: 7px }
   html.sober #talklabel .roomico { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--t3) }
   html.sober #talklabel .roomico.live, html.sober #talklabel.live { color: var(--green) }

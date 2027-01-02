@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "better",
+      "fr": "Sur le web, une longue conversation ralentit beaucoup moins la page quand un message arrive ou que quelqu'un écrit.",
+      "en": "On the web, a long conversation slows the page down far less when a message comes or someone writes.",
+      "es": "En la web, una conversación larga ralentiza mucho menos la página cuando llega un mensaje o alguien escribe.",
+      "es-419": "En la web, una conversación larga hace mucho menos lenta la página cuando llega un mensaje o alguien escribe.",
+      "pt": "Na web, uma conversa longa deixa a página bem menos lenta quando chega uma mensagem ou alguém escreve.",
+      "pt-PT": "Na web, uma conversa longa abranda muito menos a página quando chega uma mensagem ou alguém escreve.",
+      "de": "Im Web bremst eine lange Unterhaltung die Seite viel weniger, wenn eine Nachricht kommt oder jemand schreibt.",
+      "ja": "Web版で、長い会話を開いていても、メッセージの受信時や誰かの入力中にページが重くなりにくくなりました。",
+      "zh-CN": "在网页版中，对话很长时，收到消息或有人正在输入，页面卡顿大大减少。",
+      "zh-TW": "在網頁版中，對話很長時，收到訊息或有人正在輸入，頁面卡頓大幅減少。",
+      "ar": "على الويب، لم تعد المحادثة الطويلة تبطئ الصفحة كثيرًا عند وصول رسالة أو عندما يكتب شخص ما."
+    }
+  ]
+}

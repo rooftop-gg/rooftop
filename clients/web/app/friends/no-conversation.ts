@@ -14,6 +14,8 @@ let drawn = ''
 export function paintNoConversation(shown: boolean): void {
   const box = $('#dmnone')
   box.hidden = !shown
+  // Said by a class, not by `#talk:has(> .dmnone…)`: every line written would have all the others worked out again.
+  box.parentElement!.classList.toggle('no-talk', shown)
   if (!shown || !win.classList.contains('extended')) {
     if (drawn) box.replaceChildren()
     drawn = ''

@@ -117,7 +117,7 @@
   html.sober #win.extended[data-view=friends]:not(.login):not(.prefs) #talk {
     position: static !important; grid-column: 1; grid-row: 1; left: auto; top: auto; bottom: auto; width: auto !important;
     min-height: 0; border-radius: 0 !important; background: var(--s1); padding: 0; box-shadow: none; transition: none }
-  html.sober #win.extended[data-view=friends]:not(.login):not(.prefs) #talk:has(> .dmnone:not([hidden])) { background: var(--s0) }
+  html.sober #win.extended[data-view=friends]:not(.login):not(.prefs) #talk.no-talk { background: var(--s0) }
   html.sober #win.extended[data-view=friends] #talk > .talkhead { flex: none; height: 52px; padding: 0 12px; margin: 0; background: var(--s0) }
   html.sober #win.extended[data-view=friends] #talk > .lines { padding-block: 8px 16px }
   html.sober #win.extended[data-view=friends] #talk > .callstrip { margin: 8px 14px 0 }
