@@ -26,6 +26,8 @@ import { createJumpSettle } from './jump-guard'
 import {
   chatScrollScope,
   restoreChatScrollPosition,
+  scrollBoxHidden,
+  scrollBoxShown,
   withProgrammaticScroll,
 } from '../shell/viewport-scroll'
 import { make, net, norm } from '../core'
@@ -302,7 +304,8 @@ export function wireScroll(view: TalkView): () => void {
     const h = lines.clientHeight
     const becameVisible = lastObservedHeight <= 0 && h > 0
     lastObservedHeight = h
-    if (h <= 0) return
+    if (h <= 0) { scrollBoxHidden(lines); return }
+    scrollBoxShown(lines)
     if (becameVisible && view.main && !hasActiveJumpForView(view)) {
       const { friend, channel, base } = view.where()
       const scope = friend ? chatScrollScope(true, '', friend) : channel ? chatScrollScope(false, base, channel) : ''

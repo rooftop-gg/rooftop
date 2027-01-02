@@ -91,7 +91,9 @@ try {
     await ben.page.evaluate(([ch, txt]) => window.__rooftop.net.say(ch, txt), [secondCh.id, `Random room message ${i} for cross-channel isolation`])
     if (i % 8 === 0) await wait(60)
   }
-  await until(() => ada.page.evaluate(() => document.querySelectorAll('#lines > p[data-message]').length >= 40), 15_000)
+  // All of them, and the lines at rest: one still coming would pull a room on its last line back down.
+  await until(() => ada.page.evaluate(() => [...document.querySelectorAll('#lines > p[data-message]')].some((p) => p.textContent.includes('Lobby message 45'))), 15_000)
+  await wait(250)
 
   // =========================================================================
   // 1. DESKTOP: Scrolled-up Room -> Home -> Room (zero frame at 0, exact anchor preserved)
