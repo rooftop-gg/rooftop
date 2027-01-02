@@ -234,6 +234,7 @@ SPDX-License-Identifier = "MIT"
 path = [
   "clients/desktop/assets/fonts/rooftop-emoji.ttf",
   "clients/web/public/assets/emojis/cat-8.webp",
+  "clients/web/public/assets/emojis/often.webp",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Solar Beam SAS (region flags derived from Public Domain google/region-flags)"

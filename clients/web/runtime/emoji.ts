@@ -2,6 +2,19 @@
 import rawCatalog from '../../../shared/emoji-catalog.json'
 
 export const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🔥']
+/** Until one has used others, the board starts on these, as the desktop app does (rooftop-core's store). */
+export const STARTING = ['😂', '🔥', '❤️', '👍', '🎉', '👀', '🫡', '💀']
+/**
+ * The emoji of `assets/emojis/often.webp`, in its order: one small sheet, so a 👍 under a line does not fetch a megabyte
+ * of hands, nor the tabs of the board nine sheets. First the nine tabs, then what the app offers by itself, the ten most
+ * used in the world (Unicode, 2021), usual answers, and the events beside the rooms. After a change here or in a sheet: `bun tools/emoji-often.mjs`.
+ */
+export const OFTEN = [
+  '😀', '👋', '🐶', '🍕', '✈️', '🎮', '💡', '❤️', '🇫🇷',
+  '😂', '🔥', '👍', '🎉', '👀', '🫡',
+  '💀', '😮', '😢', '🤣', '😭', '🙏', '😘', '🥰', '😍', '😊', '😅', '😉', '😎', '🤔', '🥺', '😱',
+  '😡', '🤯', '👏', '🙌', '💪', '👌', '🤝', '✅', '❌', '💯', '✨', '🚀', '🏆', '👑', '📅', '🔴', '📍',
+]
 
 export interface EmojiEntry {
   readonly glyph: string
