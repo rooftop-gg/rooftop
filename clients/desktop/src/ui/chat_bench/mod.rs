@@ -26,6 +26,7 @@ mod reconnect;
 mod messages;
 mod dm_dock;
 mod keyboard;
+mod loops;
 mod outage;
 mod bar;
 mod encrypted;
