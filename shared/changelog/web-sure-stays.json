@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Réglages : « Sûr ? » reste affiché jusqu'à ta réponse, se déconnecter marche du premier coup.",
+      "en": "Settings: \"Sure?\" stays until you answer, so signing out works the first time.",
+      "es": "Ajustes: «¿Seguro?» sigue ahí hasta que respondes, y cerrar sesión funciona a la primera.",
+      "es-419": "Configuración: «¿Seguro?» sigue ahí hasta que respondes, y cerrar sesión funciona a la primera.",
+      "pt": "Configurações: \"Certeza?\" fica até você responder, e sair funciona de primeira.",
+      "pt-PT": "Definições: \"Certeza?\" fica até responderes, e sair funciona à primeira.",
+      "de": "Einstellungen: „Sicher?“ bleibt bis zu deiner Antwort, Abmelden klappt beim ersten Mal.",
+      "ja": "設定：「よろしいですか？」が答えるまで残り、一度でログアウトできます。",
+      "zh-CN": "设置：“确定？”会保留到你回应为止，一次就能退出登录。",
+      "zh-TW": "設定：「確定嗎？」會保留到你回應為止，一次就能登出。",
+      "ar": "الإعدادات: يبقى سؤال «هل أنت متأكد؟» حتى تجيب، فينجح تسجيل الخروج من المرة الأولى."
+    }
+  ]
+}

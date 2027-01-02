@@ -26,7 +26,7 @@ export const pageState = {} as {
 
 /** Signing out, beside the account it leaves. It asks once more. */
 function signOutButton(): HTMLElement {
-  const leave = warn(sureAct(t.switchAccount, () => switchAccount()))
+  const leave = warn(sureAct(t.switchAccount, () => switchAccount(), 'account'))
   leave.classList.add('settings-logout')
   return leave
 }
