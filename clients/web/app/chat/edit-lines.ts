@@ -248,8 +248,23 @@ function pressAttachment(target: Element, event: Event): boolean {
   }
   return false
 }
-// A selection can start or end halfway through a message. Keep only the selected
-// body fragments, without reply previews, reactions or the surrounding controls.
+/** The words of a line inside a selection, each emoji picture as its emoji, without reply previews, reactions or buttons. */
+function wordsPicked(line: HTMLElement, range: Range): string {
+  const parts: string[] = []
+  for (const body of line.querySelectorAll('.msgtext, .jumbo, .msg-tr-box')) {
+    if (!range.intersectsNode(body)) continue
+    const part = range.cloneRange()
+    if (!body.contains(part.startContainer)) part.setStart(body, 0)
+    if (!body.contains(part.endContainer)) part.setEnd(body, body.childNodes.length)
+    const fragment = part.cloneContents()
+    for (const img of fragment.querySelectorAll('img')) img.replaceWith(img.alt)
+    for (const br of fragment.querySelectorAll('br')) br.replaceWith('\n')
+    if (fragment.textContent?.trim()) parts.push(fragment.textContent)
+  }
+  return parts.join('\n')
+}
+// A selection can start or end halfway through a message: only its words are copied. Inside one message, the browser
+// does it, unless an emoji is among them: not every browser copies what a picture stands for.
 document.addEventListener('copy', (event) => {
   const selection = document.getSelection()
   if (event.defaultPrevented || !event.clipboardData || !selection || selection.isCollapsed || selection.rangeCount !== 1) return
@@ -258,26 +273,19 @@ document.addEventListener('copy', (event) => {
   const view = viewAt(from instanceof Element ? from : from.parentElement)
   if (!view?.lines.contains(from) || document.activeElement?.matches('input, textarea, [contenteditable=true]')) return
   const rows: string[] = []
+  let only = ''
   for (const line of view.lines.querySelectorAll<HTMLElement>(':scope > p[data-message]')) {
     if (!range.intersectsNode(line)) continue
     const author = line.dataset.copyAuthor
     const time = line.querySelector(':scope > .who > time, :scope > time')?.textContent
     if (!author || !time || line.classList.contains('is-editing')) return
-    const parts: string[] = []
-    for (const body of line.querySelectorAll('.msgtext, .jumbo, .msg-tr-box')) {
-      if (!range.intersectsNode(body)) continue
-      const part = range.cloneRange()
-      if (!body.contains(part.startContainer)) part.setStart(body, 0)
-      if (!body.contains(part.endContainer)) part.setEnd(body, body.childNodes.length)
-      const fragment = part.cloneContents()
-      for (const img of fragment.querySelectorAll('img')) img.replaceWith(img.alt)
-      for (const br of fragment.querySelectorAll('br')) br.replaceWith('\n')
-      if (fragment.textContent?.trim()) parts.push(fragment.textContent)
-    }
-    if (parts.length) rows.push(`[${time}] ${author}: ${parts.join('\n')}`)
+    const words = wordsPicked(line, range)
+    if (words) { rows.push(`[${time}] ${author}: ${words}`); only = words }
   }
-  if (rows.length < 2) return
-  event.clipboardData.setData('text/plain', rows.join('\n'))
+  const body = (from instanceof Element ? from : from.parentElement)?.closest('.msgtext, .jumbo, .msg-tr-box')
+  const withEmoji = !!body && !!range.cloneContents().querySelector('img.rt-emoji')
+  if (rows.length < 2 && !(only && withEmoji)) return
+  event.clipboardData.setData('text/plain', rows.length < 2 ? only : rows.join('\n'))
   event.preventDefault()
 })
 
@@ -533,7 +541,7 @@ export function wireLines(view: TalkView): () => void {
       const rights = lineRights(where(), id)
       const line = lineEl(view, id)
       const sel = window.getSelection()
-      const picked = sel && !sel.isCollapsed && line.contains(sel.anchorNode) ? sel.toString() : ''
+      const picked = sel && !sel.isCollapsed && line.contains(sel.anchorNode) ? wordsPicked(line, sel.getRangeAt(0)) || sel.toString() : ''
       const text = picked || rights?.message.text || ''
       if (text) {
         void rooftop.copy(text)

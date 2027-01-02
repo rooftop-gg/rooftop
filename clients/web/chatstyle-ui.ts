@@ -6,6 +6,7 @@ import {
   type ChatStyleView,
   type MessagePersona,
   type ResolvedMessageStyle,
+  type StyledRun,
   chatTextSurfaces,
 } from '../../shared/profiles'
 
@@ -73,30 +74,77 @@ export function appendStyledText(
       continue
     }
     // Preserve @mention, #channel, <t:>, and custom emoji nodes cleanly; colorize plain text chunks around them.
-    for (const piece of renderMentions(seg.text)) {
-      if (typeof piece !== 'string') {
-        host.append(piece)
-        continue
-      }
-      if (resolved.mode === 'plain' || resolved.mode === 'pill') {
-        host.append(document.createTextNode(piece))
-        continue
-      }
-      const palette = resolveStylePalette(persona?.style, persona?.color)
-      const runs = colorizeRun(piece, resolved.mode, resolved.primary, resolved.secondary, isLight, surfaces, palette)
-      for (const run of runs) {
-        if (!run.color) {
-          host.append(document.createTextNode(run.text))
-        } else {
-          const span = document.createElement('span')
-          span.style.color = run.color
-          span.textContent = run.text
-          host.append(span)
-        }
+    const pieces = renderMentions(seg.text)
+    if (resolved.mode === 'plain' || resolved.mode === 'pill') {
+      host.append(...pieces)
+      continue
+    }
+    const palette = resolveStylePalette(persona?.style, persona?.color)
+    const colorize = (words: string) => colorizeRun(words, resolved.mode, resolved.primary, resolved.secondary, isLight, surfaces, palette)
+    for (const run of colorizeAround(pieces, isEmojiPicture, colorize)) {
+      if (!('text' in run)) {
+        host.append(run.node)
+      } else if (!run.color) {
+        host.append(document.createTextNode(run.text))
+      } else {
+        const span = document.createElement('span')
+        span.style.color = run.color
+        span.textContent = run.text
+        host.append(span)
       }
     }
   }
 }
+
+/** Stands for one emoji's picture while the words around it get their colours. */
+const PICTURE = '\uFFFC'
+
+/**
+ * Colours the words of a message, an emoji drawn as a picture counting for one letter: a gradient goes on across it
+ * instead of starting again after each one. Any other node (a mention, a channel) ends the run, as it always did.
+ */
+export function colorizeAround<N extends object>(
+  pieces: readonly (string | N)[],
+  isPicture: (node: N) => boolean,
+  colorize: (words: string) => StyledRun[],
+): (StyledRun | { node: N })[] {
+  const out: (StyledRun | { node: N })[] = []
+  let words = ''
+  // What each PICTURE of `words` stands for, in order; null for one the person wrote themselves.
+  let pictures: (N | null)[] = []
+  const flush = (): void => {
+    let next = 0
+    for (const run of colorize(words)) {
+      let text = ''
+      for (const part of run.text.split(/(\uFFFC)/)) {
+        const node = part === PICTURE ? pictures[next++] : null
+        if (!node) { text += part; continue }
+        if (text) out.push({ ...run, text })
+        out.push({ node })
+        text = ''
+      }
+      if (text) out.push({ ...run, text })
+    }
+    words = ''
+    pictures = []
+  }
+  for (const piece of pieces) {
+    if (typeof piece === 'string') {
+      for (const char of piece) if (char === PICTURE) pictures.push(null)
+      words += piece
+    } else if (isPicture(piece)) {
+      pictures.push(piece)
+      words += PICTURE
+    } else {
+      flush()
+      out.push({ node: piece })
+    }
+  }
+  flush()
+  return out
+}
+
+const isEmojiPicture = (node: Node): boolean => 'classList' in node && (node as Element).classList.contains('rt-emoji')
 
 /** Decorate a message body container with font, bold/italic/underline/strike, pill ribbon, and optional non-selectable mIRC frames. */
 export function decorateMsgBody(
