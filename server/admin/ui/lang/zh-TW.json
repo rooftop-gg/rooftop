@@ -191,6 +191,7 @@
   "Indirect match for {0}": "{0} 的間接符合項目",
   "Infra OK": "基礎設施正常",
   "Infra {0}/{1} UP": "基礎設施 {0}/{1} 正常",
+  "Infrastructure": "基礎設施",
   "Internal note (audit log)": "內部備註（稽核紀錄）",
   "Invalid SMTP host.": "SMTP 主機無效。",
   "Invalid SMTP port (1-65535).": "SMTP 連接埠無效 (1-65535)。",
