@@ -249,6 +249,8 @@ data class SavedCustomServer(
     /** The session of the account one has on this server, and its handle there. Never Rooftop's own. */
     val accountCookie: String? = null,
     val accountName: String? = null,
+    /** The photo of my account it was last given ([CarriedPhoto]). */
+    val carriedPhoto: String? = null,
 ) {
     val slug: String get() = customSpaceSlug(url)
 }
@@ -334,6 +336,7 @@ fun normalizeCustomServers(list: List<SavedCustomServer>): List<SavedCustomServe
             addedAtMs = item.addedAtMs,
             accountCookie = item.accountCookie?.trim()?.takeIf { it.isNotEmpty() },
             accountName = item.accountName?.trim()?.takeIf { it.isNotEmpty() },
+            carriedPhoto = item.carriedPhoto?.takeIf { it.isNotEmpty() },
         )
         val prev = byUrl[canonical]
         if (prev == null || clean.addedAtMs >= prev.addedAtMs) {

@@ -75,6 +75,7 @@ import gg.rooftop.Rooftop.core.model.fontSizePxToScale
 import gg.rooftop.Rooftop.core.model.isTrustedRooftopHost
 import gg.rooftop.Rooftop.core.model.isValidSpaceSlug
 import gg.rooftop.Rooftop.core.model.spaceSlugFromAddress
+import gg.rooftop.Rooftop.core.model.CarriedPhoto
 import gg.rooftop.Rooftop.core.model.CatchupChannelItem
 import gg.rooftop.Rooftop.core.model.CatchupServerSummary
 import gg.rooftop.Rooftop.core.model.Category
@@ -98,6 +99,7 @@ import gg.rooftop.Rooftop.core.model.InventorySnapshot
 import gg.rooftop.Rooftop.core.model.LastNotePreview
 import gg.rooftop.Rooftop.core.model.LootCrate
 import gg.rooftop.Rooftop.core.model.Member
+import gg.rooftop.Rooftop.core.model.MediaUrls
 import gg.rooftop.Rooftop.core.model.MessagePersona
 import gg.rooftop.Rooftop.core.model.FileDestination
 import gg.rooftop.Rooftop.core.model.FileStep
@@ -184,6 +186,7 @@ import gg.rooftop.Rooftop.core.model.isCustomSpaceSlug
 import gg.rooftop.Rooftop.core.model.normalizeCustomServers
 import gg.rooftop.Rooftop.core.model.parseInviteLinkOrCode
 import gg.rooftop.Rooftop.core.model.parseSelfHostUrl
+import gg.rooftop.Rooftop.core.model.photoKindOf
 import gg.rooftop.Rooftop.core.model.pinsAfter
 import gg.rooftop.Rooftop.core.model.placeVoiceRefusal
 import gg.rooftop.Rooftop.core.model.isOurRoomCall
@@ -538,6 +541,7 @@ sealed interface JoinServerResult {
 
 /** How long a change asked of a server waits for its answer, as on the web. */
 private const val SERVER_ANSWER_MS = 10_000L
+private const val ANDROID_ASSETS = "file:///android_asset/"
 
 const val FILE_TOO_LARGE = "too_large"
 const val FILE_VIDEO_TOO_LONG = "video_too_long"
@@ -810,6 +814,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
     private val identity = DeviceIdentity.loadOrCreate(application)
     private val homeSocket = HomeSocket(http, viewModelScope)
     private val profileSaves = ProfileSaves()
+    private val carriedPhoto = CarriedPhoto()
     private val voicePlaceSocket = PlaceSocket(http, identity, viewModelScope)
     private val viewPlaceSocket = PlaceSocketPool(
         http = http,
@@ -3099,6 +3104,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
             addedAtMs = entry.addedAtMs,
             accountCookie = entry.accountCookie ?: prev?.accountCookie,
             accountName = entry.accountName ?: prev?.accountName,
+            carriedPhoto = entry.carriedPhoto ?: prev?.carriedPhoto,
         )
         val next = normalizeCustomServers(
             _ui.value.savedCustomServers.filterNot { it.url.equals(canonical, ignoreCase = true) } + merged
@@ -3106,6 +3112,46 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
         prefs.savedCustomServers = next
         _ui.update { it.copy(savedCustomServers = next) }
         return next.firstOrNull { it.url.equals(canonical, ignoreCase = true) }
+    }
+
+    private fun photoCanGoTo(base: String): Boolean =
+        _ui.value.let { it.homeConnected && it.activeSpace.connected && it.activeSpace.baseUrl.equals(base, ignoreCase = true) }
+
+    /** Gives the open server my photo when it is one somebody runs themselves and it lacks it ([CarriedPhoto]). */
+    private fun carryPhoto() {
+        val space = _ui.value.activeSpace
+        val saved = customServerByUrl(space.baseUrl) ?: return
+        val shown = space.members.any { it.id == space.meMemberId && !it.avatar.isNullOrBlank() }
+        when (val step = carriedPhoto.next(saved.url, photoCanGoTo(saved.url), _ui.value.selfAvatar, shown, saved.carriedPhoto)) {
+            CarriedPhoto.Step.Nothing -> Unit
+            CarriedPhoto.Step.TakeOff -> if (viewPlaceSocket.setAvatar(null)) keepCarriedPhoto(saved.url, null)
+            is CarriedPhoto.Step.Give -> viewModelScope.launch {
+                val file = sendPhotoTo(saved.url, step.photo, space.uploadToken.orEmpty())
+                if (carriedPhoto.arrived(saved.url, step.photo, file, photoCanGoTo(saved.url), _ui.value.selfAvatar) && viewPlaceSocket.setAvatar(file)) {
+                    keepCarriedPhoto(saved.url, step.photo)
+                }
+            }
+        }
+    }
+
+    /** The id [photo] has on the server at [base], or null when it did not get there. */
+    private suspend fun sendPhotoTo(base: String, photo: String, token: String): String? {
+        if (token.isBlank()) return null
+        val from = MediaUrls.fileUrl(http.frontUrl, true, photo) ?: return null
+        val bytes = if (from.startsWith(ANDROID_ASSETS)) {
+            withContext(Dispatchers.IO) { runCatching { getApplication<Application>().assets.open(from.removePrefix(ANDROID_ASSETS)).use { it.readBytes() } }.getOrNull() }
+        } else {
+            http.downloadRawBytes(from).getOrNull()
+        } ?: return null
+        val (ext, mime) = photoKindOf(bytes) ?: return null
+        val (width, height) = probeImageSize(bytes)
+        return http.uploadFile(base, false, token, bytes, "avatar.$ext", mime, width, height).getOrNull()?.id
+    }
+
+    private fun keepCarriedPhoto(base: String, photo: String?) {
+        val next = _ui.value.savedCustomServers.map { if (it.url.equals(base, ignoreCase = true)) it.copy(carriedPhoto = photo) else it }
+        prefs.savedCustomServers = next
+        _ui.update { it.copy(savedCustomServers = next) }
     }
 
     /** Saved and entered, with the [session] just opened there when it asked for one. */
@@ -6681,6 +6727,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 PushService.cancelForServer(appCtx, sp.baseUrl(front))
                             }
                         }
+                        carryPhoto()
                         initHomeE2ee(evt.me)
                         flushPendingPreviewE2eeSyncOps()
                         redecryptAllDmNotes()
@@ -7258,6 +7305,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                     }
                     is HomeEvent.SelfUpdated -> {
                         _ui.update { it.copy(selfStatus = evt.status, selfMood = evt.mood, selfAvatar = evt.avatar) }
+                        carryPhoto()
                         scheduleHomeCacheSave()
                     }
                     is HomeEvent.DmRequestsUpdated -> {
@@ -7597,6 +7645,7 @@ class RooftopViewModel(application: Application) : AndroidViewModel(application)
                                 )
                             )
                         }
+                        carryPhoto()
                         initPlaceE2ee(evt.serverBase, evt.me, channels = evt.channels)
                         redecryptAllChannelMessages()
                         val asked = roomAsked?.takeIf { it.base.equals(evt.serverBase, ignoreCase = true) }
