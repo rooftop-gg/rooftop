@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "web",
+      "kind": "fixed",
+      "fr": "Sur le web, de retour des réglages ou de l'accueil, un salon reste à la ligne où tu l'avais laissé.",
+      "en": "On the web, back from settings or Home, a room stays at the line where you had left it.",
+      "es": "En la web, al volver de los ajustes o del inicio, una sala sigue en la línea donde la dejaste.",
+      "es-419": "En la web, al volver de los ajustes o del inicio, una sala sigue en la línea donde la dejaste.",
+      "pt": "Na web, ao voltar dos ajustes ou do início, a sala continua na linha em que você a deixou.",
+      "pt-PT": "Na web, ao voltar das definições ou do início, a sala continua na linha em que a deixaste.",
+      "de": "Im Web bleibt ein Raum nach den Einstellungen oder der Startseite an der Zeile, an der du ihn verlassen hast.",
+      "ja": "Web版で、設定やホームから戻ったとき、ルームは離れたときと同じ行のまま表示されるようになりました。",
+      "zh-CN": "在网页版中，从设置或主页返回时，房间会停留在你离开时的那一行。",
+      "zh-TW": "在網頁版中，從設定或首頁返回時，房間會停留在你離開時的那一行。",
+      "ar": "على الويب، عند العودة من الإعدادات أو الرئيسية، تبقى الغرفة عند السطر الذي تركتها عنده."
+    }
+  ]
+}

@@ -20,9 +20,25 @@ export { chatScrollScope, normalizeScrollServerKey }
 const session = new ViewportScrollSession(256)
 const programmaticEls = new WeakSet<HTMLElement>()
 
-/** True while our coordinator is applying a programmatic `scrollTop` write on `el`. */
+/** Boxes hidden by a full-screen page, until their place is put back. */
+const hiddenEls = new WeakSet<HTMLElement>()
+
+/** True while a scroll of `el` is not the reader's: our own write, or the browser putting a shown-again box somewhere. */
 export function isProgrammaticScroll(el: HTMLElement): boolean {
-  return programmaticEls.has(el)
+  return programmaticEls.has(el) || hiddenEls.has(el)
+}
+
+/**
+ * `el` has no size any more. When it is shown again, WebKit scrolls it by itself before the writing bar has its height
+ * back, and says so with a `scroll` event: read as the reader's, it lost the last line, or the place being read.
+ */
+export function scrollBoxHidden(el: HTMLElement): void {
+  hiddenEls.add(el)
+}
+
+/** `el` is laid out again: call it just before its place is put back. */
+export function scrollBoxShown(el: HTMLElement): void {
+  hiddenEls.delete(el)
 }
 
 /** Executes a synchronous programmatic scroll mutation while suppressing user-scroll reactions. */
