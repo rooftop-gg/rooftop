@@ -932,6 +932,13 @@ mod tests {
         };
         use std::net::TcpListener;
 
+        // To measure a graphics card: how many images a second to share (120), for how long, and the
+        // rate the viewer must receive once settled. Without them the test stays short, rate unchecked.
+        let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok());
+        let share_fps = number("ROOFTOP_SHARE_FPS").unwrap_or(120);
+        let share_seconds = number("ROOFTOP_SHARE_SECONDS").map(|s| s.max(10));
+        let share_min_fps = number("ROOFTOP_SHARE_MIN_FPS");
+
         let Some(lk_bin) = find_local_livekit_server() else {
             eprintln!("[e2e-4k120] livekit-server binary not found locally; skipping native SFU E2E");
             return;
@@ -995,7 +1002,7 @@ mod tests {
             .expect("streamer connects to livekit");
 
         let send = ScreenSend {
-            choice: screen_quality::Choice { size: 2160, fps: 120 },
+            choice: screen_quality::Choice { size: 2160, fps: share_fps },
             motion: true,
             fps_picked: true,
         };
@@ -1022,7 +1029,7 @@ mod tests {
         );
         if hw_caps.has_hw_h264 {
             assert!(published.using_hw, "must use real hardware H.264 encoder when GPU supports it");
-            assert_eq!(published.layers.last().map(|l| (l.height, l.fps, l.kbps)), Some((2160, 120, 24_000)));
+            assert_eq!(published.layers.last().map(|l| (l.height, l.fps, l.kbps)), Some((2160, share_fps, if share_fps > 60 { 24_000 } else { 16_000 })));
         }
 
         // Pre-build a 24-frame ring of distinct 3840x2160 I420 buffers so capture never mutates an
@@ -1050,13 +1057,13 @@ mod tests {
                 })
                 .collect();
             let started = Instant::now();
-            let interval = Duration::from_micros(1_000_000 / 120);
+            let interval = Duration::from_micros(1_000_000 / u64::from(share_fps));
             let mut frame_no: u64 = 0;
             while !stop_feed_bg.load(std::sync::atomic::Ordering::Relaxed) {
                 let buf = &ring[(frame_no as usize) % RING];
                 let vf = VideoFrame {
                     rotation: VideoRotation::VideoRotation0,
-                    timestamp_us: (frame_no as i64) * 8333,
+                    timestamp_us: (frame_no as i64) * 1_000_000 / i64::from(share_fps),
                     buffer: buf,
                     frame_metadata: None,
                 };
@@ -1098,7 +1105,8 @@ mod tests {
         let mut first_4k_at: Option<Instant> = None;
         let mut frames_at_4k_start = 0u32;
         let rx_start = Instant::now();
-        let rx_deadline = rx_start + Duration::from_secs(12);
+        let rx_deadline = rx_start + Duration::from_secs(share_seconds.unwrap_or(12).into());
+        let mut by_second: Vec<u32> = Vec::new();
         while Instant::now() < rx_deadline {
             let rem = rx_deadline.saturating_duration_since(Instant::now());
             match tokio::time::timeout(rem.min(Duration::from_secs(2)), rx_stream.next()).await {
@@ -1119,11 +1127,14 @@ mod tests {
                     max_h = max_h.max(fh);
                     if fh >= 2160 {
                         high_res_frames += 1;
+                        let second = rx_start.elapsed().as_secs() as usize;
+                        by_second.resize(by_second.len().max(second + 1), 0);
+                        by_second[second] += 1;
                         if first_4k_at.is_none() {
                             first_4k_at = Some(Instant::now());
                             frames_at_4k_start = received_frames;
                         }
-                        if high_res_frames >= 60 {
+                        if share_seconds.is_none() && high_res_frames >= 60 {
                             break;
                         }
                     }
@@ -1200,10 +1211,18 @@ mod tests {
             max_h
         );
 
+        // Five seconds to settle, and the last one is cut short.
+        let settled = by_second.get(5..by_second.len().saturating_sub(1)).unwrap_or_default();
+        let settled_fps = settled.iter().sum::<u32>() as f64 / settled.len().max(1) as f64;
+        eprintln!("[e2e-4k120] 4K images received each second={by_second:?}, settled={settled_fps:.1} fps");
+
         let _ = pub_room.close().await;
         let _ = sub_room.close().await;
 
         assert!(received_frames >= 20, "subscriber must decode sustained real frames from 4K 120 fps share, got {received_frames}");
+        if let (Some(min), Some(_)) = (share_min_fps, share_seconds) {
+            assert!(settled_fps >= f64::from(min), "the viewer must receive {min} fps in 4K, got {settled_fps:.1}");
+        }
         if published.using_hw {
             assert_eq!(
                 (max_w, max_h),

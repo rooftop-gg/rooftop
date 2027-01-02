@@ -27,6 +27,37 @@
 namespace webrtc {
 
 // Used by histograms. Values of entries should not be changed.
+// Pictures handed to NVENC before the oldest one is collected. Three keep the
+// chip busy while the next capture uploads, and bound the added delay.
+constexpr size_t kMaxFramesInFlight = 3;
+
+// The simulcast layers finish on their own threads, and WebRTC takes encoded
+// pictures from one thread at a time.
+std::mutex& DeliveryMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+struct NvencSpeed {
+  GUID preset;
+  bool single_pass;
+};
+
+// One NVENC chip encodes every simulcast layer, and often shares the card with a
+// game. P4 with its two-pass rate control holds 1440p at 60 fps; beyond that it
+// takes longer than the time between two pictures (RTX 3090 Ti, 4K: 11.8 ms,
+// against 8.3 ms at 120 fps), so larger streams trade a little quality for speed.
+NvencSpeed NvencSpeedFor(int width, int height, float fps) {
+  const double pixels_per_second = static_cast<double>(width) * height * fps;
+  if (pixels_per_second <= 2560.0 * 1440.0 * 60.0) {
+    return {NV_ENC_PRESET_P4_GUID, false};
+  }
+  if (pixels_per_second <= 3840.0 * 2160.0 * 60.0) {
+    return {NV_ENC_PRESET_P2_GUID, true};
+  }
+  return {NV_ENC_PRESET_P1_GUID, true};
+}
+
 enum H264EncoderImplEvent {
   kH264EncoderEventInit = 0,
   kH264EncoderEventError = 1,
@@ -189,7 +220,8 @@ int32_t NvidiaH264EncoderImpl::InitEncode(
   try {
     if (cu_memory_type_ == CU_MEMORYTYPE_DEVICE) {
       encoder_ = std::make_unique<NvEncoderCuda>(cu_context_, codec_.width,
-                                                 codec_.height, nv_format_, 0);
+                                                 codec_.height, nv_format_,
+                                                 kMaxFramesInFlight - 1);
     } else {
       RTC_DCHECK_NOTREACHED();
     }
@@ -204,10 +236,11 @@ int32_t NvidiaH264EncoderImpl::InitEncode(
   nv_initialize_params_.encodeConfig = &nv_encode_config_;
 
   GUID encodeGuid = NV_ENC_CODEC_H264_GUID;
-  GUID presetGuid = NV_ENC_PRESET_P4_GUID;
+  const NvencSpeed speed = NvencSpeedFor(codec_.width, codec_.height,
+                                         configuration_.max_frame_rate);
 
   encoder_->CreateDefaultEncoderParams(&nv_initialize_params_, encodeGuid,
-                                       presetGuid,
+                                       speed.preset,
                                        NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY);
 
   nv_initialize_params_.frameRateNum = std::max<uint32_t>(
@@ -226,6 +259,9 @@ int32_t NvidiaH264EncoderImpl::InitEncode(
       NVENC_INFINITE_GOPLENGTH;
   nv_encode_config_.rcParams.version = NV_ENC_RC_PARAMS_VER;
   nv_encode_config_.rcParams.rateControlMode = NV_ENC_PARAMS_RC_CBR;
+  if (speed.single_pass) {
+    nv_encode_config_.rcParams.multiPass = NV_ENC_MULTI_PASS_DISABLED;
+  }
   nv_encode_config_.rcParams.averageBitRate = configuration_.target_bps;
   const uint64_t vbv_buffer_size =
       (static_cast<uint64_t>(nv_encode_config_.rcParams.averageBitRate) *
@@ -254,6 +290,7 @@ int32_t NvidiaH264EncoderImpl::InitEncode(
       init_allocator.Allocate(VideoBitrateAllocationParameters(
           DataRate::KilobitsPerSec(codec_.startBitrate), codec_.maxFramerate));
   SetRates(RateControlParameters(allocation, codec_.maxFramerate));
+  output_thread_ = std::thread([this] { OutputLoop(); });
   return WEBRTC_VIDEO_CODEC_OK;
 }
 
@@ -264,6 +301,7 @@ int32_t NvidiaH264EncoderImpl::RegisterEncodeCompleteCallback(
 }
 
 int32_t NvidiaH264EncoderImpl::Release() {
+  StopOutput();
   if (encoder_) {
     encoder_->DestroyEncoder();
     encoder_ = nullptr;
@@ -328,6 +366,18 @@ int32_t NvidiaH264EncoderImpl::Encode(
     }
   }
 
+  {
+    // Waiting here, rather than dropping, lets WebRTC skip captures before they
+    // are encoded: every picture handed to NVENC is sent.
+    std::unique_lock<std::mutex> lock(output_mutex_);
+    output_changed_.wait(lock, [this] {
+      return output_failed_ || pending_.size() < kMaxFramesInFlight;
+    });
+    if (output_failed_) {
+      return WEBRTC_VIDEO_CODEC_ENCODER_FAILURE;
+    }
+  }
+
   try {
     const NvEncInputFrame* nv_enc_input_frame = encoder_->GetNextInputFrame();
 
@@ -346,37 +396,99 @@ int32_t NvidiaH264EncoderImpl::Encode(
       configuration_.key_frame_request = false;
     }
 
-    std::vector<std::vector<uint8_t>> bit_stream;
-    encoder_->EncodeFrame(bit_stream, &pic_params);
-
-    for (std::vector<uint8_t>& packet : bit_stream) {
-      int32_t result = ProcessEncodedFrame(packet, input_frame);
-      if (result != WEBRTC_VIDEO_CODEC_OK) {
-        return result;
-      }
-    }
+    encoder_->SubmitFrame(&pic_params);
   } catch (const NVENCException& e) {
     RTC_LOG(LS_ERROR) << "Failed EncodeFrame NvEncoder " << e.what();
     return WEBRTC_VIDEO_CODEC_ENCODER_FAILURE;
   }
 
+  PendingFrame pending;
+  pending.rtp_timestamp = input_frame.rtp_timestamp();
+  pending.ntp_time_ms = input_frame.ntp_time_ms();
+  pending.render_time_ms = input_frame.render_time_ms();
+  pending.rotation = input_frame.rotation();
+  pending.color_space = input_frame.color_space();
+  {
+    std::lock_guard<std::mutex> lock(output_mutex_);
+    pending_.push_back(std::move(pending));
+  }
+  output_changed_.notify_all();
   return WEBRTC_VIDEO_CODEC_OK;
+}
+
+void NvidiaH264EncoderImpl::OutputLoop() {
+  cuCtxSetCurrent(cu_context_);
+  while (true) {
+    PendingFrame frame;
+    {
+      std::unique_lock<std::mutex> lock(output_mutex_);
+      output_changed_.wait(
+          lock, [this] { return output_stopping_ || !pending_.empty(); });
+      if (pending_.empty()) {
+        cuCtxSetCurrent(nullptr);
+        return;
+      }
+      frame = pending_.front();
+    }
+
+    std::vector<uint8_t> packet;
+    bool failed = false;
+    try {
+      packet = encoder_->RetrievePacket();
+    } catch (const NVENCException& e) {
+      RTC_LOG(LS_ERROR) << "Failed to collect an NVENC picture: " << e.what();
+      failed = true;
+    }
+
+    bool deliver = false;
+    {
+      std::lock_guard<std::mutex> lock(output_mutex_);
+      pending_.pop_front();
+      output_failed_ = output_failed_ || failed;
+      deliver = !output_stopping_ && !failed;
+    }
+    output_changed_.notify_all();
+    if (deliver) {
+      std::lock_guard<std::mutex> lock(DeliveryMutex());
+      ProcessEncodedFrame(packet, frame);
+    } else if (failed) {
+      // SimulcastEncoderAdapter counts every picture it handed over.
+      std::lock_guard<std::mutex> lock(DeliveryMutex());
+      encoded_image_callback_->OnFrameDropped(
+          frame.rtp_timestamp, /*spatial_id=*/0,
+          /*is_end_of_temporal_unit=*/true);
+    }
+  }
+}
+
+void NvidiaH264EncoderImpl::StopOutput() {
+  {
+    std::lock_guard<std::mutex> lock(output_mutex_);
+    output_stopping_ = true;
+  }
+  output_changed_.notify_all();
+  if (output_thread_.joinable()) {
+    output_thread_.join();
+  }
+  pending_.clear();
+  output_stopping_ = false;
+  output_failed_ = false;
 }
 
 int32_t NvidiaH264EncoderImpl::ProcessEncodedFrame(
     std::vector<uint8_t>& packet,
-    const ::webrtc::VideoFrame& inputFrame) {
+    const PendingFrame& frame) {
   encoded_image_._encodedWidth = encoder_->GetEncodeWidth();
   encoded_image_._encodedHeight = encoder_->GetEncodeHeight();
-  encoded_image_.SetRtpTimestamp(inputFrame.rtp_timestamp());
+  encoded_image_.SetRtpTimestamp(frame.rtp_timestamp);
   encoded_image_.SetSimulcastIndex(0);
-  encoded_image_.ntp_time_ms_ = inputFrame.ntp_time_ms();
-  encoded_image_.capture_time_ms_ = inputFrame.render_time_ms();
-  encoded_image_.rotation_ = inputFrame.rotation();
+  encoded_image_.ntp_time_ms_ = frame.ntp_time_ms;
+  encoded_image_.capture_time_ms_ = frame.render_time_ms;
+  encoded_image_.rotation_ = frame.rotation;
   encoded_image_.content_type_ = VideoContentType::UNSPECIFIED;
   encoded_image_.timing_.flags = VideoSendTiming::kInvalid;
   encoded_image_._frameType = VideoFrameType::kVideoFrameDelta;
-  encoded_image_.SetColorSpace(inputFrame.color_space());
+  encoded_image_.SetColorSpace(frame.color_space);
   std::vector<H264::NaluIndex> naluIndices = H264::FindNaluIndices(packet);
   for (uint32_t i = 0; i < naluIndices.size(); i++) {
     const H264::NaluType naluType =
@@ -445,6 +557,16 @@ void NvidiaH264EncoderImpl::SetRates(
   const uint32_t frame_rate = static_cast<uint32_t>(std::clamp(
       std::round(parameters.framerate_fps), 1.0,
       static_cast<double>(std::numeric_limits<uint32_t>::max())));
+  if (configuration_.sending && target_bps == configuration_.target_bps &&
+      frame_rate == static_cast<uint32_t>(configuration_.max_frame_rate)) {
+    return;
+  }
+  if (output_thread_.joinable()) {
+    // Reconfigure the session only while no picture is being collected.
+    std::unique_lock<std::mutex> lock(output_mutex_);
+    output_changed_.wait(
+        lock, [this] { return output_failed_ || pending_.empty(); });
+  }
   try {
     if (!encoder_->SetRates(frame_rate, target_bps)) {
       RTC_LOG(LS_WARNING) << "Failed to reconfigure NVENC rates: encoder is "

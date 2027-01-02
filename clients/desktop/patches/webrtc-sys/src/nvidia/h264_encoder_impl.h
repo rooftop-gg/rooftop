@@ -1,6 +1,11 @@
 #ifndef WEBRTC_NVIDIA_H264_ENCODER_IMPL_H_
 #define WEBRTC_NVIDIA_H264_ENCODER_IMPL_H_
 
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <optional>
+#include <thread>
 #include <cuda.h>
 
 #include <memory>
@@ -64,9 +69,31 @@ class NvidiaH264EncoderImpl : public VideoEncoder {
   EncoderInfo GetEncoderInfo() const override;
 
  private:
+  // What the encoded picture keeps of the captured one, without its pixels.
+  struct PendingFrame {
+    uint32_t rtp_timestamp = 0;
+    int64_t ntp_time_ms = 0;
+    int64_t render_time_ms = 0;
+    VideoRotation rotation = kVideoRotation_0;
+    std::optional<ColorSpace> color_space;
+  };
+
   int32_t ProcessEncodedFrame(std::vector<uint8_t>& packet,
-                              const ::webrtc::VideoFrame& inputFrame);
- private:
+                              const PendingFrame& frame);
+  // Collects the encoded pictures in order, on `output_thread_`.
+  void OutputLoop();
+  // Ends `output_thread_`. Pictures still on the GPU are discarded: no callback
+  // runs once this returns.
+  void StopOutput();
+
+  std::thread output_thread_;
+  std::mutex output_mutex_;
+  std::condition_variable output_changed_;
+  // Guarded by `output_mutex_`.
+  std::deque<PendingFrame> pending_;
+  bool output_stopping_ = false;
+  bool output_failed_ = false;
+
   const webrtc::Environment& env_;
   EncodedImageCallback* encoded_image_callback_ = nullptr;
 

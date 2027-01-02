@@ -349,6 +349,27 @@ void NvEncoder::EncodeFrame(std::vector<std::vector<uint8_t>>& packets,
     }
   }
 
+  if (SubmitToGpu(pic_params)) {
+    DrainCompletedPackets(packets);
+  }
+}
+
+void NvEncoder::SubmitFrame(NV_ENC_PIC_PARAMS* pic_params) {
+  if (!encoder_initialized_ || buffer_count_ == 0) {
+    NVENC_THROW_ERROR("NVENC encoder is not initialized",
+                      NV_ENC_ERR_ENCODER_NOT_INITIALIZED);
+  }
+  if (to_send_ - got_ >= static_cast<uint64_t>(buffer_count_)) {
+    NVENC_THROW_ERROR("NVENC input ring buffer full (all slots in flight)",
+                      NV_ENC_ERR_ENCODER_BUSY);
+  }
+  if (!SubmitToGpu(pic_params)) {
+    NVENC_THROW_ERROR("NVENC asked for more input without reordering",
+                      NV_ENC_ERR_NEED_MORE_INPUT);
+  }
+}
+
+bool NvEncoder::SubmitToGpu(NV_ENC_PIC_PARAMS* pic_params) {
   const size_t idx = static_cast<size_t>(to_send_ % buffer_count_);
   if (mapped_inputs_[idx] != nullptr) {
     api_.nvEncUnmapInputResource(encoder_, mapped_inputs_[idx]);
@@ -375,14 +396,9 @@ void NvEncoder::EncodeFrame(std::vector<std::vector<uint8_t>>& packets,
   local_params.completionEvent = nullptr;
 
   const NVENCSTATUS status = api_.nvEncEncodePicture(encoder_, &local_params);
-  if (status == NV_ENC_SUCCESS) {
+  if (status == NV_ENC_SUCCESS || status == NV_ENC_ERR_NEED_MORE_INPUT) {
     ++to_send_;
-    DrainCompletedPackets(packets);
-    return;
-  }
-  if (status == NV_ENC_ERR_NEED_MORE_INPUT) {
-    ++to_send_;
-    return;
+    return status == NV_ENC_SUCCESS;
   }
 
   api_.nvEncUnmapInputResource(encoder_, mapped_inputs_[idx]);
@@ -393,37 +409,41 @@ void NvEncoder::EncodeFrame(std::vector<std::vector<uint8_t>>& packets,
 void NvEncoder::DrainCompletedPackets(
     std::vector<std::vector<uint8_t>>& packets) {
   while (got_ < to_send_) {
-    const size_t idx = static_cast<size_t>(got_ % buffer_count_);
-    NV_ENC_LOCK_BITSTREAM lock_bs = {};
-    lock_bs.version = NV_ENC_LOCK_BITSTREAM_VER;
-    lock_bs.outputBitstream = bitstream_buffers_[idx];
-    lock_bs.doNotWait = 0;
-
-    const NVENCSTATUS lock_status =
-        api_.nvEncLockBitstream(encoder_, &lock_bs);
-    if (lock_status == NV_ENC_SUCCESS) {
-      std::vector<uint8_t> packet;
-      if (lock_bs.bitstreamBufferPtr && lock_bs.bitstreamSizeInBytes > 0) {
-        const auto* begin =
-            static_cast<const uint8_t*>(lock_bs.bitstreamBufferPtr);
-        packet.assign(begin, begin + lock_bs.bitstreamSizeInBytes);
-      }
-      api_.nvEncUnlockBitstream(encoder_, bitstream_buffers_[idx]);
-      if (mapped_inputs_[idx]) {
-        api_.nvEncUnmapInputResource(encoder_, mapped_inputs_[idx]);
-        mapped_inputs_[idx] = nullptr;
-      }
-      packets.push_back(std::move(packet));
-      ++got_;
-    } else {
-      if (mapped_inputs_[idx]) {
-        api_.nvEncUnmapInputResource(encoder_, mapped_inputs_[idx]);
-        mapped_inputs_[idx] = nullptr;
-      }
-      ++got_;
-      NVENC_THROW_ERROR("nvEncLockBitstream failed", lock_status);
-    }
+    packets.push_back(RetrievePacket());
   }
+}
+
+std::vector<uint8_t> NvEncoder::RetrievePacket() {
+  if (got_ >= to_send_) {
+    NVENC_THROW_ERROR("No picture is waiting in NVENC",
+                      NV_ENC_ERR_INVALID_CALL);
+  }
+  const size_t idx = static_cast<size_t>(got_ % buffer_count_);
+  NV_ENC_LOCK_BITSTREAM lock_bs = {};
+  lock_bs.version = NV_ENC_LOCK_BITSTREAM_VER;
+  lock_bs.outputBitstream = bitstream_buffers_[idx];
+  lock_bs.doNotWait = 0;
+
+  std::vector<uint8_t> packet;
+  const NVENCSTATUS lock_status = api_.nvEncLockBitstream(encoder_, &lock_bs);
+  if (lock_status == NV_ENC_SUCCESS) {
+    if (lock_bs.bitstreamBufferPtr && lock_bs.bitstreamSizeInBytes > 0) {
+      const auto* begin =
+          static_cast<const uint8_t*>(lock_bs.bitstreamBufferPtr);
+      packet.assign(begin, begin + lock_bs.bitstreamSizeInBytes);
+    }
+    api_.nvEncUnlockBitstream(encoder_, bitstream_buffers_[idx]);
+  }
+  if (mapped_inputs_[idx]) {
+    api_.nvEncUnmapInputResource(encoder_, mapped_inputs_[idx]);
+    mapped_inputs_[idx] = nullptr;
+  }
+  // Last: from here the submitting thread may reuse this slot.
+  ++got_;
+  if (lock_status != NV_ENC_SUCCESS) {
+    NVENC_THROW_ERROR("nvEncLockBitstream failed", lock_status);
+  }
+  return packet;
 }
 
 void NvEncoder::UnmapAllPendingInputs() {

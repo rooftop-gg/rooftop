@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "on": "desktop",
+      "kind": "fixed",
+      "fr": "En 4K, le partage d'écran est bien plus fluide avec une carte graphique NVIDIA.",
+      "en": "4K screen sharing is much smoother with an NVIDIA graphics card.",
+      "es": "Compartir pantalla en 4K es mucho más fluido con una tarjeta gráfica NVIDIA.",
+      "es-419": "Compartir pantalla en 4K es mucho más fluido con una tarjeta gráfica NVIDIA.",
+      "pt": "O compartilhamento de tela em 4K ficou muito mais fluido com uma placa de vídeo NVIDIA.",
+      "pt-PT": "A partilha de ecrã em 4K está muito mais fluida com uma placa gráfica NVIDIA.",
+      "de": "Bildschirmfreigabe in 4K läuft mit einer NVIDIA-Grafikkarte deutlich flüssiger.",
+      "ja": "NVIDIAのグラフィックボードで、4Kの画面共有がずっと滑らかになりました。",
+      "zh-CN": "使用 NVIDIA 显卡时，4K 屏幕共享流畅了许多。",
+      "zh-TW": "使用 NVIDIA 顯示卡時，4K 螢幕分享流暢了許多。",
+      "ar": "أصبحت مشاركة الشاشة بدقة 4K أكثر سلاسة بكثير مع بطاقة رسومات NVIDIA."
+    }
+  ]
+}

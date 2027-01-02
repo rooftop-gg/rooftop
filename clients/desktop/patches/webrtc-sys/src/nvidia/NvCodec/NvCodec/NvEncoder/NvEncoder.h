@@ -7,6 +7,7 @@
 #ifndef WEBRTC_SYS_NVIDIA_NVENCODER_NVENCODER_H_
 #define WEBRTC_SYS_NVIDIA_NVENCODER_NVENCODER_H_
 
+#include <atomic>
 #include <cstdint>
 #include <exception>
 #include <sstream>
@@ -97,6 +98,16 @@ class NvEncoder {
   const NvEncInputFrame* GetNextInputFrame();
   void EncodeFrame(std::vector<std::vector<uint8_t>>& packets,
                    NV_ENC_PIC_PARAMS* pic_params = nullptr);
+
+  // EncodeFrame() in two halves, so the next picture can be uploaded while the
+  // GPU still works on this one. SubmitFrame() runs on one thread, and
+  // RetrievePacket() on one other: each call returns the oldest submitted
+  // picture, waiting for the GPU to finish it. The caller submits no more than
+  // GetBufferCount() pictures ahead, and stops both before DestroyEncoder().
+  void SubmitFrame(NV_ENC_PIC_PARAMS* pic_params);
+  std::vector<uint8_t> RetrievePacket();
+  uint32_t GetBufferCount() const { return buffer_count_; }
+
   bool SetRates(uint32_t frame_rate_num, uint32_t average_bit_rate);
 
   int GetEncodeWidth() const { return static_cast<int>(width_); }
@@ -143,6 +154,8 @@ class NvEncoder {
 
  private:
   void LoadNvEncApi();
+  // True when the picture is encoding, false when NVENC wants more input first.
+  bool SubmitToGpu(NV_ENC_PIC_PARAMS* pic_params);
   void DrainCompletedPackets(std::vector<std::vector<uint8_t>>& packets);
   void UnmapAllPendingInputs();
 
@@ -150,8 +163,8 @@ class NvEncoder {
   NV_ENC_INITIALIZE_PARAMS init_params_ = {};
   NV_ENC_CONFIG encode_config_ = {};
   uint32_t buffer_count_ = 0;
-  uint64_t to_send_ = 0;
-  uint64_t got_ = 0;
+  std::atomic<uint64_t> to_send_{0};
+  std::atomic<uint64_t> got_{0};
 };
 
 #endif  // WEBRTC_SYS_NVIDIA_NVENCODER_NVENCODER_H_
