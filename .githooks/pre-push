@@ -8,13 +8,13 @@ cd "$ROOT"
 
 # Reject unreviewed autonomous/local-LLM commits, dummy emails, GitHub Actions, and invalid release tags.
 ZERO="0000000000000000000000000000000000000000"
-queued=1 # only refs/land/*: remote merge verification runs this same suite before anything reaches main
+queued=1 # only refs/heads/land/*: remote merge verification runs this same suite before anything reaches main
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "${local_sha:-}" ] || continue
   [ "$local_sha" = "$ZERO" ] && continue
   local_sha_seen=1
 
-  [[ "$remote_ref" == refs/land/* ]] || queued=0
+  [[ "$remote_ref" == refs/heads/land/* ]] || queued=0
 
   # Release tags must strictly match v<N> and agree with the tagged commit's package.json ("N.0.0").
   if [[ "$remote_ref" == refs/tags/v* ]]; then
@@ -47,7 +47,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   # Every app commit carries its own 11-locale changelog fragment in shared/changelog/ (or Changelog: none (<reason>)).
-  if [[ "$remote_ref" == refs/heads/main || "$remote_ref" == refs/land/* ]]; then
+  if [[ "$remote_ref" == refs/heads/main || "$remote_ref" == refs/heads/land/* ]]; then
     if [ "$remote_sha" = "$ZERO" ] || ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
       node tools/check-changelog.mjs || exit 1
     else
