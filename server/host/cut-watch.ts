@@ -33,8 +33,11 @@ const CALLS_LOST = 3
 /** People told they write too fast, and how many times in all, in two minutes. */
 const PEOPLE_REFUSED = 3
 const TIMES_REFUSED = 5
-/** Looks in a row: the doorkeeper gives up on a line by itself after 25 s, so one seen waiting longer is stuck. */
+/** Looks in a row a line waits before it is not merely coming back: everyone awake is within 25 s. */
 const LOOKS_STUCK = 4
+/** After an update a few phones and pages are asleep: they answer once awake, and nobody is looking at them. More than this is an app that cannot come back. */
+const LINES_STUCK = 6
+const SHARE_STUCK = 0.1
 const LOOKS_SILENT = 3
 
 interface Open { since: number; last: number; said: number; count: number; cause: string }
@@ -45,12 +48,14 @@ interface Kept {
   version: string
   held: number
   dropped: number
+  /** Lines asleep since the last update: the next one lets go of them, and cuts nobody. */
+  asleep: number
   open: Partial<Record<Incident, Open>>
   days: Record<string, Day>
 }
 interface Seen { at: number; account: string; net: string; app: boolean }
 
-const nothing = (): Kept => ({ running: false, version: '', held: 0, dropped: 0, open: {}, days: {} })
+const nothing = (): Kept => ({ running: false, version: '', held: 0, dropped: 0, asleep: 0, open: {}, days: {} })
 let kept: Kept = nothing()
 let keptIn = ''
 let gate = ''
@@ -58,6 +63,8 @@ let startedAt = 0
 let why = ''
 let timer: ReturnType<typeof setInterval> | null = null
 let stuck = 0
+/** How many waited, at the last looks. */
+let waits: number[] = []
 let silent = 0
 let drops: { at: number; count: number }[] = []
 let back: Seen[] = []
@@ -142,7 +149,7 @@ export function messageRefused(account: string | null, now = Date.now()): void {
 export async function lookAtCuts(now = Date.now()): Promise<void> {
   if (gate) {
     const health = await fetch(`${gate}/gate/health`, { signal: AbortSignal.timeout(3000) })
-      .then(async (answer) => answer.ok ? await answer.json() as { waiting: number; resumed: number; dropped: number } : null)
+      .then(async (answer) => answer.ok ? await answer.json() as { lines: number; waiting: number; resumed: number; dropped: number } : null)
       .catch(() => null)
     if (!timer) return
     silent = health ? 0 : silent + 1
@@ -151,8 +158,12 @@ export async function lookAtCuts(now = Date.now()): Promise<void> {
       // Counted since it started: less than before means it is a new one.
       const again = health.resumed < kept.held || health.dropped < kept.dropped
       const held = health.resumed - (again ? 0 : kept.held)
-      const dropped = health.dropped - (again ? 0 : kept.dropped)
-      if (held || dropped) {
+      const gone = health.dropped - (again ? 0 : kept.dropped)
+      const dropped = Math.max(0, gone - kept.asleep)
+      waits = [...waits, health.waiting].slice(-LOOKS_STUCK)
+      const asleep = waits.length === LOOKS_STUCK ? Math.min(...waits) : Math.max(0, kept.asleep - gone)
+      if (held || gone || asleep !== kept.asleep) {
+        kept.asleep = asleep
         kept.held = health.resumed
         kept.dropped = health.dropped
         today(now).held += held
@@ -162,7 +173,7 @@ export async function lookAtCuts(now = Date.now()): Promise<void> {
       if (dropped) drops = [...recent(drops, now), { at: now, count: dropped }]
       const together = recent(drops, now).reduce((sum, one) => sum + one.count, 0)
       if (together >= LINES_CUT) { drops = []; cut('connections', together, causeNow(now), now) }
-      stuck = health.waiting ? stuck + 1 : 0
+      stuck = health.waiting >= Math.max(LINES_STUCK, health.lines * SHARE_STUCK) ? stuck + 1 : 0
       if (stuck >= LOOKS_STUCK) cut('frozen', stuck === LOOKS_STUCK ? health.waiting : 0, 'The doorkeeper still waits for the server to welcome them: an app it does not understand, or a place that does not open.', now)
     }
   }
@@ -186,6 +197,7 @@ export function startCutWatch(dataDir: string, now = Date.now(), address = proce
   gate = address.replace(/\/$/, '')
   startedAt = now
   stuck = silent = 0
+  waits = []
   drops = []; back = []; lost = []; refused = []
   here.clear(); gone.clear()
   const crashed = before?.running === true
